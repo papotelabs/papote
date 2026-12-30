@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { asProcesses, type History, type Point, type Proc, type Processes } from "../views/shared/answers.ts";
 import { byteMax, changeOf, chartScale, consumers, shareOf, stackKinds, stackPeak, ticks, uncountedKinds } from "../views/pages/memory/model.ts";
 import { FakeShell, type Handler } from "./fakeShell.ts";
+import "./loadTab.ts";
 import { ALERTS, AT, backend, processesAnswer } from "./fixtures.ts";
 
 const MB = 1024 ** 2;

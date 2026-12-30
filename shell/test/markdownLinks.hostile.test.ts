@@ -4,16 +4,22 @@
 // linear time into safe nodes; none becomes a link the shell would follow off this origin.
 
 import { describe, expect, it } from "vitest";
-import { linearSteps, parserSteps } from "./steps";
+import { callsOf, linearSteps, parserSteps, regexChars, searchedChars } from "./steps";
 import { PARSE_BUDGET_MS, parseBudget, parseJob, parsesInline } from "../src/state/markdownJob";
 import { linksOf, linkScheme, splitLinks, MAX_LINKS_PER_TEXT } from "../src/state/linkText";
-import { MAX_MARKDOWN, documentMarkdown, messageMarkdown, renderableMarkdown, tame, type MdBlock, type MdInline } from "../src/state/markdown";
+import { MAX_INDENT, MAX_MARKDOWN, documentMarkdown, messageMarkdown, renderableMarkdown, tame, type MdBlock, type MdInline } from "../src/state/markdown";
 import { MAX_STRAY_CLOSERS, limitStrayClosers } from "../src/state/markdownGuard";
 import { followLocal, headingSlug, localHref, MAX_LOCAL_HREF, normalisedPath, resolveLocal } from "../src/state/markdownLinks";
 import { wikiHrefs, wikiLinkOf } from "../src/state/wikiLinks";
 
 const BIDI = "\u202E\u2066\u200F";
 
+/**
+ * How long `fn` takes, in ms: for splitLinks's floods alone, whose work is one regular
+ * expression's search (TOKEN's matchAll), backtracking inside the engine where no hook can count
+ * it (steps.ts's regexChars sees one pass over the text whatever the pattern does). Every other
+ * test here counts work.
+ */
 function timed(fn: () => void): number {
   const start = performance.now();
   fn();
@@ -93,10 +99,24 @@ describe("resolveLocal and followLocal", () => {
   });
 
   it("takes a million question marks, and a query before a line break, in linear time", () => {
-    const flood = `x.md${"?".repeat(1_000_000)}\u2028y`;
-    expect(timed(() => resolveLocal(flood, "z.md"))).toBeLessThan(300);
-    expect(resolveLocal(flood, "z.md")).toEqual({ path: "x.md" });
-    expect(timed(() => followLocal("?\u2028".repeat(500_000), "z.md"))).toBeLessThan(300);
+    // Work counted, not timed (steps.ts). The query is cut where a search finds its `?`, never by a
+    // pattern: a `.` stops at a line break, so a pattern would try again from each `?`, in one call
+    // no count sees into; the first regex call throws before it runs. And the characters searched
+    // grow as the text does: an eighth of each flood, then the whole.
+    const k = 8;
+    const searched = (read: () => void, limit = Infinity): number => {
+      let chars = 0;
+      callsOf(RegExp.prototype, "exec", () => { chars = searchedChars(read, limit); }, 0);
+      return chars;
+    };
+    for (const [of, size] of [[(n: number) => `x.md${"?".repeat(n)}\u2028y`, 1_000_000], [(n: number) => "?\u2028".repeat(n), 500_000]] as const) {
+      const small = searched(() => { followLocal(of(size / k), "z.md"); });
+      expect(small).toBeGreaterThan(0);
+      const flood = of(size);
+      expect(searched(() => { resolveLocal(flood, "z.md"); }, small * linearSteps(k))).toBeLessThanOrEqual(small * linearSteps(k));
+      expect(searched(() => { followLocal(flood, "z.md"); }, small * linearSteps(k))).toBeLessThanOrEqual(small * linearSteps(k));
+    }
+    expect(resolveLocal(`x.md${"?".repeat(1_000_000)}\u2028y`, "z.md")).toEqual({ path: "x.md" });
   });
 
   it("says a link is here only for the document itself", () => {
@@ -244,8 +264,13 @@ describe("documentMarkdown and messageMarkdown: hostile links", () => {
     const wide = `${"|a".repeat(5000)}|\n${"|-".repeat(5000)}|\n${"|b".repeat(5000)}|`;
     const table = documentMarkdown(wide).find((b) => b.t === "table");
     expect(table?.t === "table" ? table.head.length : 0).toBeLessThanOrEqual(64);
-    const deep = `${"> ".repeat(5000)}x\n\n${"- ".repeat(5000)}y`;
-    expect(timed(() => documentMarkdown(deep))).toBeLessThan(1500);
+    // The parser's steps, not time (steps.ts): an eighth of the nesting, then the whole. Untamed,
+    // eight times the nesting takes about 50 times the token reads; the large read stops at its budget.
+    const deep = (n: number) => `${"> ".repeat(n)}x\n\n${"- ".repeat(n)}y`;
+    const k = 8;
+    const steps = parserSteps(() => documentMarkdown(deep(5000 / k))) * linearSteps(k);
+    expect(steps).toBeGreaterThan(0);
+    expect(parserSteps(() => documentMarkdown(deep(5000)), { compare: false, limit: steps })).toBeLessThanOrEqual(steps);
   });
 
   it("shows raw HTML, bidi and control characters as text, never as elements", () => {
@@ -259,7 +284,13 @@ describe("documentMarkdown and messageMarkdown: hostile links", () => {
     expect(tame("> ".repeat(100_000)).length).toBeLessThan(200);
     expect(tame("*".repeat(100_000))).toHaveLength(24);
     expect(tame("a *b* - c\n> d")).toBe("a *b* - c\n> d");
-    expect(timed(() => tame("\t".repeat(500_000) + "x"))).toBeLessThan(300);
+    // Characters regexes read (steps.ts), not time. The text is cut at MAX_MARKDOWN before anything
+    // reads it, and its indentation is read in one pass: at most twice what is kept, where a text
+    // read whole reads 25 times that and a pass started again from each tab some 10,000 times. The
+    // read stops at its budget.
+    let tamed = "";
+    expect(regexChars(() => { tamed = tame(`${"\t".repeat(500_000)}x`); }, 2 * MAX_MARKDOWN)).toBeLessThanOrEqual(2 * MAX_MARKDOWN);
+    expect(tamed).toBe(" ".repeat(MAX_INDENT));
   });
 });
 

@@ -6,6 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeBackend, type FakeRun, type FakeScript } from "./backend.ts";
 import { FakeShell, type Node } from "./fakeShell.ts";
+import "./loadTab.ts";
 import { panelRows } from "../views/panel/runsModel.ts";
 import { asHistory } from "../views/historyModel.ts";
 import { strings } from "../views/strings.ts";

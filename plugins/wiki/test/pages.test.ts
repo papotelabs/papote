@@ -4,6 +4,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { FakeBackend } from "./fakeBackend.ts";
 import { FakeShell, type Node } from "./fakeShell.ts";
+import "./loadPages.ts";
 
 let shell: FakeShell;
 

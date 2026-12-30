@@ -2,9 +2,10 @@
 // toasts): a toast naming what failed and its target, with Docker's words, told once; never text in
 // the layout. A fake backend stands in for Docker.
 
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { targetOf, toastId, toastText } from "../views/failures.ts";
 import { FakeShell, type Handler } from "./fakeShell.ts";
+import "./loadTab.ts";
 
 let shell: FakeShell;
 const web = { id: "c1", name: "shop-web-1", state: "running", inProject: true };
@@ -44,6 +45,14 @@ function told(): string[] {
   return (shell.sent("toast") as { text: string }[]).map((t) => t.text);
 }
 const toast = (i: number) => shell.sent("toast")[i] as Record<string, unknown>;
+
+// Disposes each test's tab: its poller stops. Left running, a tab following a scan (a read every 2 s)
+// redrew into a later test's shell, over that test's tree.
+afterEach(async () => {
+  if (!shell) return;
+  shell.post({ t: "dispose" });
+  await shell.settle();
+});
 
 describe("a job that fails in the background", () => {
   it("is told once, by what it was and Docker's words, and a later read does not tell it again", async () => {

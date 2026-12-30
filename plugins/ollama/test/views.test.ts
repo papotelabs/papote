@@ -3,6 +3,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { FakeShell, type Handler } from "./fakeShell.ts";
+import "./loadViews.ts";
 
 const NOW = Date.now();
 const iso = (ms: number) => new Date(NOW + ms).toISOString();

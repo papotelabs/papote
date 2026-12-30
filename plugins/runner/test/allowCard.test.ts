@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { CallError } from "@papote/plugin/view";
 import { FakeBackend, Refusal, type FakeScript } from "./backend.ts";
 import { FakeShell, type Handler, type Node } from "./fakeShell.ts";
+import "./loadAllowCard.ts";
 import { asCard, cardHref, offersAllow, phaseAfterRefusal, phaseOf, scriptNow } from "../views/allowCardModel.ts";
 import { asEntry, type ValidScript } from "../views/model.ts";
 

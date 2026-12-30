@@ -10,6 +10,7 @@ import { sessionsOf } from "../views/model.ts";
 import { columnsOf, narrow, panelList, panelSessions, unknownProfiles } from "../views/panel/sessionsModel.ts";
 import { strings } from "../views/strings.ts";
 import { Backend, type Row } from "./rig.ts";
+import "./loadSessions.ts";
 
 let shell: FakeShell;
 let backend: Backend;

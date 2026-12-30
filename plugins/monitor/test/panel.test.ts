@@ -10,6 +10,7 @@ import { alertLine, footer, rangeFor, readContext, rowAlert, rowHref, topConsume
 import { DISK_MS, FIRST_SAMPLE_MS, PanelPoller, USAGE_MS, panelEvery, sourcesFor } from "../views/panels/health/poll.ts";
 import { healthWords } from "../views/panels/health/strings.ts";
 import { FakeShell as CommonFakeShell, type Handler } from "./fakeShell.ts";
+import "./loadPanels.ts";
 import { ALERTS, AT, backend, processesAnswer } from "./fixtures.ts";
 
 const GiB = 1024 ** 3;

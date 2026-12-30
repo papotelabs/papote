@@ -1,8 +1,9 @@
 // The Docker tab against a stand-in shell and a fake backend (no Docker engine): the three views, the
 // engine missing or stopped as an answer, the logs with the place of Debug with agent, and the graph.
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeShell, type Handler, type Node } from "./fakeShell.ts";
+import "./loadTab.ts";
 
 let shell: FakeShell;
 
@@ -59,6 +60,13 @@ const scanTool = (key: string) => press(connectionsBar(), "press", { key });
 
 beforeEach(() => {
   vi.useRealTimers();
+});
+
+// Disposes each test's tab, as the shell does when it closes it: its poller stops. Left running, a tab
+// following an action (a read every 2 s) redrew into a later test's shell, over that test's tree.
+afterEach(async () => {
+  shell.post({ t: "dispose" });
+  await shell.settle();
 });
 
 describe("the Containers view", () => {

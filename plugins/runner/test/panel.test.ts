@@ -3,10 +3,11 @@
 // in the Runner tab, read-only, reading again on the backend's events, and its empty and failed
 // states.
 
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeShell as CommonFakeShell } from "@papote/plugin-common/testing";
 import { FakeBackend, type FakeRun, type FakeScript } from "./backend.ts";
 import type { Handler, Node } from "./fakeShell.ts";
+import "./loadRuns.ts";
 import { asRun, type Run } from "../views/model.ts";
 import { ENDED_SHOWN, columnsOf, narrow, panelRuns, rowDuration, rowText, runHref } from "../views/panel/runsModel.ts";
 import { strings } from "../views/strings.ts";
@@ -116,12 +117,29 @@ class PanelShell extends CommonFakeShell {
 }
 
 let shell: PanelShell;
+/** Whether the panel of `shell` is still running. */
+let running = false;
+
+/**
+ * Disposes the panel open, as the dashboard does when it goes: its poller stops. Left running, each
+ * panel's timer (a minute, READ_MS in views/panel/runs.ts) outlived the test file.
+ */
+async function close(): Promise<void> {
+  if (!running) return;
+  running = false;
+  shell.post({ t: "dispose" });
+  await shell.settle();
+}
+
+afterEach(close);
 
 async function open(handlers: Record<string, Handler>, size = "regular"): Promise<void> {
+  await close();
   shell = new PanelShell(handlers);
   shell.install();
   vi.resetModules();
   await import("../views/panel/runs.ts");
+  running = true;
   shell.init(size);
   await shell.settle();
   expect(shell.refused).toEqual([]);
@@ -246,6 +264,22 @@ describe("the panel", () => {
     expect(shell.all("ui-time")).toHaveLength(0);
     expect(shell.textOf(rows()[0] as Node)).not.toContain("started by you");
     expect(shell.textOf(rows()[1] as Node)).not.toContain("exit code");
+  });
+
+  it("stops its timer of a minute when the dashboard disposes it", async () => {
+    const set = vi.spyOn(globalThis, "setTimeout");
+    const clear = vi.spyOn(globalThis, "clearTimeout");
+    try {
+      await open(backend().handlers());
+      // The poller's next read, a minute after the first (READ_MS in views/panel/runs.ts).
+      const timers = set.mock.calls.flatMap(([, ms], i) => (ms === 60_000 ? [set.mock.results[i]?.value as unknown] : []));
+      expect(timers).toHaveLength(1);
+      await close();
+      expect(clear.mock.calls.map(([handle]) => handle as unknown)).toContain(timers[0]);
+    } finally {
+      set.mockRestore();
+      clear.mockRestore();
+    }
   });
 
   it("says there are no runs yet, with one button that opens the Runner tab", async () => {

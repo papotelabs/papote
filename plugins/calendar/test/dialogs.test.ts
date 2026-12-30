@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CalendarEvent } from "../views/model.ts";
 import { FakeBackend } from "./backend.ts";
 import { FakeShell, type Node } from "./fakeShell.ts";
+import "./loadTab.ts";
 
 const EVENTS: CalendarEvent[] = [{ id: "b", title: "Dentist", date: "2026-12-19", start: "09:00", end: "09:30", note: "Bring the card" }];
 
