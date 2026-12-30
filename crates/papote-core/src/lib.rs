@@ -72,6 +72,7 @@ pub mod permission_outcome;
 pub mod permission_tools;
 pub mod places;
 pub mod plugin;
+pub mod prepared_template;
 pub(crate) mod present;
 pub mod presets;
 pub mod process_owners;
