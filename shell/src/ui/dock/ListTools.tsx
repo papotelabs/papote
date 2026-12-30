@@ -1,14 +1,15 @@
-// A conversation list's tools (mockup generic/home.html, .list-tools): the search field, then the filter
-// chips with their counts (All, then one a state, any number pressed at once) and the tag picker
-// (a chip that opens the tags the conversations carry, with a check box each), then, while anything
-// is filtered, how many rows are left and Clear. The field echoes each key at once; the list
-// follows after a short pause (frontend performance principle 7). Escape empties the field; ↓ goes
-// to the list. No slot: these are the list's own controls (UI component guidelines, rule 2).
-// Home and each workspace have their own filter (`filter`): a pause still running applies to the place it was typed in.
+// A conversation list's tools (mockup generic/home.html, .list-tools): the search field while it is
+// open (the magnifying glass in the list's header, SearchToggle, opens it: listSearch.ts), then the
+// filter chips with their counts (All, then one a state, any number pressed at once) and the tag
+// picker (a chip that opens the tags the conversations carry, with a check box each), always shown,
+// then, while anything is filtered, how many rows are left and Clear. The field echoes each key at
+// once; the list follows after a short pause (frontend performance principle 7). Escape empties
+// the field, or closes it once empty; ↓ goes to the list. No slot: these are the list's own
+// controls (UI component guidelines, rule 2). Home and each workspace have their own filter (`filter`).
 
 import type { ConversationState } from "@bindings/ConversationState";
 import { cx } from "../lib/native";
-import { For, Show, onCleanup } from "solid-js";
+import { For, Show } from "solid-js";
 import {
   CONVERSATION_STATES,
   type ListFilter,
@@ -17,12 +18,10 @@ import {
 } from "../../state/conversationFilter";
 import { clt } from "../../state/conversationListStrings";
 import { SearchIcon } from "../icons";
-import { Button, Chip, TextField } from "../lib";
+import { Button, Chip, IconButton, TextField } from "../lib";
 import { MultiPicker } from "../lib/MultiPicker";
+import type { ListSearch } from "./listSearch";
 import * as L from "./look";
-
-/** How long the list waits after the last key before it filters. */
-const SEARCH_PAUSE_MS = 120;
 
 const CHIP_KEY: Record<ConversationState, "filter.needs-you" | "filter.your-turn" | "filter.working" | "filter.done" | "filter.ended"> = {
   "needs-you": "filter.needs-you",
@@ -32,9 +31,27 @@ const CHIP_KEY: Record<ConversationState, "filter.needs-you" | "filter.your-turn
   ended: "filter.ended",
 };
 
+/** The list header's magnifying glass: shows the search field, pressed while it is open. */
+export function SearchToggle(props: { search: ListSearch }) {
+  return (
+    <IconButton
+      icon="search"
+      label={clt("search.toggle")}
+      class={L.SEARCH_TOGGLE}
+      aria-expanded={props.search.open()}
+      aria-controls={props.search.open() ? props.search.fieldId : undefined}
+      data-action="toggle-conversation-search"
+      ref={props.search.buttonRef}
+      onPress={() => { props.search.toggle(); }}
+    />
+  );
+}
+
 export function ListTools(props: {
   /** The filter of the list's place (state/conversationFilter.ts's `listFilterOf`). */
   filter: ListFilter;
+  /** The search field's state and typing pause (listSearch.ts), shared with the header's SearchToggle. */
+  search: ListSearch;
   counts: StateCounts;
   /** The tags to pick among (state/conversationFilter.ts's `tagOptions`); none: no picker. */
   tags: readonly TagOption[];
@@ -44,59 +61,36 @@ export function ListTools(props: {
   /** Focuses the list's current row, for ↓ in the field. */
   onFocusList: () => void;
 }) {
-  let root: HTMLDivElement | undefined;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  /** The filter a pause waits to apply to: the one typed in, even once the place changed. */
-  let pending: ListFilter | undefined;
-  /** Applies the query a pause waits on now, to its own place. */
-  const flush = () => { clearTimeout(timer); pending?.applyQuery(pending.query()); pending = undefined; };
-  const type = (value: string) => {
-    if (pending !== props.filter) flush();
-    props.filter.setQuery(value);
-    clearTimeout(timer);
-    pending = props.filter;
-    timer = setTimeout(flush, SEARCH_PAUSE_MS);
-  };
-  /** Empties the field and filters at once, with no pause. */
-  const empty = () => {
-    flush();
-    props.filter.setQuery("");
-    props.filter.applyQuery("");
-  };
-  /** Clear: the field, the states and the tags, at once (a pending pause must not bring the query back). */
-  const clear = () => {
-    flush();
-    props.filter.clear();
-    // Clear leaves with the filters: the focus goes to the field rather than nowhere.
-    root?.querySelector<HTMLElement>('[data-part="conversation-search"]')?.focus();
-  };
-  onCleanup(flush);
   const f = () => props.filter;
+  const s = () => props.search;
   const tagChoices = () => props.tags.map((o) => ({ value: o.tag, label: clt("tags.option", { tag: o.tag, count: o.count }) }));
   return (
-    <div ref={root} class={L.LIST_TOOLS} data-part="conversation-list-tools">
-      <div class={L.LIST_SEARCH}>
-        <SearchIcon />
-        <TextField
-          type="search"
-          aria-label={clt("search.label")}
-          title={clt("search.hint")}
-          placeholder={clt("search.placeholder")}
-          value={f().query()}
-          data-part="conversation-search"
-          onInput={(v) => { type(v); }}
-          onKeyDown={(e) => {
-            if (e.key === "Escape" && f().query() !== "") {
-              e.preventDefault();
-              e.stopPropagation();
-              empty();
-            } else if (e.key === "ArrowDown") {
-              e.preventDefault();
-              props.onFocusList();
-            }
-          }}
-        />
-      </div>
+    <div class={L.LIST_TOOLS} data-part="conversation-list-tools">
+      <Show when={s().open()}>
+        <div class={L.LIST_SEARCH} id={s().fieldId}>
+          <SearchIcon />
+          <TextField
+            type="search"
+            aria-label={clt("search.label")}
+            title={clt("search.hint")}
+            placeholder={clt("search.placeholder")}
+            value={f().query()}
+            data-part="conversation-search"
+            ref={s().fieldRef}
+            onInput={(v) => { s().type(v); }}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.preventDefault();
+                e.stopPropagation();
+                s().escape();
+              } else if (e.key === "ArrowDown") {
+                e.preventDefault();
+                props.onFocusList();
+              }
+            }}
+          />
+        </div>
+      </Show>
       <fieldset class={cx(L.LIST_CHIPS, "m-0 min-inline-0 border-0 p-0")} aria-label={clt("filter.group")}>
         <Chip selected={f().states().length === 0} data-filter="all" onPress={() => { f().clearStates(); }}>
           {clt("filter.all", { count: props.counts.all })}
@@ -129,7 +123,7 @@ export function ListTools(props: {
         <div class={L.LIST_FILTERED} data-part="conversation-filtered">
           {/* The live line beside the tools (Dock.tsx's output) says it to a screen reader. */}
           <span aria-hidden="true">{clt("filter.shown", { count: props.shown, total: props.total })}</span>
-          <Button emphasis="low" label={clt("filter.clearHint")} title={clt("filter.clearHint")} data-action="clear-list-filters" onPress={clear}>
+          <Button emphasis="low" label={clt("filter.clearHint")} title={clt("filter.clearHint")} data-action="clear-list-filters" onPress={() => { s().clear(); }}>
             {clt("filter.clear")}
           </Button>
         </div>

@@ -8,6 +8,7 @@ const EN = {
   "sort.activity": "Last activity",
   "sort.created": "Created",
   "search.label": "Search conversations",
+  "search.toggle": "Search conversations",
   "search.placeholder": "Search conversations…",
   "search.hint": "Words match titles, tags, agents, models and workspaces. A * stands for any run of characters and makes a pattern for the whole title (*pill*). Fields: title:, tag:, agent:, status:",
   "filter.group": "Show",

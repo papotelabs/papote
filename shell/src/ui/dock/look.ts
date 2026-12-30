@@ -94,7 +94,9 @@ export const CROW_TAGS = "mbs-[2px] flex max-block-[1.25rem] min-inline-0 flex-w
 /** The row's state chip, words and mark, over its cost; a very narrow panel keeps the mark alone. */
 export const CROW_SIDE = "flex flex-none flex-col items-end gap-[4px] @max-[20rem]/dock:[&_.st-l]:sr-only";
 export const COST = "text-xs text-muted tabular-nums";
-/** Home's list tools (mockup: .list-tools): the search above the filter chips. */
+/** The list header's magnifying glass (ListTools.tsx's SearchToggle): pressed, as an icon toggle that is on, while the search shows. */
+export const SEARCH_TOGGLE = "aria-expanded:border-border-strong aria-expanded:bg-surface-2";
+/** Home's list tools (mockup: .list-tools): the search, while open, above the filter chips. */
 export const LIST_TOOLS = "flex flex-none flex-col gap-2 border-be border-border px-3 py-2";
 /** The search's pill (mockup: .search; Marketplace's SEARCH, smaller): it draws the frame and the focus ring, the library field inside it none. */
 export const LIST_SEARCH = cx(
