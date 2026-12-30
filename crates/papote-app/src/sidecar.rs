@@ -133,11 +133,8 @@ impl Starter for SidecarStarter {
                 return Err(failure);
             }
             StartUp::Ended => {
-                let how = exit_of(&mut child).await;
-                return Err(BootFailure::new(
-                    FailureKind::Crashed,
-                    format!("its server stopped while starting{how}."),
-                ));
+                let (code, how) = exit_of(&mut child).await;
+                return Err(ended_while_starting(cfg!(windows), code, &how));
             }
         };
         // Nothing more is expected on stdout; drain it so a stray print never blocks the server.
@@ -195,14 +192,38 @@ async fn copy_lines<R: tokio::io::AsyncRead + Unpin>(source: R, log: Option<LogF
     }
 }
 
-/// ` (exit code: 1)` once the child has exited (or does within a moment), else kills it and
-/// says nothing.
-async fn exit_of(child: &mut Supervised) -> String {
+/// Windows' `STATUS_DLL_NOT_FOUND` as an exit code: the loader found no DLL the program imports
+/// (`VCRUNTIME140.dll` on a Windows without the Visual C++ Redistributable), so it never ran.
+const STATUS_DLL_NOT_FOUND: i32 = 0xC000_0135_u32 as i32;
+
+/// The failure of a server that ended before its ready line. `windows`: the app runs on
+/// Windows, the only OS whose exit `code` can be [`STATUS_DLL_NOT_FOUND`]: a missing component,
+/// which starting again does not fix. `how` is its status as [`exit_of`] says it.
+fn ended_while_starting(windows: bool, code: Option<i32>, how: &str) -> BootFailure {
+    if windows && code == Some(STATUS_DLL_NOT_FOUND) {
+        return BootFailure::new(
+            FailureKind::MissingComponent,
+            format!(
+                "a Windows component its server needs is missing{how}. Install Microsoft's \
+                 Visual C++ Redistributable (x64) from \
+                 https://aka.ms/vs/17/release/vc_redist.x64.exe, then press Try again."
+            ),
+        );
+    }
+    BootFailure::new(
+        FailureKind::Crashed,
+        format!("its server stopped while starting{how}."),
+    )
+}
+
+/// Once the child has exited (or does within a moment): its exit code and ` (exit code: 1)`;
+/// else kills it and gives neither.
+async fn exit_of(child: &mut Supervised) -> (Option<i32>, String) {
     match tokio::time::timeout(Duration::from_secs(2), child.wait()).await {
-        Ok(Ok(status)) => format!(" ({status})"),
+        Ok(Ok(status)) => (status.code(), format!(" ({status})")),
         _ => {
             let _ = child.kill().await;
-            String::new()
+            (None, String::new())
         }
     }
 }
@@ -253,6 +274,47 @@ mod tests {
                 .unwrap()
                 .to_string_lossy()
                 .starts_with("papote-server")
+        );
+    }
+
+    #[test]
+    fn a_missing_dll_on_windows_says_what_to_install_and_is_permanent() {
+        let failure =
+            ended_while_starting(true, Some(STATUS_DLL_NOT_FOUND), " (exit code: 0xc0000135)");
+        assert_eq!(failure.kind, FailureKind::MissingComponent);
+        assert!(failure.kind.permanent());
+        assert!(failure.reason.starts_with(
+            "a Windows component its server needs is missing (exit code: 0xc0000135). Install"
+        ));
+        assert!(failure.reason.contains("vc_redist.x64.exe"));
+        assert!(failure.reason.ends_with("then press Try again."));
+    }
+
+    #[test]
+    fn other_ends_while_starting_are_still_crashes() {
+        let crashed = |windows, code, how| {
+            let failure = ended_while_starting(windows, code, how);
+            assert_eq!(failure.kind, FailureKind::Crashed);
+            assert!(!failure.kind.permanent());
+            failure.reason
+        };
+        assert_eq!(
+            crashed(true, Some(1), " (exit code: 1)"),
+            "its server stopped while starting (exit code: 1)."
+        );
+        assert_eq!(
+            crashed(true, Some(101), " (exit code: 101)"),
+            "its server stopped while starting (exit code: 101)."
+        );
+        assert_eq!(
+            crashed(true, None, ""),
+            "its server stopped while starting."
+        );
+        // Only Windows' loader ends a program with this code.
+        crashed(
+            false,
+            Some(STATUS_DLL_NOT_FOUND),
+            " (exit status: -1073741515)",
         );
     }
 

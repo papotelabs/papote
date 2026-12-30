@@ -10,7 +10,8 @@
 // archive (<cargo target folder>/rtk/<version>/) is checked again on every run. Nothing is taken from PATH.
 // `--optional` (the dev build) turns a failure, offline say, into a warning: the server then
 // shows command output raw and says rtk is unavailable. The release build runs without it, so
-// an installer is never made without rtk.
+// an installer is never made without rtk. On Windows it also puts Microsoft's vcruntime140.dll,
+// which rtk.exe needs, beside it (tools/release-common/vcruntime.mjs).
 //
 // To change the version: set `version` and `release` in pin.json, take each asset's SHA-256
 // from the release's checksums.txt (or GitHub's asset digest) and check that both agree, then
@@ -26,6 +27,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { cargoTargetDir } from "../cargo-target-dir.mjs";
+import { VCRUNTIME, findVcRuntime, programFolders } from "../release-common/vcruntime.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, "..", "..");
@@ -69,6 +71,8 @@ async function place(out, cache) {
     if (exe === "") chmodSync(dest, 0o755);
     const licence = findFile(unpacked, "LICENSE");
     if (licence) copyIfChanged(licence, join(out, "rtk-LICENSE.txt"));
+    // rtk.exe imports the Visual C++ runtime, which a fresh Windows lacks: the installer brings it.
+    if (exe !== "" && profile === "release") copyIfChanged(findVcRuntime(programFolders(process.env)), join(out, VCRUNTIME));
     checkVersion(dest);
     console.log(`fetch-rtk: rtk ${pin.version} at ${dest}`);
   } finally {

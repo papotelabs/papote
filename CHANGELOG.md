@@ -6,6 +6,11 @@ Plugins keep their own release notes in their folders (for example `plugins/file
 
 ## [Unreleased]
 
+### Fixed
+
+- Papote starts on a freshly installed Windows. 0.2.0 needed the Microsoft Visual C++ runtime, which Windows does not include, and stopped with "its server stopped while starting (exit code: 0xc0000135)" on a computer where no other program had installed it. If you have that message, download and install this version over the old one.
+- When a Windows component Papote needs is missing, it says so, with what to do, instead of trying again and showing a code.
+
 ## [0.2.0] - 2026-12-29
 
 ### Added

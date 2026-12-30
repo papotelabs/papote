@@ -135,6 +135,7 @@ fn permanent_failures_are_those_a_restart_cannot_fix() {
     assert!(FailureKind::PortInUse.permanent());
     assert!(FailureKind::ApiMismatch.permanent());
     assert!(FailureKind::MissingServer.permanent());
+    assert!(FailureKind::MissingComponent.permanent());
     assert!(!FailureKind::Crashed.permanent());
     assert!(!FailureKind::TimedOut.permanent());
     assert!(!FailureKind::Other.permanent());
