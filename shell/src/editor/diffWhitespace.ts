@@ -37,12 +37,28 @@ const LAST = 0xffff - SURROGATES;
 
 const letter = (id: number): string => String.fromCodePoint(id + FIRST + (id + FIRST >= 0xd800 ? SURROGATES : 0));
 
+/** How long marking the changed words of the runs may take in all, on the UI thread: the runs left over stay whole lines. */
+export const WORDS_BUDGET_MS = 500;
+
 /**
- * The changes between `a` and `b` as lines compare under `mode`, in the texts' own positions (each
- * a run of whole lines). More different lines than there are characters to stand for them: the
- * library's own diff, with whitespace counting.
+ * The differences inside one changed run of whole lines (`run`), in the texts' own positions: what
+ * marks the changed words inside the changed lines, as the library's diff does when whitespace
+ * counts. A run with lines on one side only is the change itself.
  */
-export function whitespaceChanges(a: string, b: string, mode: DiffWhitespace): readonly Change[] {
+function wordsOf(a: string, b: string, run: Change): Change[] {
+  if (run.fromA === run.toA || run.fromB === run.toB) return [run];
+  const inner = diff(a.slice(run.fromA, run.toA), b.slice(run.fromB, run.toB), DIFF_CONFIG);
+  return inner.length === 0 ? [run] : inner.map((c) => new Change(run.fromA + c.fromA, run.fromA + c.toA, run.fromB + c.fromB, run.fromB + c.toB));
+}
+
+/**
+ * The changes between `a` and `b` as lines compare under `mode`, in the texts' own positions: the
+ * runs of lines that differ, each narrowed to what differs inside it (so a changed line shows its
+ * changed words, and no change reaches a line that is equal under `mode`). More different lines
+ * than there are characters to stand for them: the library's own diff, with whitespace counting.
+ * `now` is the clock the words' time budget is read from.
+ */
+export function whitespaceChanges(a: string, b: string, mode: DiffWhitespace, now: () => number = () => performance.now()): readonly Change[] {
   const sa = lineStarts(a);
   const sb = lineStarts(b);
   const ids = new Map<string, string>();
@@ -63,7 +79,9 @@ export function whitespaceChanges(a: string, b: string, mode: DiffWhitespace): r
   const ea = encode(a, sa);
   const eb = ea === null ? null : encode(b, sb);
   if (ea === null || eb === null) return diff(a, b, DIFF_CONFIG);
-  return diff(ea, eb, DIFF_CONFIG).map((c) => new Change(sa[c.fromA] ?? a.length, sa[c.toA] ?? a.length, sb[c.fromB] ?? b.length, sb[c.toB] ?? b.length));
+  const runs = diff(ea, eb, DIFF_CONFIG).map((c) => new Change(sa[c.fromA] ?? a.length, sa[c.toA] ?? a.length, sb[c.fromB] ?? b.length, sb[c.toB] ?? b.length));
+  const started = now();
+  return runs.flatMap((run) => (now() - started > WORDS_BUDGET_MS ? [run] : wordsOf(a, b, run)));
 }
 
 /** The `override` for `DiffConfig`, or undefined when whitespace counts (the library's own diff). */

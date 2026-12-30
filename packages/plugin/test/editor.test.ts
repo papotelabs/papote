@@ -1,5 +1,6 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { CODE_EDITOR_COMMANDS, COMPONENTS, DIFF_COMMANDS, EDITOR_PLACED_SLOTS, EDITOR_PUSHED_SLOTS, EDITOR_SLOT_NAMES, SYMBOL_KINDS, type EditorExtendParams, type EditorOpenResult, type EditorOptions, type EditorReadOnlyReason, type EditorReadResult, type FileEdit, type HighlightItem, type LineCol, type SymbolItem, type SymbolKind, type WorkspaceSymbol } from "../src/index";
+import type { DiffProps } from "../src/diff";
 import type { WorkerMessage } from "../src/protocol";
 import { createView, type Port } from "../src/view/view";
 
@@ -165,9 +166,26 @@ describe("the symbols", () => {
 });
 
 describe("ui-diff", () => {
-  it("takes two sides, a layout and a mode; sends hunks, hunk, error and the IDE layer's navigate, references and action", () => {
-    expect(COMPONENTS["ui-diff"]).toEqual({ props: ["path", "language", "layout", "a", "b", "mode", "whitespace"], events: ["hunks", "hunk", "error", "navigate", "references", "action", "edits"], children: false });
+  it("takes two sides, a layout and a mode; sends hunks, current, hunk, error and the IDE layer's navigate, references and action", () => {
+    expect(COMPONENTS["ui-diff"]).toEqual({ props: ["path", "language", "layout", "a", "b", "mode", "whitespace", "wrap", "controls", "fill"], events: ["hunks", "current", "hunk", "error", "navigate", "references", "action", "edits"], children: false });
     expect(DIFF_COMMANDS).toEqual(["next-hunk", "previous-hunk", "use-all"]);
+  });
+
+  it("lets a view turn wrapping off, draw the controls itself from `current`, and fill its parent", () => {
+    const { port } = fakePort();
+    const v = createView(port);
+    const diff = v.el("ui-diff", {
+      path: "src/a.rs",
+      a: { label: "HEAD", source: "side", args: { path: "src/a.rs", ref: "head" } },
+      b: { label: "Working copy", source: "side", args: { path: "src/a.rs", ref: "worktree" } },
+      wrap: false,
+      controls: false,
+      fill: true,
+    }, [], {
+      current: (p) => { expectTypeOf(p).toEqualTypeOf<{ index: number; count: number }>(); },
+    });
+    expect(diff.props).toMatchObject({ wrap: false, controls: false, fill: true });
+    expectTypeOf<DiffProps["wrap"]>().toEqualTypeOf<boolean | undefined>();
   });
 
   it("gives the working-copy side the IDE layer: extensions and file, and the editor's navigate and references events", () => {

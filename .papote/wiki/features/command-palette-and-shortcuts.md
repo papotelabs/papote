@@ -39,3 +39,11 @@ A new text keeps the list on screen until every kind asked has answered, or 500 
 - Shortcuts belong to the person: kept on this computer, the same in every workspace, never in a workspace's files, and only what differs from the defaults is kept.
 - A few core keys are reserved and shown locked. An override for a command that is gone (its plugin removed) is kept and shown dimmed.
 - A plugin command marked global can have a system-wide key in the desktop app.
+
+## Keys and focus
+
+A plugin's `shell.command` with `keys` and a `scope` runs while the focus is in an element of that scope; a view marks one with the `scope` prop (the Git Review's pane and tab use `git.review`). These rules let a single-key command (`v`, `j`, `/`) work without stealing typing:
+
+- **Typing never runs a single key.** In a text field, a select or editable text, only keys with Mod, Ctrl or Alt run a command. Read-only text is not typing for a character key: a single key still runs while the person selects text in a read-only editor or diff, but the arrows, Enter and Delete stay the text's. A diff being resolved counts as typing whatever the key ([typing.ts](file:shell/src/keys/typing.ts)).
+- **Focus on nothing.** When a view redraws the element the person had focused, the focus falls to the page. A character key then goes to the scope the person last focused or pressed in, while an element of it is still drawn and seen on the same tab, else to the scope of the main tab's view. Other keys (Delete, Enter, F2, the arrows) never fall back, nor do the `editor`, `list` and `palette` scopes ([lastScope.ts](file:shell/src/keys/lastScope.ts)).
+- **A command may move the focus.** For one second after the person's key ran a plugin's command, that plugin's views in the tab and its panes may move the focus (the Review's `/` pressed in the tab focuses the pane's filter), unless the person moved to a text field since. Otherwise a view moves the focus only from inside itself, from nothing, or within a second of the person's key or click in it ([focusGate.ts](file:shell/src/ui/lib/focusGate.ts)).

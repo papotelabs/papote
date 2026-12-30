@@ -92,12 +92,39 @@ export interface DiffProps {
    * hunk, no count. In `resolve` mode a hunk's Use a / Use b still copies the lines whole.
    */
   whitespace?: DiffWhitespace;
+  /**
+   * `true` when left out: a line longer than its column wraps, in both layouts, and in `split` the
+   * two sides stay level (the line after a wrapped one starts at the same height on both).
+   * `false`: lines are not wrapped and each side scrolls sideways.
+   */
+  wrap?: boolean;
+  /**
+   * `true` when left out: the component draws its own rows above the text, the sides' labels
+   * (`split`) or legend (`inline`) and the bar "Change 2 of 3" with Previous and Next. `false`
+   * hides both rows, for a view that draws them itself from the event `current` and the commands
+   * `next-hunk` and `previous-hunk`; F7 and Shift F7 still move. Ignored in `resolve` mode, whose
+   * bar holds **Use a** and **Use b**.
+   */
+  controls?: boolean;
+  /**
+   * `false` when left out: a bordered box 70 % of the window high (growing into a page that
+   * fills). `true`: no border, and the diff takes the height its parent gives it, which must be a
+   * column with a bounded height (a `ui-stack` of a page that fills, a splitter's pane). Either
+   * way the text scrolls inside the diff, which draws only the lines in view.
+   */
+  fill?: boolean;
 }
 
 /** The events of `ui-diff`. */
 export interface DiffEvents {
   /** The hunks shown, after the first diff and whenever their number changes. */
   hunks: { count: number };
+  /**
+   * Where the person is among the changes: `index` from 0 in b's order (-1: on none yet) and their
+   * `count`. Sent after the first diff and whenever either changes (Previous, Next, a click on the
+   * change map, the cursor moved into another change, a hunk settled), whatever `controls` is.
+   */
+  current: { index: number; count: number };
   /** A hunk settled by the person in `resolve` mode: `index` from 0, in b's order. */
   hunk: { index: number; action: "use-a" | "use-b" };
   /**

@@ -16,6 +16,7 @@ import type { DiffWhitespace } from "@papote/plugin";
 import { codeSurface, navigationEntries, type IdeLayer } from "./codeSurface";
 import { chunkEdits, hunkAt, type DiffSideName } from "./diffChunks";
 import { addCollapse } from "./diffCollapse";
+import { levelSides } from "./diffLevel";
 import { diffTheme } from "./diffLook";
 import { diffMarks, hunkLines, type DiffMark } from "./diffMap";
 import { DIFF_CONFIG, whitespaceOverride } from "./diffWhitespace";
@@ -52,6 +53,8 @@ export interface DiffSetup {
   onView?: (side: DiffSideName, view: EditorView) => void;
   /** Which lines count as equal; `all` (or none): every difference counts. */
   whitespace?: DiffWhitespace;
+  /** Long lines wrap (the default); false: each side scrolls sideways. */
+  wrap?: boolean;
   /** Keys of the diff itself (next and previous change), in both editors. */
   keys: KeyBinding[];
   /** The labels, for the editors' accessible names. */
@@ -92,6 +95,7 @@ function editorExtensions(s: DiffSetup, side: DiffSideName, editable: boolean, d
     lineNumbers(),
     codeSurface({ language: s.language, ide: s.ide?.[side] ?? null }),
     diffTheme,
+    s.wrap === false ? [] : EditorView.lineWrapping,
     keymap.of(s.keys),
     EditorView.contentAttributes.of({ "aria-label": label }),
     EditorState.readOnly.of(!editable),
@@ -144,6 +148,9 @@ export function createDiffEditors(s: DiffSetup): DiffEditors {
     });
     a = merge.a;
     b = merge.b;
+    // The same text width on both sides (equal lines wrap alike, the fold bars are as high), and
+    // the sides levelled again whenever a height changes.
+    levelSides(merge);
   } else {
     b = new EditorView({
       parent: s.host,
@@ -224,6 +231,9 @@ export function createDiffEditors(s: DiffSetup): DiffEditors {
       if (!c) return;
       const target = c.fromB === c.endB && a ? a : b;
       const pos = target === b ? c.fromB : c.fromA;
+      // A removal is shown on side a, which holds its lines; b's cursor goes to the same hunk, since
+      // the hunk at hand is read from it (cursorHunk).
+      if (target !== b) b.dispatch({ selection: { anchor: Math.min(c.fromB, b.state.doc.length) } });
       target.dispatch({ selection: { anchor: Math.min(pos, target.state.doc.length) }, effects: EditorView.scrollIntoView(Math.min(pos, target.state.doc.length), { y: "center" }) });
       focus(target);
     },
