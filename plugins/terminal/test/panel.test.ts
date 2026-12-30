@@ -227,7 +227,6 @@ describe("the Terminals panel", () => {
       b.handlers = () => ({ ...handlers(), list_sessions: () => { if (fail) throw new Error("refused"); return { sessions: b.sessions }; } });
     });
     // A toast with the reason and a muted "not loaded" with Retry, never a failure drawn in the layout.
-    expect(shell.all("ui-error-state")).toHaveLength(0);
     expect(shell.sent("toast").filter((m) => m.tone === "danger").map((m) => String(m.text)).join("\n")).toContain("refused");
     expect(shell.one("ui-empty").props.title).toBe("Sessions not loaded");
     const retry = shell.one("ui-button");
@@ -239,7 +238,6 @@ describe("the Terminals panel", () => {
       const handlers = b.handlers.bind(b);
       b.handlers = () => ({ ...handlers(), list_sessions: () => ({ nothing: true }) as unknown as { sessions: Row[] } });
     });
-    expect(shell.all("ui-error-state")).toHaveLength(0);
     expect(shell.sent("toast").map((m) => String(m.text)).join("\n")).toContain("could not be read");
     expect(shell.one("ui-empty").props.title).toBe("Sessions not loaded");
   });

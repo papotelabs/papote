@@ -30,7 +30,7 @@ const rows = (): string[] => shell.one("ui-table", { label: "Mailboxes" }).child
 const hrefs = (): string[] => shell.all("ui-link").map((l) => String(l.props.href));
 const toasts = () => shell.sent("toast") as unknown as { id: string; text: string; tone?: string; action?: { label: string } }[];
 /** A failure drawn in the layout, which the tab never does. */
-const reds = () => [...shell.all("ui-error-state"), ...shell.all("ui-text", { tone: "danger" }), ...shell.all("ui-callout", { tone: "danger" })];
+const reds = () => [...shell.all("ui-text", { tone: "danger" }), ...shell.all("ui-callout", { tone: "danger" })];
 const press = async (key: string) => {
   shell.event(shell.one("ui-page-toolbar"), "press", { key });
   await shell.settle();

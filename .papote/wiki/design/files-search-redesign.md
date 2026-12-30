@@ -34,7 +34,7 @@ The person looks for text across the workspace, usually from a narrow left side 
 | No result | `ui-empty` "No match for “…”". It names what narrowed the search (filters, Match case) and offers buttons to undo each one ("Search all files", "Turn off Match case"). |
 | Invalid regular expression | The field's `error`, tied to the field: "Not a valid regular expression", with the reason, and a "Search as plain text" button. The last good results stay, dimmed. |
 | Too many results | A warning `ui-callout`: "Only the first N files are listed; M more files match." (from `moreFiles`), with "Add a filter". When the answer is `partial` (it stopped at its time limit): "The search stopped before the end; narrow it to see every match." |
-| Search failed (other) | `ui-error-state` with the reason and Retry. |
+| Search failed (other) | A danger toast with the reason and Retry; the results' place says "Search results not loaded", with Retry. |
 
 ## Slice 1: view only (no backend or shell change)
 

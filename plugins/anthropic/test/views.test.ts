@@ -73,7 +73,7 @@ async function readingOf(view: "anthropic" | "panel"): Promise<unknown[]> {
   await warm.settle();
 }
 
-const errors = (): string => [...shell.all("ui-error-state").map((n) => String(n.props.title)), ...shell.sent("toast").filter((m) => m.tone === "danger").map((m) => String(m.text))].join("\n");
+const errors = (): string => [...shell.sent("toast").filter((m) => m.tone === "danger").map((m) => String(m.text))].join("\n");
 const failing = (message: string): Handler => () => { throw new Error(message); };
 
 afterEach(() => vi.clearAllTimers());
@@ -222,7 +222,6 @@ describe("the Anthropic API panel", () => {
     await start("panel", backend({ "status.read": failing("timed out") }), { columns: 1 });
     expect(errors()).toBe("Could not read the API's status: timed out.");
     expect(shell.byText("ui-text", "API status not loaded").props).toEqual({ emphasis: "low", size: "small" });
-    expect(shell.all("ui-error-state")).toEqual([]);
   });
 
   it("names the rate limits in the sentence that stands in their place, at any width", async () => {
@@ -270,7 +269,6 @@ describe("the Anthropic API panel", () => {
     expect(errors()).toContain("Could not reach the Anthropic API: offline");
     expect(shell.text()).toContain("All systems operational");
     expect(shell.byText("ui-text", "Provider state not loaded").props).toEqual({ emphasis: "low", size: "small" });
-    expect(shell.all("ui-error-state")).toEqual([]);
   });
 
   it("names what is read while it loads, once", async () => {

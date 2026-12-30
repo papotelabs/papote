@@ -6,7 +6,7 @@
 // `files.search`, so the same skips (decision 12): excluded, .gitignored and binary files are not
 // searched. Replace is not built.
 
-import { el, insert, remove, send, setProp, virtualRows, type ElementNode, type VirtualRows, type MutationRecord } from "@papote/plugin/view";
+import { el, fail, insert, remove, send, setProp, virtualRows, type ElementNode, type VirtualRows, type MutationRecord } from "@papote/plugin/view";
 import { isSearchFile, isSearchRun } from "../shared/types.ts";
 import { SIDE_TOP } from "./inset.ts";
 import { ReferenceResults, readReferences, type ReferenceRow } from "./referencesModel.ts";
@@ -391,6 +391,8 @@ export class SearchSide {
       this.regexError = null;
       this.results.set([]);
       this.outcome = { kind: "failed", reason: why };
+      const s = this.strings();
+      fail(s.t("searchFailedToast", { reason: why }), { id: "files-search", action: { label: s.t("searchRetry"), run: () => void this.run() } });
     } else {
       this.regexError = bad;
     }

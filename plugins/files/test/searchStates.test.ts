@@ -29,7 +29,6 @@ describe("a regular expression the backend refuses", () => {
     expect(field().props.error).toBe(s.t("regexInvalid", { reason: "unclosed group" }));
     expect(rows()).toEqual(["main.rs", "README.md"]);
     expect(row("README.md").props.dim).toBe(true);
-    expect(shell.all("ui-error-state")).toEqual([]);
     await press(textButton(s.t("searchPlain")));
     expect(runs().at(-1)).toEqual({ query: "(", regex: false, caseSensitive: false });
     expect(pressed()).toEqual([["case", false], ["regex", false]]);
@@ -41,7 +40,7 @@ describe("a regular expression the backend refuses", () => {
     answerWith(() => Promise.reject(new Error("invalid regex: odd")));
     await enter("x");
     expect(field().props.error ?? null).toBeNull();
-    expect(shell.find("ui-error-state").props.title).toBe(s.t("searchFailedTitle"));
+    expect(shell.find("ui-empty").props.title).toBe(s.t("searchNotLoaded"));
   });
 });
 
@@ -87,24 +86,28 @@ describe("a search that does not list everything", () => {
 });
 
 describe("a failed search", () => {
-  it("says why, and Try again searches again", async () => {
+  const toasts = () => shell.sent("toast").filter((m) => m.tone === "danger").map((m) => String(m.text));
+
+  it("says why in a toast, the results' place says not loaded, and Retry searches again", async () => {
     answerWith(() => Promise.reject(new Error("disk on fire")));
     await enter("x");
-    const failed = shell.find("ui-error-state");
-    expect(failed.props).toMatchObject({ title: s.t("searchFailedTitle"), retryLabel: s.t("searchRetry") });
-    expect(String(failed.props.text)).toContain("disk on fire");
+    expect(toasts()).toHaveLength(1);
+    expect(toasts()[0]).toMatch(/^The search failed: .*disk on fire/);
+    const empty = shell.find("ui-empty");
+    expect(empty.props.title).toBe(s.t("searchNotLoaded"));
     expect(rows()).toEqual([]);
     answerWith(() => ({ files: [{ path: "a.rs", count: 1 }], matches: 1 }));
-    await press(failed, "retry", null);
+    await press(textButton(s.t("searchRetry")));
     expect(runs()).toHaveLength(2);
     expect(rows()).toEqual(["a.rs"]);
-    expect(shell.all("ui-error-state")).toEqual([]);
+    expect(shell.all("ui-empty")).toEqual([]);
   });
 
   it("drops an answer that is not one", async () => {
     answerWith(() => ({ nope: true }));
     await enter("x");
-    expect(shell.find("ui-error-state").props.text).toBe("the backend answered something else");
+    expect(toasts().join("\n")).toContain("the backend answered something else");
+    expect(shell.find("ui-empty").props.title).toBe(s.t("searchNotLoaded"));
   });
 
   it("says when a file's lines could not be listed, and closes it", async () => {

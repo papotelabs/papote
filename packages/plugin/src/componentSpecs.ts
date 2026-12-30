@@ -165,7 +165,6 @@ export const COMPONENTS = {
   "ui-empty": { props: ["title", "text", "icon", "compact"], events: [], children: true },
   "ui-avatar": { props: ["name", "label", "shape", "size"], events: [], children: false },
   "ui-callout": { props: ["tone", "title", "icon", "dismissible", "details", "detailsOpen", "dismissLabel", "detailsLabel", "hideDetailsLabel"], events: ["dismiss", "toggle"], children: true },
-  "ui-error-state": { props: ["title", "text", "icon", "retryLabel"], events: ["retry"], children: true },
   "ui-confirm": { props: ["open", "title", "text", "confirmLabel", "cancelLabel", "tone", "busy"], events: ["confirm", "close"], children: true },
   "ui-form-dialog": { props: ["open", "title", "size", "error", "cause", "submitLabel", "cancelLabel", "tone", "busy", "submitDisabled"], events: ["submit", "close"], children: true },
   "ui-disclosure": { props: ["label", "open", "icon", "detail"], events: ["toggle"], children: true },

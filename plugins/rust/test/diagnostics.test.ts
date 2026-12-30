@@ -151,7 +151,6 @@ describe("the panel", () => {
     expect(shell.one("ui-status").props.state).toBe("warning");
     expect(pieces(shell.find("ui-text", (n) => shell.textOf(n).startsWith("Install it")))).toEqual(["Install it with ", "ui-code:rustup component add rust-analyzer", ", then press Retry."]);
     expect(shell.byText("ui-link", "Settings › Plugins › Rust").props.href).toBe("/settings/plugins/plugin/rust?ws=dev#plugin-grants");
-    expect(shell.all("ui-error-state")).toEqual([]);
     await press(shell.byText("ui-button", "Retry"));
     expect(shell.one("ui-status").props.state).toBe("succeeded");
   });
@@ -162,7 +161,6 @@ describe("the panel", () => {
     await open(handlers(() => answer({ state: "failed", reason }), () => { starts += 1; return answer({ state: "failed", reason: "still no Cargo.toml" }); }));
     expect(shell.one("ui-empty").props).toEqual({ title: "rust-analyzer did not start", icon: "triangle-alert", compact: true });
     expect(shell.text()).toContain("This workspace has no Cargo.toml at its top.");
-    expect(shell.all("ui-error-state")).toEqual([]);
     await press(shell.byText("ui-button", "Retry"));
     expect(starts).toBe(1);
     expect(shell.text()).toContain("still no Cargo.toml.");
@@ -184,7 +182,6 @@ describe("the panel", () => {
     await open(handlers(() => { if (fail) throw fail; return answer(); }));
     expect(told()).toEqual(["The diagnostics could not be read: the plugin stopped."]);
     expect(shell.one("ui-empty").props).toEqual({ title: "Diagnostics not loaded", compact: true });
-    expect(shell.all("ui-error-state")).toEqual([]);
     // Asked for by the person: the same failure is told again.
     await press(shell.byText("ui-button", "Retry"));
     expect(told()).toHaveLength(2);
