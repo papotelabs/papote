@@ -115,7 +115,9 @@ impl Qa {
     /// one that expired without being begun ([`began`]) takes no slot of the begun ones: the
     /// newest `keepRuns` of those are kept apart. A running run is never deleted, nor one whose
     /// agent may still come back to it ([`resumable`]), nor the first run of a finding a kept run
-    /// met again (`knownFindingIds`): the finding and its evidence live in that run.
+    /// met again (`knownFindingIds`): the finding and its evidence live in that run. Nor is the
+    /// newest begun run of a scenario (what `last_run` answers), nor a run that first found a
+    /// finding still open: several batches at once begin more than `keepRuns` runs in minutes.
     ///
     /// findings.json is read only when some run may go, and nothing goes when it cannot be read.
     /// The folders go first, and only the findings of those that went after: a folder that cannot
@@ -132,10 +134,25 @@ impl Qa {
             .filter(|r| !active(r) && !resumable(r, now))
             .map(|r| str_of(r, "id"))
             .collect();
+        // The newest begun run of each scenario stays: last_run answers it.
+        let mut seen: Vec<&str> = Vec::new();
+        for run in runs.iter().filter(|r| began(r)) {
+            let scenario = str_of(run, "scenario");
+            if !seen.contains(&scenario) {
+                seen.push(scenario);
+                old.retain(|id| *id != str_of(run, "id"));
+            }
+        }
         if old.is_empty() {
             return Ok(());
         }
         let mut findings = self.store.findings()?;
+        // A run that first found a finding still open (new, fixing) stays with it.
+        old.retain(|id| {
+            !findings.iter().any(|f| {
+                str_of(f, "runId") == *id && matches!(str_of(f, "state"), "new" | "fixing")
+            })
+        });
         spare_first_runs(&runs, &findings, &mut old);
         let mut failed = Ok(());
         old.retain(|id| match self.store.remove_run(id) {

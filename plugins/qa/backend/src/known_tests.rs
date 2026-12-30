@@ -159,6 +159,8 @@ fn the_first_run_of_a_known_finding_is_kept_while_a_kept_run_met_it() {
     assert!(f.qa_dir().join("runs").join(&first).join("a.png").exists());
     assert_eq!(titles(&f.result("findings", json!({}))), ["Save crashes"]);
     end(&mut f, &third);
+    // Once fixed, the finding no longer holds its run either.
+    f.result("markFixed", json!({ "id": "f_1" }));
     f.begin();
     for run in [&first, &second] {
         assert!(!f.qa_dir().join("runs").join(run).exists(), "{run}");
