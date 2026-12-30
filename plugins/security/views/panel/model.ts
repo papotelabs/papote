@@ -4,7 +4,7 @@
 // the repository as it is now, the links. Never a finding: the answer holds counts and states only.
 
 import { isObject, workspaceLink, type StatusState, type Tone } from "@papote/plugin/view";
-import { SECTIONS, type Section } from "../model.ts";
+import { ALL, SECTIONS, claimsZero, type Section } from "../model.ts";
 import type { PanelKey } from "./strings.ts";
 
 export type Severity = "critical" | "high" | "medium" | "low";
@@ -57,7 +57,8 @@ export function asSummary(v: unknown): Summary | null {
     .filter((s) => typeof s.id === "string" && typeof s.label === "string" && typeof s.state === "string")
     .map((s): ScanLine => ({ id: s.id as string, label: s.label as string, on: s.on === true, state: s.state as string, fresh: typeof s.fresh === "boolean" ? s.fresh : null }));
   const c = isObject(v.checks) ? v.checks.state : undefined;
-  const checks = CHECKS.find((x) => x === c) ?? "done";
+  // A state the panel does not know (or none) is no read: never "done", which would say "No open findings".
+  const checks = CHECKS.find((x) => x === c) ?? "notRun";
   const i = isObject(v.image) ? v.image.state : undefined;
   const image = i === "building" || i === "failed" ? i : null;
   return { sections, scans, checks, image, truncated: v.truncated === true };
@@ -134,6 +135,14 @@ export function checksLine(summary: Summary): Pick<NotLooked, "word" | "state"> 
 /** Whether any scanner is on. */
 export function anyOn(summary: Summary): boolean {
   return summary.scans.some((s) => s.on);
+}
+
+/**
+ * Whether "No open findings" may be said: the tab's one rule (`claimsZero`, ../model.ts) for All
+ * scanners: the leak checks done, and every scanner that is on done at the current commit.
+ */
+export function allRead(summary: Summary): boolean {
+  return claimsZero({ checks: { state: summary.checks }, scans: summary.scans }, ALL);
 }
 
 /** The Security tab. It has no section in its address, so every section opens the tab itself. */

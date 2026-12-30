@@ -45,8 +45,7 @@ pub fn findings(cx: &mut Cx, params: &Value) -> Result<Value, String> {
     let wanted: Vec<Scanner> = arguments.start.iter().map(|id| scanner_named(id)).collect::<Result<_, _>>()?;
     let (repo, store) = open(cx)?;
 
-    let first = !cx.checks.has_run() && !cx.checks.is_busy() && !cx.checks.interrupted(&store);
-    if arguments.refresh || first {
+    if arguments.refresh || cx.checks.untouched(&store) {
         cx.checks.request(history_wanted(cx.settings));
     }
     let mut notes = Vec::new();
@@ -66,10 +65,7 @@ pub fn findings(cx: &mut Cx, params: &Value) -> Result<Value, String> {
     }
 
     let report = cx.checks.report(cx.root, &repo, cx.settings);
-    let checks = cx.checks.status(cx.root, &repo, &store);
-    let mut answer = tools::answer(cx, &repo, &store, report, notes, &ScanArguments::every())?;
-    answer["checks"] = checks;
-    Ok(answer)
+    tools::answer(cx, &repo, &store, report, notes, &ScanArguments::every())
 }
 
 /// The scanners' and the checks' states only: what the tab polls while something runs.

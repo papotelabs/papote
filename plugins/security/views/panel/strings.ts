@@ -31,6 +31,8 @@ const EN = {
   failedText: "The Security tab says why; Scan again there runs them again.",
   interruptedTitle: "The leak checks were cut short",
   interruptedText: "The plugin was restarted while they ran: Scan again in the Security tab reads the repository.",
+  notAllLookedTitle: "Nothing open so far",
+  notAllLookedText: "Some scanners that are on have not read the repository as it is now: what they would find is not counted.",
   truncated: "Some findings past a check's limit were left out.",
   notLookedLabel: "Not looked at the repository as it is now",
   notLookedTitle: "Not looked at the current commit",

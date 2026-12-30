@@ -15,8 +15,8 @@ use crate::allowlist;
 use crate::checks::{Checks, history_wanted};
 use crate::git::{Git, Repo, open_repo};
 use crate::history;
+use crate::inspection::Inspection;
 use crate::jobs::{self, Jobs, KeptState, Scope};
-use crate::leaks;
 use crate::report::{By, Issue, IssueKind, Report};
 use crate::scanner::Scanner;
 use crate::setup;
@@ -58,7 +58,7 @@ pub fn tools() -> Value {
     json!([
         {
             "name": "scan",
-            "description": "What in the workspace's repository could leak a secret or be attacked, as the Security tab shows it. Each finding has an `id`, a `kind` (committed, unignored, token, staged, uncommitted, history, remote, credentialStore, literal, secret, dependency, code, misconfiguration, imageVulnerability), its `path` from the repository's top, its `line` or `commit`, what it is, `foundBy`, a `severity` where there is one, and `accepted` with the reason when it was marked safe. A secret's value is never given: read the line yourself, and never repeat the value. `notes` say what could not be checked. `image`, when present, says the scanners image is being built (the scans wait on it) or that its last build failed. `scans` says, per scanner, whether it is on, how it would run, its job and its last result (fresh or out of date): a scanner that is off, not run, running or out of date has not looked at the current repository. This only reads what the last scans found; pass a scanner's id in `start` to run it, then call `scan` again later. The answer can be long: pass `open: true` first, to leave out the findings already marked safe, and page with `offset` while `truncated` is true (`total` is the count after the filters, `limit` defaults to 100). Findings come in a stable order: section, path, line, id. `checksTruncated` says a check's own limit left findings out.",
+            "description": "What in the workspace's repository could leak a secret or be attacked, as the Security tab shows it. Each finding has an `id`, a `kind` (committed, unignored, token, staged, uncommitted, history, remote, credentialStore, literal, secret, dependency, code, misconfiguration, imageVulnerability), its `path` from the repository's top, its `line` or `commit`, what it is, `foundBy`, a `severity` where there is one, and `accepted` with the reason when it was marked safe. A secret's value is never given: read the line yourself, and never repeat the value. `notes` say what could not be checked. `image`, when present, says the scanners image is being built (the scans wait on it) or that its last build failed. `scans` says, per scanner, whether it is on, how it would run, its job and its last result (fresh or out of date; `findings`, a count, only for a run that is done): a scanner that is off, not run, running, interrupted, failed, stopped or out of date has not looked at the current repository, and when one that is on has not, the first note names each with its state: no finding from it does not mean all clear. `checks` is the state of the built-in checks. This only reads what the last scans found; pass a scanner's id in `start` to run it, then call `scan` again later. The answer can be long: pass `open: true` first, to leave out the findings already marked safe, and page with `offset` while `truncated` is true (`total` is the count after the filters, `limit` defaults to 100). Findings come in a stable order: section, path, line, id. `checksTruncated` says a check's own limit left findings out.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -394,6 +394,7 @@ pub fn answer(cx: &mut Cx, repo: &Repo, store: &Path, mut report: Report, mut no
         "checksTruncated": report.truncated,
         "notes": notes,
         "scans": scans,
+        "checks": cx.checks.status(cx.root, repo, store),
     });
     // The scanners image while it is built (or when the last build failed): the scans wait on it.
     if let Some(image) = cx.jobs.image_status() {
@@ -442,7 +443,7 @@ fn scan(cx: &mut Cx, arguments: &ScanArguments) -> Result<Value, String> {
     let repo = open_repo(&mut cx.git, cx.workspace)?;
     // Before anything reads the repository or a scanner starts: they could run what its config names.
     cx.git.check_config()?;
-    let mut report = leaks::inspect(&mut cx.git, cx.root, &repo)?;
+    let mut report = Inspection::to_end(&mut cx.git, cx.root, &repo)?;
     cx.checks.store(&report);
 
     let read_wanted = arguments.history && history_wanted(cx.settings);
@@ -453,5 +454,11 @@ fn scan(cx: &mut Cx, arguments: &ScanArguments) -> Result<Value, String> {
     cx.jobs.sweep(&store);
     notes.extend(start_now(cx, &repo, &store, wanted));
     notes.extend(history_notes);
-    answer(cx, &repo, &store, report, notes, arguments)
+    let mut answer = answer(cx, &repo, &store, report, notes, arguments)?;
+    // First, what the agent must not miss: a scanner that is on and found nothing may not have looked.
+    let unread = answer["scans"].as_array().and_then(|scans| jobs::unread_note(scans));
+    if let (Some(note), Some(notes)) = (unread, answer["notes"].as_array_mut()) {
+        notes.insert(0, json!(note));
+    }
+    Ok(answer)
 }

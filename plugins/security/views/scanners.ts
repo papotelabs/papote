@@ -5,12 +5,15 @@
 // side's head shows for the selected scanner.
 
 import { LiveProp, el, type Child, type Drawn, type ElementNode, type StatusState } from "@papote/plugin/view";
-import { ALL, BUILTIN, isActive, type ChecksState, type ScanState } from "./model.ts";
+import { ALL, BUILTIN, claimsZero, isActive, shownCount, type ChecksState, type ScanState, type Sources } from "./model.ts";
 import { settingOf, type Ui } from "./parts.ts";
 import type { SecurityWords } from "./strings.ts";
 
-/** "done" on the shared vocabulary: it says the run ended, never that all is well, so no success while a finding is open. */
-const done = (w: SecurityWords, open: number): [string, StatusState] => [w.t("stateDone"), open > 0 ? "idle" : "succeeded"];
+/**
+ * "done" on the shared vocabulary: it says the run ended, never that all is well, so success only
+ * when a zero may be claimed for the source (`claimsZero`) and nothing is open.
+ */
+const done = (w: SecurityWords, open: number, claimed: boolean): [string, StatusState] => [w.t("stateDone"), claimed && open === 0 ? "succeeded" : "idle"];
 
 /** A scanner's state in the locale's words and on the shared vocabulary; `open`: its open findings. */
 export function stateOf(w: SecurityWords, scan: ScanState, open = 0): [string, StatusState] {
@@ -20,7 +23,7 @@ export function stateOf(w: SecurityWords, scan: ScanState, open = 0): [string, S
     case "queued":
       return [w.t("stateQueued"), "running"];
     case "done":
-      return scan.fresh ? done(w, open) : [w.t("stateOutOfDate"), "warning"];
+      return scan.fresh ? done(w, open, claimsZero({ checks: null, scans: [scan] }, scan.id)) : [w.t("stateOutOfDate"), "warning"];
     case "failed":
       return [w.t("stateFailed"), "failed"];
     case "interrupted":
@@ -45,10 +48,10 @@ export function checksStateOf(w: SecurityWords, checks: ChecksState, open = 0): 
       return [w.t("stateFailed"), "failed"];
     case "interrupted":
       return [w.t("stateInterrupted"), "warning"];
-    case "notRun":
-      return [w.t("stateNotRun"), "idle"];
+    case "done":
+      return done(w, open, claimsZero({ checks, scans: [] }, BUILTIN));
     default:
-      return done(w, open);
+      return [w.t("stateNotRun"), "idle"];
   }
 }
 
@@ -107,18 +110,16 @@ interface Row {
   dim?: boolean;
 }
 
-/** All scanners, the leak checks and each scanner; a count only once there is a result to count. */
+/** All scanners, the leak checks and each scanner; a count above zero always, a zero only once it may be claimed. */
 function rowsOf(w: SecurityWords, data: ListData): Row[] {
-  const count = (source: string): number => data.counts.get(source) ?? 0;
-  const rows: Row[] = [{ key: ALL, label: w.t("allScanners"), count: count(ALL) }];
-  if (data.checks) {
-    const open = count(BUILTIN);
-    rows.push({ key: BUILTIN, label: w.t("leakChecks"), state: checksStateOf(w, data.checks, open), ...(data.checks.state !== "notRun" || open > 0 ? { count: open } : {}) });
-  }
-  for (const scan of data.scans) {
-    const open = count(scan.id);
-    rows.push({ key: scan.id, label: scan.label, state: stateOf(w, scan, open), dim: !scan.on, ...(open > 0 || scan.state === "done" ? { count: open } : {}) });
-  }
+  const sources: Sources = { checks: data.checks, scans: data.scans };
+  const count = (source: string): { count?: number } => {
+    const shown = shownCount(data.counts.get(source) ?? 0, claimsZero(sources, source));
+    return shown === undefined ? {} : { count: shown };
+  };
+  const rows: Row[] = [{ key: ALL, label: w.t("allScanners"), ...count(ALL) }];
+  if (data.checks) rows.push({ key: BUILTIN, label: w.t("leakChecks"), state: checksStateOf(w, data.checks, data.counts.get(BUILTIN) ?? 0), ...count(BUILTIN) });
+  for (const scan of data.scans) rows.push({ key: scan.id, label: scan.label, state: stateOf(w, scan, data.counts.get(scan.id) ?? 0), dim: !scan.on, ...count(scan.id) });
   return rows;
 }
 

@@ -6,6 +6,17 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Changed
+
+- `security.scan` and `security.run_all` answer `checks`, the built-in checks' state, and their `notes` start with one naming each scanner that is on and has not read the current commit (interrupted, failed, stopped, unavailable, not run, starting, running, out of date), saying that no finding from it does not mean all clear. A scanner's state in `scans` carries a `findings` count only for a run that is done.
+- The **Investigate all findings** prompt counts the workspace's open findings, and says none are counted yet, rather than "0 open now", when not every check has read the repository.
+
+### Fixed
+
+- On a slow computer the leak checks no longer end looking like "all clear". They are read a few steps at a time by the tab's timer, each git command stopped by the plugin before the 15 s after which Papote restarted the plugin (which also stopped the running scanners); they go on at the next turn of the timer, and a command that runs out of time twice in a row ends them as failed, saying which command, how long it had, and that the repository was not checked. They are no longer started again and again after they failed, and Scan again during a read starts it over.
+- The Security tab claims a zero ("0 findings", "Secrets 0", "Nothing found here", a done state in the success colour) only once what could have found something has read the repository as it is now: the leak checks done, and each scanner concerned done at the current commit. Otherwise it shows no count (a count above zero is always shown), and the findings' place says the repository was not checked and why (cut short, failed, being read for the first time, not read yet), with Scan again for the leak checks or Run for the selected scanner, or a spinner while they read. A section under All scanners with no scanner on for it says so, with the way to turn them on. While the leak checks read again, or after they failed, the findings shown are said to be those of the earlier read, with its time. An unknown state of the checks is read as not read, never as done.
+- The **Security** panel says "No open findings" only once the leak checks and every scanner that is on have read the repository as it is now; with a scanner that is on interrupted, failed or not finished, it says "Nothing open so far", keeping its list of the scanners that have not looked.
+
 ## [0.1.5] - 2026-12-29
 
 ### Added
