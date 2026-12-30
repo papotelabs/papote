@@ -39,7 +39,7 @@ An activity belongs to the connection that began it: another connection's update
 
 ## Notifications
 
-A notification is not a patch and never moves a topic's `seq`; nothing is stored or replayed except the bell. The set is the `EventSink` trait in [view.rs](file:crates/papote-core/src/view.rs): `plugin_event`, `notice` (a toast that belongs to no conversation), `turn_ended`, `notification` and its read and settled changes. The hub sends each to the connections watching the workspace, or to every connection, as the entry says ([hub.rs](file:crates/papote-server/src/hub.rs)).
+A notification is not a patch and never moves a topic's `seq`; nothing is stored or replayed except the bell. The set is the `EventSink` trait in [view.rs](file:crates/papote-core/src/view.rs): `plugin_event`, `notice` (a toast that belongs to no conversation), `turn_ended`, `notification` and its read, settled and dismissed changes. The hub sends each to the connections watching the workspace, or to every connection, as the entry says ([hub.rs](file:crates/papote-server/src/hub.rs)).
 
 ## The bell
 
@@ -55,9 +55,19 @@ An entry is saved before it is sent, unread, then reaches every connection that 
 
 The newest 500 within 30 days are kept (`KEEP_MAX`, `KEEP_DAYS`). A change of read state reaches every connection as `notifications.read`, so the bell is the same in every window. A `needs-you` entry takes a `settled` mark when its card is answered, declined or expired; read state is untouched.
 
+**Removing entries.** The method `notifications.dismiss` deletes entries from the store for good, read or not, so they are gone from every window and after a restart ([dismissed.rs](file:crates/papote-core/src/notification/dismissed.rs)). Unlike a read, it leaves nothing behind: a card that settles afterwards finds no entry to mark.
+
+| | Shape |
+|---|---|
+| Params (`NotificationsDismissParams`) | Exactly one of `ids` (these entries; one no longer kept, pruned, purged or dismissed already, is passed over) or `conversation` (every entry of that conversation, in any workspace). None or both is `-32602`, so an empty call can never clear the bell; there is no "all" |
+| Result (`NotificationsDismissedParams`) | `{ ids, unread, needsYou }`: the ids removed, oldest first (empty when none was), and the counts left, of every workspace and outside any |
+| Notification `notifications.dismissed` | The same object, sent to every connection that said `hello` once the rows are deleted, only when `ids` is not empty |
+
+The store removes them in one transaction (`dismiss_notifications` in [store.rs](file:crates/papote-core/src/notification/store.rs)); `Notifications::dismiss` in [service.rs](file:crates/papote-core/src/notification/service.rs) reads the counts after it and tells the sink. The client calls it when the person opens an entry or presses its x, and for a whole conversation once it is on screen ([[Notifications and the bell#Removing entries]]).
+
 ## Web Push
 
-A remote backend also pushes new bell entries to the browsers that asked, so a phone with Papote closed or locked hears of them. When push is on, the VAPID key, the SSRF rules and how long a subscription lives are in [[Remote backend#Web Push]]. Every entry passes the bell's sink, `PushTap` ([tap.rs](file:crates/papote-server/src/push/tap.rs)), whichever kind raised it: the hub hears of it first, then it is offered to the push sender and never waited on. A `notifications.read` or `notifications.settled` tells the sender not to push those entries if it has not yet. Checked against the code on 2026-12-28.
+A remote backend also pushes new bell entries to the browsers that asked, so a phone with Papote closed or locked hears of them. When push is on, the VAPID key, the SSRF rules and how long a subscription lives are in [[Remote backend#Web Push]]. Every entry passes the bell's sink, `PushTap` ([tap.rs](file:crates/papote-server/src/push/tap.rs)), whichever kind raised it: the hub hears of it first, then it is offered to the push sender and never waited on. A `notifications.read`, `notifications.settled` or `notifications.dismissed` tells the sender not to push those entries if it has not yet. Checked against the code on 2026-12-28.
 
 **Methods** ([methods.rs](file:crates/papote-server/src/push/methods.rs); types in [wire.rs](file:crates/papote-server/src/push/wire.rs), generated into `bindings/`). Each waits up to 10 s for push to finish starting.
 

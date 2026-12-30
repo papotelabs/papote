@@ -149,6 +149,13 @@ pub trait EventSink: Send + Sync {
     fn notifications_settled(&self, settled: crate::notification::NotificationsSettled) {
         let _ = settled;
     }
+
+    /// Entries the person removed from the bell, already deleted. The server sends it as the
+    /// notification [`crate::notification::NOTIFICATIONS_DISMISSED`] to every connection, so
+    /// every window's bell drops them. The default drops it.
+    fn notifications_dismissed(&self, dismissed: crate::notification::NotificationsDismissed) {
+        let _ = dismissed;
+    }
 }
 
 /// The server notification that carries a [`Notice`].

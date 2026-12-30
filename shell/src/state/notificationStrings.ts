@@ -41,6 +41,9 @@ const EN = {
   "bell.earlier.other": "+ {count} earlier from this conversation",
   "bell.fewer": "Hide earlier",
   "bell.unread": "Unread",
+  // An entry's x: its tooltip, and its accessible name naming the entry
+  "bell.dismiss": "Remove",
+  "bell.dismissEntry": "Remove from notifications: {title}",
   // An entry's words after its bold title, on its line; the body goes on the next
   "entry.needs": "needs you",
   "entry.needed": "needed you",

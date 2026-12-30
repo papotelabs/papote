@@ -2,7 +2,8 @@
 //! **every** connection as `notification`, whatever it watches; `notifications.list` pages
 //! them with the unread count; marking read reaches the other connections as
 //! `notifications.read`, a whole conversation's at once with `markAllRead { conversation }`;
-//! answering a needs-you card reaches them as `notifications.settled`; the bell survives a
+//! answering a needs-you card reaches them as `notifications.settled`; dismissing removes
+//! entries for good and reaches them as `notifications.dismissed`; the bell survives a
 //! restart.
 
 // Test helpers panic on a broken setup: that is a failing test, as an unwrap in a #[test] is.
@@ -184,6 +185,107 @@ async fn a_question_raises_needs_you_with_its_card() {
 }
 
 #[tokio::test]
+async fn dismissing_removes_entries_for_every_connection() {
+    let (port, provider) = start().await;
+    let mut a = Client::connect(port).await;
+    a.hello().await;
+    let mut b = Client::connect(port).await;
+    b.hello().await;
+    let first = a.create().await;
+    let second = a.create().await;
+    // Two entries of `first`, then one of `second`.
+    let mut entries = Vec::new();
+    for (id, text) in [(&first, "One."), (&first, "Two."), (&second, "Three.")] {
+        provider.push_text("Done.");
+        a.call(
+            "conversation.send",
+            json!({ "conversation": id, "text": text }),
+        )
+        .await;
+        entries.push(a.notification("notification").await["params"]["id"].clone());
+        b.notification("notification").await;
+    }
+    a.call("notifications.markRead", json!({ "ids": [entries[0]] }))
+        .await;
+
+    // Nothing to remove: nothing changes, nothing is sent (the first `dismissed` `b` hears
+    // below is the next call's).
+    let unknown = "n_01JD3X9A2K0000000000000000";
+    let none = a
+        .call("notifications.dismiss", json!({ "ids": [unknown] }))
+        .await;
+    assert_eq!(
+        none["result"],
+        json!({ "ids": [], "unread": 2, "needsYou": 0 })
+    );
+    let elsewhere = "c_01JD3X9A2K0000000000000000";
+    let none = a
+        .call(
+            "notifications.dismiss",
+            json!({ "conversation": elsewhere }),
+        )
+        .await;
+    assert_eq!(none["result"]["ids"], json!([]));
+
+    let by_ids = a
+        .call(
+            "notifications.dismiss",
+            json!({ "ids": [entries[2], unknown] }),
+        )
+        .await;
+    assert_eq!(
+        by_ids["result"],
+        json!({ "ids": [entries[2]], "unread": 1, "needsYou": 0 })
+    );
+    for client in [&mut a, &mut b] {
+        let told = client.notification("notifications.dismissed").await;
+        assert_eq!(told["params"], by_ids["result"]);
+    }
+
+    // A conversation's entries go, the read one included.
+    let by_conversation = a
+        .call("notifications.dismiss", json!({ "conversation": first }))
+        .await;
+    assert_eq!(
+        by_conversation["result"],
+        json!({ "ids": [entries[0], entries[1]], "unread": 0, "needsYou": 0 })
+    );
+    for client in [&mut a, &mut b] {
+        let told = client.notification("notifications.dismissed").await;
+        assert_eq!(told["params"], by_conversation["result"]);
+    }
+    let listed = b.call("notifications.list", json!({})).await["result"].clone();
+    assert_eq!(listed["notifications"], json!([]));
+    assert_eq!(listed["unread"], 0);
+}
+
+#[tokio::test]
+async fn dismissing_names_ids_or_a_conversation_never_both_nor_none() {
+    let (port, provider) = start().await;
+    let mut c = Client::connect(port).await;
+    c.hello().await;
+    let id = c.create().await;
+    provider.push_text("Done.");
+    c.call(
+        "conversation.send",
+        json!({ "conversation": id, "text": "Go." }),
+    )
+    .await;
+    let entry = c.notification("notification").await["params"]["id"].clone();
+    for params in [
+        json!({}),
+        json!({ "ids": [entry], "conversation": id }),
+        json!({ "ids": [entry], "workspace": "default" }),
+        json!({ "ids": ["c_01JD3X9A2K0000000000000000"] }),
+    ] {
+        let bad = c.call("notifications.dismiss", params).await;
+        assert_eq!(bad["error"]["code"], -32602, "{bad}");
+    }
+    let listed = c.call("notifications.list", json!({})).await["result"].clone();
+    assert_eq!(listed["notifications"][0]["id"], entry);
+}
+
+#[tokio::test]
 async fn bad_params_are_refused() {
     let (port, _provider) = start().await;
     let mut c = Client::connect(port).await;
@@ -220,6 +322,18 @@ async fn the_bell_survives_a_restart() {
     )
     .await;
     c.notification("notification").await;
+    // A second entry, dismissed: it stays gone.
+    first.provider.push_text("Again.");
+    c.call(
+        "conversation.send",
+        json!({ "conversation": id, "text": "Once more." }),
+    )
+    .await;
+    let gone = c.notification("notification").await["params"]["id"].clone();
+    let dismissed = c
+        .call("notifications.dismiss", json!({ "ids": [gone] }))
+        .await;
+    assert_eq!(dismissed["result"]["ids"], json!([gone]));
     first.accept.abort();
 
     let second = start_bare(
@@ -231,5 +345,6 @@ async fn the_bell_survives_a_restart() {
     c.hello().await;
     let listed = c.call("notifications.list", json!({})).await["result"].clone();
     assert_eq!(listed["unread"], 1);
+    assert_eq!(listed["notifications"].as_array().unwrap().len(), 1);
     assert_eq!(listed["notifications"][0]["kind"], "turn-finished");
 }

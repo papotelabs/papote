@@ -85,8 +85,8 @@ describe("rowOpenOf", () => {
     if (o === null) throw new Error("no opening");
     expect(rowLabelOf(o, n.title)).toBe("Open runs: Runner: Build finished");
     const open = vi.fn();
-    const entries = bellEntryEntries(n, { open, markRead: noop });
-    expect(ids(entries)).toEqual(["entry-link", "|", "entry-mark-read"]);
+    const entries = bellEntryEntries(n, { open, markRead: noop, dismiss: noop });
+    expect(ids(entries)).toEqual(["entry-link", "|", "entry-mark-read", "entry-dismiss"]);
     expect(action(entries, "entry-link").label).toBe("Open runs");
     action(entries, "entry-link").run();
     expect(open).toHaveBeenCalledWith("/w/dev/runner/runs");
@@ -99,20 +99,25 @@ describe("rowOpenOf", () => {
 });
 
 describe("bellEntryEntries", () => {
-  it("opens the conversation, then marks read", () => {
+  it("opens the conversation, then marks read or removes", () => {
     const open = vi.fn();
     const markRead = vi.fn();
-    const entries = bellEntryEntries(entry({ kind: "needs-you", conversation: "c_1", workspace: "diet" }), { open, markRead });
-    expect(ids(entries)).toEqual(["entry-open", "|", "entry-mark-read"]);
+    const dismiss = vi.fn();
+    const entries = bellEntryEntries(entry({ kind: "needs-you", conversation: "c_1", workspace: "diet" }), { open, markRead, dismiss });
+    expect(ids(entries)).toEqual(["entry-open", "|", "entry-mark-read", "entry-dismiss"]);
     action(entries, "entry-open").run();
     expect(open).toHaveBeenCalledWith(expect.stringContaining("c_1"));
     action(entries, "entry-mark-read").run();
     expect(markRead).toHaveBeenCalledOnce();
+    expect(action(entries, "entry-dismiss").label).toBe("Remove");
+    action(entries, "entry-dismiss").run();
+    expect(dismiss).toHaveBeenCalledOnce();
   });
-  it("greys Mark read once read, and offers it alone with nowhere to go", () => {
-    const entries = bellEntryEntries(entry({ kind: "notice", read: true }), { open: noop, markRead: noop });
-    expect(ids(entries)).toEqual(["entry-mark-read"]);
+  it("greys Mark read once read, and offers it and Remove alone with nowhere to go", () => {
+    const entries = bellEntryEntries(entry({ kind: "notice", read: true }), { open: noop, markRead: noop, dismiss: noop });
+    expect(ids(entries)).toEqual(["entry-mark-read", "entry-dismiss"]);
     expect(action(entries, "entry-mark-read").disabled).toBe(true);
+    expect(action(entries, "entry-dismiss").disabled).toBeUndefined();
   });
 });
 

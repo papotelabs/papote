@@ -13,6 +13,11 @@ export const ALL_WORKSPACES = "*";
 export const NO_WORKSPACE = "";
 
 export interface BellRow {
+  /**
+   * The row's own key, its day and conversation (the entry's id without one): it stays when the
+   * entry it shows is removed and the next earlier one takes its place, so its fold stays open.
+   */
+  key: string;
   entry: NotificationParams;
   /** Older entries of the same conversation, the same day, newest first. */
   earlier: NotificationParams[];
@@ -77,7 +82,7 @@ export function bellGroups(entries: readonly NotificationParams[], now: number, 
       head.earlier.push(entry);
       continue;
     }
-    const row: BellRow = { entry, earlier: [] };
+    const row: BellRow = { key: fold ?? entry.id, entry, earlier: [] };
     if (fold !== null) rowOf.set(fold, row);
     group.rows.push(row);
   }

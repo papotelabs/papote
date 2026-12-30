@@ -1,4 +1,4 @@
-// The bell's server notifications: `notification`, `notifications.read` and `notifications.settled`, parsed defensively
+// The bell's server notifications: `notification`, `notifications.read`, `notifications.dismissed` and `notifications.settled`, parsed defensively
 // and routed to their own handlers.
 
 import { describe, expect, it, vi } from "vitest";
@@ -105,6 +105,16 @@ describe("parseIncoming: notifications.read", () => {
   });
 });
 
+describe("parseIncoming: notifications.dismissed", () => {
+  it("reads the ids removed and the counts after, as notifications.read", () => {
+    expect(parseIncoming(frame("notifications.dismissed", { ids: ["n_1", null, "n_2"], unread: 2, needsYou: 1 }))).toEqual({
+      kind: "notifications-dismissed",
+      dismissed: { ids: ["n_1", "n_2"], unread: 2, needsYou: 1 },
+    });
+    expect(parseIncoming(frame("notifications.dismissed", { ids: ["n_1"], needsYou: 0 }))).toBeNull();
+  });
+});
+
 describe("parseIncoming: notifications.settled", () => {
   const SETTLED = { ids: ["n_1", 7, "n_2"], settled: { status: "declined", at: 9, summary: "not now" }, needsYou: 2 };
 
@@ -122,7 +132,7 @@ describe("parseIncoming: notifications.settled", () => {
   });
 });
 
-describe("Connection: onNotification, onNotificationsRead and onNotificationsSettled", () => {
+describe("Connection: onNotification, onNotificationsRead, onNotificationsDismissed and onNotificationsSettled", () => {
   it("routes each to its own handlers only", async () => {
     const sockets: FakeSocket[] = [];
     const connection = new Connection({
@@ -137,10 +147,12 @@ describe("Connection: onNotification, onNotificationsRead and onNotificationsSet
     });
     const onNotification = vi.fn();
     const onRead = vi.fn();
+    const onDismissed = vi.fn();
     const onSettled = vi.fn();
     const onNotice = vi.fn();
     connection.onNotification(onNotification);
     connection.onNotificationsRead(onRead);
+    connection.onNotificationsDismissed(onDismissed);
     connection.onNotificationsSettled(onSettled);
     connection.onNotice(onNotice);
     connection.start();
@@ -153,10 +165,12 @@ describe("Connection: onNotification, onNotificationsRead and onNotificationsSet
     await settle();
     socket.notify(ENTRY, "notification");
     socket.notify({ ids: ["n_01JD"], unread: 0, needsYou: 0 }, "notifications.read");
+    socket.notify({ ids: ["n_01JE"], unread: 0, needsYou: 0 }, "notifications.dismissed");
     const settled = { ids: ["n_01JD"], settled: { status: "answered", at: 2 }, needsYou: 0 };
     socket.notify(settled, "notifications.settled");
     expect(onNotification.mock.calls).toEqual([[ENTRY]]);
     expect(onRead.mock.calls).toEqual([[{ ids: ["n_01JD"], unread: 0, needsYou: 0 }]]);
+    expect(onDismissed.mock.calls).toEqual([[{ ids: ["n_01JE"], unread: 0, needsYou: 0 }]]);
     expect(onSettled.mock.calls).toEqual([[settled]]);
     expect(onNotice).not.toHaveBeenCalled();
   });

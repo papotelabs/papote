@@ -7,10 +7,11 @@
 //   and focused) and has stayed there a moment (`SEEN_AFTER_FRONT_MS`, state/notifications.ts: a
 //   desktop notification's click brings the window in front before it opens its own conversation).
 //   Open behind another program, it is not: the person is not looking at it.
-// - Already read, nothing. The conversation on screen: nothing, and it is marked read at once.
-//   Open while Papote is not in front: as any other entry, and it stays unread.
+// - Already read, nothing. The conversation on screen: nothing, and it is removed from the bell at
+//   once. Open while Papote is not in front: as any other entry, and it stays unread.
 // - A conversation seen (opened, or on screen when Papote comes in front again, or when the bell's
-//   list loads): every unread entry about it is marked read, the folded earlier ones too (seenToMark).
+//   list loads): every entry about it leaves the bell, read or not, the folded earlier ones too
+//   (seenToDismiss).
 // - A refusal notice (a plugin refused something outside any tool call): the bell and Activity
 //   only, never a toast, a sound or a desktop notification (quietNotice).
 // - The workspace's level: Bell only stops everything; Only when it needs me lets `needs-you` alone.
@@ -38,11 +39,11 @@ export interface Reaction {
   toastMs: number | null;
   sound: SoundName | null;
   desktop: boolean;
-  /** Marked read at once: it is about the conversation on screen (open, and Papote in front). */
-  markRead: boolean;
+  /** Removed from the bell at once: it is about the conversation on screen (open, and Papote in front). */
+  dismiss: boolean;
 }
 
-const NOTHING: Reaction = { toast: false, toastMs: null, sound: null, desktop: false, markRead: false };
+const NOTHING: Reaction = { toast: false, toastMs: null, sound: null, desktop: false, dismiss: false };
 
 /** How long a toast of `kind` stays under `prefs` (its `toastSeconds`); null: until closed. */
 export function toastMsOf(kind: NotificationParams["kind"], prefs: Pick<NotificationPrefs, "toastDuration" | "toastSeconds">): number | null {
@@ -68,7 +69,7 @@ export function quietNotice(n: Pick<NotificationParams, "kind" | "refused" | "pr
 
 export function reactionTo(n: NotificationParams, prefs: NotificationPrefs, m: Moment): Reaction {
   if (n.read || quietNotice(n)) return NOTHING;
-  if (m.front && n.conversation !== undefined && n.conversation === m.onScreen) return { ...NOTHING, markRead: true };
+  if (m.front && n.conversation !== undefined && n.conversation === m.onScreen) return { ...NOTHING, dismiss: true };
   const mode = n.workspace === undefined ? "everything" : (prefs.workspaces[n.workspace] ?? "everything");
   if (mode === "bell-only" || (mode === "needs-me" && n.kind !== "needs-you")) return NOTHING;
   const k = prefs.kinds[n.kind];
@@ -81,7 +82,7 @@ export function reactionTo(n: NotificationParams, prefs: NotificationPrefs, m: M
     toastMs: toastMsOf(n.kind, prefs),
     sound: soundNow ? k.soundName : null,
     desktop: !through && k.desktop && !m.front,
-    markRead: false,
+    dismiss: false,
   };
 }
 
@@ -96,14 +97,14 @@ export function toastAfterDesktop(r: Pick<Reaction, "toast">, desktopShown: bool
 }
 
 /**
- * The entries to mark read because their conversation is on screen (open, and Papote in front;
- * `onScreen` is null otherwise): the unread ones about it, less those already asked for while it
- * stays there (a refused mark is not sent again and again). Only the entries the bell holds: older
- * pages are the server's.
+ * The entries to remove from the bell because their conversation is on screen (open, and Papote in
+ * front; `onScreen` is null otherwise): every one about it, read or not, less those already asked
+ * for while it stays there (a refused removal is not sent again and again). Only the entries the
+ * bell holds: older pages are the server's.
  */
-export function seenToMark(entries: readonly NotificationParams[], onScreen: string | null, asked: ReadonlySet<string>): string[] {
+export function seenToDismiss(entries: readonly NotificationParams[], onScreen: string | null, asked: ReadonlySet<string>): string[] {
   if (onScreen === null) return [];
-  return entries.filter((e) => e.conversation === onScreen && !e.read && !asked.has(e.id)).map((e) => e.id);
+  return entries.filter((e) => e.conversation === onScreen && !asked.has(e.id)).map((e) => e.id);
 }
 
 export { cutText } from "./textCut";

@@ -67,14 +67,18 @@ export function rowLabelOf(o: EntryOpening, title: string): string {
 
 const OPEN_ICON: Record<EntryOpen, string | undefined> = { open: "arrow-right", activity: undefined, link: "arrow-right" };
 
-/** A bell entry: Open conversation, See Activity or its link's label | Mark read (greyed once read). */
-export function bellEntryEntries(n: NotificationParams, act: { open: (href: string) => void; markRead: () => void }): MenuEntry[] {
+/** A bell entry: Open conversation, See Activity or its link's label | Mark read (greyed once read), Remove (its x). */
+export function bellEntryEntries(n: NotificationParams, act: { open: (href: string) => void; markRead: () => void; dismiss: () => void }): MenuEntry[] {
   const open = entryOpenOf(n);
   const entries: MenuEntry[] = [];
   if (open !== null) {
     entries.push({ id: `entry-${open.kind}`, label: open.label, icon: OPEN_ICON[open.kind], run: () => { act.open(open.href); } });
   }
-  entries.push(SEPARATOR, { id: "entry-mark-read", label: fmt("bell.markRead"), icon: "check", disabled: n.read, run: act.markRead });
+  entries.push(
+    SEPARATOR,
+    { id: "entry-mark-read", label: fmt("bell.markRead"), icon: "check", disabled: n.read, run: act.markRead },
+    { id: "entry-dismiss", label: fmt("bell.dismiss"), icon: "x", run: act.dismiss },
+  );
   return entries;
 }
 
