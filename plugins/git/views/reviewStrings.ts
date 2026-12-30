@@ -1,6 +1,6 @@
-// The Review's words (strings.ts spreads them into the Git views' catalogue): the source picker in
-// the rail's pane (review.ts), and the screen of the tab (reviewDiff.ts, reviewHeader.ts,
-// reviewTree.ts).
+// The Review's words (strings.ts spreads them into the Git views' catalogue): the source picker and
+// the list of files in the rail's pane (review.ts, reviewRail.ts, reviewTree.ts), and the screen of
+// the tab (reviewDiff.ts, reviewFile.ts, reviewHeader.ts). One word for a file looked at: viewed.
 
 export const REVIEW_EN = {
   "rv.title": "Review",
@@ -19,6 +19,7 @@ export const REVIEW_EN = {
   "rv.pickBase": "Pick a base",
   "rv.loading": "Reading the review…",
   "rv.failed": "Could not read the review: {reason}",
+  "rv.stale": "Not refreshed: this list is from the last read.",
   "rv.state.missing-ref": "A branch is not in this repository: fetch it first.",
   "rv.state.bad-ref": "That is not a branch name Git accepts.",
   "rv.state.no-merge-base": "The two branches have no common history.",
@@ -37,8 +38,6 @@ export const REVIEW_EN = {
   "rv.diff.notInList": "{path} is not in this review.",
   "rv.diff.label.base": "Merge base {short}",
   "rv.diff.label.parent": "Parent {short}",
-  // At compact width, the file shown goes back to the list of files (reviewFrame.ts).
-  "rv.allFiles": "All files",
   "rv.diff.label.head": "{ref}",
   "rv.diff.label.worktree": "Working folder",
   // One commit, opened from the History (reviewTitle.ts).
@@ -54,7 +53,8 @@ export const REVIEW_EN = {
   "rv.files.other": "{count} files changed",
   "rv.plus": "+{count}",
   "rv.minus": "−{count}",
-  "rv.viewedOf": "{viewed} of {total} viewed",
+  "rv.viewedOf": "{viewed} of {total} files viewed",
+  "rv.inAll": "in all",
   "rv.progressLabel": "Files viewed",
   "rv.hideWs": "Hide whitespace",
   // The file list.
@@ -81,9 +81,10 @@ export const REVIEW_EN = {
   "rv.opt.expand": "Expand all",
   "rv.opt.collapse": "Collapse all",
   "rv.edited": "Edited",
-  "rv.editedHint": "Changed since it was viewed",
   "rv.viewedHint": "Viewed",
   "rv.renamedFrom": "was {from}",
+  "rv.row.tip": "{status}: {path}",
+  "rv.row.tipRenamed": "{status}: {path}, was {from}",
   "rv.folded": "folded",
   "rv.folded.pattern": "Matches the pattern “{pattern}” in the Git plugin's settings",
   "rv.folded.rename": "Renamed without changes",
@@ -92,16 +93,43 @@ export const REVIEW_EN = {
   "rv.folded.rules": "Change folding rules",
   "rv.folderCount": "{viewed}/{total}",
   "rv.noMatch": "No file matches.",
-  "rv.hint": "j k move · Enter open · v viewed · n next unviewed · / filter",
+  "rv.hint": "j k move · Enter open · v viewed, next · n skip to the next unviewed · / filter",
   "rv.row.mark": "Mark as viewed",
   "rv.row.unmark": "Mark as not viewed",
   "rv.row.copy": "Copy path",
   "rv.row.menu": "File actions",
-  // The file's pane.
+  // The pane once a review is open (reviewRail.ts).
+  "rv.elsewhere": "Review something else",
+  "rv.backToReview": "Back to the review",
+  "rv.uncommittedFiles.one": "{count} file",
+  "rv.uncommittedFiles.other": "{count} files",
+  // The file shown in the tab (reviewFile.ts).
   "rv.diff.viewed": "Viewed",
   "rv.diff.prev": "Previous file",
   "rv.diff.next": "Next file",
-  "rv.diff.pane": "File",
+  "rv.showFiles": "Show the list of files",
+  "rv.nav.of": "File {at} of {count}",
+  "rv.nav.outside.one": "Not among the {count} file listed",
+  "rv.nav.outside.other": "Not among the {count} files listed",
+  "rv.legend": "− {a} · + {b}",
+  "rv.change.of": "Change {at} of {count}",
+  "rv.change.count.one": "{count} change",
+  "rv.change.count.other": "{count} changes",
+  "rv.change.none": "No change",
+  "rv.change.prev": "Previous change",
+  "rv.change.next": "Next change",
+  "rv.left.one": "{count} file left to view",
+  "rv.left.other": "{count} files left to view",
+  "rv.leftFiltered.one": "{count} left in this filter",
+  "rv.leftFiltered.other": "{count} left in this filter",
+  "rv.allViewed": "All files viewed",
+  "rv.allViewedFiltered": "All viewed in this filter",
+  "rv.file.area": "The file shown",
+  "rv.diff.openFirst": "Open the first file not viewed",
+  "rv.skip": "Skip",
+  "rv.viewedNext": "Viewed, next: {name}",
+  "rv.viewedLast": "Viewed, the last file",
+  "rv.nextUnviewed": "Next: {name}",
   // Everything viewed.
   "rv.end.one": "All {count} file viewed",
   "rv.end.other": "All {count} files viewed",

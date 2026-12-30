@@ -49,8 +49,9 @@ use crate::worktree;
 /// The time the git commands of one handler call share, leaving the rest of the 15 s.
 pub const HANDLER_MS: u64 = 12_000;
 /// The handlers, by name.
-pub const NAMES: [&str; 33] = [
+pub const NAMES: [&str; 34] = [
     show::MENU,
+    review::SHARE,
     pulls::NAME,
     review::PULLS,
     review::OPEN,

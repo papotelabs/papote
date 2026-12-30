@@ -1,13 +1,18 @@
-// The Review screen's left side: the filter field and the options menu, the chips All / Unviewed /
-// Edited, the virtual `ui-tree` of the changed files, and the line of keys under it. A row says
-// what a file's state is by how it looks, with no checkbox: a viewed file is dimmed with a quiet
-// check, an edited one (changed since it was viewed) has an amber badge, a deleted one is red, a
-// renamed one shows its old path. The view owns the state (reviewDiff.ts); this draws it and
+// The Review pane's list of files, once a review is open (reviewRail.ts): the filter field and the
+// options menu, the chips All / Unviewed / Edited, the virtual `ui-tree` of the changed files, and
+// the line of keys under it. A row says what a file's state is by how it looks, with no checkbox: a
+// viewed file has a green dot named Viewed (its text keeps its contrast), an edited one (changed
+// since it was viewed) has an amber badge, a deleted one is red. The status letter is the row's
+// decoration, whose tooltip names the status, the full path and a renamed file's old path (the row
+// menu's heading and an announcement on a keyboard move say it too: `rowTip`), so the name keeps
+// the room; the +/− counts are left out in a compact pane (the line under the tab's
+// header shows the open file's). The pane owns the state (reviewRail.ts); this draws it and
 // reports the gestures through `ListHooks`. The row's right-click menu and the options menu are
 // the view's own `ui-menu`s, drawn in regions so that opening one never draws the tree again.
 
-import { Region, el, insert, refill, remove, send, setProp, fileIconOf, virtualRows, type ElementNode, type MutationRecord, type SelectPayload, type Tone, type VirtualRows } from "@papote/plugin/view";
+import { Region, announce, el, insert, refill, remove, send, setProp, fileIconOf, virtualRows, type ElementNode, type MutationRecord, type SelectPayload, type Tone, type VirtualRows } from "@papote/plugin/view";
 import type { ReviewRow } from "../shared/review.ts";
+import { letterMeaning } from "./parts.ts";
 import { foldedBadge } from "./reviewFolded.ts";
 import { REVIEW_KEYS, keyAction, type KeyAction } from "./reviewKeys.ts";
 import { CHIPS, LIST_MODES, SORTS, VIEWED_PLACES, filterFiles, isEdited, isViewed, listRows, moveRow, type ListFilter, type ListRow, type ReviewOptions } from "./reviewTreeModel.ts";
@@ -23,6 +28,8 @@ export interface ListHooks {
   options(): ReviewOptions;
   collapsed(): Set<string>;
   filter(): ListFilter;
+  /** The pane is narrow (`compact`): the rows leave out their +/− counts. */
+  compact(): boolean;
   /** A change of the filter or of an option: the screen keeps it, then draws the list again. */
   setFilter(filter: ListFilter): void;
   setOptions(patch: Partial<ReviewOptions>): void;
@@ -31,8 +38,6 @@ export interface ListHooks {
   open(path: string): void;
   mark(path: string, viewed: boolean): void;
   editor(path: string): void;
-  /** A key of the list: the screen does what the action says on the current file. */
-  act(action: "toggle" | "next"): void;
 }
 
 /** The tone of a status letter's badge: A green, D red, R blue, M and the rest neutral. */
@@ -50,7 +55,17 @@ export function reviewTone(letter: string): Tone {
   }
 }
 
-const FIGURE_SPACE = "\u2007";
+/**
+ * What a row's letter means, its full path and a renamed file's old path ("Modified: src/a.ts",
+ * "Renamed: src/b.ts, was src/a.ts"). The letter's tooltip says it to a mouse; a list row has no
+ * description a screen reader reads, so the row menu's heading says it too, and a row reached by
+ * the keyboard announces it.
+ */
+export function rowTip(w: Words, f: ReviewRow): string {
+  // A review's letter is a diff's (`R100`: renamed, 100% alike): its first character says the status.
+  const status = letterMeaning(w, f.letter.charAt(0));
+  return f.from === undefined ? w.t("rv.row.tip", { status, path: f.path }) : w.t("rv.row.tipRenamed", { status, path: f.path, from: f.from });
+}
 
 export class ReviewList {
   private readonly hooks: ListHooks;
@@ -61,7 +76,6 @@ export class ReviewList {
   private chipsBox: ElementNode<"ui-stack"> | null = null;
   private foot: ElementNode<"ui-stack"> | null = null;
   private footCount = 0;
-  private widths = { added: 0, removed: 0 };
   private menus = new Region();
   private cursor: string | null = null;
   private menuCount = 0;
@@ -146,14 +160,10 @@ export class ReviewList {
     send(...records);
   }
 
-  /** The files the filter shows, their rows and the width of the counts' columns; the rows as they are now. */
+  /** The files the filter shows, and their rows as they are now. */
   private take(): readonly ReviewRow[] {
     const shown = filterFiles(this.hooks.files(), this.hooks.filter(), this.hooks.options());
     this.rows = listRows(shown, this.hooks.options(), this.hooks.collapsed(), this.hooks.locale());
-    this.widths = {
-      added: Math.max(0, ...shown.map((f) => String(f.added ?? 0).length)),
-      removed: Math.max(0, ...shown.map((f) => String(f.removed ?? 0).length)),
-    };
     return shown;
   }
 
@@ -186,7 +196,7 @@ export class ReviewList {
     const w = this.hooks.words();
     const rows = this.rows;
     const currentKey = this.currentKey();
-    const virtual = virtualRows({ insert, remove }, () => this.rows.length, (i) => this.rowNode(this.rows[i], i, this.widths), { margin: 20 });
+    const virtual = virtualRows({ insert, remove }, () => this.rows.length, (i) => this.rowNode(this.rows[i], i), { margin: 20 });
     const index = currentKey === null ? -1 : rows.findIndex((r) => r.key === currentKey);
     const node = el(
       "ui-tree",
@@ -215,7 +225,7 @@ export class ReviewList {
     return node;
   }
 
-  private rowNode(row: ListRow | undefined, index: number, widths: { added: number; removed: number }): ElementNode<"ui-list-item"> | null {
+  private rowNode(row: ListRow | undefined, index: number): ElementNode<"ui-list-item"> | null {
     if (!row) return null;
     const w = this.hooks.words();
     const f = row.file;
@@ -224,22 +234,24 @@ export class ReviewList {
       const count = el("ui-text", { size: "small", emphasis: "low" }, [w.t("rv.folderCount", { viewed: row.viewed ?? 0, total: row.total ?? 0 })]);
       return el("ui-list-item", { index, key: row.key, depth: row.depth, label: row.label, icon: open ? "folder-open" : "folder", expandable: true, expanded: open }, [count]);
     }
-    const viewed = isViewed(f);
     const children: ElementNode[] = [];
-    if (f.from !== undefined) children.push(el("ui-text", { size: "small", emphasis: "low" }, [w.t("rv.renamedFrom", { from: f.from })]));
-    children.push(el("ui-badge", { tone: reviewTone(f.letter) }, [f.letter]));
     if (f.folded !== undefined) children.push(foldedBadge(w));
     if (isEdited(f)) children.push(el("ui-badge", { tone: "warning" }, [w.t("rv.edited")]));
-    if (viewed) children.push(el("ui-badge", { icon: "check", tone: "neutral" }, []));
-    children.push(this.count(f.added, "rv.plus", "success", widths.added), this.count(f.removed, "rv.minus", "danger", widths.removed));
+    // Named, so a screen reader says it; the row's text is not faded, so it keeps its contrast.
+    if (isViewed(f)) children.push(el("ui-status-dot", { label: w.t("rv.viewedHint"), tone: "success" }));
+    if (!this.hooks.compact()) children.push(...this.counts(f));
+    const decoration = { letter: f.letter.charAt(0), tone: reviewTone(f.letter), title: rowTip(w, f) };
     const deleted = f.letter.startsWith("D");
-    return el("ui-list-item", { index, key: row.key, depth: row.depth, label: row.label, icon: fileIconOf(f.path), ...(viewed ? { dim: true } : {}), ...(deleted ? { tone: "danger" as const } : {}) }, children);
+    return el("ui-list-item", { index, key: row.key, depth: row.depth, label: row.label, icon: fileIconOf(f.path), decoration, ...(deleted ? { tone: "danger" as const } : {}) }, children);
   }
 
-  /** A count in a column of its own width (figure spaces), nothing but the width for 0 or none. */
-  private count(n: number | undefined, key: "rv.plus" | "rv.minus", tone: Tone, digits: number): ElementNode {
-    const text = n === undefined || n === 0 ? "" : this.hooks.words().t(key, { count: n });
-    return el("ui-text", { size: "small", tone }, [text.padStart(digits + 1, FIGURE_SPACE)]);
+  /** The file's +/−, each only when it is not 0. */
+  private counts(f: ReviewRow): ElementNode[] {
+    const w = this.hooks.words();
+    const out: ElementNode[] = [];
+    if (f.added) out.push(el("ui-text", { size: "small", tone: "success" }, [w.t("rv.plus", { count: f.added })]));
+    if (f.removed) out.push(el("ui-text", { size: "small", tone: "danger" }, [w.t("rv.minus", { count: f.removed })]));
+    return out;
   }
 
   // Gestures -----------------------------------------------------------------------------------
@@ -247,6 +259,13 @@ export class ReviewList {
   private selected(p: SelectPayload): void {
     this.cursor = p.key;
     if (p.via === "click") this.activate(p.key);
+    else if (p.via === "key") this.say(p.key);
+  }
+
+  /** A file's row reached by the keyboard: its status and old path are announced, since the row's name holds only its letter. */
+  private say(key: string | null): void {
+    const f = this.rows.find((r) => r.key === key)?.file;
+    if (f !== undefined) announce(rowTip(this.hooks.words(), f));
   }
 
   private activate(key: string): void {
@@ -258,13 +277,10 @@ export class ReviewList {
 
   private key(action: KeyAction | null, focused: string | undefined): void {
     if (action === null) return;
-    if (action === "filter") this.focusFilter();
-    else if (action === "toggle" || action === "next") this.hooks.act(action);
-    else {
-      const key = moveRow(this.rows, focused ?? this.cursor, action === "down" ? 1 : -1);
-      this.cursor = key;
-      this.point(key);
-    }
+    const key = moveRow(this.rows, focused ?? this.cursor, action === "down" ? 1 : -1);
+    this.cursor = key;
+    this.point(key);
+    this.say(key);
   }
 
   // Menus --------------------------------------------------------------------------------------
@@ -282,6 +298,7 @@ export class ReviewList {
     send(
       ...this.menus.show([this.menuCount], () =>
         el("ui-menu", { open: true, at, label: w.t("rv.row.menu") }, [
+          el("ui-menu-heading", { label: rowTip(w, f) }, []),
           item(w.t(viewed ? "rv.row.unmark" : "rv.row.mark"), viewed ? "circle" : "circle-check", () => this.hooks.mark(f.path, !viewed)),
           item(w.t("openInEditor"), "file-pen", () => this.hooks.editor(f.path), { disabled: f.letter.startsWith("D") }),
           item(w.t("rv.row.copy"), "copy", () => undefined, { copyText: f.path }),

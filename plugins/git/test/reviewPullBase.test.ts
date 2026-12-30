@@ -13,7 +13,7 @@ import { words } from "../views/strings.ts";
 import type { FakeBackend } from "./fakeBackend.ts";
 import { FakeShell, preload, type Node } from "./fakeShell.ts";
 import { PR_12, backend, review } from "./reviewPaneFixtures.ts";
-import { rowOf, startScreen } from "./reviewScreenFixtures.ts";
+import { rowOf, startRail, startScreen, texts } from "./reviewScreenFixtures.ts";
 
 await preload(() => Promise.all([import("../views/review.ts"), import("../views/tab.ts")]));
 
@@ -114,6 +114,8 @@ describe("the Review pane on a pull request whose Base is changed", () => {
       await startPane(b, { source: PR_12, folder: null });
       await act(picker("Base"), "change", { value: "br:origin/dev" });
       expect(lastOpen(b)).toEqual(ON_DEV);
+      // The review opened: the pane is its list. Review something else brings the pickers back.
+      await act(shell.byText("ui-button", "Review something else"), "press");
       expect(picker("Base").props.value).toBe("br:origin/dev");
       expect(picker("Compare").props.value).toBe("pr:12");
       expect(shell.state.get("review.source")).toEqual({ source: ON_DEV, folder: null });
@@ -130,11 +132,18 @@ describe("the Review pane on a pull request whose Base is changed", () => {
   });
 });
 
-describe("the Review screen of a pull request on a base chosen", () => {
-  it("names the base and the pull request with its branch, and labels the diff's sides", async () => {
-    const { shell: s, backend: b } = await startScreen([rowOf("a.ts")], { source: ON_DEV, query: { view: "review", kind: "pr", number: "12", base: "origin/dev" }, more: { pull: PULL, base: { ref: "origin/dev" }, head: { ref: "fix" } } });
+describe("a pull request's review open on a base chosen", () => {
+  const opened = { source: ON_DEV, query: { view: "review", kind: "pr", number: "12", base: "origin/dev" }, more: { pull: PULL, base: { ref: "origin/dev" }, head: { ref: "fix" } } };
+
+  it("is named in the pane by its title over the base chosen, never the pull request's own", async () => {
+    const { shell: s } = await startRail([rowOf("a.ts")], opened);
+    expect(texts(s)).toContain("origin/dev ← Pull request #12 (fix)");
+    expect(texts(s)).not.toContain("main ← fix");
+  });
+
+  it("labels the diff's sides with the merge base and the pull request", async () => {
+    const { shell: s, backend: b } = await startScreen([rowOf("a.ts")], opened);
     expect(b.reviewCalls.filter((c) => c.handler === "review.open").map((c) => c.source)).toEqual([ON_DEV]);
-    expect(s.all("ui-chip").map((n) => n.props.label)).toContain("origin/dev ← Pull request #12 (fix)");
     const diff = s.one("ui-diff").props as { a: { label: string }; b: { label: string } };
     expect([diff.a.label, diff.b.label]).toEqual(["Merge base aaaaaaa", "Pull request #12"]);
   });

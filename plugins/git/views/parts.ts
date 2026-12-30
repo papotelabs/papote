@@ -3,7 +3,7 @@
 // on Git's notices.
 
 import { el, onViewEvent, workspaceLink, type ElementNode, type PageHeaderProps, type Tone, type ToolbarItem } from "@papote/plugin/view";
-import type { Changes, ChangesOk } from "../shared/types.ts";
+import type { ChangesOk } from "../shared/types.ts";
 import type { WorktreeRow } from "../shared/worktrees.ts";
 import { WORKTREE_ICON } from "./worktreeModel.ts";
 import { sameFolder } from "./folder.ts";
@@ -13,6 +13,13 @@ import type { Words } from "./strings.ts";
 export interface Page {
   head: ElementNode<"ui-page-header">;
   body: ElementNode[];
+  /**
+   * The body pads itself and its nodes stand straight in the page's root, after the header: they
+   * reach the page's edges (the Review screen's line, diff and bar), and a `ui-scroll` among them
+   * makes the page fill. `placed` is told that root and the index just past the body's last node.
+   */
+  flush?: boolean;
+  placed?: (parent: ElementNode, end: number) => void;
 }
 
 /** A header's toolbar: the view's controls, its actions, and what a press of one does. */
@@ -77,7 +84,7 @@ export function letterMeaning(w: Words, letter: string): string {
  * missing): what, what to do, and git's own sentence. A read git failed (`timeout`, `failed`) is not
  * drawn here: it is a toast, and its place says what is missing (failures.ts).
  */
-export function stateNotice(w: Words, changes: Exclude<Changes, ChangesOk>): ElementNode[] {
+export function stateNotice(w: Words, changes: { state: string; message: string }): ElementNode[] {
   const hint = w.maybe(`hint.${changes.state}`, "");
   const nodes: ElementNode[] = [el("ui-text", { emphasis: "high" }, [w.maybe(`state.${changes.state}`, changes.state)])];
   if (hint !== "") nodes.push(el("ui-text", { size: "small" }, [hint]));

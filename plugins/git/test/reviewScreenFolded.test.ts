@@ -1,14 +1,13 @@
-// Folded files in the Review screen (views/reviewFolded.ts, reviewDiff.ts): the tree's badge, the note
-// in place of the diff with its reason, Load diff, the link to the rules, marking without loading, and
-// the rename's `from` sent when the diff is read.
+// Folded files in the Review (views/reviewFolded.ts, reviewDiff.ts): the badge in the pane's list, the
+// note in place of the diff with its reason, Load diff, the link to the rules, marking without
+// loading, and the rename's `from` sent when the diff is read.
 
 import { describe, expect, it, vi } from "vitest";
 import { FakeShell, preload } from "./fakeShell.ts";
-import { NO_MODS, act, fileCalls, marks, rowOf, shown, startScreen, texts } from "./reviewScreenFixtures.ts";
+import { act, fileCalls, key, marks, paneOpens, rowOf, shown, startRail, startScreen, texts } from "./reviewScreenFixtures.ts";
 
-await preload(() => import("../views/tab.ts"));
+await preload(() => Promise.all([import("../views/tab.ts"), import("../views/review.ts")]));
 
-const keyOf = (path: string): string => `file:unstaged:${path}`;
 const FILES = [
   rowOf("a.ts"),
   rowOf("b-big.ts", "unreviewed", { folded: { reason: "large" } }),
@@ -16,17 +15,18 @@ const FILES = [
   rowOf("d-moved.ts", "unreviewed", { letter: "R100", from: "old.ts", folded: { reason: "rename" } }),
   rowOf("e-edited.ts", "unreviewed", { letter: "R90", from: "older.ts" }),
 ];
-const open = (shell: FakeShell, path: string): Promise<void> => act(shell, shell.one("ui-tree"), "activate", { key: keyOf(path) });
+/** The person opens `path` in the pane's list, which writes the window's address. */
+const open = (shell: FakeShell, path: string): Promise<void> => paneOpens(shell, path);
 const readPaths = (backend: Parameters<typeof fileCalls>[0]): string[] => fileCalls(backend).map((c) => String(c.path));
 
 describe("the badge", () => {
   it("shows on the folded rows only", async () => {
-    const { shell } = await startScreen(FILES);
+    const { shell } = await startRail(FILES);
     expect(shell.all("ui-badge").filter((b) => shell.textOf(b) === "folded")).toHaveLength(3);
   });
 
   it("is absent when no row is folded", async () => {
-    const { shell } = await startScreen([rowOf("a.ts"), rowOf("b.ts")]);
+    const { shell } = await startRail([rowOf("a.ts"), rowOf("b.ts")]);
     expect(shell.all("ui-badge").filter((b) => shell.textOf(b) === "folded")).toEqual([]);
   });
 });
@@ -104,11 +104,9 @@ describe("marking a folded file viewed", () => {
   it("works with v, and moving on to a folded file reads nothing", async () => {
     const { shell, backend } = await startScreen(FILES);
     await open(shell, "a.ts");
-    shell.event(shell.one("ui-tree"), "key", { name: "v", mods: NO_MODS });
-    await shell.settle();
+    await key(shell, "viewed");
     await vi.waitFor(() => expect(shown(shell)).toBe("b-big.ts"));
-    shell.event(shell.one("ui-tree"), "key", { name: "v", mods: NO_MODS });
-    await shell.settle();
+    await key(shell, "viewed");
     await vi.waitFor(() => expect(marks(backend).map((m) => m.path)).toEqual(["a.ts", "b-big.ts"]));
     expect(readPaths(backend)).not.toContain("b-big.ts");
   });

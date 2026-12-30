@@ -6,18 +6,18 @@ import { el, insert, remove, send, toast, type DiffEvents, type ElementNode } fr
 import { editorHref } from "./model.ts";
 import type { Words } from "./strings.ts";
 
-/** The index of the dialog in the page's root: after the header and the body. */
-const AT = 2;
-
 export class ReferencesDialog {
   private node: ElementNode<"ui-dialog"> | null = null;
+  /** The dialog's index in the page's root: after the header and the body's nodes. */
+  private at = 0;
 
   /** The page is drawn again: the dialog went with it. */
   forget(): void {
     this.node = null;
   }
 
-  show(w: Words, root: ElementNode | null, found: DiffEvents["references"]): void {
+  /** Opens the dialog of `found` as child `end` of `root` (the index just past the page's body). */
+  show(w: Words, root: ElementNode | null, end: number, found: DiffEvents["references"]): void {
     const word = found.word === "" ? found.path : found.word;
     if (found.items.length === 0) {
       toast(w.t("referencesNone"), { id: "git-references", tone: "warning" });
@@ -27,12 +27,13 @@ export class ReferencesDialog {
     this.close(root);
     const links = found.items.map((i) => el("ui-link", { href: editorHref(i.path, i.line) }, [w.t("referencesPlace", { path: i.path, line: i.line })]));
     this.node = el("ui-dialog", { open: true, title: w.t("referencesTo", { word }), size: "regular" }, [el("ui-stack", { gap: 1 }, links)], { close: () => { this.close(root); } });
-    send(insert(root, AT, this.node));
+    this.at = end;
+    send(insert(root, end, this.node));
   }
 
   private close(root: ElementNode): void {
     if (this.node === null) return;
     this.node = null;
-    send(remove(root, AT));
+    send(remove(root, this.at));
   }
 }

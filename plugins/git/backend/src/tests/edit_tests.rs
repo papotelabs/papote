@@ -399,6 +399,7 @@ fn the_manifest_lists_the_tools_confirms_the_writes_and_declares_the_token_and_s
         assert_eq!(manifest["settings"][key]["type"], "string", "{key}");
     }
     // `pulls.summary`, the Dashboard's Pull requests panel's, is the 31st, `review.foldTest` the 32nd,
-    // `conversation.diff` (See diff in a conversation's menu) the 33rd.
-    assert_eq!(crate::handlers::NAMES.len(), 33);
+    // `conversation.diff` (See diff in a conversation's menu) the 33rd, `review.share` (the Review
+    // pane and screen telling each other) the 34th.
+    assert_eq!(crate::handlers::NAMES.len(), 34);
 }

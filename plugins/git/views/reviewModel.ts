@@ -6,8 +6,6 @@
 import { workspaceLink, type ChoiceOption, type Outcome } from "@papote/plugin/view";
 import type { BranchesOk } from "../shared/branches.ts";
 import { asSource, type ReviewCounts, type ReviewFile, type ReviewOk, type ReviewRefused, type ReviewRow, type ReviewSource } from "../shared/review.ts";
-import type { ChangeRow, ChangesOk } from "../shared/types.ts";
-import { treeRows, type TreeRow } from "./changeTree.ts";
 
 /** The `viewState` key of the last source picked. */
 export const SOURCE_KEY = "review.source";
@@ -121,39 +119,6 @@ export function branchOptions(b: BranchesOk): ChoiceOption[] {
 export function defaultBase(b: BranchesOk): string {
   const names = b.local.map((l) => l.name);
   return ["main", "master", "develop"].find((n) => names.includes(n)) ?? b.branch ?? names[0] ?? "";
-}
-
-/**
- * The rows of the files' tree: the Changes tree's (`treeRows`, compact folders included) for
- * one group, without the group's own row. A file's key is `file:unstaged:<path>`.
- */
-export function reviewRows(files: readonly ReviewRow[], collapsed: ReadonlySet<string>, locale: string, compact: boolean): TreeRow[] {
-  const rows: ChangeRow[] = files.map((f) => ({ path: f.path, letter: f.letter }));
-  const changes: ChangesOk = {
-    state: "ok",
-    top: "",
-    branch: null,
-    head: null,
-    detached: false,
-    unborn: false,
-    upstream: null,
-    ahead: null,
-    behind: null,
-    operation: null,
-    conflicts: [],
-    staged: [],
-    unstaged: rows,
-    untracked: [],
-    files: rows.length,
-    matched: rows.length,
-    listed: rows.length,
-    max: rows.length,
-    truncated: false,
-    fingerprint: "",
-  };
-  return treeRows(changes, collapsed, { conflict: "", staged: "", unstaged: "", untracked: "" }, locale, compact)
-    .filter((r) => r.kind !== "group")
-    .map((r) => ({ ...r, depth: r.depth - 1 }));
 }
 
 /** `reviewed` of `total`: the reviewed files, and the modified ones that are not. */
