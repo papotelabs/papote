@@ -12,7 +12,7 @@ import { KEY_EVENT, isApiRead, isStatusRead, type ApiRead, type StatusRead } fro
 import { apiStatus, keyLook, stateLook, type LimitMeter } from "./model.ts";
 import type { Strings } from "./strings.ts";
 
-export { Region, failure, loading, sentence, small, type Source } from "@papote/plugin/provider";
+export { Region, loading, sentence, small, type Source } from "@papote/plugin/provider";
 
 /** Where the person saves the key: this plugin's settings page. */
 export const SETTINGS = workspaceLink(["settings", "plugins", "anthropic"]);

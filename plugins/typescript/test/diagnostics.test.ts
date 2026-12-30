@@ -151,7 +151,6 @@ describe("the panel", () => {
     await press(shell.byText("ui-button", "Retry"));
     expect(shell.calls.map((c) => c.handler)).toEqual(["diagnosticsPanel", "startServer"]);
     expect(shell.one("ui-status").props.state).toBe("warning");
-    expect(shell.all("ui-error-state")).toEqual([]);
   });
 
   it("says why it did not start, without the error state, and starts it again on Retry", async () => {
@@ -159,7 +158,6 @@ describe("the panel", () => {
     let starts = 0;
     await open(handlers(() => answer({ state: "failed", reason: null }), () => { starts += 1; return answer({ state: "failed", reason }); }));
     expect(shell.one("ui-empty").props).toEqual({ title: "typescript-language-server did not start", icon: "triangle-alert", compact: true });
-    expect(shell.all("ui-error-state")).toEqual([]);
     expect(shell.text()).not.toContain("inside the workspace");
     await press(shell.byText("ui-button", "Retry"));
     expect(starts).toBe(1);

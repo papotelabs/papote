@@ -35,8 +35,8 @@ export interface SlotProps {
   /**
    * How deep the lent view's headings start under the owner's own: an integer from 0 to
    * {@link SLOT_HEADING_OFFSET_MAX}, added to each of the lent view's heading levels (a
-   * `ui-heading`, a `ui-card`'s title, `ui-markdown`'s `#`, the titles of `ui-empty` and
-   * `ui-error-state`, which are level 2), at most `h6`. With 2 under a panel titled at level 3, the
+   * `ui-heading`, a `ui-card`'s title, `ui-markdown`'s `#`, the title of `ui-empty`,
+   * which is level 2), at most `h6`. With 2 under a panel titled at level 3, the
    * lent view's level 2 is an `h4`. It counts on top of the owner's own offset. Absent, or anything
    * else than an integer, is 0; under 0 is 0, over the most is the most. Only the owner's node says
    * it: the lent view cannot read or change it.

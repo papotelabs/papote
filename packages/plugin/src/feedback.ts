@@ -37,25 +37,6 @@ export interface CalloutEvents {
 }
 
 /**
- * An error state, a `ui-empty` for what went wrong: a danger mark, `title` ("The wiki could not be
- * read"), the `text` (the reason) and a **Retry** button (`retryLabel` words it) that sends
- * `retry`. Without `retryLabel` and a listener for `retry` no button is drawn. The children are
- * further actions, drawn after it.
- */
-export interface ErrorStateProps {
-  title: string;
-  text?: string;
-  icon?: string;
-  retryLabel?: string;
-}
-
-/** The events of a `ui-error-state`. */
-export interface ErrorStateEvents {
-  /** Retry was pressed. */
-  retry: null;
-}
-
-/**
  * A confirm dialog: a modal question with two answers. `title` is the question, `text` what it
  * means, the children (optional) more of the body. The confirm button (`confirmLabel`, "OK" when
  * absent) is in `tone` (`danger` for a destructive answer); Cancel (`cancelLabel`) and Escape send

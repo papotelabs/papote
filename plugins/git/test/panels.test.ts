@@ -103,7 +103,6 @@ describe("the Branch panel", () => {
     // Why is a toast; the panel says what is missing, never the error.
     expect(shell.toasts()).toEqual([expect.objectContaining({ id: "git-panel-branch", tone: "danger", text: "Branch not loaded: git timed out", action: { label: "Retry" } })]);
     expect(shell.sent("notify")).toEqual([]);
-    expect(shell.all("ui-error-state")).toEqual([]);
     expect(shell.one("ui-empty").props).toEqual({ title: "Branch not loaded" });
     expect(shell.text()).not.toContain("git timed out");
     fail = false;
