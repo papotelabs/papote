@@ -6,6 +6,7 @@ import type { AlertEvent } from "../views/shared/answers.ts";
 import { eventRows } from "../views/pages/alerts/model.ts";
 import { formats } from "../views/shared/format.ts";
 import { FakeShell, type Handler, type Node } from "./fakeShell.ts";
+import "./loadTab.ts";
 import { ALERTS, AT, backend } from "./fixtures.ts";
 
 describe("the events", () => {

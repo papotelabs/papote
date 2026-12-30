@@ -19,7 +19,7 @@ const EN = {
   "list.countNeeds.other": "· {count}, {needs} of them need you · the switches act on {workspace}",
   "list.loading": "Loading the servers…",
   "list.failed": "The servers could not be listed: {error}",
-  "list.retry": "Try again",
+  "list.retry": "Retry",
   "list.note": "Every tool of a server has a size, {medium} until you change it on the server's page, and goes through the agent's approval level like any other tool. A tool a server adds later is off until you turn it on. Tokens are kept in the secret store; agents never see them.",
   "list.medium": "medium",
 

@@ -10,6 +10,7 @@ import type { CalendarEvent } from "../views/model.ts";
 import { MAX_LIST_BYTES, MAX_LIST_ROWS, WEEK_LINES } from "../views/month.ts";
 import { FakeBackend } from "./backend.ts";
 import { FakeShell, type Node } from "./fakeShell.ts";
+import "./loadViews.ts";
 
 /** The shell's limits. */
 const MAX_MESSAGE_BYTES = 1_000_000;

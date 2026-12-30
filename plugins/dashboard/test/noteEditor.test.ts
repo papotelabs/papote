@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DashboardData, PanelData } from "../shared/types.ts";
 import { FakeBackend } from "./fakeBackend.ts";
 import { FakeShell, type Node } from "./fakeShell.ts";
+import "./loadDashboard.ts";
 
 const AUTO = { prompt: "Recap the news.", agent: "assistant", trigger: { kind: "manual" } };
 

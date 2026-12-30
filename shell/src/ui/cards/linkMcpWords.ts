@@ -45,7 +45,7 @@ const EN = {
   "link": "Link",
   "turnOn": "Turn on here",
   "linking": "Linking…",
-  "tryAgain": "Try again",
+  "tryAgain": "Retry",
   "tickFirst": "Tick the confirmation first",
   "decline": "Decline…",
   "declineSend": "Decline",

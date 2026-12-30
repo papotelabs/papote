@@ -73,9 +73,12 @@ export function relativeTime(ms: number, now: number): string {
   return updateWords.t("ago.date", { date: new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) });
 }
 
-/** Bytes as megabytes: one decimal under 10 MB, whole above (`0.4`, `9.5`, `38`). */
+/**
+ * Bytes as megabytes of 1024 × 1024, as every size is written (`formats().bytes`): one decimal
+ * under 10 MB, whole above (`0.4`, `9.5`, `38`).
+ */
 export function megabytes(bytes: number): string {
-  const mb = Math.max(0, bytes) / 1_000_000;
+  const mb = Math.max(0, bytes) / (1024 * 1024);
   return mb < 10 ? (Math.round(mb * 10) / 10).toFixed(1) : String(Math.round(mb));
 }
 

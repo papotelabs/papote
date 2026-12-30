@@ -10,6 +10,7 @@ import type { CalendarEvent } from "../views/model.ts";
 import { WEEK_ROWS } from "../views/month.ts";
 import { FakeBackend } from "./backend.ts";
 import { FakeShell, type Node } from "./fakeShell.ts";
+import "./loadTab.ts";
 
 const SLOT = "shell.tab";
 const ctx = (query: Record<string, string> = {}) => ({ tab: "calendar", path: [], query });

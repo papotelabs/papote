@@ -10,6 +10,7 @@ import {
 import { chooserGroups, newId, panelState, pluginName, reordered, removeAsks } from "../views/model.ts";
 import { words } from "../views/strings.ts";
 import { FakeShell, type Handler } from "./fakeShell.ts";
+import "./loadDashboard.ts";
 
 const json = (text: string): unknown => JSON.parse(text);
 const panel = (over: Record<string, unknown> = {}): Record<string, unknown> => ({

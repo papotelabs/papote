@@ -140,7 +140,7 @@ export function refusedWords(r: Refused): RefusalWords {
 
 /** Why nothing was downloaded or installed, in the place of the view, with what can be done. */
 export function SourceRefused(props: Refused & {
-  /** Back to Marketplace, and Try again: drawn by the page. */
+  /** Back to Marketplace, and Retry: drawn by the page. */
   children: JSX.Element;
 }) {
   const words = () => refusedWords(props);

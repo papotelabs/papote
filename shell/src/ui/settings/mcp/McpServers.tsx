@@ -28,7 +28,7 @@ export function McpServersRoot(props: { snapshot: WorkspaceSnapshot }) {
 }
 
 export function McpServers(props: { page: McpPage | null; snapshot: WorkspaceSnapshot }) {
-  // Try again drops the subscription and takes a new one.
+  // Retry drops the subscription and takes a new one.
   const [active, setActive] = createSignal(true);
   const topic: LinksTopic = {
     state: useMcpLinks(active),

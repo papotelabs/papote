@@ -336,6 +336,7 @@ pub(super) fn compacted_view(history: &[Message], conv: &Conversation) -> Vec<Me
             text: format!("{SUMMARY_HEAD}\n\n{summary}"),
         }],
         prompt_sources: None,
+        agent: None,
     });
     view.extend(history[at + 1..].iter().cloned());
     view

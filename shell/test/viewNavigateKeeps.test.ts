@@ -48,7 +48,7 @@ beforeEach(() => {
   document.body.append(host);
   const plugin = { id: "git", name: "Git", state: "running", error: null } as PluginView;
   dispose = render(() => createComponent(PluginTabPage, {
-    workspace: "dev", entry: { plugin, tab: { id: "git", title: "Git", view: "views/git.js" }, segment: "git" }, path: [], query: {},
+    workspace: "dev", workspaceName: "Dev", entry: { plugin, tab: { id: "git", title: "Git", view: "views/git.js" }, segment: "git" }, path: [], query: {},
   }), host);
 });
 afterEach(() => {

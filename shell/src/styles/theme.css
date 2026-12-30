@@ -39,7 +39,7 @@
   --backdrop: rgb(0 0 0 / 0.55);
   --tip-bg: #3d3a35; --tip-text: #f1ede6;
   --code-bg: #0f0e0d; --code-text: #ece6dc;
-  --diff-word: 25%;
+  --diff-word: 20%;
   --tint-blue: #252b45; --tint-blue-text: #aab6ef; --tint-warm: #3a2a1c; --tint-warm-text: #e8b07a; --tint-green: #1f3321;
   --logo-ink: #fff8f1; --logo-acc: #ff7043;
   --av-fig-tile: #3a2434; --av-fig-pair: #f3c6de; --av-fig-pieces: #f59e5b;
@@ -99,7 +99,7 @@
   --backdrop: rgb(0 0 0 / 0.55);
   --tip-bg: #3d3a35; --tip-text: #f1ede6;
   --code-bg: #0f0e0d; --code-text: #ece6dc;
-  --diff-word: 25%;
+  --diff-word: 20%;
   --tint-blue: #252b45; --tint-blue-text: #aab6ef; --tint-warm: #3a2a1c; --tint-warm-text: #e8b07a; --tint-green: #1f3321;
   --logo-ink: #fff8f1; --logo-acc: #ff7043;
   --av-fig-tile: #3a2434; --av-fig-pair: #f3c6de; --av-fig-pieces: #f59e5b;

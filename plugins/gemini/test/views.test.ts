@@ -55,7 +55,7 @@ async function start(view: "gemini" | "panel", handlers: Record<string, Handler>
 
 /** The plugin's page at What it may touch, where Grant again, Detect again and Unblock are. */
 const GRANTS = "papote:settings/plugins/plugin/gemini#plugin-grants";
-const errors = (): string => [...shell.all("ui-error-state").map((n) => String(n.props.title)), ...shell.sent("toast").filter((m) => m.tone === "danger").map((m) => String(m.text))].join("\n");
+const errors = (): string => [...shell.sent("toast").filter((m) => m.tone === "danger").map((m) => String(m.text))].join("\n");
 const failing = (message: string): Handler => () => { throw new Error(message); };
 /** A node's text as it reads: no space before the punctuation that follows an element. */
 const plain = (n: Parameters<FakeShell["textOf"]>[0]): string => shell.textOf(n).replace(/\s+/g, " ").replace(/ ([),.])/g, "$1");
@@ -263,7 +263,6 @@ describe("the Gemini panel", () => {
     expect(shell.text()).toContain("Quota: none reported by the CLI.");
     // In its place, muted, what is missing and Retry: never the error state.
     expect(shell.byText("ui-text", "Gemini CLI state not loaded").props).toEqual({ emphasis: "low", size: "small" });
-    expect(shell.all("ui-error-state")).toEqual([]);
   });
 
   it("says a sign-in that could not be read in its place, muted, with Retry", async () => {

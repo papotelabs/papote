@@ -15,6 +15,7 @@ How the words on Papote's screens, cards and notices are written, by the shell, 
 | **A settled card says the outcome in one line**, with the act in bold. | "✓ You confirmed: **…**", "Expired: the turn ended before an answer · **…** was not done" ([ConfirmationCard.tsx](file:shell/src/ui/cards/ConfirmationCard.tsx)). |
 | **One term per thing, everywhere.** Use the [[Glossary]]'s words; a new term is added there first. | "Workspace", "conversation", "card", "plugin", "Allow once / Always allow". |
 | **Say who acts.** A card says who asks ("asked by …", "<plugin> asks") and who will be told the answer. | [ConfirmationCard.tsx](file:shell/src/ui/cards/ConfirmationCard.tsx) |
+| **Sizes are binary and written KB, MB, GB.** 1 KB = 1024 bytes, as Windows counts; never "kB" nor "KiB" in what the person reads. Three significant digits, through the one formatter every view and the shell use. | "596 MB", "1.24 GB", "0 B" ([format.ts](file:packages/plugin/src/view/format.ts) `formats().bytes`, `sizeText`); a chart's `bytes` values ([chartModel.ts](file:shell/src/ui/lib/charts/chartModel.ts)); "Over 5 MB, even shrunk" ([images.ts](file:shell/src/state/images.ts)). |
 
 ## The third person in cards and questions
 
@@ -31,7 +32,7 @@ The shell's own words on a card speak to the person, who is the only reader: "�
 ## Targets not met yet
 
 - Some errors say what happened but not what to do: the connection banner's failed state gives the reason only ([connectionText.ts](file:shell/src/ui/frame/connectionText.ts)).
-- The shell's own buttons still say "Try again" (busy: "Trying again…") where the rule says **Retry**: its cards (the working-folder and turn-failed cards), the desktop boot screen ([BootPanel.tsx](file:shell/src/ui/boot/BootPanel.tsx)) and its settings pages; so do a few strings of the Runner, Security and Terminal views. The other plugin views and the palette say Retry.
+- Since 2026-12-30 the shell's buttons say **Retry** (busy: "Retrying…"), its cards and the desktop boot screen ([BootPanel.tsx](file:shell/src/ui/boot/BootPanel.tsx)) included, and so do the Files and Terminal views. One button still says "Try again": the Security view's, on a scanner that is not available here ([Security's strings.ts](file:plugins/security/views/strings.ts) `tryAgain`). "Try again" stays in a few sentences that are not buttons ("Try again in a moment.").
 - Some shell words are still literals in components rather than catalogues; the palette's have one, [paletteStrings.ts](file:shell/src/state/paletteStrings.ts). See [[UI guidelines › Text and i18n]].
 
 ## Checklist

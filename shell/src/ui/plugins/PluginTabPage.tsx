@@ -9,6 +9,8 @@ import type { NavigateMessage } from "../../plugins/protocol";
 import { tabHref, type PluginQuery } from "../../state/pluginAddress";
 import type { PluginTab } from "../../state/plugins";
 import { currentAddress, currentSearch } from "../../state/router";
+import { tabt } from "../../state/tabStrings";
+import { PageHeading } from "../frame/PageHeading";
 import { Button, Glyph } from "../lib";
 import { InvestigateError } from "../InvestigateButton";
 import { createPluginReload } from "./pluginReload";
@@ -16,7 +18,11 @@ import { RemoteView } from "./RemoteView";
 import { followNavigate } from "./viewHelpers";
 import { TAB_PAGE, VIEW_FAILED_PAGE, VIEW_FAILED_REASON } from "./viewLook";
 
-export function PluginTabPage(props: { workspace: string; entry: PluginTab; path: string[]; query: PluginQuery }) {
+/**
+ * `workspaceName` names the page's level-one heading with the tab's title (PageHeading.tsx), the
+ * page's own unless the view draws one.
+ */
+export function PluginTabPage(props: { workspace: string; workspaceName: string; entry: PluginTab; path: string[]; query: PluginQuery }) {
   const plugin = () => props.entry.plugin;
   /**
    * `path` and `query` replace the tab's part (the shell's own parameters stay); `route` goes
@@ -32,6 +38,7 @@ export function PluginTabPage(props: { workspace: string; entry: PluginTab; path
   };
   return (
     <main class={TAB_PAGE} id="work-area" data-slot="shell.tab" data-plugin={plugin().id} data-tab={props.entry.tab.id}>
+      <PageHeading text={tabt("page.heading", { title: props.entry.tab.title, workspace: props.workspaceName })} />
       <Show
         when={plugin().state !== "failed"}
         fallback={<PluginFailed workspace={props.workspace} id={plugin().id} name={plugin().name} error={plugin().error} />}

@@ -1,5 +1,5 @@
 // The words of the header's tab strip (ui/frame/HeaderTabs.tsx): its tabs' own menu items and
-// the "All tabs" list, by key, in one place (the shell has no i18n layer yet: wiki, UI component
+// the "All tabs" list, and the shown tab's page heading, by key, in one place (the shell has no i18n layer yet: wiki, UI component
 // guidelines, "What exists"). Nothing is concatenated.
 
 import { fill } from "./catalog";
@@ -21,6 +21,8 @@ const EN = {
   "all.keys": "Space shows or hides the tab in the strip.",
   "all.loading": "Loading…",
   "all.none": "No tab yet.",
+  // The shown tab's level-one heading in the work area, read by screen readers alone (ui/frame/PageHeading.tsx).
+  "page.heading": "{title} in {workspace}",
 } as const;
 
 export type TabStringKey = keyof typeof EN;

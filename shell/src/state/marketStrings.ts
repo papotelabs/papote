@@ -50,7 +50,7 @@ const EN = {
   "notice.untrusted.rest": " Its plugins are not listed and nothing can be installed or updated from it until it verifies again or you remove it. Those already installed keep running.",
   "notice.link": "Sources in Advanced",
   "notice.listFailed": "The sources' plugins could not be listed: {message}",
-  "notice.retry": "Try again",
+  "notice.retry": "Retry",
   // The empty search
   "empty.searched": "Searched {sources}.",
   "empty.skipped": "{reasons}: change which sources are searched in",
@@ -79,7 +79,7 @@ const EN = {
   "change.removeTitle": "Remove {name} from {workspace}?",
   "change.removeBody": "Its process stops in {workspace}, and its tabs, status items, cards and tools leave it. Its cards already in conversations show as plain text. Adding it again asks for its permissions again.",
   "change.reading": "Reading what {name} asks for…",
-  "change.retry": "Try again",
+  "change.retry": "Retry",
   "change.addBody": "Adding it grants what is ticked below at once, in {workspace} only. What you leave unticked is asked for, or refused, by the agent's approval level when a tool needs it.",
   "change.requires": " It also adds {plugins}, which it requires.",
   "change.addedWith": "added with it",

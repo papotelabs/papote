@@ -8,6 +8,7 @@ import type { DashboardData, PanelData } from "../shared/types.ts";
 import { SLOW_MS } from "@papote/plugin/view";
 import { FakeBackend } from "./fakeBackend.ts";
 import { FakeShell, type Handler, type Node } from "./fakeShell.ts";
+import "./loadDashboard.ts";
 
 let shell: FakeShell;
 let backend: FakeBackend;

@@ -6,7 +6,7 @@ import { fill } from "../../state/catalog";
 const EN = {
   "plain.timeout": "This text took too long to format, so it is shown as plain text.",
   "plain.error": "This text could not be formatted, so it is shown as plain text.",
-  "cut": "Shown up to its first {size} KiB.",
+  "cut": "Shown up to its first {size} KB.",
   "task.done": "Done",
   "task.open": "Not done",
   /** A code block's copy button: its accessible name and tooltip, then what it says once copied. */

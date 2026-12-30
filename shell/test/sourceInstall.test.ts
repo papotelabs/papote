@@ -240,7 +240,7 @@ describe("asking again after a problem of the source", () => {
     expect(shouldAskAgain(false, true)).toBe(false);
   });
 
-  it("Try again asks for the plan straight away: plugin.sourcePlan re-checks the source itself (D19)", async () => {
+  it("Retry asks for the plan straight away: plugin.sourcePlan re-checks the source itself (D19)", async () => {
     fake.answers.push(() => Promise.reject(new Error("offline")));
     await prepareSourceInstall(github);
     expect(fake.calls).toEqual([{ method: "plugin.sourcePlan", params: { source: "papote", plugin: "github" } }]);

@@ -2,7 +2,8 @@
 // seq + 1, + 2… A notice out of order, or an op that does not fit, means a patch was lost:
 // the topic is subscribed again for a fresh snapshot. Patches are applied once per frame
 // (principle 6), each through `produce`, so only the signals on their paths fire; a `set` of an
-// object or array onto one of the same kind is reconciled, so the old one keeps its identity. A frame's ops
+// object or array onto one of the same kind is reconciled, so the old one keeps its identity, unless a key
+// the store would skip (`constructor`, `prototype`, `__proto__`) is on the way: then it is written whole. A frame's ops
 // are first tried on a copy of their paths, so one that does not fit leaves the store untouched.
 // A topic that keeps losing patches stops after MAX_RESUBSCRIBES and shows an error, rather
 // than subscribing again for every streamed chunk.
@@ -70,15 +71,46 @@ const nextFrame: Schedule = (fn) => {
   else queueMicrotask(fn);
 };
 
-/** The value of `root` at `path`, or undefined when a segment is missing or does not fit. */
+/** The child of `node` at `seg`: an own key of an object, an index of an array; undefined when it does not fit. */
+function childAt(node: unknown, seg: PathSeg): unknown {
+  if (typeof seg === "string") return isRecord(node) && Object.hasOwn(node, seg) ? node[seg] : undefined;
+  return Array.isArray(node) ? (node[seg] as unknown) : undefined;
+}
+
+/** The value of `root` at `path`, or undefined when a segment is missing or does not fit (undefined has no child). */
 function valueAt(root: unknown, path: readonly PathSeg[]): unknown {
-  let node = root;
-  for (const seg of path) {
-    if (typeof seg === "string" && isRecord(node) && Object.hasOwn(node, seg)) node = node[seg];
-    else if (typeof seg === "number" && Array.isArray(node)) node = node[seg] as unknown;
-    else return undefined;
+  return path.reduce<unknown>((node, seg) => childAt(node, seg), root);
+}
+
+/**
+ * The keys Solid's store refuses to write through `reconcile` or a path (`setState("data", "a",
+ * …)`): it skips them without a word (solid-js/store's isUnsafeKey), which left a view showing a
+ * value the server had replaced. A value or a path holding one is written through `produce`,
+ * whose setter keeps `constructor` and `prototype` as plain data, and an own `__proto__` key a
+ * JSON object holds as the data it is (applyOp never writes through one: patch.ts refuses it).
+ */
+const STORE_SKIPS: ReadonlySet<string> = new Set(["__proto__", "constructor", "prototype"]);
+
+/** Whether `value` holds a key the store skips, at any depth; walked with a stack, so a deep value cannot overflow. */
+function holdsSkippedKey(value: unknown): boolean {
+  const stack: unknown[] = [value];
+  while (stack.length > 0) {
+    const node = stack.pop();
+    if (Array.isArray(node)) {
+      for (const item of node) stack.push(item);
+    } else if (isRecord(node)) {
+      for (const key of Object.keys(node)) {
+        if (STORE_SKIPS.has(key)) return true;
+        stack.push(node[key]);
+      }
+    }
   }
-  return node;
+  return false;
+}
+
+/** Whether a `set` of `value` over `current` at `path` can go through reconcile without the store skipping a key of either. */
+function reconcilable(path: readonly PathSeg[], current: unknown, value: unknown): boolean {
+  return !path.some((seg) => typeof seg === "string" && STORE_SKIPS.has(seg)) && !holdsSkippedKey(current) && !holdsSkippedKey(value);
 }
 
 /** Whether both are objects, or both arrays: the case where a `set` can be reconciled. */
@@ -189,8 +221,14 @@ export class Topics {
         if (entry.generation !== generation || this.entries.get(entry.topic) !== entry) return;
         entry.loading = false;
         entry.seq = result.seq;
+        const snapshot: unknown = result.snapshot;
         batch(() => {
-          entry.setState("data", reconcile<unknown, unknown>(result.snapshot, { key: "id" }));
+          if (holdsSkippedKey(snapshot) || holdsSkippedKey(unwrap(entry.state.data))) {
+            // Reconciled, a key the store skips would keep the old snapshot's value: replaced whole.
+            entry.setState(produce((draft) => { draft.data = snapshot; }));
+          } else {
+            entry.setState("data", reconcile<unknown, unknown>(snapshot, { key: "id" }));
+          }
           entry.setState({ status: "ready", error: null, errorCode: null });
         });
         const buffered = entry.buffer;
@@ -257,7 +295,8 @@ export class Topics {
     }
     batch(() => {
       for (const op of ops) {
-        if (op.op === "set" && sameKind(valueAt(unwrap(entry.state.data), op.path), op.value)) {
+        const current = op.op === "set" ? valueAt(unwrap(entry.state.data), op.path) : undefined;
+        if (op.op === "set" && sameKind(current, op.value) && reconcilable(op.path, current, op.value)) {
           // A header published whole: reconcile keeps the object's identity, so only the changed
           // fields notify and a list row keyed by the object is not built again.
           (entry.setState as (...args: unknown[]) => void)("data", ...op.path, reconcile(op.value, { key: "id" }));

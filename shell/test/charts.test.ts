@@ -75,10 +75,12 @@ describe("chartOf", () => {
 
 describe("formatValue", () => {
   it("writes bytes in binary units to three digits, percents and numbers with their unit", () => {
-    expect(formatValue(0, "bytes", "", "en")).toBe("0 B");
-    expect(formatValue(1536, "bytes", "", "en")).toBe("1.5 KiB");
-    expect(formatValue(2.33 * 1024 ** 3, "bytes", "", "en")).toBe("2.33 GiB");
-    expect(formatValue(123 * 1024 ** 2, "bytes", "", "en")).toBe("123 MiB");
+    // As every size is written (formats().bytes): KB, MB, GB of 1024, never KiB.
+    expect(formatValue(0, "bytes", "", "en")).toMatch(/^0\sB$/);
+    expect(formatValue(1536, "bytes", "", "en")).toMatch(/^1\.5\sKB$/);
+    expect(formatValue(2.33 * 1024 ** 3, "bytes", "", "en")).toMatch(/^2\.33\sGB$/);
+    expect(formatValue(123 * 1024 ** 2, "bytes", "", "en")).toMatch(/^123\sMB$/);
+    expect(formatValue(-1536, "bytes", "", "en")).toMatch(/^-1\.5\sKB$/);
     expect(formatValue(42.4, "percent", "", "en")).toBe("42%");
     expect(formatValue(4.25, "percent", "", "en")).toBe("4.3%");
     expect(formatValue(12.5, "number", "ms", "en")).toBe("12.5 ms");

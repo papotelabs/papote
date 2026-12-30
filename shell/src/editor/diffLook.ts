@@ -46,10 +46,11 @@ export const DIFF_STATE = "m-0 flex flex-col items-start gap-2 p-4 text-sm text-
 
 /**
  * A changed word inside a changed line: the tone's ink washed over the line's own colour, as a
- * rounded patch. How much ink is the theme's (`--diff-word`): the most a string still reads on.
- * `background` whole, since the library underlines with a gradient.
+ * rounded patch. How much ink is the theme's (`--diff-word`): the most every syntax colour still
+ * reads on at 4.5:1, on either tone's patch (test/diffContrast.test.ts). `background` whole, since
+ * the library underlines with a gradient.
  */
-const word = (tone: "bad" | "ok") => ({ background: `color-mix(in srgb, var(--${tone}-text) var(--diff-word, 22%), transparent)`, borderRadius: "2px" });
+const word = (tone: "bad" | "ok") => ({ background: `color-mix(in srgb, var(--${tone}-text) var(--diff-word, 13%), transparent)`, borderRadius: "2px" });
 
 /** The gap above and under a fold bar, drawn as a transparent border: a block widget takes no margin. */
 const BAR_GAP = "4px solid transparent";

@@ -6,6 +6,7 @@
 
 import { el, type ElementNode } from "@papote/plugin/view";
 import { plain } from "./answers.ts";
+import type { Strings } from "./strings.ts";
 
 /** Settings › Docker, at the Docker command setting (the shell rings the row a fragment names). */
 const SETTINGS = "papote:settings/plugins/docker#setting-command";
@@ -24,12 +25,12 @@ export interface EngineDown {
  * message tells: a Docker command setting naming another program is changed in Settings; a program
  * not granted or not found is granted by Detect again on Docker's Marketplace page, once installed.
  */
-export function engineDown(down: EngineDown): ElementNode {
-  if (down.state === "unavailable") return el("ui-empty", { title: "Docker is not running", text: plain(down.message), icon: "container" });
+export function engineDown(w: Strings, down: EngineDown): ElementNode {
+  if (down.state === "unavailable") return el("ui-empty", { title: w.t("engine.downTitle"), text: plain(down.message), icon: "container" });
   const [text, href, label] = down.message.includes("Docker command setting")
-    ? ["The Docker command setting names a program this plugin cannot run: only docker or podman.", SETTINGS, "Choose docker or podman in the settings"]
-    : ["Papote has not found Docker or Podman for this plugin. Install one, then press Detect again on Docker's plugin page.", DETECT, "Open Docker's plugin page"];
-  return el("ui-empty", { title: "Docker is not set up", text, icon: "container" }, [el("ui-link", { href }, [label])]);
+    ? [w.t("engine.badSetting"), SETTINGS, w.t("engine.badSettingLink")]
+    : [w.t("engine.notFound"), DETECT, w.t("engine.notFoundLink")];
+  return el("ui-empty", { title: w.t("engine.missingTitle"), text, icon: "container" }, [el("ui-link", { href }, [label])]);
 }
 
 /** A first read under way, with nothing to show yet: `what` is "Reading the …". A read made again keeps the old content instead. */

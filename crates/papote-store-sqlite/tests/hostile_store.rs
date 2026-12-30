@@ -96,16 +96,15 @@ fn base(title: &str) -> ChangeSet {
 }
 
 fn message(n: u32, text: &str) -> Message {
-    Message {
-        id: MessageId::parse(&format!("m_{}", ulid(n))).unwrap(),
-        conversation_id: conv_id(),
-        turn_id: run_id(),
-        role: Role::User,
-        status: MessageStatus::Complete,
-        created_at: Timestamp(n.into()),
-        blocks: vec![Block::Text { text: text.into() }],
-        prompt_sources: None,
-    }
+    Message::new(
+        MessageId::parse(&format!("m_{}", ulid(n))).unwrap(),
+        conv_id(),
+        run_id(),
+        Role::User,
+        MessageStatus::Complete,
+        Timestamp(n.into()),
+        vec![Block::Text { text: text.into() }],
+    )
 }
 
 /// A fresh folder for one test's database file.
