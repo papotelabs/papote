@@ -132,6 +132,7 @@ export const MOVE_NOTE = "px-2 py-1 text-xs text-muted";
 /* ---------- One conversation: its head ---------- */
 
 /**
+ * The start form's head (StartForm.tsx; the open conversation's is headLook.ts's HEAD):
  * ←, the face, the title over the chip and meta line, the state, Stop and ⋯. A narrow panel shows the
  * state's mark alone, and gives the chip's line and the tags' the head's whole width, each on a line
  * of its own under the title's (CV_ID's parts laid out in the head itself).
@@ -151,14 +152,10 @@ export const CV_SUB = cx(
   "mbs-[2px] flex min-inline-0 items-center gap-[0.3rem] self-stretch text-xs text-muted [&_.ui-chip]:py-[0.05rem] [&>*:not(:last-child)]:shrink",
   "@max-[28rem]/dock:order-1 @max-[28rem]/dock:basis-full @max-[28rem]/dock:mbs-0",
 );
-/** The open conversation's tags under its chip's line: a line of their own in a narrow panel. */
-export const CV_TAGS = cx(CROW_TAGS, "@max-[28rem]/dock:order-2 @max-[28rem]/dock:basis-full");
 export const CV_META = "flex-none whitespace-nowrap text-xs text-muted";
 export const STOP_ERROR = "m-0 flex-none border-be border-border px-3 py-1";
 /** The banner of a hidden automated run, opened read only (AutomatedRun.tsx): under the head. */
 export const RUN_BANNER = "m-0 flex-none border-be border-border bg-surface-2 px-3 py-2 text-xs text-muted [overflow-wrap:anywhere]";
-/** The context's size, after the cost in the head's meta line. */
-export const CONTEXT_SIZE = "tabular-nums whitespace-nowrap";
 
 /** A link-looking button or link inside text. `tool-link` marks it for a parent that places it (a store page's back link, storeLook.ts). */
 export const TOOL_LINK = "tool-link border-0 bg-transparent p-0 text-[length:inherit] text-accent-text underline underline-offset-2";
@@ -420,10 +417,9 @@ export const DEMO_LEAD = "font-semibold text-text";
 export const DEMO_IN_COMPOSER = "mbe-2";
 /** "Demo" beside the chip's dot: it gives way before the agent's name. */
 export const PK_DEMO = "min-inline-0 flex-[0_1_auto] truncate text-muted";
-/** Under the conversation's head: the model the outside agent ran, then the turn's notice. */
+/** Under the conversation's head, only while it lasts: the turn's notice. */
 export const RUN_LINES = "flex flex-none flex-wrap items-baseline gap-x-3 gap-y-[2px] border-be border-border bg-bg px-3 py-1 text-xs text-muted";
 export const RUN_LINES_EMPTY = "contents";
-export const RUN_RAN = "min-inline-0 [overflow-wrap:anywhere]";
 export const RUN_NOTICE = "min-inline-0 empty:hidden [overflow-wrap:anywhere] text-pending-text";
 /** "est." after a cost. */
 export const EST = "no-underline cursor-help";

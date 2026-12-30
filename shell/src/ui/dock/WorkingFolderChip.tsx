@@ -10,6 +10,10 @@ import { cvt } from "../../state/conversationStrings";
 import { Chip, Code, Popover } from "../lib";
 import { useGrantCodeCopy } from "../plugins/RemoteCopy";
 import { MarkdownView } from "../settings/MarkdownView";
+import { useHeadFit } from "./headFit";
+
+/** The label's widest in the status line: a longer one is the only text there cut with an ellipsis. */
+const LABEL_MAX_REM = 16;
 
 export function WorkingFolderChip(props: {
   folder: WorkingFolder;
@@ -24,6 +28,10 @@ export function WorkingFolderChip(props: {
   const copyCode = useGrantCodeCopy(() => ({ workspace: props.workspace, plugin: props.folder.plugin }));
   const [chip, setChip] = createSignal<HTMLElement>();
   const shared = () => (props.note ?? null) !== null;
+  // In the status line, the label leaves where the row has no room for it (headFit.tsx): the icon
+  // stays, the label is its name, and its tooltip and popover give it.
+  const fit = useHeadFit();
+  const labelled = () => fit("branch");
   return (
     <>
       <Chip
@@ -31,8 +39,10 @@ export function WorkingFolderChip(props: {
         icon="folder-git-2"
         mono
         selected={open()}
-        label={props.folder.label}
-        title={cvt(shared() ? "folderChip.sharedTitle" : "folderChip.title", { path: props.folder.path })}
+        label={labelled() ? props.folder.label : undefined}
+        maxWidth={labelled() ? LABEL_MAX_REM : undefined}
+        aria-label={labelled() ? undefined : props.folder.label}
+        title={cvt(shared() ? "folderChip.sharedTitle" : "folderChip.title", { label: props.folder.label, path: props.folder.path })}
         aria-controls={props.panelId}
         data-action="working-folder-chip"
         data-shared={shared() ? "" : undefined}
@@ -40,6 +50,7 @@ export function WorkingFolderChip(props: {
       />
       <Popover open={open()} anchor={chip()} placement="bottom-start" label={cvt("folderChip.details")} id={props.panelId} width={22} onClose={() => setOpen(false)}>
         <div class="flex flex-col gap-1 p-2 text-sm" data-working-folder-details="">
+          <p class="m-0 font-semibold [overflow-wrap:anywhere]" data-working-folder-label="">{props.folder.label}</p>
           <Show
             when={props.folder.details}
             fallback={<p class="m-0">{cvt("folderChip.folder")} <Code>{props.folder.path}</Code></p>}
