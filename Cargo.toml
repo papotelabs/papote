@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.2.0-beta.1"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.90"
 license = "BUSL-1.1"
@@ -131,6 +131,13 @@ chacha20poly1305 = "0.11.0"
 argon2 = "0.6.0"
 keyring = "4.2.0"
 zeroize = "1.9"
+# Canonical decomposition, to ignore accents as the shell's `fold` does (papote-core
+# `conversation_search`). Pure; already in the lock through tough.
+unicode-normalization = "0.1.26"
+# Extended grapheme clusters (UAX #29), so a search excerpt never cuts a flag, an emoji
+# sequence or a letter from its marks (papote-core `conversation_search`). Pure; already in the
+# lock.
+unicode-segmentation = "1.13.3"
 
 # Plugin zips: papote-plugin-host unpacks those installed from a file; papote-artifacts' tests write
 # them (stored, no feature needed). 4.6 is the version already in the lock (through the updater);

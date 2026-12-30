@@ -1,8 +1,12 @@
 // A stand-in for the QA's backend in the views' tests: scenarios, runs and findings in memory, the
-// handlers the views call, and the `changed` event a change sends every view.
+// handlers the views call, and the `changed` event a change sends every view. A run's rows count its
+// own findings (`findingCount`) and the known ones it met again (`knownCount`).
 
 import type { Finding, Run, RunRow, Scenario, ScenarioRow } from "../shared/types.ts";
 import type { FakeShell, Handler } from "./fakeShell.ts";
+
+/** How many known findings run `r` met again, as the backend counts them. */
+const knownCount = (r: Run): number => r.knownFindingIds?.length ?? 0;
 
 export class FakeBackend {
   scenarios: Scenario[];
@@ -57,7 +61,9 @@ export class FakeBackend {
     const last = this.runs.filter((r) => r.scenario === scenario.id).sort((a, b) => b.startedAt - a.startedAt)[0];
     return {
       ...scenario,
-      last: last ? { runId: last.id, state: last.state, findingCount: last.findingIds.length, startedAt: last.startedAt, ...(last.endedAt ? { endedAt: last.endedAt } : {}) } : null,
+      last: last
+        ? { runId: last.id, state: last.state, findingCount: last.findingIds.length, knownCount: knownCount(last), startedAt: last.startedAt, ...(last.endedAt ? { endedAt: last.endedAt } : {}) }
+        : null,
     };
   }
 
@@ -79,7 +85,7 @@ export class FakeBackend {
       scenarios: () => ({ scenarios: this.scenarios.map((x) => this.rowOf(x)), dirs: this.allDirs(), problems: this.problems }),
       runs: (a) => ({
         runs: this.runs.filter((r) => a.scenario === undefined || r.scenario === a.scenario)
-          .sort((x, y) => y.startedAt - x.startedAt).map((r): RunRow => ({ ...r, findingCount: r.findingIds.length })),
+          .sort((x, y) => y.startedAt - x.startedAt).map((r): RunRow => ({ ...r, findingCount: r.findingIds.length, knownCount: knownCount(r) })),
       }),
       findings: () => ({ findings: this.findings.map((f) => ({ ...f })) }),
       saveScenario: (a) => {

@@ -36,7 +36,9 @@ flowchart TD
 | Only most important | The default; Everything else Allow, `network:*` → Ask (a host of `papote.run_trimmed`); the locked rows and the cards every level shows still ask |
 | Never ask | No Ask row at all: Allow, and no card; only a Deny refuses |
 
-Migration 34 of the store replaced the stored copies of the two last presets that still matched their 0.1.17 rows exactly; a copy the person edited is kept ([presets_migration.rs](file:crates/papote-store-sqlite/src/presets_migration.rs)).
+Migrations 34 and 35 of the store replaced the stored copies of the two last presets that still held their 0.1.17 rows, with or without **Always allow**'s rows on top; a copy the person edited is kept ([presets_migration.rs](file:crates/papote-store-sqlite/src/presets_migration.rs)).
+
+Up to 0.1.17 the locked rows asked on every level. Migration 40 therefore gives every stored level with no Ask row, except today's Never ask, the three locked rows as rows of its own, first in its list, so it keeps asking before those acts and shows Papote's own cards ([locked_rows_migration.rs](file:crates/papote-store-sqlite/src/locked_rows_migration.rs)). It covers every workspace and the template. A level made on a beta to ask nothing cannot be told apart and gets them too; removing the three rows makes it ask nothing again.
 
 ## Never ask never asks
 

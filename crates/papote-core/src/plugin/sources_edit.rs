@@ -267,6 +267,19 @@ impl SourcesFile {
     /// (`badge-not-allowed`), a badge (given or granted by the root) not confirmed, an
     /// address unfit for the kind (`bad-address`) or already read by a source (`duplicate`).
     pub fn add(&mut self, new: NewSource) -> Result<SourceId, SourceRefusal> {
+        self.add_avoiding(new, &[])
+    }
+
+    /// [`SourcesFile::add`], the new id also none of `avoid`: the ids of removed sources that
+    /// installed plugins still name as where they came from, or that the grants record as where
+    /// the copy they were given to was installed from. A grant given to a copy installed
+    /// from a source fits a copy installed from a source of the same id
+    /// ([`super::grant_place::fits`]): a new source never takes such an id.
+    pub fn add_avoiding(
+        &mut self,
+        new: NewSource,
+        avoid: &[SourceId],
+    ) -> Result<SourceId, SourceRefusal> {
         if new.kind == SourceKind::PapoteCatalogue {
             return Err(SourceRefusal::BuiltIn {
                 id: SourceId::catalogue().to_string(),
@@ -311,10 +324,10 @@ impl SourcesFile {
                 badge: badge.clone(),
             });
         }
-        let id =
-            SourceId::for_name(&new.name, &self.order()).map_err(|e| SourceRefusal::BadName {
-                message: e.to_string(),
-            })?;
+        let taken: Vec<SourceId> = self.order().into_iter().chain(avoid.to_vec()).collect();
+        let id = SourceId::for_name(&new.name, &taken).map_err(|e| SourceRefusal::BadName {
+            message: e.to_string(),
+        })?;
         let source = SavedSource {
             id: id.clone(),
             kind: new.kind,

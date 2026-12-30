@@ -8,6 +8,7 @@ import { mx } from "../../state/marketStrings";
 import { followLink, isPlainClick, navigate } from "../../state/router";
 import { MK_ID, MK_OPEN, MK_TOP } from "./marketLook";
 import { PluginLogo } from "./PluginLogo";
+import { ReviewedMark } from "./ReviewedMark";
 
 /** A click on the card's body (not on a link, a control or selected text) opens `href`. */
 export function cardClick(e: MouseEvent, href: string): void {
@@ -30,6 +31,8 @@ export function CardHead(props: {
   src?: string | null;
   icon: string | null | undefined;
   mark: Mark | null | undefined;
+  /** The listing says Papote's team reviewed it: the "Reviewed by Papote" mark. */
+  reviewed?: boolean;
   children: JSX.Element;
 }) {
   return (
@@ -41,9 +44,12 @@ export function CardHead(props: {
             {props.name}
           </a>
         </b>
-        <Show when={props.publisher} fallback={<span class="truncate font-mono text-xs text-muted">{props.plugin}</span>}>
-          {(p) => <span class="truncate text-xs text-muted" title={p()}>{mx("card.by", { publisher: p() })}</span>}
-        </Show>
+        <span class="flex min-inline-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+          <Show when={props.publisher} fallback={<span class="truncate font-mono text-xs text-muted">{props.plugin}</span>}>
+            {(p) => <span class="truncate text-xs text-muted" title={p()}>{mx("card.by", { publisher: p() })}</span>}
+          </Show>
+          <Show when={props.reviewed === true}><ReviewedMark /></Show>
+        </span>
       </div>
       {props.children}
     </div>

@@ -29,7 +29,7 @@ The words the wiki and the code use, as they mean in Papote. Where a page detail
 | **Effort** | `low`, `medium`, `high` or `max`: how many tokens an agent may spend, mapped per provider ([choice.rs](file:crates/papote-core/src/choice.rs)). |
 | **Engine** | The core's agent loop, a struct in `papote-core` ([[Backend › A turn and an agent run]]). |
 | **Fallback** | Plain text a plugin card carries, shown when the plugin that draws its kind is gone. |
-| **Grant** | What the person agreed one plugin may reach in one workspace: the Granted and Blocked lists plus the backend kind and component hash. The runner starts from it, never from the manifest on disk ([[Plugin grants]]). |
+| **Grant** | What the person agreed one plugin may reach in one workspace: the Granted and Blocked lists plus the backend kind, the component hash and the copy of the plugin it was given to. The runner starts from it, never from the manifest on disk ([[Plugin grants]]). |
 | **Granted** | A plugin's list of allowed items (`kind:target`, a value or a glob). |
 | **Handler** | A method of a plugin's backend named by a contribution; the core calls it over JSON-RPC. |
 | **Home** | The opening page; also the Home file, the Assistant's agent file outside a workspace. |

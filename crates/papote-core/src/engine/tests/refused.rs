@@ -59,6 +59,7 @@ pub(super) fn refusing_world_logging(logging: bool) -> World {
         allowed_tools: Default::default(),
         items: Default::default(),
         power: false,
+        place: None,
     };
     block_on(w.store.set_added_plugins(&w.slug, vec![grant])).unwrap();
     w

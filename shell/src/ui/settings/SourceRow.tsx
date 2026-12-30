@@ -52,7 +52,7 @@ export function SourceRow(props: {
   /** A plugin's name from its id, for Reload's lines and its confirmation. */
   nameOf: (key: string) => string;
 }) {
-  const reload = createFolderReload(() => props.view.id, () => props.view.name);
+  const reload = createFolderReload(() => props.view.id, () => props.view.name, (key) => props.nameOf(key));
   const busy = () => sourcesState.busy[props.view.id] === true;
   const error = () => sourcesState.errors[props.view.id];
   const line = createMemo(() => stateLine(props.view, props.now));

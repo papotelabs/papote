@@ -390,3 +390,24 @@ pub struct ConversationExportResult {
     /// The file name to offer: the title slugified, then `.papote-conversation.json`.
     pub suggested_file_name: String,
 }
+
+/// `conversation.search` params: the header search's conversations, found by title and by
+/// message text. Result: `ConversationSearchAnswer`. Reads only, allowed while turns run, and
+/// meant to be called at every pause in typing. `-32602` for params of another shape (a slug
+/// that is not one, a `limit` that is not a whole number from 0 up); `-32001` for an unknown
+/// workspace.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct ConversationSearchParams {
+    /// The workspace whose conversations are searched: those its list shows, ended ones
+    /// included, never one being deleted nor an automation's hidden run.
+    pub workspace: WorkspaceSlug,
+    /// What the person typed, as plain text: no operator, quote or wildcard means anything.
+    /// Every word must be found in the title or in one same message, case and accents
+    /// ignored. Read up to its first 200 characters; empty, or only white space: no hit,
+    /// never an error.
+    pub query: String,
+    /// The most hits to answer, from 1 to 100; a value outside is read as the nearest of them.
+    pub limit: u32,
+}

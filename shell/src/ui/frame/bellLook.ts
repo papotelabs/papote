@@ -94,12 +94,20 @@ export const TOAST_FACE: Record<NotificationKind, string> = {
 /* ---------- Toasts ---------- */
 
 /**
- * The stack: bottom right above the status bar; at compact width full width above the bottom bar.
- * Never over a composer: `--toast-floor` is what the one on the page takes (toastFloor.ts).
+ * The stack. At regular width and up, top right: under the head of the right pane shown and inside
+ * its end edge, as wide as the pane leaves room for, or under the top bar with no pane shown
+ * (`--toast-top`, `--toast-end`, `--toast-room`, toastAnchor.ts; the defaults hold until measured).
+ * It ends above the composer or the status bar (`--toast-floor`, toastFloor.ts) and scrolls past
+ * that in a short window; its 1rem padding, taken back from its place, keeps the toasts' shadows
+ * and entrance out of the scroll's clip. At compact width full width above the bottom bar, never
+ * over a composer (`--toast-floor`).
  */
 export const STACK = cx(
-  "pointer-events-none fixed inset-be-[max(calc(1.7rem+var(--space-4)),var(--toast-floor,0px))] end-5 z-45 flex inline-[min(23rem,calc(100vw_-_2rem))] flex-col gap-2",
-  "max-regular:inset-x-3 max-regular:inset-be-[max(calc(56px+1.7rem+var(--space-2)),var(--toast-floor,0px))] max-regular:inline-auto",
+  "pointer-events-none fixed z-45 flex flex-col gap-2",
+  "regular:inset-bs-[calc(var(--toast-top,4rem)_-_1rem)] regular:end-[calc(var(--toast-end,1.25rem)_-_1rem)] regular:inline-[calc(min(23rem,var(--toast-room,calc(100vw_-_2rem)))_+_2rem)] regular:p-4",
+  "regular:max-block-[max(9rem,calc(100dvh_-_var(--toast-top,4rem)_-_max(calc(1.7rem+var(--space-4)),var(--toast-floor,0px))_+_2rem))]",
+  "regular:overflow-y-auto regular:overscroll-contain regular:[scrollbar-width:thin]",
+  "max-regular:inset-x-3 max-regular:inset-be-[max(calc(56px+1.7rem+var(--space-2)),var(--toast-floor,0px))]",
 );
 /** A toast: a card with its kind's colour on the start edge. Older ones fold to their title on a phone. */
 const TOAST_BASE = cx(

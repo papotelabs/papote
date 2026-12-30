@@ -71,7 +71,8 @@ pub(crate) fn on_opening(
         .unwrap_or("alert");
     let message = params.get("message").and_then(Value::as_str).unwrap_or("");
     let (accept, how) = answer(kind, acting.is_on());
-    lock(log).dialog(kind, message, how);
+    let url = params.get("url").and_then(Value::as_str).unwrap_or("");
+    lock(log).dialog(kind, message, how, url);
     let client = client.clone();
     let session = session.to_owned();
     tokio::spawn(async move {

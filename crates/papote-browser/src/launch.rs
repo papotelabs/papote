@@ -123,8 +123,26 @@ impl Engine {
 /// `profile` (Papote's shared one, or a temporary one), and no first-run or default-browser
 /// prompts. No `--remote-debugging-port`: nothing listens.
 ///
-/// WebRTC may use no UDP that does not go through a proxy (`disable_non_proxied_udp`), which
-/// the request guard cannot see. With `proxy` (the loopback address of a refusing proxy such as
+/// WebRTC may use no UDP that does not go through a proxy (`--webrtc-ip-handling-policy=
+/// disable_non_proxied_udp`): its traffic is no request the guard sees. It holds for the whole
+/// engine, so the person's own pages lose direct WebRTC too where it applies (a call there goes
+/// through a relay, or fails). Measured 2026-12-29 with these arguments, two peers in one page
+/// and no ICE server: without it, 4 host candidates (mDNS names) and the peers connect, in
+/// Chrome 159 and Edge 159. With it, Chrome 159 gathers none and does not connect in any page;
+/// Edge 159 gathers none in a page that starts at `about:blank` and is then navigated (every
+/// page Papote makes), but 4 and connects in `Target.createTarget` with the address and in a
+/// window a page opens, whatever its first document (the site's, or `about:blank` running a
+/// link's `javascript:` address). So agents' pages rely on it only where nothing else reaches:
+/// [`crate::webrtc`] takes `RTCPeerConnection` out of their documents before their scripts
+/// run, in every engine, but for two places. A sandboxed `srcdoc` frame, in a process of its
+/// own, keeps the constructor; there this switch closes it (no candidate and no peer
+/// connected, Chrome 159 and Edge 159, 2026-12-29, `tests/webrtc.rs`). A window the page opens
+/// with an address runs without the script until it is closed, and one a link or a form with
+/// a named target opens at a `javascript:` address is handed back to the page through
+/// `opener`, the API included; there this switch holds on Chrome 159 only,
+/// and WebRTC is open on Edge 159 (the known gap of [`crate::webrtc`]).
+/// (The `--force-webrtc-ip-handling-policy` spelling used before closed neither browser.)
+/// With `proxy` (the loopback address of a refusing proxy such as
 /// `papote-proxy`), every connection, WebSockets included, goes through it, and Chromium's
 /// built-in bypass of loopback names is removed (`<-loopback>`).
 pub(crate) fn args(profile: &Path, proxy: Option<SocketAddr>) -> Vec<OsString> {
@@ -138,7 +156,7 @@ pub(crate) fn args(profile: &Path, proxy: Option<SocketAddr>) -> Vec<OsString> {
         "--no-default-browser-check".into(),
         // `navigator.webdriver` stays false, as in a browser nobody automates.
         "--disable-blink-features=AutomationControlled".into(),
-        "--force-webrtc-ip-handling-policy=disable_non_proxied_udp".into(),
+        "--webrtc-ip-handling-policy=disable_non_proxied_udp".into(),
     ];
     if let Some(address) = proxy {
         args.push(format!("--proxy-server=http://{address}").into());

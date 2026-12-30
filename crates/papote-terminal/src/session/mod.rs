@@ -18,7 +18,8 @@
 //!   [`Session::resize_as`], [`Sessions::close_as`], and `personTyped`;
 //! - **the widgets** (`seats.rs`): one holder and its viewers ([`Seat`]);
 //! - **the wait** after a write (`wait.rs`, [`Wait`]): quiet, a pattern, the exit or a timeout;
-//! - **the busy check** ([`Session::busy`]) and **the screen** ([`Session::screen`]).
+//! - **the busy check** (`busy.rs`, [`Session::busy`], [`Busy`]: running, idle or unknown)
+//!   and **the screen** ([`Session::screen`]).
 //!
 //! **Replies to the program's queries.** A program may ask the terminal for its cursor
 //! position or its attributes (`ESC [6n`, `ESC [c`) and wait for the answer: some shells and
@@ -37,6 +38,7 @@
 //! whole tree is in the session's Job object and nothing outlives the close.
 
 mod access;
+mod busy;
 mod counts;
 mod flow;
 mod gather;
@@ -50,6 +52,8 @@ mod wait;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_busy;
+#[cfg(test)]
 mod tests_control;
 #[cfg(test)]
 mod tests_counts;
@@ -59,6 +63,7 @@ mod tests_flow;
 mod tests_real;
 
 pub use access::{Access, AccessError, Caller, Op, Share, TYPING_SHOWN, TakeOver, access, rule};
+pub use busy::Busy;
 pub use counts::SessionCounts;
 pub use flow::{FLOW_PAUSE_BYTES, FLOW_PAUSE_MESSAGES, FLOW_RESUME_BYTES, FLOW_RESUME_MESSAGES};
 pub use handle::{Attach, AttachStart, Session};

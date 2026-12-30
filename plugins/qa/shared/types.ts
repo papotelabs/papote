@@ -41,7 +41,7 @@
 //   ignore { id, reason } / restore { id } / markFixing { id, conversation } / markFixed { id } -> Finding
 //
 // Agent tools: list_scenarios (compact: no goal, steps, expected), read_scenario, save_scenario, begin_run, add_finding, end_run, last_run,
-// list_findings, mark_fixed.
+// list_findings, mark_fixed, read_batch (a batch's scenarios, page by page).
 
 /** `pending`: created by the tab, its conversation started, the agent has not called begin_run yet. */
 export type RunState = "pending" | "running" | "done" | "stopped" | "failed";
@@ -75,7 +75,10 @@ export interface Scenario {
 export interface LastResult {
   runId: string;
   state: RunState;
+  /** The findings the run found first. */
   findingCount: number;
+  /** The known open findings it met again (`Run.knownFindingIds`); an older backend leaves it out, read as 0. */
+  knownCount: number;
   startedAt: number;
   endedAt?: number;
 }
@@ -136,6 +139,8 @@ export interface Run {
   target?: string;
   costMicros?: number;
   findingIds: string[];
+  /** Open findings already known (found by an earlier run) that this run met again: it failed with them, though it stored none. */
+  knownFindingIds?: string[];
   /** The conversation the tab started for it; for a run begun from chat, the one that began it. */
   conversation?: ConversationRef;
   /** The conversation that called begin_run (a child of a split batch for its own runs): its turn is the run's life. */
@@ -152,8 +157,8 @@ export interface Run {
   agentAt?: number;
 }
 
-/** A run as `runs` lists it. */
-export type RunRow = Run & { findingCount: number };
+/** A run as `runs` lists it: `findingCount` its own findings, `knownCount` the known ones it met again (absent from an older backend, read as 0). */
+export type RunRow = Run & { findingCount: number; knownCount: number };
 
 export interface Evidence {
   kind: "screenshot" | "video" | "log";

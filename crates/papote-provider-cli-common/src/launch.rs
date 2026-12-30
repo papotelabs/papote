@@ -29,8 +29,19 @@ pub struct Ground<C: Cli> {
     pub endpoint: Arc<CliEndpoint<C>>,
     /// Where the segment's files go.
     pub runs: PathBuf,
-    /// The folder the CLI runs in: the request's, else a scratch one.
+    /// The folder the CLI runs in: the request's working folder when the CLI runs there
+    /// ([`Cli::RUNS_IN_WORKING_FOLDER`]), else its scratch folder.
     pub folder: PathBuf,
+}
+
+/// The request's working folder when the CLI runs in it; none when it runs in its scratch
+/// folder. [`prepare`] and [`Ground::write_files`] both follow it, so the folder made is the
+/// one the process gets.
+fn runs_in<C: Cli>(request: &SegmentRequest) -> Option<&str> {
+    request
+        .working_folder
+        .as_deref()
+        .filter(|_| C::RUNS_IN_WORKING_FOLDER)
 }
 
 /// Gets a segment's slot, registers it, sweeps the files a crash left, starts the endpoint
@@ -52,7 +63,7 @@ pub async fn prepare<C: Cli>(
     let tree = shared.running.add_run(request.conversation.clone(), &run);
     shared.sweep_once().await;
     let endpoint = shared.endpoint().await?;
-    let folder = match &request.working_folder {
+    let folder = match runs_in::<C>(request) {
         Some(f) => PathBuf::from(f),
         None => shared.config.data_dir.join(C::ID).join("home"),
     };
@@ -77,7 +88,8 @@ impl<C: Cli> Ground<C> {
     ) -> Result<(), ProviderError> {
         let written = async {
             tokio::fs::create_dir_all(&self.runs).await?;
-            if request.working_folder.is_none() {
+            // The scratch folder is Papote's to make; the request's is the person's, never made.
+            if runs_in::<C>(request).is_none() {
                 tokio::fs::create_dir_all(&self.folder).await?;
             }
             for (path, text) in files {

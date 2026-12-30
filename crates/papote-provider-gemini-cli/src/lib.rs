@@ -8,7 +8,9 @@
 //! Papote's tools served to it over a loopback MCP endpoint so every call passes the
 //! engine's gates. Every built-in tool of the CLI is off and it runs in its `default` approval
 //! mode, Papote's server trusted: the CLI neither asks nor runs anything on its own
-//! ([`command`]). [`detect`] says whether a usable `gemini` is installed.
+//! ([`command`]). It always runs in its scratch folder, never the conversation's working
+//! folder, whose files would otherwise configure it ([`Gemini`]'s `RUNS_IN_WORKING_FOLDER`).
+//! [`detect`] says whether a usable `gemini` is installed.
 //!
 //! What runs a CLI is shared with the other CLI providers
 //! ([`papote_provider_cli_common`]): [`Gemini`] says what is Gemini's own.
@@ -94,6 +96,11 @@ impl Cli for Gemini {
     // The CLI has no effort flag, and its prompt is the text of stdin (no image).
     const TAKES_EFFORT: bool = false;
     const LOST_SESSION: &'static [&'static str] = LOST_SESSION;
+    // The CLI reads files of the folder it runs in that the system settings do not override
+    // (a `.env`, the project's `.gemini/settings.json`): a working folder, maybe a cloned
+    // repository, must not configure it. It needs nothing there: its own tools are off, and
+    // Papote's act on the working folder from Papote's process.
+    const RUNS_IN_WORKING_FOLDER: bool = false;
 
     type Parsed = parse::Parsed;
     type Parser = parse::Parser;

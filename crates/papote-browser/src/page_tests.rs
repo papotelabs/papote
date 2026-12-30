@@ -56,7 +56,7 @@ fn console_errors_exceptions_and_failed_requests_are_logged_and_counted() {
         assert_eq!(log.record(e, "F"), None);
     }
     assert_eq!(
-        log.problems(),
+        log.problems_in(None),
         Problems {
             console_errors: 1,
             exceptions: 1,
@@ -80,7 +80,7 @@ fn console_errors_exceptions_and_failed_requests_are_logged_and_counted() {
     );
 
     log.reset();
-    assert_eq!(log.problems(), Problems::default());
+    assert_eq!(log.problems_in(None), Problems::default());
     assert!(log.logs().entries.is_empty());
 }
 
@@ -144,7 +144,7 @@ fn a_blocked_request_is_logged_and_counted_once() {
         ),
         "main",
     );
-    let problems = log.problems();
+    let problems = log.problems_in(None);
     assert_eq!(
         (problems.blocked_requests, problems.failed_requests),
         (1, 0)

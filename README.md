@@ -52,9 +52,19 @@ It is still early, before 1.0, and has only been tested on Windows, not yet on L
 2. Set up [Claude Code](https://docs.claude.com/en/docs/claude-code/setup) and sign in with `claude auth login`. Papote can use other AI providers, but Claude is the only one really tested so far.
 3. Start Papote and create a workspace from a new folder or an existing one. To start from a Git repository, give its URL to the Assistant on Home, which clones it.
 
+**Windows may warn you.** The installer isn't code-signed yet, so SmartScreen can show "Windows protected your PC". To check your copy first, run `Get-FileHash <installer>` in PowerShell and compare the result with `SHA256SUMS` on the same [release](https://github.com/papotelabs/papote/releases). If they match, choose **More info**, then **Run anyway**. If you'd rather not, [CONTRIBUTING.md](CONTRIBUTING.md) explains how to run Papote from source.
+
 If Papote doesn't find Claude Code, press **Detect** in Settings › Agents & models › Providers. Without a provider it runs a demo that only echoes what you type.
 
 Papote checks for updates of itself and its plugins. You can turn that off in Settings › Experimental.
+
+### If something goes wrong
+
+[Open a bug report](https://github.com/papotelabs/papote/issues/new?template=bug_report.yml) with your Papote version (Settings › Papote › Updates) and what you did.
+
+The log helps most. Paste `%LOCALAPPDATA%\app.papote\logs` in the File Explorer address bar and take `papote.log`, or `papote.old.log` for older entries. If Papote doesn't start, **Open logs** on its start screen opens it. Issues are public and the log can hold folder names from your computer, so read it before you attach it.
+
+Report a security problem privately instead: see [SECURITY.md](SECURITY.md).
 
 ## Features
 

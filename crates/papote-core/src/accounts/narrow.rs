@@ -11,7 +11,7 @@
 //!   account holds a scope its grant does not cover ([`beyond_grant`]): the plugin is asked
 //!   again, on a new card, when the account gains scopes.
 
-use super::access::AccessToken;
+use super::access::{AccessToken, log_unsure};
 use super::catalogue::Provider;
 use super::ports::AccountError;
 use super::record::AccountStatus;
@@ -19,6 +19,7 @@ use super::service::{AccountService, find_provider, lock};
 use crate::ids::AccountId;
 use crate::oauth::OAuthTokens;
 use crate::permission_items::Size;
+use crate::secret_store::saved;
 
 /// The scopes' values a token narrowed to `granted` (scopes as a grant names them) asks: each
 /// once, sorted, so one set has one cache entry; the provider's base scopes for a grant of none.
@@ -156,7 +157,12 @@ impl AccountService {
                 refresh_token: narrowed.refresh_token.clone(),
                 ..tokens
             };
-            self.save_tokens(id, &kept).await?;
+            // Saved but not sure to survive a power cut: the store holds it, so it is used.
+            let unsure = saved(self.save_tokens(id, &kept).await)?;
+            log_unsure(
+                "its access was narrowed, its rotated refresh token kept",
+                unsure,
+            );
         }
         let wider = wider_than_asked(entry, &wanted, &narrowed.scopes);
         if !wider.is_empty() {

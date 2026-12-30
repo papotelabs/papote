@@ -317,10 +317,14 @@ async fn list_sessions(ctx: &Ctx<'_>, p: ListSessions) -> Answer {
 }
 
 /// One session as `list_sessions` gives it: an agent's `owner` carries its conversation's
-/// title as it is now, when it has one ([`crate::terminal_titles`]).
+/// title as it is now, when it has one ([`crate::terminal_titles`]). `busy` is `true` (a
+/// program surely runs in front), `false` (surely idle: at its prompt, or ended) or `null`
+/// (the core cannot tell: the check failed, or no program is seen and the screen does not
+/// show the shell's prompt), as [`papote_terminal::session::Busy`] decides; the Terminal tab
+/// asks before closing unless it is `false`.
 async fn entry(ctx: &Ctx<'_>, session: &Session, access: Access) -> Value {
     let size = session.size();
-    let busy = session.busy().await.is_ok_and(|fg| !fg.is_empty());
+    let busy = session.busy().await;
     let mut entry = json!({
         "session": session.id(), "name": session.name(), "profile": session.profile(),
         "cwd": session.cwd(), "owner": session.owner(), "cols": size.cols(),

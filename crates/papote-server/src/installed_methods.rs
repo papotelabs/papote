@@ -12,17 +12,43 @@ use papote_plugin_host::installed::Incoming;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeSet;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock, Weak};
 use ts_rs::TS;
 
+/// The ids of the valid plugins the catalogue reads from local folders, as it holds them now
+/// (a saved folder added or taken out while Papote runs included): those shadow an installed
+/// plugin. Read from the host once [`LocalIds::bind`] tied it; none before.
+#[derive(Clone, Default)]
+pub struct LocalIds(Arc<OnceLock<Weak<papote_plugin_host::Host>>>);
+
+impl LocalIds {
+    /// The ids now ([`papote_plugin_host::Catalog::local_ids`] of the host's catalogue).
+    pub fn now(&self) -> BTreeSet<String> {
+        (self.0.get().and_then(Weak::upgrade))
+            .map(|host| host.catalog().local_ids())
+            .unwrap_or_default()
+    }
+
+    /// Reads them from `host` from now on, weakly: the host outlives every reader. Once.
+    pub fn bind(&self, host: &Arc<papote_plugin_host::Host>) {
+        let _ = self.0.set(Arc::downgrade(host));
+    }
+}
+
+impl std::fmt::Debug for LocalIds {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("LocalIds").field(&self.now()).finish()
+    }
+}
+
 /// The installed store the server loaded its catalogue from, and the ids its local folders
-/// gave (fixed at start, as the catalogue is): those shadow an installed plugin.
+/// hold now: those shadow an installed plugin.
 #[derive(Debug, Clone)]
 pub struct InstalledPlugins {
     /// `<app data>/plugins/`.
     pub store: Arc<InstalledStore>,
-    /// [`papote_plugin_host::Catalog::local_ids`] of the catalogue loaded at start.
-    pub local: BTreeSet<String>,
+    /// The ids local folders hold, live; the server binds it to its host when it starts.
+    pub local: LocalIds,
     /// Where `plugin.installPlan` reads a folder or a zip into a candidate:
     /// `<app data>/plugin-incoming`, swept at start.
     pub incoming: Arc<Incoming>,
@@ -51,9 +77,10 @@ impl App {
         for w in &loaded.warnings {
             eprintln!("papote-server: installed plugins: {w}");
         }
+        let local = installed.local.now();
         let plugins = (loaded.index.plugins.into_iter())
             .map(|(id, p)| InstalledEntry {
-                shadowed: installed.local.contains(id.as_str()),
+                shadowed: local.contains(id.as_str()),
                 id,
                 active: p.active,
                 previous: p.previous,

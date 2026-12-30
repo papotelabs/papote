@@ -10,6 +10,7 @@ use super::service::{AccountService, lock};
 use crate::ids::{AccountId, WorkspaceSlug};
 use crate::oauth::OAuthTokens;
 use crate::plugin::names::PluginId;
+use crate::secret_store::saved;
 
 /// How a sign-out went. The account is gone whatever `revoked` says.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,11 +72,15 @@ impl AccountService {
             .remove_reserved(&account.provider, &account.key, &reservation)
             .await?;
         drop(reservation);
-        self.ports.secrets.put(&tokens_key, None).await?;
+        // Removed but not sure to stay removed after a power cut: the account is signed out all
+        // the same (no token served, no row left), and the doubt goes to the log, since the
+        // page that asked loses the account's row with it.
+        let unsure = saved(self.ports.secrets.put(&tokens_key, None).await)?;
         self.forget(id);
         self.ports.store.remove_account(id).await?;
         lock(&self.stale).remove(id);
         self.changed(&account, None);
+        super::access::log_unsure("signed out", unsure);
         Ok(SignOutOutcome {
             revoked,
             words,

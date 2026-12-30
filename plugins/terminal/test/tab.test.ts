@@ -172,6 +172,45 @@ describe("close", () => {
     expect(text).toContain("A process is still running in Command Prompt: PING.EXE. Close and stop it?");
     expect(text).toContain("An agent opened this session.");
   });
+
+  it("asks when the core cannot tell whether a program runs (busy null), and closes on confirmation", async () => {
+    await start({}, (b) => {
+      b.add("pwsh", { name: "sleeper", busy: null });
+    });
+    shell.event(shell.find("ui-tabs"), "close", { key: "t_1" });
+    await shell.settle();
+    const dialog = shell.one("ui-confirm");
+    expect(dialog.props).toMatchObject({ open: true, title: "Close sleeper?" });
+    expect(shell.textOf(dialog)).toContain("Something may still be running in sleeper. Close and stop it?");
+    expect(handlerCalls("close")).toEqual([]);
+    shell.event(dialog, "confirm", null);
+    await shell.settle();
+    expect(handlerCalls("close")).toEqual([{ handler: "close", args: { session: "t_1" } }]);
+  });
+
+  it("asks when the listing made before closing fails, as busy is then not known, and closes at once again once it works", async () => {
+    await start({}, (b) => {
+      b.add("cmd");
+    });
+    const list = backend.handlers().list_sessions;
+    shell.handlers.list_sessions = () => {
+      throw new Error("terminal.list_sessions: the core is busy");
+    };
+    shell.event(shell.find("ui-tabs"), "close", { key: "t_1" });
+    await shell.settle();
+    expect(shell.one("ui-confirm").props.open).toBe(true);
+    expect(shell.textOf(shell.one("ui-confirm"))).toContain("Something may still be running in Command Prompt. Close and stop it?");
+    expect(shell.text()).toContain("The sessions could not be listed: terminal.list_sessions: the core is busy");
+    expect(handlerCalls("close")).toEqual([]);
+    shell.event(shell.one("ui-confirm"), "close", { reason: "button" });
+    await shell.settle();
+    // The listing works again, and the session is at its prompt: the ✕ closes at once.
+    shell.handlers.list_sessions = list;
+    shell.event(shell.find("ui-tabs"), "close", { key: "t_1" });
+    await shell.settle();
+    expect(shell.one("ui-confirm").props.open).toBe(false);
+    expect(handlerCalls("close")).toEqual([{ handler: "close", args: { session: "t_1" } }]);
+  });
 });
 
 describe("?new=<token>", () => {

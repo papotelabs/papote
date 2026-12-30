@@ -36,18 +36,18 @@ describe("the mark of an agent's session", () => {
     expect(tabOf("t_1")?.props.mark).toBeUndefined();
   });
 
-  it("shows the conversation's title in the pill and the header, and follows a rename", async () => {
+  it("names the conversation in the pill's label and the header, not in the pill, and follows a rename", async () => {
     await start({ session: "t_2" }, (b) => {
       b.add("pwsh");
       b.add("cmd", { owner: { kind: "agent", conversation: "c_9", title: "Start the dev server" } });
     });
-    expect(tabOf("t_2")?.props.mark).toEqual({ icon: "bot", text: "Start the dev server", label: "opened by an agent: Start the dev server" });
+    expect(tabOf("t_2")?.props.mark).toEqual({ icon: "bot", label: "opened by an agent: Start the dev server" });
     expect(texts()).toContain("Opened by an agent: Start the dev server");
     backend.sessions[1] = { ...backend.sessions[1], owner: { kind: "agent", conversation: "c_9", title: "Fix the build" } };
     shell.shown(false);
     shell.shown(true);
     await shell.settle();
-    expect(tabOf("t_2")?.props.mark).toMatchObject({ text: "Fix the build" });
+    expect(tabOf("t_2")?.props.mark).toEqual({ icon: "bot", label: "opened by an agent: Fix the build" });
     expect(texts()).toContain("Opened by an agent: Fix the build");
   });
 

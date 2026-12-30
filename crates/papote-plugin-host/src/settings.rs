@@ -223,12 +223,10 @@ impl Inner {
         self.grant_in(&added, ws, plugin).is_some()
     }
 
-    /// The manifests of the plugins added to `ws` (those found).
+    /// The manifests of the plugins added to `ws` (those found) whose grant is in force there:
+    /// a held-back one has no settings hooks, slots or `when` of its own.
     pub(crate) fn added_manifests(&self, ws: &WorkspaceSlug) -> Vec<Manifest> {
-        let keys: Vec<String> = lock(&self.added)
-            .get(ws)
-            .into_iter()
-            .flatten()
+        let keys: Vec<String> = (self.in_force_in(&lock(&self.added), ws).iter())
             .map(|g| g.plugin.to_string())
             .collect();
         keys.iter()

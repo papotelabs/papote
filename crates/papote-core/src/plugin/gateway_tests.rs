@@ -10,6 +10,7 @@ use crate::plugin::fake::FakePlugins;
 use crate::plugin::manifest::parse;
 use crate::store::ChangeSet;
 use serde_json::json;
+use std::path::PathBuf;
 
 pub(super) struct Setup {
     pub(super) gateway: PluginGateway,

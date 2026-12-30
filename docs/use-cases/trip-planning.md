@@ -41,7 +41,7 @@ These names are examples. The Assistant builds what you asked for and nothing mo
 
 ## What runs on its own
 
-Each morning of the trip, a timer in the plugin's backend checks the coming days: opening hours, and the weather through a public API. When something changes, you get a notification in Papote's bell. Papote has no scheduler of its own, so the check runs while Papote is open on your computer.
+Each morning of the trip, a timer in the plugin's backend checks the coming days: opening hours, and the weather through a public API. When something changes, you get a notification in Papote's bell. The check runs only while Papote is open on your computer and, after you restart Papote, only once you use this workspace again.
 
 ## Agents and outside services
 

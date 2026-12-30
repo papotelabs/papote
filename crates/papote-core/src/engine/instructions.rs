@@ -96,7 +96,8 @@ impl Engine {
         can_propose: bool,
     ) -> Result<WorkspaceLayer, EngineError> {
         let ws = self.workspace(slug).await?;
-        let added = self.ports.store.added_plugins(slug).await?;
+        // A plugin held back (given to another copy) brings no note or guide.
+        let added = self.added_in_force(slug).await?;
         let found = self.ports.plugins.found();
         let mut plugins: Vec<PluginLine> = added
             .iter()

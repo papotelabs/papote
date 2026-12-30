@@ -120,6 +120,8 @@ export interface KeyPlace {
   workspace: string | null;
   commands: RunnableCommand[];
   providers: SearchProvider[];
+  /** The plugins added to the workspace, whose settings pages the header search finds. */
+  plugins?: { id: string; name: string }[];
 }
 
 const [place, setPlace] = createSignal<KeyPlace>({ workspace: null, commands: [], providers: [] });

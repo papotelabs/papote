@@ -7,6 +7,7 @@
 
 import type { InstallOrigin } from "@bindings/InstallOrigin";
 import type { PluginOrigin } from "@bindings/PluginOrigin";
+import type { RemoteInstalled } from "@bindings/RemoteInstalled";
 import type { RemoteOffer } from "@bindings/RemoteOffer";
 import type { RemotePlugin } from "@bindings/RemotePlugin";
 import type { SourceState } from "@bindings/SourceState";
@@ -44,6 +45,13 @@ export interface RemoteFacts {
   update: string | null;
   /** Something of it is installed in this Papote. */
   installed: boolean;
+  /**
+   * Papote's team reviewed it: the server sets it only for a plugin of the Papote catalogue. For a
+   * found copy, only when it is the very version its own source signed (signedCopy).
+   */
+  reviewed: boolean;
+  /** A found copy's publisher as its own source's signed record names it (signedCopy); null otherwise, and for a listed card. */
+  signedPublisher: string | null;
 }
 
 /** The group a found plugin's card counts in: its saved source, a local folder, a file. */
@@ -63,9 +71,10 @@ function installGroup(origin: InstallOrigin): string {
   }
 }
 
-const offerOf = (r: RemotePlugin): RemoteOffer => ({ source: r.source, version: r.version, compatible: r.compatible });
+/** The listing's own offer of the version it lists, its review with it. */
+const offerOf = (r: RemotePlugin): RemoteOffer => ({ source: r.source, version: r.version, compatible: r.compatible, ...(r.reviewed === true ? { reviewed: true } : {}) });
 
-function factsBase(r: RemotePlugin): Omit<RemoteFacts, "also" | "availableFrom" | "update" | "stale"> {
+function factsBase(r: RemotePlugin): Omit<RemoteFacts, "also" | "availableFrom" | "update" | "stale" | "reviewed" | "signedPublisher"> {
   return {
     source: r.source,
     version: r.version,
@@ -77,9 +86,24 @@ function factsBase(r: RemotePlugin): Omit<RemoteFacts, "also" | "availableFrom" 
   };
 }
 
-/** What the listing adds to a found plugin's card, by where its running copy came from. */
-export function foundFacts(origin: PluginOrigin | undefined, r: RemotePlugin): RemoteFacts {
-  const base = factsBase(r);
+/**
+ * What the listing says of the found copy shown, when that copy is the installed version its own
+ * source signed: it runs installed from a source, which is the source of `r.installed`, at the
+ * same version (`version`, the copy's: the two snapshots can refresh at different times). Null for
+ * a local folder's copy (even one hiding that install), a file, a recovered one, another source
+ * or another version: the listing's review and publisher are then not this copy's.
+ */
+export function signedCopy(origin: PluginOrigin | undefined, r: RemotePlugin, version: string): RemoteInstalled | null {
+  const installed = r.installed;
+  if (installed === null || origin?.kind !== "installed" || origin.origin.kind !== "source") return null;
+  const own = installed.origin;
+  return own.kind === "source" && own.id === origin.origin.id && installed.version === version ? installed : null;
+}
+
+/** What the listing adds to a found plugin's card, by where its running copy (at `version`) came from. */
+export function foundFacts(origin: PluginOrigin | undefined, r: RemotePlugin, version: string): RemoteFacts {
+  const signed = signedCopy(origin, r, version);
+  const base = { ...factsBase(r), reviewed: signed?.reviewed === true, signedPublisher: signed?.publisher?.trim() || null };
   const update = r.installed?.update ?? null;
   if (origin?.kind === "installed") {
     const o = origin.origin;
@@ -98,7 +122,7 @@ export function foundFacts(origin: PluginOrigin | undefined, r: RemotePlugin): R
 
 /** The facts of a plugin only a source lists. */
 export function listedFacts(r: RemotePlugin): RemoteFacts {
-  return { ...factsBase(r), also: r.offers, availableFrom: null, update: r.installed?.update ?? null, stale: r.stale };
+  return { ...factsBase(r), reviewed: r.reviewed === true, signedPublisher: null, also: r.offers, availableFrom: null, update: r.installed?.update ?? null, stale: r.stale };
 }
 
 /** Every group a card can be found under by the source filter: its own, then each source offering it. */

@@ -14,6 +14,20 @@ struct State {
     vault: bool,
     created: bool,
     values: BTreeMap<SecretKey, SecretText>,
+    /// Each change is applied, then answered [`SecretStoreError::NotDurable`].
+    unsure: bool,
+}
+
+impl State {
+    /// The answer to a change just applied.
+    fn applied(&self) -> Result<(), SecretStoreError> {
+        if self.unsure {
+            return Err(SecretStoreError::NotDurable(
+                "the folder was not flushed".into(),
+            ));
+        }
+        Ok(())
+    }
 }
 
 /// Values in memory; `password` mode once a password is set, locked by [`MemorySecretStore::lock`].
@@ -34,7 +48,15 @@ impl MemorySecretStore {
             vault,
             created: false,
             values: BTreeMap::new(),
+            unsure: false,
         }))
+    }
+
+    /// From now on (`true`), each change (`put`, `set_password`, `use_vault`) is applied, then
+    /// answered [`SecretStoreError::NotDurable`], as a store whose folder cannot be flushed. A
+    /// removal of a value not there changes nothing, so it still answers `Ok`, as the real one.
+    pub fn set_unsure(&self, unsure: bool) {
+        self.state().unsure = unsure;
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -72,6 +94,10 @@ impl SecretStore for MemorySecretStore {
         value: Option<&SecretText>,
     ) -> Result<(), SecretStoreError> {
         let mut s = self.state();
+        // As the real store: removing from a store not made yet changes nothing, and is no error.
+        if value.is_none() && !s.created {
+            return Ok(());
+        }
         if !s.created && !s.vault {
             return Err(SecretStoreError::NoPassword);
         }
@@ -79,11 +105,15 @@ impl SecretStore for MemorySecretStore {
             return Err(SecretStoreError::Locked);
         }
         s.created = true;
-        match value {
-            Some(v) => s.values.insert(key.clone(), v.clone()),
-            None => s.values.remove(key),
+        let changed = match value {
+            Some(v) => {
+                s.values.insert(key.clone(), v.clone());
+                true
+            }
+            None => s.values.remove(key).is_some(),
         };
-        Ok(())
+        // A removal of a value not there writes nothing: it is sure, as the real store answers.
+        if changed { s.applied() } else { Ok(()) }
     }
 
     async fn keys(&self) -> Result<Vec<SecretKey>, SecretStoreError> {
@@ -135,7 +165,7 @@ impl SecretStore for MemorySecretStore {
         s.password = Some(new.expose().to_owned());
         s.locked = false;
         s.created = true;
-        Ok(())
+        s.applied()
     }
 
     async fn use_vault(&self, password: Option<&SecretText>) -> Result<(), SecretStoreError> {
@@ -149,6 +179,6 @@ impl SecretStore for MemorySecretStore {
         s.mode = KeyMode::Vault;
         s.password = None;
         s.locked = false;
-        Ok(())
+        s.applied()
     }
 }

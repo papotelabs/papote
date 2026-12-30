@@ -126,3 +126,27 @@ fn the_manifest_declares_the_gmail_item_and_a_provider_choice_per_slot() {
         assert_eq!(values, ["custom", "gmail"]);
     }
 }
+
+/// A host is where a password from the person's secret store goes, so one read from the
+/// workspace's settings file waits for the person's approval.
+#[test]
+fn every_imap_host_of_the_manifest_is_sensitive() {
+    let manifest: Value = serde_json::from_str(include_str!("../../plugin.json")).unwrap();
+    let hosts: Vec<(&String, &Value)> = manifest["settings"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .filter(|(key, _)| key.starts_with("imap") && key.ends_with("Host"))
+        .collect();
+    assert_eq!(hosts.len(), usize::from(crate::settings::SLOTS));
+    for (key, setting) in hosts {
+        assert_eq!(setting["sensitive"], true, "{key}");
+        let words = setting["description"].as_str().unwrap_or_default();
+        assert!(
+            words.ends_with(
+                "A value from the workspace's settings file applies only once you approve it."
+            ),
+            "{key}: {words}"
+        );
+    }
+}

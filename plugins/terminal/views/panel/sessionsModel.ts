@@ -25,7 +25,7 @@ export interface PanelRow {
   /** Its state on the shared vocabulary, and the words of its badge. */
   state: StatusState;
   stateText: string;
-  /** A running session: a program runs in front of its shell; `null` for an ended one. */
+  /** A running session: a program runs in front of its shell, or not; `null` for an ended one or when the core cannot tell (the row then says neither). */
   busy: boolean | null;
   /** When it last printed, in ms since the epoch, to the second; `null` when it never did or the core lost it. */
   printedAt: number | null;

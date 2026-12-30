@@ -23,6 +23,7 @@ use super::sign_in::{NOT_NEEDED, SignInDesk, SignInWorld};
 use super::view::{McpLinkView, McpLinksSnapshot, links_snapshot, saved_view};
 use crate::ids::WorkspaceSlug;
 use crate::permission_items::Size;
+use crate::secret_store::saved;
 use futures_util::future::join_all;
 use std::sync::Arc;
 
@@ -103,6 +104,8 @@ impl LinkAdmin {
     /// another kind: the person types it again; an OAuth link whose URL, kind or client id
     /// changes forgets its tokens and is signed in again. When what a connection depends on
     /// changed, the session ends and the link is read again; its outcome is the view's status.
+    /// A secret saved but not sure to survive a power cut changes the link all the same, then
+    /// answers [`LinkError::NotDurable`].
     pub async fn update(&self, draft: &LinkDraft) -> Result<McpLinkView, LinkError> {
         let changed = draft_link(draft)?;
         let mut link = self.saved(&changed.id).await?;
@@ -123,17 +126,18 @@ impl LinkAdmin {
             || link.header_name != changed.header_name
             || link.local_address != changed.local_address
             || secret.is_some();
+        // A secret saved but not sure to survive a power cut changes it all the same: the
+        // record follows, then the doubt is answered.
+        let mut unsure = None;
         if let Some(secret) = secret {
-            set_credential(self.ports.secrets.as_ref(), &changed, secret).await?;
+            unsure = saved(set_credential(self.ports.secrets.as_ref(), &changed, secret).await)?;
         }
         if link.auth != changed.auth {
-            self.clear_other_secrets(&changed).await?;
+            unsure = unsure.or(saved(self.clear_other_secrets(&changed).await)?);
         }
         if tokens_void {
-            self.ports
-                .secrets
-                .put(&link.id, LinkSecret::OAuth, None)
-                .await?;
+            let forgot = self.ports.secrets.put(&link.id, LinkSecret::OAuth, None);
+            unsure = unsure.or(saved(forgot.await)?);
         }
         link.name = changed.name;
         link.set_url(changed.url);
@@ -152,7 +156,10 @@ impl LinkAdmin {
         if reconnect {
             self.read_again(&id).await?;
         }
-        self.view(&id).await
+        match unsure {
+            Some(e) => Err(e),
+            None => self.view(&id).await,
+        }
     }
 
     /// The row's **Test** (`mcp.check`): reads the saved link again; what the server answered
@@ -164,13 +171,16 @@ impl LinkAdmin {
     }
 
     /// `mcp.remove`: the link's secrets, its session, its record and its rows everywhere.
-    /// A locked store removes nothing, so no secret is left without its link.
+    /// A locked store removes nothing, so no secret is left without its link. Secrets removed
+    /// but not sure to stay removed after a power cut ([`LinkError::was_saved`]) remove the
+    /// rest all the same, then answer that doubt.
     pub async fn remove(&self, id: &LinkId) -> Result<(), LinkError> {
         self.saved(id).await?;
-        self.ports.secrets.clear_all(id).await?;
+        let unsure = saved(self.ports.secrets.clear_all(id).await)?;
         self.stop_sign_in(id);
         let _ = self.client.end_session(id).await;
-        self.ports.store.remove(id).await
+        self.ports.store.remove(id).await?;
+        unsure.map_or(Ok(()), Err)
     }
 
     /// `mcp.enable`: on or off in `workspace`. On is refused beside a plugin of the same id
@@ -331,15 +341,18 @@ impl LinkAdmin {
         }
     }
 
-    /// Clears the secrets `link`'s kind of authentication does not keep.
+    /// Clears the secrets `link`'s kind of authentication does not keep, each of them even
+    /// after one saved but unsure, whose doubt is answered at the end.
     async fn clear_other_secrets(&self, link: &Link) -> Result<(), LinkError> {
         let keep = typed_secret(link.auth);
+        let mut unsure = None;
         for secret in LinkSecret::ALL {
             if Some(secret) != keep {
-                self.ports.secrets.put(&link.id, secret, None).await?;
+                let cleared = self.ports.secrets.put(&link.id, secret, None).await;
+                unsure = unsure.or(saved(cleared)?);
             }
         }
-        Ok(())
+        unsure.map_or(Ok(()), Err)
     }
 }
 

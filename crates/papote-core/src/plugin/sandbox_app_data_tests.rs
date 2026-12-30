@@ -55,6 +55,7 @@ fn config(read: &[&str], write: &[&str], cache: &[&str]) -> Result<StartConfig, 
         allowed_tools: Default::default(),
         items: Default::default(),
         power: false,
+        place: None,
     };
     start_config(&grant, &inputs())
 }
@@ -186,6 +187,7 @@ fn a_relative_app_data_folder_is_unresolved() {
         allowed_tools: Default::default(),
         items: Default::default(),
         power: false,
+        place: None,
     };
     assert_eq!(
         start_config(&grant, &i),

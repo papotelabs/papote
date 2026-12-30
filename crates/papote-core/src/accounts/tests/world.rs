@@ -5,12 +5,15 @@ use crate::accounts::fake::{
     FakeAccountGrants, FakeAccountOAuth, FakeAccountSecrets, FakeAccountStore,
 };
 use crate::accounts::{
-    Account, AccountIdentity, AccountNews, AccountPorts, AccountService, ConnectRequest, Connected,
-    ProviderId, SecretChange,
+    Account, AccountIdentity, AccountNews, AccountPorts, AccountSecrets, AccountService,
+    ConnectRequest, Connected, ProviderId, SecretChange,
 };
-use crate::fakes::{CountingIds, FakeClock, block_on};
+use crate::fakes::{CountingIds, FakeClock, RecordingSink, block_on};
 use crate::oauth::{ClientAuth, OAuthTokens};
+use crate::plugin::fake::FakePlugins;
 use crate::secret_store::SecretText;
+use crate::secret_store::fake::MemorySecretStore;
+use crate::secret_store::service::SecretService;
 use crate::time::{Clock, Timestamp};
 use std::sync::{Arc, Mutex};
 
@@ -25,14 +28,30 @@ pub struct World {
 }
 
 pub fn world() -> World {
-    let store = Arc::new(FakeAccountStore::default());
     let secrets = Arc::new(FakeAccountSecrets::default());
+    build(secrets.clone(), secrets)
+}
+
+/// A world whose tokens and client secrets go through the real secret service into `store`
+/// (`World::secrets` is then not the service's and stays empty).
+pub fn world_over(store: Arc<MemorySecretStore>) -> World {
+    let service = SecretService::new(
+        store,
+        Arc::new(FakePlugins::default()),
+        Arc::new(RecordingSink::default()),
+        Arc::new(FakeClock::default()),
+    );
+    build(Arc::new(service), Arc::default())
+}
+
+fn build(through: Arc<dyn AccountSecrets>, secrets: Arc<FakeAccountSecrets>) -> World {
+    let store = Arc::new(FakeAccountStore::default());
     let oauth = Arc::new(FakeAccountOAuth::default());
     let grants = Arc::new(FakeAccountGrants::default());
     let clock = Arc::new(FakeClock::default());
     let service = Arc::new(AccountService::new(AccountPorts {
         store: store.clone(),
-        secrets: secrets.clone(),
+        secrets: through,
         oauth: oauth.clone(),
         grants: grants.clone(),
         clock: clock.clone(),

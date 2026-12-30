@@ -15,7 +15,7 @@
       { "tone": "ink", "points": [[5, 10], [5, 6.5], [12, 5.5]] }
     ]
   },
-  "version": "0.6.1",
+  "version": "0.6.4",
   "api": 1,
   "papote": ">=0.2.0-beta.1",
   "publisher": {
@@ -23,7 +23,7 @@
     "url": "https://papote.dev"
   },
   "license": "BUSL-1.1",
-  "releaseNotes": "Three **Dashboard panels**: **Branch** (the branch, ahead and behind its upstream, the changed files and the last 5 commits), **Pull requests** (the open pull requests on GitHub with their checks and unresolved review threads, through the Git token) and **Worktrees** (each conversation's worktree, its branch, its uncommitted changes and its conversation). No new permission. Rebuilt for Papote 0.1.17.",
+  "releaseNotes": "A **Review** screen compares any two branches, worktrees or conversations, one file at a time, and **See diff** in a conversation's menu opens it. The top bar has a branch selector and a folder selector, with **Pull** and **Push**. A commit of the History opens whole. Staging, switching a branch and amending no longer run programs configured by a nested repository. The agent's tool that ended a worktree is gone: end it from the conversation's End menu.",
   "keywords": [
     "git",
     "diff",

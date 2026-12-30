@@ -1,0 +1,46 @@
+{
+  "$schema": "https://papote.dev/schema/plugin/1.json",
+  "id": "roller",
+  "name": "Roller",
+  "description": "A fixture of the tests: an agent tool that rolls dice and returns a card, a status item counting the rolls, a tab, and a slot another plugin fills.",
+  "category": "Examples",
+  "icon": "dices",
+  "version": "1.0.0",
+  "api": 1,
+  "logo": "logo.svg",
+  "publisher": { "name": "Papote", "url": "https://papote.dev" },
+  "about": "Rolls dice for the tests.\n\n![The Dice tab](screenshots/tab.png)",
+  "screenshots": [
+    { "path": "screenshots/tab.png", "caption": "The Dice tab" },
+    { "path": "screenshots/card.png", "caption": "A roll as a card" }
+  ],
+  "keywords": ["fixture", "dice"],
+  "license": "MIT",
+  "requires": {
+    "facer": ">=1.0.0 <2.0.0"
+  },
+  "offer": {
+    "face": {
+      "kind": "one",
+      "accepts": "data",
+      "context": { "values": "array", "sides": "integer" }
+    }
+  },
+  "backend": { "kind": "wasm", "component": "backend.wasm" },
+  "permissions": ["files.read:${workspace}"],
+  "contribute": {
+    "shell.tab": [
+      { "id": "dice", "title": "Dice", "icon": "dices", "view": "views/tab.js" }
+    ],
+    "shell.status": [
+      { "id": "rolls", "title": "Dice rolls", "icon": "dices", "handler": "status", "side": "right" }
+    ],
+    "conversation.card": [
+      { "kind": "dice", "view": "cards/dice.js" }
+    ]
+  },
+  "tools": {
+    "roll_dice": {},
+    "probe_sandbox": {}
+  }
+}

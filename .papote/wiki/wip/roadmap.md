@@ -22,7 +22,7 @@ Papote is released publicly as a local Windows app for one use case, an AI IDE o
 
 Each needs one rule, written on the page that owns it.
 
-- **Workspace trust.** When may a cloned repository's code run: `rust-toolchain.toml` and `.cargo/config.toml` run on open, and a cloned `.papote/instructions.md` or agent file enters the prompt as trusted text.
+- **Workspace trust.** Should Papote ask whether the person trusts a folder before it loads that folder's `.papote/instructions.md`, `.papote/agents/*.md` and `.papote/agents/overrides/`, and start its conversations at a stricter level until then? Today these files enter the prompt as trusted text from the first message with no approval, an agent file chooses its tools but never the approval level, and at the default level (*Only most important*) an agent runs programs with no card ([[Approval levels]]). The Rust plugin already runs nothing of the repository on open: it refuses to start rust-analyzer when `rust-toolchain.toml` or `.cargo/config.toml` could run a program, and keeps build scripts and proc macros off until the person approves the setting (checked 2026-12-29).
 - **`papote.create_workspace` with `open`** has no card and takes any absolute folder, the home folder included ([[Conversations outside a workspace]]).
 - **Grants that should shrink.** A manifest that asks for less keeps the wider recorded grant ([[Plugin grants]]).
 - **Wiki plugin grant.** `files.write ${workspace}/.papote` is wider than the wiki needs.

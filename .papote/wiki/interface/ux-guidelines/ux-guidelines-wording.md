@@ -31,8 +31,8 @@ The shell's own words on a card speak to the person, who is the only reader: "�
 ## Targets not met yet
 
 - Some errors say what happened but not what to do: the connection banner's failed state gives the reason only ([connectionText.ts](file:shell/src/ui/frame/connectionText.ts)).
-- The shell's own buttons still say "Try again" (busy: "Trying again…") where the rule says **Retry**: its cards (the working-folder and turn-failed cards), the desktop boot screen ([BootPanel.tsx](file:shell/src/ui/boot/BootPanel.tsx)) and its settings pages; so do a few strings of the Runner, Security and Terminal views. The other plugin views say Retry.
-- Some shell words are still literals in components rather than catalogues (the palette's, in [Palette.tsx](file:shell/src/ui/keys/Palette.tsx)); see [[UI guidelines › Text and i18n]].
+- The shell's own buttons still say "Try again" (busy: "Trying again…") where the rule says **Retry**: its cards (the working-folder and turn-failed cards), the desktop boot screen ([BootPanel.tsx](file:shell/src/ui/boot/BootPanel.tsx)) and its settings pages; so do a few strings of the Runner, Security and Terminal views. The other plugin views and the palette say Retry.
+- Some shell words are still literals in components rather than catalogues; the palette's have one, [paletteStrings.ts](file:shell/src/state/paletteStrings.ts). See [[UI guidelines › Text and i18n]].
 
 ## Checklist
 

@@ -100,9 +100,12 @@ export function sourceLines(w: Words, target: ReviewTarget, read: Outcome<Review
   const heading = (text: string): ElementNode => el("ui-text", { emphasis: "high" }, [text]);
   if (commit !== null) return [heading(w.t("rv.commit.title", { short: commit.short })), el("ui-text", { size: "small" }, [commit.subject]), ...commitFacts(w, commit), ...commitBody(w, commit, o.fold)];
   if (opened !== null) return [heading(w.t("rv.commit.title", { short: opened }))];
+  const { source } = target;
   const pull = read?.ok === true && read.value.state === "ok" ? read.value.pull : undefined;
   const title = pull === undefined ? o.title : w.t("rv.pulls.row", { number: pull.number, title: pull.title });
-  const line = pull === undefined ? pairLine(w, target.source) : w.t("rv.cmp.pair", { base: pull.base, compare: pull.head });
+  // A base the person chose for a pull request is the one compared with, not the pull request's own.
+  const ownBase = source.kind === "pr" && source.base === undefined;
+  const line = pull !== undefined && ownBase ? w.t("rv.cmp.pair", { base: pull.base, compare: pull.head }) : pairLine(w, source, read);
   const pair = el("ui-text", { size: "small", emphasis: title === null ? "high" : "low" }, [line]);
   return title === null ? [pair] : [heading(title), pair];
 }

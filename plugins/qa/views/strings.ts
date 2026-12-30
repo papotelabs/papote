@@ -47,6 +47,9 @@ const EN = {
   runOf: "Run",
   openConversation: "Open conversation",
   runFindingsNone: "No findings.",
+  knownBadge: "Already known",
+  "knownMissing.one": "Met {count} known problem again; it is no longer in the list.",
+  "knownMissing.other": "Met {count} known problems again; they are no longer in the list.",
   runStarting: "Starting",
   runsFailed: "Could not read the runs: {reason}",
   // Delete

@@ -42,7 +42,7 @@ test("a missing plugin, an extra one and a test plugin are each said", () => {
     `${ids[0]} is missing`,
     "demo is a test plugin and must not ship",
     "dice-faces is a test plugin and must not ship",
-    "notes is not in plugins.json",
+    "notes is not in the catalogue list's bundled plugins",
   ]);
 });
 

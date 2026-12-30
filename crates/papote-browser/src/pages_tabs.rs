@@ -1,5 +1,6 @@
 //! The person's tabs on the engine's pages: list, open, close, activate, duplicate, and the page
-//! of an ended conversation kept as a tab ([`Browser::adopt_page`]).
+//! of an ended conversation kept as a tab ([`Browser::adopt_page`]); and the agents' pages open
+//! now ([`Browser::agent_pages`]).
 //!
 //! The list never waits for a page that an agent's call holds: it answers what was last read of
 //! it ([`crate::tabs::Seen`]), so a tab does not flicker while an agent acts on it.
@@ -9,8 +10,8 @@ use crate::page::{Page, lock};
 use crate::pages::Browser;
 use crate::tabs::Seen;
 use papote_core::plugin::browser::{
-    BrowserAnswer, BrowserFailure, MAX_URL, OpenParams, PageAccess, PageOwner, TabId, TabInfo,
-    TabList, TabRef,
+    AgentPage, AgentPages, BrowserAnswer, BrowserFailure, MAX_URL, OpenParams, PageAccess,
+    PageOwner, TabId, TabInfo, TabList, TabRef, nothing_to_duplicate,
 };
 use std::time::Duration;
 
@@ -107,6 +108,45 @@ impl Browser {
         }
     }
 
+    /// Every conversation's open page, by conversation id (piece 13). A page busy with its
+    /// agent's call is listed without waiting for it, its address unknown (empty) meanwhile;
+    /// the address is read from the browser's history, which answers while a page loads.
+    /// Every conversation's: the host keeps those of the asking workspace.
+    pub(crate) async fn agent_pages(&self) -> AgentPages {
+        let slots: Vec<_> = lock(&self.slots)
+            .iter()
+            .filter_map(|(owner, slot)| match owner {
+                PageOwner::Conversation(id) => Some((id.clone(), slot.clone())),
+                PageOwner::Person | PageOwner::Tab(_) => None,
+            })
+            .collect();
+        let mut pages = Vec::new();
+        for (conversation, slot) in slots {
+            let Ok(mut slot) = slot.try_lock() else {
+                pages.push(AgentPage {
+                    conversation,
+                    url: String::new(),
+                    title: String::new(),
+                });
+                continue;
+            };
+            let Some(page) = slot.open_page() else {
+                continue;
+            };
+            let (url, title) = match page.history().await {
+                Ok(h) => (h.url, h.title),
+                Err(_) => (String::new(), String::new()),
+            };
+            pages.push(AgentPage {
+                conversation,
+                url,
+                title,
+            });
+        }
+        pages.sort_by(|a, b| a.conversation.to_string().cmp(&b.conversation.to_string()));
+        AgentPages { pages }
+    }
+
     async fn tab_info(&self, owner: &PageOwner, active: bool) -> TabInfo {
         let slot = lock(&self.slots).get(owner).cloned();
         let mut seen = self.tabs.last_seen(owner);
@@ -193,9 +233,7 @@ impl Browser {
         }
         let info = self.tab_info(&owner, false).await;
         match info.url.is_empty() {
-            true => Err(BrowserFailure::Failed(format!(
-                "{tab} has no address to duplicate (it is blank, closed or busy)"
-            ))),
+            true => Err(nothing_to_duplicate(tab)),
             false => Ok(info.url),
         }
     }
@@ -225,14 +263,22 @@ impl Browser {
             return None;
         };
         let tab = PageOwner::Tab(id);
-        if let Some(page) = slot.lock().await.page.as_ref() {
+        // Held until the scripts' removals answered (bounded; the adoption never fails on
+        // them): the tab is in the slots and listed at once, but a call on it, the person's
+        // included, waits on this lock, so the next document it loads has WebRTC.
+        let held = slot.lock().await;
+        let lifted = held.page.as_ref().map(|page| {
             self.openers.remove(page.target());
-            page.lift_limits();
-        }
-        lock(&self.slots).insert(tab.clone(), slot);
+            page.lift_limits()
+        });
+        lock(&self.slots).insert(tab.clone(), slot.clone());
         self.casts.rekey(owner, &tab);
         self.tabs.remember(&tab, self.tabs.last_seen(owner));
         self.tabs.forget(owner);
+        if let Some(lifted) = lifted {
+            lifted.await;
+        }
+        drop(held);
         Some(id)
     }
 }

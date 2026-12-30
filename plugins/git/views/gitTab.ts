@@ -228,7 +228,8 @@ export class GitTab {
       const read = await this.backend.file(path, change.side, change.row.from, this.whitespace);
       if (seq !== this.asked) return;
       this.file = read;
-      if (!read.ok) tell(this.w, "git-file", this.w.t("fileFailed", { path, reason: read.reason }), () => void this.loadFile(++this.asked));
+      // Retry reads through `load`: the toast outlives the folder, and a read of its own would cancel the next folder's without replacing it.
+      if (!read.ok) tell(this.w, "git-file", this.w.t("fileFailed", { path, reason: read.reason }), () => void this.load());
     }
     if (seq !== this.asked) return;
     this.pending = false;
@@ -422,7 +423,7 @@ export class GitTab {
     const w = this.w;
     const path = this.place.path;
     if (this.file === null) return [el("ui-spinner", { label: w.t("loading") })];
-    if (!this.file.ok) return [notLoaded(w, "missing.diff", () => void this.loadFile(++this.asked))];
+    if (!this.file.ok) return [notLoaded(w, "missing.diff", () => void this.load())];
     const f = this.file.value;
     const option = w.t(`ws.${isWhitespace(f.whitespace) ? f.whitespace : "all"}`);
     if (f.submodule) return [el("ui-text", { emphasis: "low" }, [w.t("submoduleFile", { path })])];

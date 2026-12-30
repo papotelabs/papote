@@ -7,10 +7,11 @@
 //! [`CHANGED`](crate::plugin::CHANGED).
 
 use crate::model::{Begin, check_run_id, conversation, pending_run, str_of};
+use crate::paging::{PAGE, json_len};
 use crate::plugin::Qa;
-use crate::prompt::task;
+use crate::prompt::{LABEL, label, task};
 use crate::run_watch::{AGENT_AT, caller_ref, resumable};
-use crate::scenario::Scenario;
+use crate::scenario::{MAX_NAME, Scenario};
 use papote_plugin_sdk::{Args, Outbox};
 use serde_json::{Value, json};
 
@@ -23,6 +24,47 @@ const MAX_SUMMARY: usize = 4000;
 
 fn active(run: &Value) -> bool {
     matches!(str_of(run, "state"), "pending" | "running")
+}
+
+/// Whether `run` was ever begun: `begin_run` always writes its `branch`, so a run with none that
+/// is not pending expired without being begun ([`Qa::fresh`]), however old the file.
+fn began(run: &Value) -> bool {
+    str_of(run, "state") == "running"
+        || (str_of(run, "state") != "pending" && run["branch"].is_string())
+}
+
+/// The ids of the findings `run` met again, open and first found by another run.
+pub(crate) fn known_ids(run: &Value) -> impl Iterator<Item = &str> {
+    run["knownFindingIds"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+}
+
+/// Takes out of `old` each run that first found a finding a run kept met again, and so on for
+/// the runs spared so.
+fn spare_first_runs<'r>(runs: &'r [Value], findings: &[Value], old: &mut Vec<&'r str>) {
+    let first_of = |id: &str| {
+        findings
+            .iter()
+            .find(|f| str_of(f, "id") == id)
+            .map(|f| str_of(f, "runId").to_owned())
+    };
+    loop {
+        let doomed = |id: &str| old.contains(&id);
+        let spared: Vec<String> = runs
+            .iter()
+            .filter(|r| !doomed(str_of(r, "id")))
+            .flat_map(known_ids)
+            .filter_map(first_of)
+            .filter(|id| doomed(id))
+            .collect();
+        if spared.is_empty() {
+            return;
+        }
+        old.retain(|id| !spared.iter().any(|s| s == id));
+    }
 }
 
 pub(crate) fn no_scenario(id: &str) -> String {
@@ -67,15 +109,26 @@ impl Qa {
         Ok(runs)
     }
 
-    /// Keeps the newest `keepRuns` runs: deletes the older folders and the findings of them. A
-    /// pending or a running run is never deleted, nor one whose agent may still come back to it
-    /// ([`resumable`]).
+    /// Keeps the newest `keepRuns` runs that began: deletes the older folders and the findings
+    /// of them. Called only once a run is begun ([`Qa::begin_run`]): what the tab prepares before
+    /// the person's go-ahead never costs the history. A pending run neither takes a slot nor goes;
+    /// one that expired without being begun ([`began`]) takes no slot of the begun ones: the
+    /// newest `keepRuns` of those are kept apart. A running run is never deleted, nor one whose
+    /// agent may still come back to it ([`resumable`]), nor the first run of a finding a kept run
+    /// met again (`knownFindingIds`): the finding and its evidence live in that run.
+    ///
+    /// findings.json is read only when some run may go, and nothing goes when it cannot be read.
+    /// The folders go first, and only the findings of those that went after: a folder that cannot
+    /// be deleted keeps its run and its findings, and the other old runs still go.
     pub(crate) fn prune(&self) -> Result<(), String> {
         let runs = self.runs_now()?;
         let now = (self.sources.now)();
-        let old: Vec<&str> = runs
-            .iter()
+        let ended = |r: &&Value| str_of(r, "state") != "pending";
+        let begun = runs.iter().filter(|r| began(r));
+        let expired = runs.iter().filter(ended).filter(|r| !began(r));
+        let mut old: Vec<&str> = begun
             .skip(self.keep_runs)
+            .chain(expired.skip(self.keep_runs))
             .filter(|r| !active(r) && !resumable(r, now))
             .map(|r| str_of(r, "id"))
             .collect();
@@ -83,43 +136,60 @@ impl Qa {
             return Ok(());
         }
         let mut findings = self.store.findings()?;
+        spare_first_runs(&runs, &findings, &mut old);
+        let mut failed = Ok(());
+        old.retain(|id| match self.store.remove_run(id) {
+            Ok(()) => true,
+            Err(e) => {
+                if failed.is_ok() {
+                    failed = Err(e);
+                }
+                false
+            }
+        });
         let before = findings.len();
         findings.retain(|f| !old.contains(&str_of(f, "runId")));
         if findings.len() != before {
             self.store.save_findings(&findings)?;
         }
-        old.iter().try_for_each(|id| self.store.remove_run(id))
+        failed
     }
 
-    /// Saves a new pending run of `scenario`, of the batch `batch` when it is one.
+    /// Saves a new pending run of `scenario`; of a batch, `batch` is its id and the run's
+    /// position in it (from 1, in the order given to `createBatch`).
     pub(crate) fn new_pending(
         &mut self,
         scenario: &Scenario,
-        batch: Option<&str>,
+        batch: Option<(&str, usize)>,
     ) -> Result<Value, String> {
         let started = (self.sources.now)();
         let id = format!("r{started}{}", (self.sources.run_suffix)());
         let mut run = pending_run(&id, started, &scenario.id, &scenario.name);
-        if let Some(batch) = batch {
+        if let Some((batch, position)) = batch {
             run["batch"] = json!(batch);
+            run["position"] = json!(position);
         }
         self.store.save_run(&run)?;
         Ok(run)
     }
 
     /// `createRun { scenario }`: a pending run, its conversation's title and the agent's task.
+    /// Nothing is pruned: the person has not said yes yet ([`Qa::prune`]).
     pub(crate) fn create_run(&mut self, args: &Value, out: &mut Outbox) -> Done {
         let a = Args::new(args);
         a.only(&["scenario"])?;
         let id = a.string("scenario")?;
         let scenario = self.store.scenario(id)?.ok_or_else(|| no_scenario(id))?;
         let run = self.new_pending(&scenario, None)?;
-        self.prune()?;
+        let run_id = str_of(&run, "id");
+        let task = task(&self.settings, run_id, &scenario).inspect_err(|_| {
+            let _ = self.store.remove_run(run_id);
+        })?;
         Self::changed(out);
         Ok(json!({
-            "runId": str_of(&run, "id"),
-            "title": format!("QA: {}", scenario.name),
-            "task": task(&self.settings, str_of(&run, "id"), &scenario),
+            "runId": run_id,
+            "title": format!("QA: {}", label(&scenario.name, MAX_NAME)),
+            "task": task,
         }))
     }
 
@@ -185,14 +255,23 @@ impl Qa {
             run["begunIn"] = caller;
         }
         self.store.save_run(&run)?;
-        self.prune()?;
+        // The run is begun: a history that cannot be pruned now is pruned at the next begin.
+        if let Err(e) = self.prune() {
+            eprintln!("{e}");
+        }
         Self::changed(out);
         let mut answer = json!({ "runId": str_of(&run, "id") });
-        // The steps in hand right away (best effort: the run is begun).
-        match self.store.scenario(str_of(&run, "scenario")) {
+        // The steps in hand right away (best effort: the run is begun), when they fit an answer.
+        let id = str_of(&run, "scenario");
+        match self.store.scenario(id) {
             Ok(Some(scenario)) => answer["scenario"] = scenario.to_json(),
             Ok(None) => {}
-            Err(e) => answer["scenarioError"] = json!(e),
+            Err(e) => answer["scenarioError"] = json!(label(&e, LABEL)),
+        }
+        if json_len(&answer) > PAGE {
+            answer["scenario"] = json!(format!(
+                "The scenario {id:?} is too long for this answer: read it whole with qa.read_scenario {{ id: {id:?} }}, in parts (from set to its next until next is null), before you play it."
+            ));
         }
         Ok(answer)
     }
@@ -271,7 +350,8 @@ impl Qa {
         }))
     }
 
-    /// `runs { scenario?, limit? }`: the runs, newest first, each with its `findingCount`.
+    /// `runs { scenario?, limit? }`: the runs, newest first, each with its `findingCount` (the
+    /// findings it first found) and `knownCount` (the known ones it met again).
     pub(crate) fn runs(&self, args: &Value) -> Done {
         let a = Args::new(args);
         a.only(&["scenario", "limit"])?;
@@ -285,6 +365,7 @@ impl Qa {
             .take(limit)
             .map(|mut run| {
                 run["findingCount"] = json!(finding_count(&findings, str_of(&run, "id")));
+                run["knownCount"] = json!(known_count(&run));
                 run
             })
             .collect();
@@ -295,4 +376,10 @@ impl Qa {
 /// How many of `findings` belong to run `id`.
 pub(crate) fn finding_count(findings: &[Value], id: &str) -> usize {
     findings.iter().filter(|f| str_of(f, "runId") == id).count()
+}
+
+/// How many known open findings `run` met again: the ids it keeps, whether or not the finding
+/// still exists, so its result never turns to passed later. 0 for a run that has none.
+pub(crate) fn known_count(run: &Value) -> usize {
+    known_ids(run).count()
 }

@@ -186,7 +186,8 @@ fn lists_its_tools_and_refuses_an_unknown_method() {
             "end_run",
             "last_run",
             "list_findings",
-            "mark_fixed"
+            "mark_fixed",
+            "read_batch"
         ]
     );
     assert!(f.error("nothing", json!({})).contains("nothing"));
@@ -377,3 +378,15 @@ mod batch_tests;
 
 #[path = "run_watch_tests.rs"]
 mod run_watch_tests;
+
+#[path = "prune_tests.rs"]
+mod prune_tests;
+
+#[path = "known_tests.rs"]
+mod known_tests;
+
+#[path = "tester_agent_tests.rs"]
+mod tester_agent_tests;
+
+#[path = "batch_page_tests.rs"]
+mod batch_page_tests;

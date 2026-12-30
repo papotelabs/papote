@@ -5,6 +5,7 @@
 
 use crate::model::{FINDING_STATES, check_run_id, conversation, new_finding, str_of};
 use crate::plugin::{CHANGED, Qa};
+use crate::run_ops::known_ids;
 use crate::store::SHOWN_DIR;
 use papote_plugin_sdk::{Args, Outbox};
 use serde_json::{Value, json};
@@ -26,7 +27,9 @@ impl Qa {
         out.event(CHANGED, json!({}));
     }
 
-    /// The tool `add_finding`: a finding of a running run.
+    /// The tool `add_finding`: a finding of a running run. A problem already reported and still
+    /// open is not stored twice: when another run first found it, its id is kept on this run
+    /// (`knownFindingIds`, once), which so fails with it.
     pub(crate) fn add_finding(&mut self, args: &Value, out: &mut Outbox) -> Done {
         let run_id = Args::new(args).string("runId")?;
         check_run_id(run_id)?;
@@ -53,7 +56,21 @@ impl Qa {
             .iter()
             .find(|f| str_of(f, "fingerprint") == print && open(f))
         {
-            return Ok(json!({ "skipped": "duplicate", "id": str_of(same, "id") }));
+            let id = str_of(same, "id");
+            if str_of(same, "runId") == run_id {
+                return Ok(json!({ "skipped": "duplicate", "id": id }));
+            }
+            if !known_ids(&run).any(|k| k == id) {
+                let mut known: Vec<Value> = run["knownFindingIds"]
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_default();
+                known.push(json!(id));
+                run["knownFindingIds"] = json!(known);
+                self.store.save_run(&run)?;
+                Self::changed(out);
+            }
+            return Ok(json!({ "skipped": "duplicate", "id": id, "known": true }));
         }
         let evidence = finding["evidence"]
             .as_array()

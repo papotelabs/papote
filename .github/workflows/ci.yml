@@ -161,14 +161,14 @@ jobs:
             build-essential pkg-config libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev \
             libjavascriptcoregtk-4.1-dev libdbus-1-dev
 
-      # rustup reads rust-toolchain.toml (1.90.0 with rustfmt and clippy). wasm32-wasip2 builds
-      # the demo plugin's backend, which papote-server's and papote-plugin-host's tests run.
+      # rustup reads rust-toolchain.toml (1.90.0 with rustfmt and clippy). The wasm plugins that
+      # papote-server's and papote-plugin-host's tests run are committed built (their fixtures), so
+      # no wasm target is needed here.
       - name: Install the Rust toolchain
         if: env.RUN == 'true'
         run: |
           rustup set profile minimal
           rustup toolchain install
-          rustup target add wasm32-wasip2
           rustup show active-toolchain
           cargo --version
 
@@ -222,14 +222,6 @@ jobs:
       - name: pnpm install
         if: env.RUN == 'true'
         run: pnpm install --frozen-lockfile
-
-      # papote-server's and papote-plugin-host's tests start the demo as it ships:
-      # plugins/demo/dist/backend/demo.wasm and its views, and dice-faces, the plugin the demo
-      # requires (its dist/backend/dice-faces.wasm). `...` builds what the demo depends on first
-      # (@papote/plugin).
-      - name: Build the demo plugin and dice-faces
-        if: env.RUN == 'true'
-        run: pnpm --filter "papote-plugin-demo..." --filter papote-plugin-dice-faces run build
 
       # The pinned rtk (tools/rtk/pin.json, hash-checked), placed beside the test binaries:
       # without it papote-server's command_process tests skip their rtk cases.

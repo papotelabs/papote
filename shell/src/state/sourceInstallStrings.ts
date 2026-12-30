@@ -37,6 +37,7 @@ const EN = {
   "from.line": "From {source}",
   "from.checked": "· package downloaded; its size and SHA-256 match the signed metadata",
   "from.switch": "· installed now from a file: installing this switches it to {source}, which then updates it",
+  "publisher.unverified": "Publisher not verified: {source} names no publisher for this version.",
   "state.notInstalled": "Not installed",
   "state.installed": "{version} installed",
   "state.fromFile": "{version} installed from a file",
@@ -53,7 +54,7 @@ const EN = {
   "det.updatesFrom": "From {source} only",
   "det.alsoIn": "Also in",
   "det.permissionsFrom": "· from the package's plugin.json",
-  "det.legend": "Everything on this page but the source's rows comes from the package's plugin.json.",
+  "det.legend": "Everything on this page but the publisher, the review and the source's rows comes from the package's plugin.json.",
   // "Install from <source>…" (row 202 D4, row 203 priority)
   "link.installFrom": "Install from {source}…",
   "link.installFromLabel": "Install {name} from {source}",

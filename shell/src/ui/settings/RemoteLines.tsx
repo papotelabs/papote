@@ -5,6 +5,7 @@
 // offers (UpdateAction acts on it) or a withdrawn version in use (D20), and "source unreachable" on an installed plugin
 // whose source has a problem.
 
+import type { RemoteOffer } from "@bindings/RemoteOffer";
 import { Show } from "solid-js";
 import type { RemoteFacts } from "../../state/marketRemote";
 import { problemOf, sourceName } from "../../state/marketRemote";
@@ -15,12 +16,28 @@ import { offerFor, withdrawnFor } from "../../state/pluginUpdates";
 import { ux } from "../../state/pluginUpdateStrings";
 import { Glyph } from "../lib";
 import { BADGE_ACCENT, MK_ALSO, MK_STALE, MK_WITHDRAWN } from "./marketLook";
+import { ReviewedMark } from "./ReviewedMark";
+import { RichText } from "./WithPart";
 
 const nameOf = (id: string) => sourceName(id, sourcesState.sources);
 
-/** The "Also in" and "Also available from" lines; nothing when neither applies. */
+/** One offer of "Also in": "<source> <version>", with the mark when Papote reviewed that version. */
+function Offer(props: { offer: RemoteOffer }) {
+  return (
+    <span data-part="offer" data-source={props.offer.source}>
+      {mx("card.offer", { source: nameOf(props.offer.source), version: props.offer.version })}
+      <Show when={props.offer.reviewed === true}> <ReviewedMark /></Show>
+    </span>
+  );
+}
+
+/**
+ * The "Also in" and "Also available from" lines; nothing when neither applies. The offers stay one
+ * translated sentence: it is cut at a placeholder per offer, each drawn with its own mark.
+ */
 export function AlsoLines(props: { remote: RemoteFacts; ownSource: string | null }) {
-  const offers = () => listText(props.remote.also.map((o) => mx("card.offer", { source: nameOf(o.source), version: o.version })));
+  const sentence = () => mx("card.alsoIn", { offers: listText(props.remote.also.map((_, i) => `{offer${i}}`)) });
+  const parts = () => Object.fromEntries(props.remote.also.map((o, i) => [`offer${i}`, () => <Offer offer={o} />]));
   return (
     <>
       <Show when={props.remote.also.length > 0}>
@@ -29,13 +46,14 @@ export function AlsoLines(props: { remote: RemoteFacts; ownSource: string | null
           data-part="also-in"
           title={props.ownSource !== null ? mx("card.alsoInTitle", { source: nameOf(props.ownSource) }) : mx("card.alsoInNew")}
         >
-          <Glyph name="package" /> {mx("card.alsoIn", { offers: offers() })}
+          <Glyph name="package" /> <RichText text={sentence()} parts={parts()} />
         </span>
       </Show>
       <Show when={props.remote.availableFrom}>
         {(o) => (
           <span class={MK_ALSO} data-part="available-from" title={mx("card.availableFromTitle")}>
             <Glyph name="package" /> {mx("card.availableFrom", { source: nameOf(o().source), version: o().version })}
+            <Show when={o().reviewed === true}> <ReviewedMark /></Show>
           </span>
         )}
       </Show>

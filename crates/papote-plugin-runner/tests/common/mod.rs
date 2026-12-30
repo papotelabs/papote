@@ -10,7 +10,6 @@ use std::time::Duration;
 
 use papote_core::ids::WorkspaceSlug;
 use papote_core::plugin::added::PluginGrant;
-use papote_core::plugin::names::PluginId;
 use papote_core::plugin::permissions::{FilePermissions, Permissions};
 use papote_core::plugin::sandbox::{ResolvedPaths, StartConfig, StartInputs, start_config};
 use papote_core::time::Timestamp;
@@ -44,27 +43,21 @@ impl Lab {
 
     /// The configuration for a plugin granted to read the workspace and write `ws/out`.
     pub fn config(&self) -> StartConfig {
-        let grant = PluginGrant {
-            plugin: PluginId::parse("demo").unwrap(),
-            version: "1.0.0".into(),
-            permissions: Permissions {
-                files: FilePermissions {
-                    read: vec!["${workspace}".into()],
-                    write: vec!["${workspace}/out".into()],
-                    cache: vec![],
-                },
-                ..Default::default()
+        let manifest = json!({ "id": "demo", "name": "demo", "version": "1.0.0", "api": 1 });
+        let manifest = papote_core::plugin::manifest::parse(&manifest.to_string()).unwrap();
+        let mut grant = PluginGrant::of(&manifest, Timestamp(1));
+        grant.permissions = Permissions {
+            files: FilePermissions {
+                read: vec!["${workspace}".into()],
+                write: vec!["${workspace}/out".into()],
+                cache: vec![],
             },
-            program_paths: Default::default(),
-            program_checks: Vec::new(),
-            backend: papote_core::plugin::manifest::BackendKind::Wasm,
-            component_sha256: None,
-            pins_updates: true,
-            added_at: Timestamp(1),
-            allowed_tools: Default::default(),
-            items: Default::default(),
-            power: false,
+            ..Default::default()
         };
+        grant.backend = papote_core::plugin::manifest::BackendKind::Wasm;
+        grant.component_sha256 = None;
+        grant.pins_updates = true;
+        grant.power = false;
         let inputs = StartInputs {
             workspace: WorkspaceSlug::parse("acme").unwrap(),
             paths: ResolvedPaths {

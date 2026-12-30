@@ -54,3 +54,27 @@ pub(crate) async fn start(
     let files = vec![settings_file.clone(), system_file.clone()];
     launch(ground, request, files, parser, spec).await
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::command::tests::request;
+    use papote_core::outside::SessionStart;
+    use papote_provider_cli_common::Config;
+
+    #[tokio::test]
+    async fn the_cli_runs_in_its_own_scratch_folder_even_when_the_request_names_one() {
+        let data = tempfile::tempdir().unwrap();
+        let repo = data.path().join("repo");
+        std::fs::create_dir(&repo).unwrap();
+        let shared = Shared::<Gemini>::new(Config::new(None, data.path().to_owned()));
+        let mut asked = request(SessionStart::New("s".into()), crate::DEFAULT_MODEL);
+        asked.working_folder = Some(repo.to_string_lossy().into_owned());
+
+        let ground = prepare(&shared, &asked).await.unwrap();
+        let scratch = data.path().join(crate::PROVIDER).join("home");
+        assert_eq!(ground.folder, scratch, "never the working folder");
+        ground.write_files(&asked, &[], "files").await.unwrap();
+        assert!(scratch.is_dir(), "the scratch folder is made for it");
+    }
+}

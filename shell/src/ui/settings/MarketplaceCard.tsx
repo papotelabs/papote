@@ -122,12 +122,13 @@ export function MarketplaceCard(props: {
       <CardHead
         plugin={props.item.id}
         name={props.item.name}
-        publisher={props.item.publisher}
+        publisher={props.item.remote?.signedPublisher ?? props.item.publisher}
         href={pageHref()}
         action="open-store-page"
         logo={props.item.logo}
         icon={props.item.icon}
         mark={props.item.mark}
+        reviewed={props.item.remote?.reviewed}
       >
         <OriginBadge origin={props.item.origin} />
       </CardHead>

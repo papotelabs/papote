@@ -110,7 +110,7 @@ async fn its_plugins_are_listed_and_installable_with_the_marketplace_off_and_not
         papote_server::Stores::sqlite(Arc::new(SqliteStore::open_in_memory().unwrap()));
     stores.installed = Some(InstalledPlugins {
         store: installed,
-        local: catalog.local_ids(),
+        local: Default::default(),
         incoming: Arc::new(Incoming::new(&data)),
     });
     stores.sources = Some(PluginSources::new(sources, CatalogueConfig::default()));

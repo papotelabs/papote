@@ -8,7 +8,7 @@
 // Test helpers panic on a broken setup: that is a failing test, as an unwrap in a #[test] is.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-mod demo;
+mod lab;
 
 mod backend_kind;
 mod backend_pin;
@@ -19,6 +19,7 @@ mod host_capabilities;
 mod hostile_catalog;
 mod hostile_plugins;
 mod idle_stop;
+mod lab_fresh;
 mod native_background;
 mod native_confirm;
 mod native_conversations;

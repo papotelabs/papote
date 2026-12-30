@@ -28,9 +28,14 @@ export interface Session {
   cwd: string | null;
   state: "running" | "ended";
   exitCode: number | null;
-  /** A program runs in front of the shell (as last listed). */
-  busy: boolean;
-  /** The foreground programs' names, when the core gives them (it gives only `busy` today). */
+  /**
+   * As last listed: `true` while a program runs in front of the shell, `false` at its prompt (or
+   * ended), `null` when the core cannot tell (its check failed, or the shell does not show its
+   * prompt again, as PowerShell's `Start-Sleep` or a program inside WSL). A running session the
+   * core says nothing readable of is `null` too.
+   */
+  busy: boolean | null;
+  /** The foreground programs' names, when the core gives them (it gives only `busy`, true, false or null, today). */
   programs: string[];
   /** Opened by an agent, not by the person. */
   agent: boolean;
@@ -76,14 +81,15 @@ export function sessionsOf(answer: unknown): Session[] | null {
 /** One session of a `list_sessions` answer, `id` being its checked id. */
 function sessionOf(s: Record<string, unknown>, id: string): Session {
   const owner = isObject(s.owner) && s.owner.kind === "agent" ? s.owner : null;
+  const state = s.state === "ended" ? "ended" : "running";
   return {
     id,
     name: nonEmpty(s.name) ? s.name : null,
     profile: typeof s.profile === "string" ? s.profile : "",
     cwd: nonEmpty(s.cwd) ? s.cwd : null,
-    state: s.state === "ended" ? "ended" : "running",
+    state,
     exitCode: typeof s.exitCode === "number" && Number.isFinite(s.exitCode) ? s.exitCode : null,
-    busy: s.busy === true,
+    busy: busyOf(state, s.busy),
     programs: Array.isArray(s.programs) ? s.programs.filter(nonEmpty) : [],
     agent: owner !== null,
     conversation: owner && nonEmpty(owner.conversation) ? owner.conversation : null,
@@ -91,6 +97,12 @@ function sessionOf(s: Record<string, unknown>, id: string): Session {
     restored: false,
     ...(typeof s.lastOutputAgoS === "number" && Number.isFinite(s.lastOutputAgoS) && s.lastOutputAgoS >= 0 ? { lastOutputAgoS: s.lastOutputAgoS } : {}),
   };
+}
+
+/** A session's `busy`: nothing runs in an ended one; a running one's missing or malformed value is "cannot tell". */
+function busyOf(state: Session["state"], busy: unknown): boolean | null {
+  if (state === "ended") return false;
+  return typeof busy === "boolean" ? busy : null;
 }
 
 /** The session id of a `create` answer; `null` when there is none. */
@@ -176,13 +188,17 @@ export function afterClose(before: readonly Session[], closed: string): string |
   return (rest[Math.min(Math.max(at, 0), rest.length - 1)] as Session).id;
 }
 
-/** What closing `session` must ask first: `null` when it closes at once (an idle prompt, an ended session). */
+/**
+ * What closing `session` must ask first: `null` when it closes at once (an idle prompt, an ended
+ * session). A running session the core cannot tell about (`busy: null`) is asked about too.
+ */
 export function closeQuestion(session: Session, profiles: readonly Profile[], words: Strings): { title: string; text: string; agent: boolean } | null {
-  if (session.state !== "running" || !session.busy) return null;
+  if (session.state !== "running" || session.busy === false) return null;
   const name = nameOf(session, profiles);
-  const text = session.programs.length > 0
-    ? words.t("close.busy", { name, program: session.programs.join(", ") })
-    : words.t("close.busyUnnamed", { name });
+  let text: string;
+  if (session.busy === null) text = words.t("close.unsure", { name });
+  else if (session.programs.length > 0) text = words.t("close.busy", { name, program: session.programs.join(", ") });
+  else text = words.t("close.busyUnnamed", { name });
   return { title: words.t("close.title", { name }), text, agent: session.agent };
 }
 

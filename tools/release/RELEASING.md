@@ -17,6 +17,19 @@ Nothing else is a version (no `-rc`, no build metadata). Order: 0.1.18 < 0.2.0-b
 0.2.0-beta.2 < 0.2.0-beta.10 < 0.2.0 < 0.2.1. Plugins are still raised by a patch version on every
 build, beta or stable (published packages are immutable).
 
+`dev` and `main` are prepared apart, so `prepare.mjs` gives each plugin a number neither branch
+nor any published build uses (a beta on `dev` takes alpha 0.15.5, a patch on `main` then takes
+0.15.6). For that it needs:
+
+- a network connection: it fetches `dev` and `main` from origin itself, and reads the catalogue
+  Pages serves;
+- the other branch's preparation pushed: an unpushed one cannot be seen, and would get the same
+  numbers. Prepare, commit and push one branch before preparing the other.
+
+When one of them cannot be read (no network, a branch missing on origin, the catalogue
+unreachable, a manifest that is not JSON) it stops and writes nothing: fix what it names and run
+it again. It never guesses a number.
+
 - **A beta:** `prepare.mjs 0.2.0-beta.1` and `prepare.mjs commit` on `dev`, `git push origin dev`,
   then `tools/release/release.sh` from `dev`.
 - **A stable release:** `prepare.mjs 0.2.0` and `prepare.mjs commit` on `dev`, `git push origin
@@ -58,11 +71,16 @@ What `prepare.mjs 0.1.13` does (it refuses a dirty checkout, a version that is n
 `x.y.z-beta.N`, or one not above Cargo.toml's):
 
 - `[workspace.package] version` in Cargo.toml, and Cargo.lock (`cargo update -w --offline`).
-- Each of the plugins of `tools/release-plugins/plugins.json` raised by a patch version in
-  plugin.json, package.json and backend/Cargo.toml. A `releaseNotes` that says "Rebuilt for Papote
-  0.1.12." becomes "… 0.1.13."; other notes are left for a person to write.
+- Each of the bundled plugins of `tools/catalogue/catalogue.json` raised by a patch version in
+  plugin.json, package.json and backend/Cargo.toml (and its changelog heading and lockfile): the
+  patch above its own and above every version of the same `x.y` line used on `origin/dev`,
+  `origin/main`, the catalogue Pages serves (yanked versions too) or the local release repository
+  (`publish` signs there before `pages` serves it). It first runs `git fetch` for both branches.
+  A number it skips is named in its line, with where it is used (`0.15.4 -> 0.15.6 (skips 0.15.5:
+  origin/dev)`). A `releaseNotes` that says "Rebuilt for Papote 0.1.12." becomes "… 0.1.13."; other
+  notes are left for a person to write.
 - `cargo update -w --offline` in every folder under `plugins/` with a Cargo.lock: `plugins/`
-  itself (every wasm backend, `shared/language-server`, demo and dice-faces), Monitor's native
+  itself (every wasm backend, `shared/language-server`), Monitor's native
   backend, and the browser and terminal e2e tests.
 - Each CHANGELOG.md's `[Unreleased]` moved under `## [<version>] - <today>`, with "Rebuilt for
   Papote 0.1.13." in each plugin's Changed, and the list of the 16 rebuilt plugins in Papote's.
@@ -73,7 +91,8 @@ What `prepare.mjs 0.1.13` does (it refuses a dirty checkout, a version that is n
   beta's; `--since <commit>` names another), shared plugin code that changed, and the notes file.
   On a beta it lists no entries, only the notes file.
 
-`--dry-run` shows all this and writes nothing. `--date YYYY-MM-DD` sets the date. `commit` makes
+`--dry-run` shows all this and writes nothing in the checkout (it still fetches and reads the
+catalogue, so its numbers are the true ones). `--date YYYY-MM-DD` sets the date. `commit` makes
 "Release 0.1.13" (Cargo.toml, Cargo.lock, and CHANGELOG.md unless a beta), then "Bump plugins for
 Papote 0.1.13" (`plugins/`), in that order: the plugins' lockfiles name papote-plugin-sdk at the
 workspace version. It refuses changes outside those files. `--commit` on the first run commits
@@ -164,8 +183,17 @@ A resumed run derives the same channel from the version: nothing to answer.
 - **"HEAD is not on origin/main" (a stable release).** The release is built from `main`: merge `dev`
   into `main` by a pull request, then `git checkout main` and `git pull`.
 - **Build failed.** Nothing is public. Fix it, commit, push, `release.sh` again (it rebuilds).
-- **Publish says a plugin is already published with other bytes.** A plugin was not bumped:
-  prepare.mjs bumps all 16, so this means its version was changed back. Raise it, commit, rebuild.
+- **Publish says a plugin is already published with other bytes.** That plugin version is taken
+  by another build. prepare.mjs skips every version used on `origin/dev`, `origin/main`, Pages and
+  the local release repository, so the cause is one it could not see: the other branch prepared
+  but not pushed when this one was, a version changed by hand (or back) after prepare.mjs, or a
+  publish from another release folder. Raise that plugin by hand past the published number (its
+  `plugin.json`, `package.json`, `backend/Cargo.toml` and that lockfile), or prepare the next Papote
+  version (prepare.mjs only runs for a Papote version above the current one), then commit and rebuild.
+- **prepare.mjs stops: "git fetch origin dev main failed", "cannot be read", "answers 404", "is
+  not JSON".** It writes nothing then. Check the network and that origin has both branches; a
+  manifest of the other branch that is not JSON is fixed on that branch; for the local release
+  repository, look at its `metadata/targets.json`. Then run it again.
 - **"no clone of papotelabs/releases", "has no remote origin", ".gitattributes must hold
   `* -text`".** The Pages repository is not set up: README.md, The Pages repository.
 - **The Pages clone "has uncommitted changes".** Only the scripts write there. Look at
@@ -195,6 +223,23 @@ A resumed run derives the same channel from the version: nothing to answer.
 - **GitHub: an asset differs.** Never replaced: delete it on the draft's page if the local file is
   right, then `--from github`. A token refused (401/403): a new token with the scope above.
 - **Stopped at the draft question.** The draft stays; `--from github` reuses it.
+
+## Publish a plugin alone
+
+A plugin (Papote's own or a reviewed outside one) goes to the catalogue without an installer or a
+new app version, from the same terminal, with the targets, snapshot and timestamp keys:
+
+```bash
+node tools/catalogue/build.mjs <id>            # Papote's own plugins; an outside one comes from the Actions job's artifact
+node tools/release/release.mjs plugins <id|zip>... [--channel beta]
+```
+
+Each package must have an entry in `tools/catalogue/catalogue.json`; an outside plugin's manifest
+must still hold exactly the reviewed permissions. Nothing is signed when one package is refused. The
+publisher (and the "reviewed" mark) comes from that list, never from the zip. It adds the packages,
+re-signs, pushes to Pages and reads it back; it can be run again (a version already published with
+the same bytes is skipped, with other bytes it is refused: raise the version). Try it first on
+localhost: `tools/release-test/README.md`, section 7b.
 
 ## 4. Verify, and the update by hand
 

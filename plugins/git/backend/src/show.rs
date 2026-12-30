@@ -340,9 +340,12 @@ pub fn route(source: &Source, folder: Option<&str>, path: Option<&str>) -> Value
     };
     put("view", "review");
     match source {
-        Source::Pull { number, .. } => {
+        Source::Pull { number, base, .. } => {
             put("kind", "pr");
             put("number", &number.to_string());
+            if let Some(base) = base {
+                put("base", base);
+            }
         }
         Source::Branches { base, head, uncommitted } => {
             put("kind", "branches");
