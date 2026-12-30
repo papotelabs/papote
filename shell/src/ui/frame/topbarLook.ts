@@ -7,7 +7,7 @@ import { cx } from "../lib/native";
 export const TOUCH = "max-regular:min-block-[44px]";
 
 /**
- * The bar's icon buttons (Back, Forward, Search, the bell, the gear) from regular width: 1.75rem,
+ * The bar's icon buttons (Back, Forward, a header item's, Search, the robot, the bell, the gear) from regular width: 1.75rem,
  * which keeps the bar about 40px high. Below it the library's 44px touch target holds.
  */
 export const TB_ICON = "regular:inline-[1.75rem] regular:block-[1.75rem]";
@@ -68,6 +68,14 @@ export const WORKSPACE_ITEMS = cx(
 );
 /**
  * The items plugins lend the header; no box while there is none, or its gap would take the chip's
- * room. Under 44rem they end the second row.
+ * room. Under 44rem they end the second row. Spaced as the bar spaces its own (BAR's gap; at least
+ * 0.25rem, for an item with no padding of its own), so they and Search, the robot and the bell are
+ * one evenly spaced group. A view's medium icon button (the Screenshot plugin's camera) is drawn as
+ * the bar's own: the 1.75rem box from regular width (TB_ICON; the library's 44px below it) and a
+ * 1.15rem icon; no fill at rest, the library's on hover, as theirs.
  */
-export const HEADER_ITEMS = "inline-flex flex-none items-center gap-1 empty:hidden max-[44rem]:ms-auto";
+export const HEADER_ITEMS = cx(
+  "inline-flex flex-none items-center gap-3 empty:hidden max-wide:gap-2 max-regular:gap-1 max-[44rem]:ms-auto",
+  "regular:[&_.ui-icon-button:not([data-size])]:inline-[1.75rem] regular:[&_.ui-icon-button:not([data-size])]:block-[1.75rem]",
+  "[&_.ui-icon-button:not([data-size])_.ui-icon]:inline-[1.15rem] [&_.ui-icon-button:not([data-size])_.ui-icon]:block-[1.15rem]",
+);

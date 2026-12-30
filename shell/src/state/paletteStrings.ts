@@ -6,7 +6,6 @@ import { catalogue } from "./catalog";
 
 const EN = {
   "label": "Search or run a command",
-  "opener.text": "Search",
   "opener.title": "Search or run a command ({key})",
   "placeholder": "Search {workspace}, or run a command",
   "placeholder.none": "Search, or run a command",

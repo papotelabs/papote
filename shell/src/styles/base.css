@@ -41,6 +41,9 @@
   --glue-ico-bg: #fffafc;
   --veil: rgb(255 255 255 / 0.7);  /* hover on the rails */
   --pop-shadow: 0 8px 28px rgb(40 30 10 / 0.16);
+  /* What floats above the page and its panes (a toast): a ground apart from --bg and --surface, and
+     the step on it a hover or an inset takes (where --surface-2 is on --surface) */
+  --raised: #f4f1ec; --raised-2: #ebe7e0;
   --backdrop: rgb(31 29 26 / 0.35);
   --tip-bg: #1f1d1a; --tip-text: #ece6dc;
   --code-bg: #1f1d1a; --code-text: #ece6dc;

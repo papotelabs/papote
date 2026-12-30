@@ -109,21 +109,28 @@ export const STACK = cx(
   "regular:overflow-y-auto regular:overscroll-contain regular:[scrollbar-width:thin]",
   "max-regular:inset-x-3 max-regular:inset-be-[max(calc(56px+1.7rem+var(--space-2)),var(--toast-floor,0px))]",
 );
-/** A toast: a card with its kind's colour on the start edge. Older ones fold to their title on a phone. */
+/**
+ * A toast: a card floating above the page, its kind's colour on the start edge. Its ground is
+ * `--raised`, apart from both the page's and the panes' (it blended into a dark pane on
+ * `--surface`), with the strong border and the popovers' shadow. Inside it `--surface-2` is
+ * `--raised-2`, so the library's buttons and fills (their hover) are a step from its ground as
+ * they are from a pane's. Older ones fold to their title on a phone.
+ */
 const TOAST_BASE = cx(
-  "pointer-events-auto relative flex items-start gap-3 overflow-hidden rounded-md border border-s-[3px] border-border bg-surface p-3 text-sm leading-[1.4]",
-  "shadow-[0_6px_22px_rgb(40_30_10/0.14)] [overflow-wrap:anywhere] motion-safe:animate-[nt-in_var(--dur-med)_var(--ease-out)]",
+  "pointer-events-auto relative flex items-start gap-3 overflow-hidden rounded-md border border-s-[3px] border-border-strong bg-raised p-3 text-sm leading-[1.4]",
+  "[--surface-2:var(--raised-2)] shadow-pop [overflow-wrap:anywhere] motion-safe:animate-[nt-in_var(--dur-med)_var(--ease-out)]",
   "max-regular:not-last:py-2 max-regular:not-last:[&_[data-fold]]:hidden",
 );
+/** A finished turn's edge is the muted ink: no tone of its own, yet apart from the card's strong border. */
 export const TOAST_EDGE: Record<NotificationKind, string> = {
   "needs-you": cx(TOAST_BASE, "border-s-need"),
   notify: cx(TOAST_BASE, "border-s-accent"),
-  "turn-finished": cx(TOAST_BASE, "border-s-border-strong"),
+  "turn-finished": cx(TOAST_BASE, "border-s-muted"),
   notice: cx(TOAST_BASE, "border-s-plug"),
   "plugin-updated": cx(TOAST_BASE, "border-s-plug"),
 };
 /** A bell entry's toast that a press opens (its conversation, Activity, a link): the pointer says so. */
-export const TOAST_OPENS = "cursor-pointer hover:bg-bg";
+export const TOAST_OPENS = "cursor-pointer hover:bg-raised-2";
 /** A plugin view's own toast (Toasts.tsx), the same card. */
 export const VIEW_TOAST = cx(
   TOAST_BASE,
@@ -132,7 +139,7 @@ export const VIEW_TOAST = cx(
 export const TOAST_TEXT = "[overflow-wrap:anywhere] line-clamp-3";
 export const TOAST_ACTS = "mbs-2 flex flex-wrap items-center gap-2";
 /** The draining bar of a timed toast, stopped while held. */
-export const TOAST_TIMER = "absolute inset-x-0 inset-be-0 block-[3px] bg-surface-2";
+export const TOAST_TIMER = "absolute inset-x-0 inset-be-0 block-[3px] bg-raised-2";
 /** Its length is the toast's own, set inline (`animation-duration`): the time is the person's. */
 export const TOAST_DRAIN =
   "block block-full bg-border-strong animate-[nt-drain_10000ms_linear_forwards] data-paused:[animation-play-state:paused]";
@@ -142,6 +149,6 @@ export const APP_TOAST = cx(
   "border-s-accent data-[tone=success]:border-s-ok-text data-[tone=warning]:border-s-pending-text data-[tone=danger]:border-s-bad-text",
 );
 /** Its detail line: code, as the mockup's `.code`. */
-export const APP_TOAST_DETAIL = "rounded-sm bg-surface-2 px-2 py-1 font-mono text-xs [overflow-wrap:anywhere]";
+export const APP_TOAST_DETAIL = "rounded-sm bg-raised-2 px-2 py-1 font-mono text-xs [overflow-wrap:anywhere]";
 /** The `!` mark before a failure's title (mockup restart-request, `.rr-fail-ico`). */
 export const APP_TOAST_MARK = "grid inline-[2rem] block-[2rem] flex-none place-items-center rounded-[50%] bg-bad-bg font-bold text-bad-text";
