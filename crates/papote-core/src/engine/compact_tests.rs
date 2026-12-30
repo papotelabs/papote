@@ -17,6 +17,7 @@ fn conv(compactions: Vec<Compaction>) -> Conversation {
         workspace: None,
         title: String::new(),
         tags: Vec::new(),
+        meta: Vec::new(),
         state: ConversationState::YourTurn,
         agent: "assistant".into(),
         provider: "anthropic".into(),

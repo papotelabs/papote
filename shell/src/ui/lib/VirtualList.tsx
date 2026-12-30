@@ -11,7 +11,7 @@ import { For, Show, createContext, createEffect, createMemo, createSignal, on, o
 import type { Density, Mods, RowRef, ScrollTo, SelectVia, Tone } from "@papote/plugin";
 import { Icon } from "./Icon";
 import { FOCUS_INSET, TONE_TEXT } from "./look";
-import { cx, inControl } from "./native";
+import { cx, inControl, inOwnMenu } from "./native";
 import { isMenuKey } from "./menuKey";
 import { Typeahead } from "./roving";
 import { createListReorder } from "./listReorder";
@@ -335,7 +335,7 @@ export function VirtualList(props: VirtualListProps) {
     select(index, mods, props.multiselect && e.shiftKey, "click");
   };
   const onRowMenu = (index: number, e: MouseEvent) => {
-    if (inControl(e)) return;
+    if (inControl(e) || inOwnMenu(e)) return;
     e.preventDefault();
     e.stopPropagation();
     const r = props.row(index);

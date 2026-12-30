@@ -20,6 +20,7 @@ fn conv(n: u32, workspace: Option<&str>) -> Conversation {
         workspace: workspace.map(|w| WorkspaceSlug::parse(w).unwrap()),
         title: format!("Conversation {n}"),
         tags: Vec::new(),
+        meta: Vec::new(),
         state: ConversationState::YourTurn,
         agent: "assistant".into(),
         provider: "anthropic".into(),

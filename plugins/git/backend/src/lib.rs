@@ -50,6 +50,8 @@ pub mod network;
 pub mod owners;
 pub mod paths;
 pub mod plugin;
+pub mod pr_meta;
+pub mod pr_states;
 pub mod pull;
 pub mod pull_request;
 pub mod pulls;
@@ -122,6 +124,13 @@ mod component {
 
         fn remove_links(&self, path: &str, names: &[String]) -> Result<(), crate::sweep::Stuck> {
             crate::sweep::remove_links(std::path::Path::new(path), names)
+        }
+
+        /// The core's `conversation.*` requests, which the runner answers for the tool call being
+        /// served.
+        fn conversation(&mut self, method: &str, params: &serde_json::Value) -> Result<serde_json::Value, String> {
+            let answer = papote_plugin_sdk::component::conversation::request(method, &params.to_string())?;
+            serde_json::from_str(&answer).map_err(|e| format!("{method} answered no JSON: {e}"))
         }
 
         /// The runner checks the host against the grant and puts the Git token in place of its

@@ -7,6 +7,7 @@ use crate::agent_default::AgentDefault;
 use crate::attachment::{AttachmentStore, AttachmentTie};
 use crate::card::Card;
 use crate::conversation::{Conversation, Turn, TurnStatus, Workspace};
+use crate::conversation_meta::MetaItem;
 use crate::feedback::Feedback;
 use crate::ids::{CardId, ConversationId, MessageId, RunId, WorkspaceSlug};
 use crate::message::Message;
@@ -62,6 +63,11 @@ pub struct ChangeSet {
     /// left as it is, and one no message names is not written. A store drops a text itself,
     /// once no message names it any more.
     pub prompt_texts: Vec<PromptText>,
+    /// The items plugins attached to conversations ([`crate::conversation_meta`]), whole: each
+    /// replaces the list of its conversation (empty: none left); a conversation that does not
+    /// exist is ignored. Written after `conversations`: a header's own [`Conversation::meta`] is
+    /// ignored by the store, which keeps the list it has, so only this field changes it.
+    pub conversation_meta: Vec<(ConversationId, Vec<MetaItem>)>,
 }
 
 impl ChangeSet {
@@ -77,6 +83,7 @@ impl ChangeSet {
             && self.feedback.is_empty()
             && self.feedback_removed.is_empty()
             && self.prompt_texts.is_empty()
+            && self.conversation_meta.is_empty()
     }
 }
 

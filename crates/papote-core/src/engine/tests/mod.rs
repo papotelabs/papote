@@ -100,6 +100,7 @@ mod plugin_asks;
 mod plugin_confirm;
 mod plugin_gate;
 mod plugin_list;
+mod plugin_meta;
 mod plugin_start;
 mod plugin_tags;
 mod plugins;

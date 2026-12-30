@@ -7,11 +7,16 @@
 use papote_plugin_sdk::{Outbox, Plugin, RpcError, ToolCall, ToolResult};
 use serde_json::Value;
 
+use std::time::Instant;
+
 use crate::finish;
 use crate::git::{Git, Refusal, WORKSPACE, deadline_in, open_repo, working_folder, workspace_host_path};
 use crate::handlers::{self, State};
 use crate::host::Host;
 use crate::limits::Limits;
+use crate::pr_states::{self, Pace};
+use crate::pull_request;
+use crate::pulls;
 use crate::show;
 use crate::show_tool;
 use crate::tools;
@@ -36,11 +41,31 @@ pub struct GitPlugin {
     /// The workspace folder's host path, `/`-separated, once git has said it.
     workspace: Option<String>,
     handlers: State,
+    /// When the pull request pills were last brought up to date ([`pr_states::Pace`]).
+    pills: Pace,
 }
 
 impl GitPlugin {
     pub fn new(host: Box<dyn Host>) -> Self {
-        Self { host, limits: Limits::default(), workspace: None, handlers: State::default() }
+        Self { host, limits: Limits::default(), workspace: None, handlers: State::default(), pills: Pace::default() }
+    }
+
+    /// After a call that was answered: brings the pull request pills up to date
+    /// ([`pr_states::sweep`]) when the last time was a minute ago or never, which is how the
+    /// plugin learns the conversation list may have been opened (the core tells a backend nothing
+    /// then). `fresh` is a call that has just read or written the pills itself; `started` is
+    /// when the call began: a slow one is not made slower.
+    fn tend_pills(&mut self, started: Instant, fresh: bool) {
+        let now = self.host.now();
+        if fresh {
+            self.pills.done(now);
+            return;
+        }
+        if now.saturating_duration_since(started) > pr_states::TOO_SLOW || !self.pills.take(now) {
+            return;
+        }
+        let mut git = Git::new(self.host.as_mut(), WORKSPACE, Vec::new(), self.limits.timeout_read_ms).until(Some(deadline_in(pr_states::SWEEP_MS)));
+        pr_states::sweep(&mut git);
     }
 
     fn run_tool(&mut self, name: &str, arguments: &Value, meta: &Value, out: &mut Outbox) -> Result<Value, String> {
@@ -164,20 +189,29 @@ impl Plugin for GitPlugin {
 
     /// A tool's failure is a result with `isError`.
     fn call_tool(&mut self, call: ToolCall<'_>, out: &mut Outbox) -> Result<ToolResult, String> {
-        if call.name == show_tool::NAME {
-            return self.show_changes(call.arguments, call.meta);
-        }
-        self.run_tool(call.name, call.arguments, call.meta, out).map(|value| ToolResult::json(&value))
+        let started = self.host.now();
+        let answer = if call.name == show_tool::NAME {
+            self.show_changes(call.arguments, call.meta)
+        } else {
+            self.run_tool(call.name, call.arguments, call.meta, out).map(|value| ToolResult::json(&value))
+        };
+        // `create_pull_request` has attached its pill: it is up to date.
+        self.tend_pills(started, call.name == pull_request::NAME);
+        answer
     }
 
     fn handle(&mut self, method: &str, params: &Value, out: &mut Outbox) -> Result<Value, RpcError> {
-        if handlers::NAMES.contains(&method) {
+        let started = self.host.now();
+        let answer = if handlers::NAMES.contains(&method) {
             Ok(self.call_handler(method, params, out)?)
         } else if worktree::NAMES.contains(&method) || finish::NAMES.contains(&method) {
             self.call_worktree(method, params, out)
         } else {
-            Err(RpcError::no_method(method))
-        }
+            return Err(RpcError::no_method(method));
+        };
+        // The panel's read refreshes the pills itself, and End → pull request attaches its own.
+        self.tend_pills(started, method == pulls::NAME || method == finish::END);
+        answer
     }
 
     fn settings(&mut self, values: &Value, _out: &mut Outbox) {

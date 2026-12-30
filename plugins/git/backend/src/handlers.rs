@@ -37,6 +37,7 @@ use crate::limits::{Limits, Whitespace};
 use crate::linechanges::{self, HeadCache};
 use crate::owners;
 use crate::paths::{repo_path, revision};
+use crate::pr_meta;
 use crate::pull;
 use crate::pulls;
 use crate::review;
@@ -49,8 +50,9 @@ use crate::worktree;
 /// The time the git commands of one handler call share, leaving the rest of the 15 s.
 pub const HANDLER_MS: u64 = 12_000;
 /// The handlers, by name.
-pub const NAMES: [&str; 33] = [
+pub const NAMES: [&str; 34] = [
     show::MENU,
+    pr_meta::SHOW,
     pulls::NAME,
     review::PULLS,
     review::OPEN,
@@ -153,6 +155,10 @@ pub fn call(git: &mut Git, workspace: &str, limits: &Limits, state: &mut State, 
     // A conversation's menu names its folder in its context, and opens it itself.
     if method == show::MENU {
         return show::menu(git, workspace, params);
+    }
+    // A pull request's pill names its own sides: no folder.
+    if method == pr_meta::SHOW {
+        return pr_meta::show_changes(git, workspace, params);
     }
     let (folder, params) = viewed::take_folder(params)?;
     let params = params.as_ref();

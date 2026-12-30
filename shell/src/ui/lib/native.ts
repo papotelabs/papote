@@ -32,6 +32,17 @@ export function toneAttr(tone: Tone | undefined): Tone {
   return tone ?? "neutral";
 }
 
+/**
+ * Whether a right-click began in an element inside the row that declares a menu of its own
+ * (`contextMenu`, a pill or a tag): that menu answers, the row's does not.
+ */
+export function inOwnMenu(e: Event & { currentTarget: EventTarget | null }): boolean {
+  const row = e.currentTarget;
+  if (!(e.target instanceof Element) || !(row instanceof Element)) return false;
+  const own = e.target.closest("[data-context-menu]");
+  return own !== null && own !== row && row.contains(own);
+}
+
 /** Whether an event began in a control of its own inside a row (a field, a button, a link): the control's, not the row's. */
 export function inControl(e: Event): boolean {
   return e.target instanceof Element && e.target.closest("input, textarea, select, button, a") !== null;

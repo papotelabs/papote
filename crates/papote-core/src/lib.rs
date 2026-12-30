@@ -34,6 +34,7 @@ pub mod confirm;
 pub mod conflict;
 pub mod conversation;
 pub mod conversation_level_tool;
+pub mod conversation_meta;
 pub mod conversation_tools;
 pub mod create_workspace;
 pub(crate) mod defuse;

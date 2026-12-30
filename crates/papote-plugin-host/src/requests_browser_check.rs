@@ -59,7 +59,7 @@ pub(crate) async fn answer(access: &BrowserAccess, relayed: RelayedRequest) -> A
                  browser.open",
             ));
         }
-        None => {
+        Some(Caller::Ending(_)) | None => {
             return Err(refused(
                 "answered only while the plugin serves a call of one of its views",
             ));

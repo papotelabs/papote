@@ -293,6 +293,14 @@
         "view": "dist/views/changesCard.js"
       }
     ],
+    "shell.command": [
+      {
+        "id": "show-pr-changes",
+        "title": "Show a pull request's changes",
+        "icon": "file-diff",
+        "handler": "pull.show_changes"
+      }
+    ],
     "shell.menu": [
       {
         "id": "see-diff",

@@ -25,6 +25,7 @@ pub(crate) fn records() -> ChangeSet {
         workspace: Some(slug.clone()),
         title: "Hello".into(),
         tags: Vec::new(),
+        meta: Vec::new(),
         state: ConversationState::Working,
         agent: "assistant".into(),
         provider: "anthropic".into(),

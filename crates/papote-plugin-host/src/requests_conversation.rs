@@ -24,6 +24,9 @@
 //!   `-32602` for bad params. After the workspace's list changes, the plugin's views hear
 //!   `conversations.changed` ([`crate::Host::conversations_changed`]).
 //!
+//! - `conversation.meta.set`, `.remove` and `.list`: the plugin's items on conversations, in
+//!   [`crate::requests_conversation_meta`].
+//!
 //! **Which message.** A runner relays the plugin's params with the id of the message it serves
 //! ([`RelayedRequest`]), as for `browser.*`. A native backend serves several messages at once, so
 //! it says which: `serving`, the JSON-RPC id of the `tools/call` it is answering, beside the
@@ -69,6 +72,9 @@ pub(crate) struct ConversationAccess {
     pub log: LogActivity,
     /// Whether its grant holds `conversations.read` now, for `conversation.list`.
     pub list_granted: crate::requests_browser::Granted,
+    /// The ids of the `shell.command`s its manifest declares now, for the actions of the items
+    /// it attaches (`conversation.meta.set`).
+    pub commands: Arc<dyn Fn() -> Vec<String> + Send + Sync>,
 }
 
 impl ConversationAccess {
@@ -85,6 +91,7 @@ impl ConversationAccess {
             plugin,
             log: Arc::new(|_| {}),
             list_granted: Arc::new(|| false),
+            commands: Arc::new(Vec::new),
         }
     }
 }
@@ -197,6 +204,9 @@ async fn answer(
             Ok(json!({ "conversation": id }))
         }
         LIST => list(&access, port, &params).await,
+        m if m.starts_with(papote_core::conversation_meta::META_PREFIX) => {
+            crate::requests_conversation_meta::answer(&access, port, m, serving, &params).await
+        }
         _ => Err((NO_METHOD, format!("the core answers no {method:?}"))),
     }
 }
@@ -304,6 +314,18 @@ impl Inner {
                 plugin.clone(),
                 HostCapability::ConversationsRead,
             ),
+            commands: {
+                let (me, ws, plugin) = (self.me.clone(), ws.clone(), plugin.clone());
+                Arc::new(move || {
+                    let slot = me
+                        .upgrade()
+                        .and_then(|inner| inner.slot(&ws, plugin.as_str()).ok());
+                    slot.map_or_else(Vec::new, |slot| {
+                        let commands = &slot.manifest.contribute.commands;
+                        commands.iter().map(|c| c.id.clone()).collect()
+                    })
+                })
+            },
         }
     }
 }

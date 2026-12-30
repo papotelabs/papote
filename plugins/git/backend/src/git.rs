@@ -154,6 +154,12 @@ impl<'a> Git<'a> {
         }
     }
 
+    /// A `conversation.*` request to the core, through the host ([`Host::conversation`]); the core
+    /// takes the conversation from the tool call being served.
+    pub fn conversation(&mut self, method: &str, params: &serde_json::Value) -> Result<serde_json::Value, String> {
+        self.host.conversation(method, params)
+    }
+
     /// Sets how long one run may take, for a command that waits on the network.
     pub fn set_timeout(&mut self, timeout_ms: u32) {
         self.timeout_ms = timeout_ms;

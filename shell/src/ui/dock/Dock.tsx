@@ -31,6 +31,7 @@ import { CostEstimate } from "./ProviderNotes";
 import { createRowMenu } from "./RowMenu";
 import { StartForm } from "./StartForm";
 import { ListTools } from "./ListTools";
+import { MetaPills } from "./MetaPills";
 import { TagList } from "./TagList";
 import { taskUnsent } from "./suggestion";
 import { Button, ButtonLink, Chip, SelectList } from "../lib";
@@ -432,6 +433,7 @@ function RowContent(props: { conversation: Conversation; place?: TreePlace; pare
         </span>
         <span class={L.CROW_META} title={meta()} data-part="row-meta">{meta()}</span>
         <TagList conversation={c()} class={L.CROW_TAGS} onPick={props.onPickTag} />
+        <MetaPills conversation={c()} class={L.CROW_TAGS} />
       </span>
       <span class={L.CROW_SIDE}>
         <StateChip state={c().state} compacting={compacting(c().id)} unsent={taskUnsent(c())} waiting={waitsForPlace(c())} />

@@ -38,6 +38,7 @@ use crate::github::{self, Pull};
 use crate::host::{HttpRequest, HttpResponse};
 use crate::network;
 use crate::paths::clip;
+use crate::pr_meta;
 use crate::switch::{check_name, exists, not_run, refusal};
 
 /// The tool's bare name.
@@ -268,6 +269,7 @@ pub fn create(git: &mut Git, repo: &Repo, args: &PullArgs) -> Result<Value, Valu
             answer["remote"] = json!(remote);
             let wanted = auto_merge::wanted(args.auto_merge, args.draft);
             answer["autoMerge"] = auto_merge::enable(git, wanted, answer["draft"] == json!(true), node.as_deref());
+            pr_meta::attach_answer(git, &repository.slug(), title, &mut answer);
             work.done();
             Ok(answer)
         }
@@ -276,11 +278,24 @@ pub fn create(git: &mut Git, repo: &Repo, args: &PullArgs) -> Result<Value, Valu
             // or names another pull request than this head's into this base.
             if answer["reason"] == json!("exists")
                 && let Ok(response) = git.http(&github::open_request(&repository, &head, &base))
-                && let Some((number, url)) = github::open_pull(&response, &repository, &head, &base)
+                && let Some(open) = github::open_pull_full(&response, &repository, &head, &base)
             {
-                answer["message"] = json!(format!("{}: {url}", answer["message"].as_str().unwrap_or_default()));
-                answer["number"] = json!(number);
-                answer["url"] = json!(url);
+                answer["message"] = json!(format!("{}: {}", answer["message"].as_str().unwrap_or_default(), open.url));
+                answer["number"] = json!(open.number);
+                answer["url"] = json!(open.url);
+                // The conversation links to the pull request it found open, as to one it opened.
+                let pr = pr_meta::Pr {
+                    repository: &repository.slug(),
+                    number: open.number,
+                    url: &open.url,
+                    title: &open.title,
+                    draft: open.draft,
+                    head: &head,
+                    base: &base,
+                };
+                if let Some(why) = pr_meta::attach(git, &pr) {
+                    answer["conversationItem"] = json!({ "attached": false, "reason": why });
+                }
             }
             Ok(after_push(answer, pushed, &branch, &remote))
         }

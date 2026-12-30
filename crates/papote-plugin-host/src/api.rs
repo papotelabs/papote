@@ -147,6 +147,19 @@ impl PluginHost for Host {
             .await
     }
 
+    async fn call_end_handler(
+        &self,
+        conversation: &ConversationId,
+        ws: &WorkspaceSlug,
+        plugin: &str,
+        handler: &str,
+        args: Value,
+        timeout: Duration,
+    ) -> Result<Value, PluginError> {
+        self.handler_call_ending(conversation, ws, plugin, handler, args, timeout)
+            .await
+    }
+
     async fn call_handler(
         &self,
         ws: &WorkspaceSlug,

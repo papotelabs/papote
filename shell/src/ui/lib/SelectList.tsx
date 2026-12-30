@@ -30,7 +30,7 @@ import { For, Show, createEffect, createMemo, createSignal, createUniqueId, on, 
 import { applyMove, compareOf, dropTarget, focusTarget, groupSlices, pageOf, pageWindow, sortItems, stepTarget, type ReorderTarget, type SortState } from "./listOrder";
 import { createProgressiveHold } from "./progressive";
 import type { ActivateVia, SelectListProps, SelectListRow } from "./SelectListTypes";
-import { classes, cx, inControl } from "./native";
+import { classes, cx, inControl, inOwnMenu } from "./native";
 import { ltCount } from "./listStrings";
 import { FOCUS_INSET, TOUCH } from "./look";
 import { createRowDrag } from "./rowDrag";
@@ -267,7 +267,7 @@ export function SelectList<T, G = never>(props: SelectListProps<T, G>) {
     own.onMenu?.(item, at, row);
   };
   const onItemMenu = (item: T, e: MouseEvent & { currentTarget: HTMLElement }) => {
-    if (!own.onMenu || inControl(e)) return;
+    if (!own.onMenu || inControl(e) || inOwnMenu(e)) return;
     e.preventDefault();
     openMenu(item, { x: e.clientX, y: e.clientY }, e.currentTarget);
   };

@@ -61,6 +61,10 @@ impl Engine {
     /// shows it `needs-you` though the copy given says `working`. So is its wait for a place
     /// ([`Engine::place_wait_of`]), which the copy given never holds.
     pub(super) fn publish_conversation(&self, conv: &Conversation) {
+        // The items plugins attached are not the loop's to say: it may hold a header loaded
+        // before the last change ([`Engine::plugin_change_meta`]).
+        let with_meta = self.overlay_meta(conv);
+        let conv = with_meta.as_ref().unwrap_or(conv);
         let shown;
         let state = self.shown_state(conv);
         let waiting = self.place_wait_of(&conv.id);

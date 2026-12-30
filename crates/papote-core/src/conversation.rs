@@ -80,6 +80,13 @@ pub struct Conversation {
     /// Rows written before tags existed load with none.
     #[serde(default)]
     pub tags: Vec<String>,
+    /// What plugins attached to it ([`crate::conversation_meta`]): a pull request's pill, in
+    /// the order set. Kept by the store apart from the header's other fields: a header saved
+    /// with other items does not change them, only [`crate::store::ChangeSet::conversation_meta`]
+    /// does. Rows written before it existed load none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<crate::conversation_meta::MetaItem>>", optional)]
+    pub meta: Vec<crate::conversation_meta::MetaItem>,
     /// What it waits for.
     pub state: ConversationState,
     /// The agent that runs it (`assistant`). Changed with `conversation.choose`, like the

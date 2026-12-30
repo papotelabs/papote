@@ -17,6 +17,9 @@
 //! The core answers through [`PluginConversations`], which the engine implements; the host
 //! checks who calls and logs each change.
 
+use crate::conversation_meta::{
+    ListParams as MetaListParams, ListedItem, MetaChange, MetaItem, MetaRefusal,
+};
 use crate::housekeeping::{TAG_MAX, TAGS_MAX, normalize_tag};
 use crate::ids::{ConversationId, WorkspaceSlug};
 use crate::plugin::conversation_list::{ConversationList, ConversationQuery};
@@ -230,6 +233,38 @@ pub trait PluginConversations: Send + Sync {
         let _ = (ws, plugin, proposal);
         Err(AskRefusal::Unavailable(
             "this Papote proposes no conversations for plugins".into(),
+        ))
+    }
+
+    /// `conversation.meta.set` and `.remove` by `plugin` in `ws` on conversation `conversation`
+    /// ([`crate::conversation_meta`]): the plugin's own items after. `owned`: the conversation
+    /// is one the plugin named, which must already carry one of its items. The host has checked
+    /// who calls and the item's commands. The default changes nothing.
+    async fn change_meta(
+        &self,
+        ws: &WorkspaceSlug,
+        conversation: &ConversationId,
+        plugin: &PluginId,
+        change: &MetaChange,
+        owned: bool,
+    ) -> Result<Vec<MetaItem>, MetaRefusal> {
+        let _ = (ws, conversation, plugin, change, owned);
+        Err(MetaRefusal::Unavailable(
+            "this Papote keeps no conversation items for plugins".into(),
+        ))
+    }
+
+    /// `conversation.meta.list` by `plugin` in `ws`: its own items on the workspace's
+    /// conversations. The default lists nothing.
+    async fn list_meta(
+        &self,
+        ws: &WorkspaceSlug,
+        plugin: &PluginId,
+        query: &MetaListParams,
+    ) -> Result<Vec<ListedItem>, MetaRefusal> {
+        let _ = (ws, plugin, query);
+        Err(MetaRefusal::Unavailable(
+            "this Papote keeps no conversation items for plugins".into(),
         ))
     }
 

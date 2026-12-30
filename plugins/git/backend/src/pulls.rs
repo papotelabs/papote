@@ -19,6 +19,7 @@ use serde_json::{Value, json};
 use crate::git::Git;
 use crate::github::{self, Repository};
 use crate::host::{HttpRequest, HttpResponse};
+use crate::pr_states;
 use crate::review::github_remote;
 
 /// The handler.
@@ -162,5 +163,10 @@ pub fn call(git: &mut Git, params: &Value) -> Result<Value, String> {
         }
         Err(error) => return Ok(from_github(&github::unanswered(&error, false))),
     };
-    Ok(summary(&response, &repository))
+    let answer = summary(&response, &repository);
+    // The conversations' pull request pills follow what the panel just read ([`pr_states::refresh`]).
+    if answer["state"] == json!("ok") {
+        pr_states::refresh(git, &repository, &answer["pulls"]);
+    }
+    Ok(answer)
 }
