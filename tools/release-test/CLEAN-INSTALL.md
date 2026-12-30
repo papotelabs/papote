@@ -9,7 +9,8 @@ For each version, once with WebView2 there and once with WebView2 removed first,
 
 1. downloads the installer and `SHA256SUMS` from the GitHub release, checks the hash, notes the
    signature and scans the file with Defender;
-2. moves Git away and starts everything with an environment built from scratch: only the Windows
+2. moves away Git and the Visual C++ runtime (`vcruntime140.dll` and its kin: the runner has them, a
+   fresh Windows does not, and 0.2.0 did not start without them), and starts everything with an environment built from scratch: only the Windows
    folders on `PATH`, nothing of the runner's;
 3. installs silently, then checks the files, the shortcuts and the Installed apps entry;
 4. starts Papote on fresh data: ready, the time until the window draws something, still up after

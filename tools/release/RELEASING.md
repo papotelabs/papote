@@ -183,6 +183,13 @@ A resumed run derives the same channel from the version: nothing to answer.
 - **"HEAD is not on origin/main" (a stable release).** The release is built from `main`: merge `dev`
   into `main` by a pull request, then `git checkout main` and `git pull`.
 - **Build failed.** Nothing is public. Fix it, commit, push, `release.sh` again (it rebuilds).
+- **"programs that do not start on a fresh Windows".** The program named imports a library that is
+  neither part of Windows nor in the installer; it works on this PC only because something installed
+  it. Link it statically (`static_vcruntime` in the crate's build.rs) or ship it beside the program
+  (`installer-hooks.nsh`). Only for a library a fresh Windows does have, add it to the list in
+  `tools/release-common/pe-imports.mjs`.
+- **"no vcruntime140.dll under VC\Redist\MSVC".** Visual Studio's "Desktop development with C++"
+  workload brings it; the installer ships it for rtk.
 - **Publish says a plugin is already published with other bytes.** That plugin version is taken
   by another build. prepare.mjs skips every version used on `origin/dev`, `origin/main`, Pages and
   the local release repository, so the cause is one it could not see: the other branch prepared
@@ -257,4 +264,6 @@ Settings › General › Check now** (or wait for its own check): it offers the 
 and Papote restarts on it with its plugins. 0.1.13 is the exception: 0.1.12 and earlier read
 papotelabs.com, which 0.1.13 does not use, so they are never offered it; install 0.1.13 by hand
 on the test machine, and make this check from 0.1.14 on. Also open
-https://papotelabs.com/download/: it offers the new version.
+https://papotelabs.com/download/: it offers the new version. Then run the **Clean install** workflow
+([CLEAN-INSTALL.md](../release-test/CLEAN-INSTALL.md)): it starts the release where neither Git nor
+the Visual C++ runtime is installed.
