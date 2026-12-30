@@ -1,7 +1,8 @@
 // The person's queued messages (state/queued.ts), drawn after the turn's content: sent while a
-// turn ran or waited on a card, each waits as the person's bubble with "Queued" and Cancel under
+// turn ran or waited on a card, each waits as its bubble (QueuedBubble.tsx) with "Queued" and Cancel under
 // it until the agent reads it, when it leaves for its read copy at its place in the timeline.
-// Cancel takes it back into the composer, text, images and files. Left on the person's turn (a restart
+// Cancel takes the person's own back into the composer, text, images and files; a notice from
+// Papote or another agent's message (markedMessage.ts) it only removes, the draft untouched. Left on the person's turn (a restart
 // cut their turn), they say "Not sent" and offer Send, which starts a turn from them.
 
 import type { Conversation } from "@bindings/Conversation";
@@ -15,8 +16,8 @@ import { draftOf, setDraft } from "../../state/drafts";
 import { leftWaiting, takeBack, unqueueErrorText, type TakeBackPorts } from "../../state/queued";
 import { Button } from "../lib";
 import { FORM_ERROR } from "../look";
-import { MessageFiles } from "./MessageFiles";
-import { MessageImages } from "./MessageImages";
+import { markedOf } from "./markedMessage";
+import { QueuedBubble } from "./QueuedBubble";
 import * as L from "./look";
 
 const ports: TakeBackPorts = {
@@ -39,11 +40,16 @@ export function QueuedMessages(props: { conversation: Conversation; queued: read
   const [error, setError] = createSignal<string | null>(null);
   const left = () => leftWaiting(props.conversation.state, props.queued);
 
-  const cancel = async (m: Message) => {
+  /** `notTheirs`: a notice from Papote or another agent's message, only removed. */
+  const cancel = async (m: Message, notTheirs: boolean) => {
     if (busy() !== null) return;
     setBusy(m.id);
     setError(null);
     try {
+      if (notTheirs) {
+        await unqueueMessage(m.conversationId, m.id);
+        return;
+      }
       await takeBack(m, ports);
       document.getElementById("composer-input")?.focus();
     } catch (err) {
@@ -73,39 +79,28 @@ export function QueuedMessages(props: { conversation: Conversation; queued: read
           <p class={L.QUEUED_NOTE}>{cvt("queued.leftNote")}</p>
         </Show>
         <For each={props.queued}>
-          {(m) => (
+          {(m) => {
+            const notTheirs = markedOf(m) !== null;
+            return (
             <div class={L.QUEUED_ITEM} data-queued={m.id}>
-              <div class={L.QUEUED_BUBBLE} id={m.id} data-message={m.id} data-role="user" data-status="queued">
-                <Show when={m.blocks.some((b) => b.type === "image")}>
-                  <MessageImages conversation={m.conversationId} blocks={m.blocks} />
-                </Show>
-                <Show when={m.blocks.some((b) => b.type === "file")}>
-                  <MessageFiles blocks={m.blocks} />
-                </Show>
-                <For each={m.blocks}>
-                  {(block) => (
-                    <Show when={block.type === "text" && block.text !== "" && block}>
-                      {(b) => <p class={L.MSG_TEXT} data-message-text="">{b().text}</p>}
-                    </Show>
-                  )}
-                </For>
-              </div>
+              <QueuedBubble message={m} />
               <div class={L.QUEUED_TOOLS}>
                 <span class={L.QUEUED_LABEL}>{left() ? cvt("queued.leftLabel") : cvt("queued.label")}</span>
                 <Button
                   size="small"
                   emphasis="low"
-                  title={cvt("queued.cancelTitle")}
+                  title={cvt(notTheirs ? "queued.removeTitle" : "queued.cancelTitle")}
                   disabled={busy() !== null}
                   aria-busy={busy() === m.id}
                   data-action="unqueue"
-                  onPress={() => { void cancel(m); }}
+                  onPress={() => { void cancel(m, notTheirs); }}
                 >
                   {cvt("queued.cancel")}
                 </Button>
               </div>
             </div>
-          )}
+            );
+          }}
         </For>
         <Show when={left()}>
           <Button

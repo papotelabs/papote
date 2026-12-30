@@ -144,6 +144,8 @@ const EN = {
   "queued.leftNote": "These messages were queued when the turn stopped. Send them, or cancel to edit them.",
   "queued.cancel": "Cancel",
   "queued.cancelTitle": "Take this message back into the message box",
+  /** Cancel on a queued notice from Papote or message from another agent: removed, never taken into the person's draft. */
+  "queued.removeTitle": "Remove this message before the agent reads it",
   "queued.send": "Send",
   "queued.sendTitle": "Start a turn with these messages",
   "queued.alreadySent": "Too late to cancel: {agent} already has this message and reads it at its next step.",
