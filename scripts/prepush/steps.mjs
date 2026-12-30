@@ -7,7 +7,6 @@ import { cpdExclusions, isDuplicationSource, measureDuplication } from "./duplic
 import { missingNotes, run } from "./exec.mjs";
 import { git, mainStatus } from "./git.mjs";
 import { checkLineLimits, knownLong } from "./guard.mjs";
-import { orphanRust } from "./orphans.mjs";
 import { addedLines, cfgLines, scanAdded, wholeFileAsAdded } from "./scan.mjs";
 
 /**
@@ -85,27 +84,6 @@ function guard(ctx) {
   return { status: failures.length > 0 ? "fail" : warnings.length > 0 ? "warn" : "pass", notes: [...failures, ...warnings] };
 }
 
-/**
- * Reads every Rust file, not only the changed ones: the change may be the `mod` line taken out.
- * @param {Context} ctx
- * @returns {Result}
- */
-function orphans(ctx) {
-  const listed = git(ctx.root, ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.rs", "*Cargo.toml"]);
-  if (listed.code !== 0) return { status: "fail", notes: [`git ls-files failed (exit ${listed.code})`] };
-  /** @type {Map<string, string>} */
-  const files = new Map();
-  for (const path of new Set(listed.stdout.split("\0"))) {
-    const text = path === "" ? null : readText(join(ctx.root, path));
-    if (text !== null) files.set(path, text);
-  }
-  const lost = orphanRust(files);
-  return {
-    status: lost.length > 0 ? "fail" : "pass",
-    notes: lost.map((f) => `${f} is in no crate, so cargo never compiles it nor runs its tests: add its mod line (or its Cargo.toml target), or delete it`),
-  };
-}
-
 /** @param {Context} ctx @returns {Result} */
 function scan(ctx) {
   const findings = scanAdded(addedOf(ctx));
@@ -177,7 +155,6 @@ export function runStep(step, ctx) {
     case "cmd": return runCommand(step, ctx);
     case "main": return mainCheck(ctx);
     case "guard": return guard(ctx);
-    case "orphans": return orphans(ctx);
     case "scan": return scan(ctx);
     case "cfg": {
       const hits = cfgLines(addedOf(ctx));

@@ -20,7 +20,7 @@ test("an empty diff only checks main", () => {
 test("Rust: fmt, clippy, guards, each touched crate once, bindings and cfg", () => {
   const plan = buildPlan(mod("crates/papote-core/src/a.rs", "crates/papote-core/src/b.rs", "crates/papote-server/src/c.rs"), opts, env, "abc");
   assert.deepEqual(ids(plan), [
-    "main", "guard", "rust-orphans", "rust-fmt", "rust-clippy", "rust-test-guards", "rust-test-papote-core", "rust-test-papote-server",
+    "main", "guard", "rust-fmt", "rust-clippy", "rust-test-guards", "rust-test-papote-core", "rust-test-papote-server",
     "rust-bindings", "rust-cfg", "scan", "gitleaks",
   ]);
   assert.deepEqual(plan.find((s) => s.id === "rust-clippy").args, ["clippy", "--locked", "--all-targets", "--", "-D", "warnings"]);
@@ -37,17 +37,17 @@ test("Rust: --full and a lockfile run the whole workspace", () => {
 test("Rust: a use-case page is compiled into papote-core, so it runs that crate's steps", () => {
   const page = ids(buildPlan(mod("docs/use-cases/trip-planning.md"), opts, env, "abc"));
   assert.deepEqual(page, ["main", "guard", "rust-fmt", "rust-clippy", "rust-test-guards", "rust-test-papote-core", "rust-bindings", "rust-cfg", "scan", "gitleaks"]);
-  const withSource = ids(buildPlan(mod("docs/use-cases/a.md", "crates/papote-core/src/a.rs"), opts, env, "abc"));
-  assert.deepEqual(withSource, ["main", "guard", "rust-orphans", ...page.slice(2)]);
+  assert.deepEqual(ids(buildPlan(mod("docs/use-cases/a.md", "crates/papote-core/src/a.rs"), opts, env, "abc")), page);
   assert.equal(COMPILED_IN["docs/use-cases/"], "papote-core");
   assert.ok(!ids(buildPlan(mod("docs/a.md", "docs/use-cases.md"), opts, env, "abc")).includes("rust-fmt"));
 });
 
-test("Rust: the orphan check runs for any .rs file or Cargo.toml, a plugin's included", () => {
-  for (const p of ["plugins/files/backend/src/a.rs", "plugins/files/backend/Cargo.toml", "Cargo.toml"]) {
-    assert.ok(ids(buildPlan(mod(p), opts, env, "abc")).includes("rust-orphans"), p);
-  }
-  assert.ok(!ids(buildPlan(mod("shell/src/a.ts"), opts, env, "abc")).includes("rust-orphans"));
+test("a plugin's Rust runs the guards, once, and none of the workspace's other cargo steps", () => {
+  const cargo = (...paths) => ids(buildPlan(mod(...paths), opts, env, "abc")).filter((i) => i.startsWith("rust-"));
+  assert.deepEqual(cargo("plugins/files/backend/src/a.rs"), ["rust-test-guards"]);
+  assert.deepEqual(cargo("plugins/files/backend/Cargo.toml"), ["rust-test-guards"]);
+  assert.deepEqual(cargo("plugins/files/views/a.ts"), []);
+  assert.equal(cargo("plugins/files/backend/src/a.rs", "crates/papote-core/src/a.rs").filter((i) => i === "rust-test-guards").length, 1);
 });
 
 test("a removed crate is not tested", () => {

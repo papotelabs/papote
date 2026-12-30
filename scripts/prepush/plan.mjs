@@ -1,6 +1,6 @@
 // The steps to run for a list of changed files: a pure function, so it is tested without a repository.
 // A step is either a command (`kind: "cmd"`, run in `cwd`, a posix path from the root, "" for it)
-// or one of the checks of steps.mjs (`main`, `guard`, `orphans`, `scan`, `cfg`, `bindings`, `gitleaks`,
+// or one of the checks of steps.mjs (`main`, `guard`, `scan`, `cfg`, `bindings`, `gitleaks`,
 // `coverage`, `duplication`, `sonar-scripts`, `tests-nearby`).
 import { isCoverageSource } from "./coverage.mjs";
 
@@ -47,6 +47,7 @@ const cmd = (id, label, cmd, args, cwd = "") => ({ id, label, kind: "cmd", cmd, 
 /** @param {string} id @param {string} label @param {string} kind @returns {Step} */
 const inline = (id, label, kind) => ({ id, label, kind });
 
+const GUARDS = cmd("rust-test-guards", "cargo test -p papote-guards", "cargo", ["test", "--locked", "-p", "papote-guards"]);
 const ROOT_RUST = /^(?:Cargo\.(?:toml|lock)|rust-toolchain(?:\.toml)?|\.cargo\/.*)$/u;
 /**
  * Folders outside crates/ that a crate is compiled from (`include_str!`), with that crate, as in
@@ -87,7 +88,7 @@ function rustSteps(paths, opts, env) {
   if (opts.full || rootChange) {
     steps.push(cmd("rust-test", "cargo test (workspace)", "cargo", ["test", "--locked", "--no-fail-fast"]));
   } else {
-    steps.push(cmd("rust-test-guards", "cargo test -p papote-guards", "cargo", ["test", "--locked", "-p", "papote-guards"]));
+    steps.push(GUARDS);
     for (const c of crates) steps.push(cmd(`rust-test-${c}`, `cargo test -p ${c}`, "cargo", ["test", "--locked", "-p", c]));
   }
   steps.push(inline("rust-bindings", "bindings/ up to date", "bindings"), inline("rust-cfg", "cfg(os) hunks", "cfg"));
@@ -145,8 +146,10 @@ export function buildPlan(changes, opts, env, mergeBase) {
   const steps = [inline("main", `merge check against ${opts.base}`, "main")];
   if (paths.length === 0) return steps;
   steps.push(inline("guard", "500-line limit", "guard"));
-  if (paths.some((p) => /(?:\.rs|(?:^|\/)Cargo\.toml)$/u.test(p))) steps.push(inline("rust-orphans", ".rs files no crate includes", "orphans"));
-  steps.push(...rustSteps(paths, opts, env));
+  const rust = rustSteps(paths, opts, env);
+  // The guards read the plugins' Rust too, and CI runs them for a plugin's change.
+  if (rust.length === 0 && paths.some((p) => /^plugins\/.*(?:\.rs|\/Cargo\.toml)$/u.test(p))) rust.push(GUARDS);
+  steps.push(...rust);
   steps.push(...unitSteps(paths, env));
   if (paths.some((p) => p.startsWith("shell/"))) {
     steps.push(cmd("shell-typecheck", "shell typecheck", "pnpm", ["typecheck"], "shell"));
