@@ -3,6 +3,7 @@
 
 const EN = {
   "picture": "The page, as the browser shows it",
+  "scroller": "The page's picture: scroll down for the rest of it",
   "starting": "Starting the page's picture…",
   "disconnected": "Not connected to Papote's backend: the page's picture comes back once it is.",
   "closed": "The page is not open. Its picture comes back when it opens.",
