@@ -12,6 +12,7 @@
 import type { Conversation } from "@bindings/Conversation";
 import type { ConversationState } from "@bindings/ConversationState";
 import { STATE_LABEL } from "./format";
+import { queryTokens } from "./queryTokens";
 
 /** Every state a conversation has, in the order the list's chips show them: what waits on the person first. */
 export const CONVERSATION_STATES: readonly ConversationState[] = ["needs-you", "your-turn", "working", "done", "ended"];
@@ -99,8 +100,6 @@ export function statesNamed(value: string): ConversationState[] {
   });
 }
 
-/** A `name:"value with spaces"`, or a run of characters with no space. */
-const TOKEN = /([a-z]+):"([^"]*)"|\S+/giu;
 const FIELD = /^([a-z]+):(.+)$/su;
 
 /** Adds `name:value` to the query when `name` is a field and the value says something. */
@@ -126,12 +125,12 @@ function addField(q: ListQuery, name: string, value: string): boolean {
 export function parseQuery(query: string): ListQuery {
   const q: ListQuery = { words: [], title: [], tags: [], agents: [], states: [] };
   const plain: string[] = [];
-  for (const m of foldText(query).matchAll(TOKEN)) {
-    const quoted = m[1] !== undefined;
-    const field = quoted ? m : FIELD.exec(m[0]);
+  for (const token of queryTokens(foldText(query))) {
+    const quoted = token.name !== undefined;
+    const field = quoted ? [token.text, token.name, token.value] : FIELD.exec(token.text);
     if (field !== null && addField(q, field[1] ?? "", field[2] ?? "")) continue;
-    if (quoted) plain.push(...m[0].split(/\s+/u));
-    else plain.push(m[0]);
+    if (quoted) plain.push(...token.text.split(/\s+/u));
+    else plain.push(token.text);
   }
   if (plain.some(hasWildcard)) q.title.push(plain.join(" "));
   else q.words = plain.map((w) => w.replace(/^#+/u, "")).filter((w) => w !== "");

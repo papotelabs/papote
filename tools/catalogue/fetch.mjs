@@ -5,20 +5,17 @@ import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, readdirSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { isInside } from "../release-common/common.mjs";
-import { launch } from "../release-common/launch.mjs";
-import { pathOnlyEnv, tool, withoutSecrets } from "../release-common/which.mjs";
+import { pathOnlyEnv, programPath, withoutSecrets } from "../release-common/which.mjs";
 
 /**
- * Runs a program with no shell and no credential variable; returns its trimmed stdout. Throws when
- * it cannot start or exits non-zero.
- * @param {string} command A program found on PATH. @param {string[]} args @param {string} cwd
+ * Runs a program with no shell, cmd.exe included, and no credential variable; returns its trimmed
+ * stdout. Throws when it cannot start or exits non-zero.
+ * @param {string} command An executable found on PATH (git; a `.cmd` shim is not started). @param {string[]} args @param {string} cwd
  * @returns {string}
  */
 export function git(command, args, cwd) {
   const env = pathOnlyEnv({ ...withoutSecrets(process.env), GIT_TERMINAL_PROMPT: "0" });
-  const { command: program, shell } = tool(command, env);
-  const l = launch(program, args, shell);
-  const done = spawnSync(l.file, l.args, { cwd, encoding: "utf8", windowsHide: true, windowsVerbatimArguments: l.windowsVerbatimArguments, env });
+  const done = spawnSync(programPath(command, env), args, { cwd, encoding: "utf8", windowsHide: true, env });
   if (done.error) throw new Error(`could not start ${command}: ${done.error.message}`);
   if (done.status !== 0) throw new Error(`${command} ${args.slice(0, 2).join(" ")} failed (exit ${done.status}): ${String(done.stderr).trim()}`);
   return String(done.stdout).trim();

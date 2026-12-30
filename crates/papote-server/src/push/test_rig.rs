@@ -122,8 +122,9 @@ impl Browser {
     pub(crate) fn new() -> Self {
         let private = agreement::PrivateKey::generate(&agreement::ECDH_P256).unwrap();
         let public = private.compute_public_key().unwrap().as_ref().to_vec();
-        let mut auth = [0u8; 16];
-        aws_lc_rs::rand::fill(&mut auth).unwrap();
+        let auth: [u8; 16] = aws_lc_rs::rand::generate(&aws_lc_rs::rand::SystemRandom::new())
+            .unwrap()
+            .expose();
         Self {
             private,
             public,

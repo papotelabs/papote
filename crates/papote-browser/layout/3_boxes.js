@@ -5,8 +5,8 @@
 // out: overlays (positioned out of the flow, layered by z-index, transformed, click-through),
 // floats (the next block's box runs under a float on purpose), negative margins and inline text
 // that wraps over several lines.
-const negativeMargin = (s) => parseFloat(s.marginTop) < 0 || parseFloat(s.marginRight) < 0
-  || parseFloat(s.marginBottom) < 0 || parseFloat(s.marginLeft) < 0;
+const negativeMargin = (s) => Number.parseFloat(s.marginTop) < 0 || Number.parseFloat(s.marginRight) < 0
+  || Number.parseFloat(s.marginBottom) < 0 || Number.parseFloat(s.marginLeft) < 0;
 const isSolid = (n) => {
   const { el, s } = n;
   if (s.position === 'absolute' || s.position === 'fixed' || s.position === 'sticky') return false;

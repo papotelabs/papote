@@ -125,8 +125,8 @@ export class FilePane {
       redraw: () => send(...this.noticeRecords(), ...this.compareBox.fill(this.compareNode())),
       changed: (path) => void this.previewChanged(path),
     });
+    // The remembered Wrap lines choice is read by the tab (`extensions.restoreWrap`) once its page is in the shell.
     this.extensions = new EditorExtensions({ editor: () => this.editor, strings: () => this.s, wrapChanged: () => this.redrawHead() });
-    void this.extensions.restoreWrap();
     this.host = {
       hooks, sync: this.sync, extensions: this.extensions, restorer: this.restorer, autoSave: this.autoSave, saves: this.saves,
       strings: () => this.s,

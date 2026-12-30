@@ -4,7 +4,7 @@
 import { ASK_TITLE_MAX, PROPOSE_TASK_MAX } from "@papote/plugin/view";
 import { describe, expect, it } from "vitest";
 import type { Finding } from "../shared/types.ts";
-import { fixAgent, fixRequest, fixTask, fixTitle, filesOf } from "../views/fix.ts";
+import { fixAgent, fixRequest, fixTask, fixTitle, filesOf, withoutPosition } from "../views/fix.ts";
 import { readFindings, readRuns } from "../views/model.ts";
 import { bug, lastRun, spec, ui } from "./fixtures.ts";
 
@@ -33,6 +33,39 @@ describe("the agent of a finding", () => {
     expect(fixAgent({ ...bug, evidence: [{ kind: "log", caption: "see lib.rs", text: "at b.ts:1" }] })).toBe("assistant");
     expect(fixAgent({ ...bug, files: [], actual: "see a.rs and a.rs" })).toBe("rust.debugger");
     expect(filesOf({ ...bug, actual: "a.rs a.rs b.rs" })).toEqual(["a.rs", "b.rs"]);
+  });
+
+  it("cuts a position and the full stops and colons after a path", () => {
+    expect(withoutPosition("a/b.ts:12:3")).toBe("a/b.ts");
+    expect(withoutPosition("b.ts:1.")).toBe("b.ts:1");
+    expect(withoutPosition("main.rs.")).toBe("main.rs");
+    expect(withoutPosition("main.rs:..:")).toBe("main.rs");
+    expect(withoutPosition("a.ts:x:1")).toBe("a.ts:x");
+    expect(withoutPosition("a.ts::1")).toBe("a.ts");
+    expect(withoutPosition("a.ts1")).toBe("a.ts1");
+    expect(withoutPosition(":1:2")).toBe("");
+    expect(withoutPosition("12")).toBe("12");
+    expect(withoutPosition("a.ts:１")).toBe("a.ts:１");
+    expect(withoutPosition("")).toBe("");
+  });
+
+  it("cuts what the regular expressions it replaces cut", () => {
+    // The former two replacements, quadratic on hostile input: the oracle for short strings only.
+    const before = (t: string) => t.replace(new RegExp(String.raw`(?::\d+)+$`), "").replace(new RegExp(String.raw`[.:]+$`), "");
+    const alphabet = [":", ".", "0", "9", "a", "/", "-"];
+    let seed = 11;
+    const next = () => (seed = (seed * 48271) % 2147483647);
+    for (let n = 0; n < 5000; n++) {
+      const token = Array.from({ length: next() % 12 }, () => alphabet[next() % alphabet.length]).join("");
+      expect(withoutPosition(token), token).toBe(before(token));
+    }
+  });
+
+  it("answers a long hostile token whole", () => {
+    expect(withoutPosition(`${":1".repeat(50_000)}x`)).toBe(`${":1".repeat(50_000)}x`);
+    expect(withoutPosition(`a.rs${":1".repeat(50_000)}`)).toBe("a.rs");
+    expect(withoutPosition(`a${".".repeat(100_000)}`)).toBe("a");
+    expect(withoutPosition(`${".".repeat(100_000)}x`)).toBe(`${".".repeat(100_000)}x`);
   });
 
   it("sends a spec gap and a UI problem to the assistant, whatever their files", () => {

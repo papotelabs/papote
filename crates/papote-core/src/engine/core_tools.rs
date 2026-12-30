@@ -208,7 +208,7 @@ impl Engine {
             REQUEST_TOOL => self.request_tool_tool(run, id, input).await,
             LIST_AGENTS => self.list_agents_tool(run, ws, input).await,
             CALL_AGENT => self.call_agent_tool(run, id, input).await,
-            SHOW_SECRET => self.show_secret(run, ws, id, input, added).await,
+            SHOW_SECRET => self.reference_card(run, ws, id, input, added).await,
             SHOW_FILE => self.show_file_tool(run, id, input).await,
             GUIDE => self.guide(ws, input).await,
             SEARCH_PLUGINS => self.search_plugins_tool(input, added).await,
@@ -355,7 +355,10 @@ impl Engine {
         }
     }
 
-    async fn show_secret(
+    /// `papote.show_secret`'s card: it shows the reference and its label, never the value. It
+    /// asks the store only whether a value is set; **Show** and **Copy** read the value later,
+    /// for the person alone ([`super::secret_reveal`]).
+    async fn reference_card(
         &self,
         run: &Run,
         workspace: &WorkspaceSlug,

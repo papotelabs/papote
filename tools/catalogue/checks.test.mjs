@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { acceptManifest, idProblems, manifestProblems, permissionKey } from "./checks.mjs";
-import { fetchPinned, lockfileProblems } from "./fetch.mjs";
+import { fetchPinned, git, lockfileProblems } from "./fetch.mjs";
 
 const entry = { id: "notes", permissions: ["files.write:${workspace}", { item: "program:rg", optional: true }] };
 const manifest = { id: "notes", version: "1.0.0", permissions: ["files.write:${workspace}", { item: "program:rg", optional: true }] };
@@ -139,6 +139,12 @@ test("fetch refuses a HEAD that is not the pinned commit, a missing plugin and a
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("git gets each argument as written, through no shell, and a failure is thrown", () => {
+  const odd = "a & b | %PATH% > c";
+  assert.equal(git("git", ["rev-parse", "--sq-quote", odd], tmpdir()), `'${odd}'`);
+  assert.throws(() => git("git", ["no-such-command", "x"], tmpdir()), /git no-such-command x failed \(exit \d+\)/);
 });
 
 test("an outside plugin with no pnpm or Cargo lockfile is refused", () => {

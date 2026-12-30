@@ -88,6 +88,15 @@ describe("middleSplit", () => {
     expect(middleSplit("abcde   fg")).toEqual({ head: "abcde ", tail: "  fg" });
     expect(middleSplit("My Docs /a b.md")).toEqual({ head: "My Docs ", tail: "/a b.md" });
   });
+  it("makes only the spaces at the cut no-break, all of them, and no other white space", () => {
+    expect(middleSplit("   ")).toEqual({ head: "\u00a0\u00a0", tail: "\u00a0" });
+    expect(middleSplit("abcde \t cdef")).toEqual({ head: "abcde \t\u00a0", tail: "cdef" });
+    expect(middleSplit("abcd\u3000\u3000ef")).toEqual({ head: "abcd\u3000", tail: "\u3000ef" });
+    expect(middleSplit("a b c d e f")).toEqual({ head: "a b c d", tail: "\u00a0e f" });
+    const long = middleSplit(`${" ".repeat(100_000)}x`);
+    expect(long.head).toBe("\u00a0".repeat(100_001 - 24));
+    expect(long.tail).toBe(`${"\u00a0".repeat(23)}x`);
+  });
 });
 
 describe("headerFolds", () => {

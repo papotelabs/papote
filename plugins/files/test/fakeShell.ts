@@ -15,9 +15,15 @@ export class FakeShell extends CommonFakeShell {
   private readonly ranges = new Map<string, string>();
   /** The views' own store (`viewState`), as Papote keeps it for the plugin; a value goes as its JSON. */
   readonly state = new Map<string, unknown>();
+  /** The store cannot be read: each `viewState.get` fails, as when Papote has none for the view. */
+  stateReadFails = false;
 
   protected override onMessage(message: Message): boolean {
     const m = message as unknown as { t: string; id: number; keys?: string[]; key?: string; value?: unknown };
+    if (m.t === "state-get" && this.stateReadFails) {
+      this.post({ t: "result", id: m.id, ok: false, error: { code: "unavailable", message: "no store" } });
+      return true;
+    }
     if (m.t === "state-get") {
       const keys = m.keys ?? [...this.state.keys()];
       const values = Object.fromEntries(keys.filter((k) => this.state.has(k)).map((k) => [k, JSON.parse(JSON.stringify(this.state.get(k))) as unknown]));

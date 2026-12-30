@@ -212,7 +212,7 @@ function QuestionFieldset(props: { question: Question; index: number; images: Qu
     return text ? { id: `${previewBase}-${i}`, text } : null;
   };
   const preview = (value: string) => (
-    <Show when={previewOf(value)}>{(p) => <OptionPreview id={p().id} text={p().text} shown={pointer.showing(chosen()) === value} />}</Show>
+    <Show when={previewOf(value)}>{(p) => <OptionPreview id={p().id} option={value} text={p().text} shown={pointer.showing(chosen()) === value} />}</Show>
   );
   return (
     <fieldset
