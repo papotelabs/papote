@@ -25,7 +25,7 @@ export const [choices, setChoices] = createStore<{
 
 const choicesAnswer = latestAnswer();
 
-/** Lists the options again: on each `hello`, and from the panel's Try again; the last asked wins. */
+/** Lists the options again: on each `hello`, and from the panel's Retry; the last asked wins. */
 export function loadChoices(): void {
   setChoices({ status: "loading", error: null });
   void choicesAnswer.run(

@@ -155,7 +155,7 @@ describe("refusals in words", () => {
     expect(refusalText({ reason: "not-offered", source: "official", plugin: "focus", version: null }, src)).toBe("Official does not offer focus.");
     expect(refusalText({ reason: "yanked", source: "official", plugin: "focus", version: "1.0.0" }, src)).toContain("was withdrawn by Official");
     expect(refusalText({ reason: "package-mismatch", expected: "focus 1.0.0", found: "focus 1.0.1" }, src)).toContain("expected focus 1.0.0, but it holds focus 1.0.1");
-    expect(refusalText({ reason: "too-large", limit: 536870912 }, ctx())).toBe("This plugin is too large: over 512 MiB once unpacked.");
+    expect(refusalText({ reason: "too-large", limit: 536870912 }, ctx())).toMatch(/^This plugin is too large: over 512\sMB once unpacked\.$/);
     expect(refusalText({ reason: "unsafe-entry", entry: "x", kind: "link" }, ctx())).toBe("This zip was refused: its entry “x” is a link.");
     expect(refusalText({ reason: "unsafe-entry", entry: "x", kind: "link" }, ctx("folder"))).toBe("This folder was refused: its entry “x” is a link.");
   });
@@ -168,8 +168,9 @@ describe("refusals in words", () => {
   });
 
   it("sizes a cap", () => {
-    expect(sizeWords(536870912)).toBe("512 MiB");
-    expect(sizeWords(2048)).toBe("2 KiB");
+    // As every size is written: 1 KB = 1024 bytes, never KiB.
+    expect(sizeWords(536870912)).toMatch(/^512\sMB$/);
+    expect(sizeWords(2048)).toMatch(/^2\sKB$/);
   });
 });
 

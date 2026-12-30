@@ -219,7 +219,7 @@ describe("the Terminals panel", () => {
     expect(shell.one("ui-list-item", { key: "t_1" }).props.detail).toBe("pwsh · opened by you");
   });
 
-  it("offers Try again when the listing fails, and says an answer it cannot read", async () => {
+  it("offers Retry when the listing fails, and says an answer it cannot read", async () => {
     let fail = true;
     await start((b) => {
       b.add("pwsh");

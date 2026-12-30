@@ -1,5 +1,5 @@
 // The `turn-failed` card, titled by why the turn stopped. Reason `interrupted` (Papote restarted
-// mid-turn): Resume / Stop. Other reasons: Try again (greyed through a `retryAfterSeconds`
+// mid-turn): Resume / Stop. Other reasons: Retry (greyed through a `retryAfterSeconds`
 // countdown; not on context-full or no-tier-mapped), Switch model (a picker over the agent chip's
 // options) and Stop. Context-full leads with Stop and compact (state/compactAfterStop.ts): Stop
 // first, since the core compacts only on the person's turn, then the compaction; the person sends
@@ -44,7 +44,7 @@ function waitLine(provider: string, seconds: number, shownAt: number): string {
 function turnFailedContext(card: TurnFailedRecord): ErrorContext {
   const d = card.data;
   const details: Record<string, string> = { Provider: d.provider, Model: d.model, "Card kind": card.kind };
-  if (d.retryAfterSeconds !== undefined) details["Try again after (s)"] = String(d.retryAfterSeconds);
+  if (d.retryAfterSeconds !== undefined) details["Retry after (s)"] = String(d.retryAfterSeconds);
   return {
     surface: "turn-failed",
     message: d.message === "" ? turnFailedTitle(d.reason) : d.message,

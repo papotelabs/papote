@@ -1,5 +1,5 @@
 // The states of the topic `mcpLinks` every page of Settings › MCP servers draws first: loading,
-// or the list's error with **Try again**; nothing once the list is in.
+// or the list's error with **Retry**; nothing once the list is in.
 
 import type { McpLinksSnapshot } from "@bindings/McpLinksSnapshot";
 import { Match, Switch, type Accessor } from "solid-js";
@@ -9,13 +9,13 @@ import { Button } from "../../lib";
 import { LOADING_LINE, NOTICE_BAD } from "../../look";
 import { mcx } from "./mcpStrings";
 
-/** What a page of the category reads: the topic, and Try again after it failed. */
+/** What a page of the category reads: the topic, and Retry after it failed. */
 export interface LinksTopic {
   state: Accessor<TopicState<McpLinksSnapshot>>;
   retry: () => void;
 }
 
-/** The loading line, or the list's error with Try again; nothing once the list is in. */
+/** The loading line, or the list's error with Retry; nothing once the list is in. */
 export function TopicStates(props: { topic: LinksTopic }) {
   const s = () => props.topic.state();
   return (

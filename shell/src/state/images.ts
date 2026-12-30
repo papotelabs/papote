@@ -20,7 +20,7 @@ export const WORDS = {
   notImage: "Only images can be attached for now",
   tooMany: `At most ${LIMITS.perMessage} images can be sent in one message`,
   unreadable: "This image could not be read",
-  tooBig: "Over 5 MiB, even shrunk",
+  tooBig: "Over 5 MB, even shrunk",
   dropHint: "Drop an image to attach it",
   unavailable: "Image unavailable",
 } as const;

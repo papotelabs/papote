@@ -17,7 +17,7 @@ const EN = {
   unchanged: "Nothing to save: this is the folder in use.",
   loading: "Reading the setting…",
   loadFailed: "Could not read this setting: {message}",
-  retry: "Try again",
+  retry: "Retry",
 } as const;
 
 export type NewWorkspacesKey = keyof typeof EN;

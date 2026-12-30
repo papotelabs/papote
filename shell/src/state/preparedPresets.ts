@@ -29,7 +29,7 @@ const [lists, setLists] = createStore<Record<string, PresetList | undefined>>({}
 interface Held {
   readers: number;
   dispose: () => void;
-  /** Asks `prepared.list` again now (Settings' Try again). */
+  /** Asks `prepared.list` again now (Settings' Retry). */
   ask: () => void;
 }
 const held = new Map<string, Held>();

@@ -97,6 +97,16 @@ async fn source_with(
         ..FakeUsage::default()
     });
     let detector = Arc::new(Counting::default());
+    let source = source_of(store, detector.clone(), reader.clone()).await;
+    (source, detector, reader)
+}
+
+/// A source over `store`, finding `claude` with `detector` and reading `/usage` with `reader`.
+async fn source_of(
+    store: Arc<SqliteStore>,
+    detector: Arc<dyn Detector>,
+    reader: Arc<dyn UsageReader>,
+) -> ServerClaudeStatus {
     let config = AdminConfig {
         force: None,
         debug_demo: false,
@@ -104,15 +114,14 @@ async fn source_with(
     let clock = Arc::new(FakeClock::default());
     let (admin, _) = ProviderAdmin::start(
         config,
-        detector.clone(),
+        detector,
         Arc::new(OneProvider),
         store.clone(),
         clock,
     )
     .await
     .unwrap();
-    let source = ServerClaudeStatus::with_reader(store, Arc::new(admin), reader.clone());
-    (source, detector, reader)
+    ServerClaudeStatus::with_reader(store, Arc::new(admin), reader)
 }
 
 fn conv(n: u8, updated: i64, plan_status: Option<&str>, reported_at: i64) -> Conversation {
@@ -257,3 +266,16 @@ async fn refreshes_close_together_run_claude_once() {
     assert_eq!(detector.0.load(Ordering::SeqCst), 2);
     assert_eq!(usage.runs.load(Ordering::SeqCst), 1);
 }
+
+/// The whole call, a refresh's Detect included, stays under the handler limit of the plugin
+/// host, which ends the plugin's call that asked.
+#[test]
+fn the_budget_leaves_room_under_the_host_handler_limit() {
+    let handler = papote_plugin_host::Timeouts::default().handler;
+    assert!(STATUS_BUDGET + Duration::from_secs(3) <= handler);
+    let runner = Duration::from_millis(papote_core::plugin::sandbox::HANDLER_CALL_MS);
+    assert!(STATUS_BUDGET + Duration::from_secs(3) <= runner);
+}
+
+#[path = "claude_status_pending_tests.rs"]
+mod pending;

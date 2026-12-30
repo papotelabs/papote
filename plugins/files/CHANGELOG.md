@@ -10,6 +10,10 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 - **Search in all files** highlights the matches in each line of the results. A line whose first match would fall out of view in a narrow side is shown cut before it, starting with “…”. The Files tab's `search.file` answers each line's matches as `ranges` (UTF-16 columns of the text sent, at most 100 a line, none past the cut of a long line, none for an empty match); the agent's `files.search` answer is unchanged. No new permission.
 
+### Changed
+
+- An instruction text too large to show says its limit in MB (4 MB, 1 KB being 1,024 bytes), as the rest of Papote writes sizes.
+
 ## [0.15.9] - 2026-12-30
 
 ### Changed

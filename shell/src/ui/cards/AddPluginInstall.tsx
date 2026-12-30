@@ -5,7 +5,7 @@
 // for this card alone (state/sourceInstall.ts's createSourceInstall): the download, its
 // confirmation (InstallConfirmDialog, the one the install view opens), `plugin.install`, then
 // `plugin.addPlan`, and answers with that plan, at once or once the Add dialog confirmed it
-// (state/addPluginInstall.ts). A refusal or failure keeps the card pending, with Try again.
+// (state/addPluginInstall.ts). A refusal or failure keeps the card pending, with Retry.
 
 import type { InstallFrom as Source } from "@bindings/InstallFrom";
 import type { AddPlan } from "@bindings/AddPlan";
@@ -108,7 +108,7 @@ export function createCardInstall(o: {
     void source.prepare({ source: from.source, plugin: o.plugin() });
   };
   const cancel = () => {
-    // After an expiry the refusal stays shown, with Try again.
+    // After an expiry the refusal stays shown, with Retry.
     if (source.state().status === "ready") {
       source.forget();
       setStep({ kind: "idle" });

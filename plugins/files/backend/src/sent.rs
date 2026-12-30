@@ -97,7 +97,7 @@ impl Sent {
         match params.get("text") {
             Some(Value::String(text)) => {
                 if text.len() > MAX_TEXT_BYTES {
-                    return Err(format!("this text is too large to show: over {} MiB", MAX_TEXT_BYTES / (1024 * 1024)));
+                    return Err(format!("this text is too large to show: over {} MB", MAX_TEXT_BYTES / (1024 * 1024)));
                 }
                 self.write(&text_file, text.as_bytes())?;
                 // Best effort: `sent.info` looks for the text first.

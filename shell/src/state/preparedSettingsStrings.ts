@@ -14,7 +14,7 @@ const EN = {
   "list.label": "Prepared conversations in {workspace}",
   "loading": "Loading the prepared conversations…",
   "error": "The prepared conversations could not be listed: {message}",
-  "retry": "Try again",
+  "retry": "Retry",
   "empty": "No prepared conversation in {workspace} yet: no plugin added here lends one, and you have none of your own.",
   "filter.label": "Show",
   "filter.all": "All · {count}",

@@ -13,7 +13,7 @@
 //
 // An add-plugin card of a plugin not installed yet (`forCard`) shows one button, Install and add:
 // it installs, then leaves the add to the card, which answers with the plan; a refusal closes the
-// dialog for the card to say it, with Try again.
+// dialog for the card to say it, with Retry.
 
 import type { InstallOrigin } from "@bindings/InstallOrigin";
 import type { InstallPlan } from "@bindings/InstallPlan";
