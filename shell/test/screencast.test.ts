@@ -377,6 +377,19 @@ describe("take over (piece 13)", () => {
   });
 });
 
+describe("a resize undone", () => {
+  it("keeps the stream when the size comes back before it settles", async () => {
+    const t = await setup();
+    await t.startStreaming(7);
+    t.reader.setSize({ width: 900, height: 600 });
+    t.reader.setSize({ width: 800, height: 600 });
+    t.fireTimers();
+    await settle();
+    expect(t.calls("screencast.start")).toHaveLength(1);
+    expect(t.calls("screencast.stop")).toHaveLength(0);
+  });
+});
+
 describe("sizes", () => {
   it("turns a CSS box into device pixels within the server's bounds", () => {
     expect(streamSizeOf(640, 400, 1.5)).toEqual({ width: 960, height: 600, dpr: 1.5 });
