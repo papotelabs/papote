@@ -437,7 +437,6 @@ describe("the empty states and the address", () => {
     } });
     await start(b);
     const toasts = () => shell.sent("toast").filter((m) => m.tone === "danger");
-    expect(shell.all("ui-error-state")).toEqual([]);
     expect(shell.one("ui-empty").props.title).toBe("Scripts not loaded");
     expect(toasts()).toEqual([expect.objectContaining({ text: "The scripts could not be read: the plugin stopped", action: { label: "Retry" } })]);
     // A read of the tab's own that fails the same way raises no second toast.

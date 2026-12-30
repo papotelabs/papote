@@ -302,7 +302,6 @@ describe("the panel", () => {
       return runs(args);
     } });
     const toasts = () => shell.sent("toast").filter((m) => m.tone === "danger");
-    expect(shell.all("ui-error-state")).toEqual([]);
     expect(shell.text()).toContain("Runs not loaded");
     expect(toasts()).toHaveLength(1);
     expect(toasts()[0]).toMatchObject({ text: "The runs could not be read: the plugin stopped", action: { label: "Retry" } });

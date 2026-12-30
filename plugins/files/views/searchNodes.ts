@@ -2,7 +2,7 @@
 // row of the results (also Find references'), the block under the summary row for each outcome
 // (searchState.ts), the summary's lead, and the option toggles.
 
-import { el, insert, remove, type ElementNode, type MutationRecord, type ToolbarItem, type WireElement } from "@papote/plugin/view";
+import { el, insert, notLoadedPage, remove, type ElementNode, type MutationRecord, type ToolbarItem, type WireElement } from "@papote/plugin/view";
 import { iconOf } from "./address.ts";
 import { cutStart, fileName, folderBudget, folderOf, summaryOf, type Outcome } from "./searchState.ts";
 import type { Strings } from "./strings.ts";
@@ -100,7 +100,8 @@ export function statusNodes(s: Strings, v: StatusView, act: StatusActions): Elem
       return [el("ui-empty", { icon: "search", title: s.t("searchNoneTitle", { query: o.query }), text: s.t(o.caseSensitive ? "searchNoneCase" : "searchNoneText") }, off)];
     }
     case "failed":
-      return [el("ui-error-state", { title: s.t("searchFailedTitle"), text: o.reason, retryLabel: s.t("searchRetry") }, [], { retry: () => act.retry() })];
+      // The reason is told in a toast (searchSide.ts); the place says what is missing, with Retry.
+      return [notLoadedPage(s.t("searchNotLoaded"), { label: s.t("searchRetry"), run: () => act.retry() }, { compact: true })];
     default: {
       const lines = [
         ...(o.moreFiles > 0 ? [s.t("searchCut", { files: s.plural("files", o.listed), more: s.plural("moreFilesMatch", o.moreFiles) })] : []),

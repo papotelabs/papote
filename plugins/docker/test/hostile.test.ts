@@ -188,7 +188,7 @@ describe("a container named by its author", () => {
     const many = Array.from({ length: 2000 }, (_, n) => container({ id: `c${n}`, name: `c${n}`, state: n % 2 ? "exited" : "running" }));
     await start(backend({ containers: () => ({ state: "available", containers: many }), stop: () => ({ kind: "stop", ids: [], state: "running", startedAt: 1, endedAt: null, message: null }) }));
     expect(shell.all("ui-table-row")).toHaveLength(2000);
-    await act("Stop the 1000 running");
+    await act("Stop the 1,000 running");
     expect(shell.calls.find((c) => c.handler === "stop")?.args.ids).toHaveLength(1000);
   });
 });

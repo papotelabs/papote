@@ -133,13 +133,6 @@ export const small = (line: string) => el("ui-text", { size: "small", emphasis: 
 /** A spinner beside the plugin's "Reading the …" (`reading`): one line, so a card does not jump when it fills. */
 export const loading = (s: ReadingStrings) => el("ui-spinner", { label: s.t("reading") });
 
-/**
- * A failure in words, as the library's error state. Retired: a read that failed is a toast and a
- * muted "not loaded" with Retry, `sourcePart` or `notLoadedPart` (failed.ts); kept only until no
- * plugin draws it.
- */
-export const failure = (line: string) => el("ui-error-state", { title: line });
-
 /** The overall line: a mark and words, as `statusLine` (layout.ts) draws it. */
 export const overallRow = (look: Look, text: string) => statusLine(look, text);
 

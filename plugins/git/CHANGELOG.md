@@ -15,6 +15,12 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 - The Review pane in a folder Git cannot read here (a linked worktree of a repository outside the workspace, not a repository…) says what it is in the pickers' place, as the tab does, instead of "Reading the branches…" for ever; branches that could not be read say "Branches not loaded" with Retry. A read the pane makes on its own (at start, back in front) that fails is said in its place, and in a toast only when the person asked for it (Refresh, Retry, a pick): opening the pane no longer toasts "Could not list the pull requests".
 
+## [0.6.5] - 2026-12-30
+
+### Changed
+
+- Rebuilt for Papote 0.2.1.
+
 ## [0.6.4] - 2026-12-29
 
 ### Added
