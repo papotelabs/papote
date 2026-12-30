@@ -118,10 +118,15 @@ impl<S: Server> Backend<S> {
         if method == editor::WORKSPACE_SYMBOLS {
             let started = self.session().map(|_| ());
             let answer = started.and_then(|()| {
+                let host = self.host.as_ref();
                 let session = self
                     .session
                     .as_mut()
                     .ok_or_else(|| format!("{} did not start", S::NAME))?;
+                // A project not loaded yet has no symbols to give: none yet, as from a busy server.
+                if !editor::tended(session, host)? {
+                    return Ok(json!({ "items": [] }));
+                }
                 editor::workspace_symbols(session, params)
             });
             self.timer_for_session(out);

@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use serde_json::{Value, json};
 
 use super::{Plain, Pulling, ROOT, SHORT, files, sent, server_says, started};
-use crate::session::Readiness;
+use crate::session::{Lend, Readiness};
 use crate::tools;
 
 fn pulled(wire: &std::rc::Rc<std::cell::RefCell<super::Wire>>, id: i64) -> Value {
@@ -35,6 +35,7 @@ fn a_lent_configuration_answers_one_pull_then_the_kept_one_comes_back() {
         .expect("lent");
     assert_eq!(session.lends(), 1);
     assert!(session.lend_waiting() && session.lend_unanswered().is_some());
+    assert_eq!(session.lend(), Some(Lend::Waiting));
     assert_eq!(
         sent(&wire, "workspace/didChangeConfiguration").len(),
         told + 1,
@@ -49,6 +50,10 @@ fn a_lent_configuration_answers_one_pull_then_the_kept_one_comes_back() {
         "the patch over the kept configuration, pins included"
     );
     assert!(!session.lend_waiting(), "one pull only");
+    assert!(
+        matches!(session.lend(), Some(Lend::Unreturned(_))),
+        "served, not returned"
+    );
     assert_eq!(
         sent(&wire, "workspace/didChangeConfiguration").len(),
         told + 2,
@@ -59,6 +64,17 @@ fn a_lent_configuration_answers_one_pull_then_the_kept_one_comes_back() {
     assert_eq!(
         pulled(&wire, 8),
         json!({ "a": 1, "b": { "c": false, "d": "pinned" } })
+    );
+    assert_eq!(session.lend(), Some(Lend::Returned));
+    // Ended: a later pull gets the kept configuration, and nothing is told again.
+    session.end_lend();
+    assert_eq!(session.lend(), None);
+    server_says(&wire, pull(9));
+    session.pump(0);
+    assert_eq!(pulled(&wire, 9)["b"]["c"], false);
+    assert_eq!(
+        sent(&wire, "workspace/didChangeConfiguration").len(),
+        told + 2
     );
 
     // Its status after the lend answers it.
@@ -78,6 +94,7 @@ fn a_lent_configuration_answers_one_pull_then_the_kept_one_comes_back() {
 fn a_server_that_reads_its_options_once_is_lent_nothing() {
     let (mut session, wire) = started::<Plain>(HashMap::new(), json!({}));
     assert!(session.lend_config(json!({ "x": true })).is_err());
+    assert_eq!(session.lend(), None);
     assert!(sent(&wire, "workspace/didChangeConfiguration").is_empty());
     assert_eq!(session.lends(), 0);
 }

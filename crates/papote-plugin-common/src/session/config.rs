@@ -9,16 +9,42 @@ use super::{Failure, Session};
 use crate::server::Server;
 
 /// How long a configuration lent with [`Session::lend_config`] waits for the server's pull: past
-/// that, it is withdrawn, so a pull made for another reason, later, cannot get it.
-const LEND_FOR: Duration = Duration::from_secs(5);
+/// that, it is withdrawn, so a pull made for another reason, later, cannot get it. rust-analyzer
+/// pulls within milliseconds of being told.
+const LEND_FOR: Duration = Duration::from_secs(2);
+
+/// How long the server has, once it pulled a lent configuration, to pull the kept one back
+/// ([`Lend::Unreturned`]): a plugin that lends stops the server past it, since what the lent
+/// configuration turned on may stay on. rust-analyzer 1.88 pulls it back within milliseconds.
+pub const RETURN_WITHIN: Duration = Duration::from_secs(2);
 
 /// A configuration lent for one pull.
 pub(super) struct Lent {
-    /// What goes over the kept configuration for that pull; `None` once pulled.
-    patch: Option<Value>,
+    state: State,
     at: Instant,
     /// How many statuses the server had sent when it was lent.
     statuses: u64,
+}
+
+enum State {
+    /// Not pulled yet: what goes over the kept configuration for that pull.
+    Waiting(Value),
+    /// Pulled at that time; the server was told to pull the kept one back, and has not yet.
+    Served(Instant),
+    /// The kept one was pulled back.
+    Returned,
+}
+
+/// Where a configuration lent with [`Session::lend_config`] is ([`Session::lend`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Lend {
+    /// Waiting for the server's pull, less than [`LEND_FOR`] since it was lent.
+    Waiting,
+    /// Served to one pull that long ago; the server was told to pull the kept configuration back
+    /// and has not yet.
+    Unreturned(Duration),
+    /// The kept configuration was pulled back: what the lent one started may still run (a load).
+    Returned,
 }
 
 impl<S: Server> Session<S> {
@@ -58,8 +84,10 @@ impl<S: Server> Session<S> {
     /// is answered with the patch over it, and right after that answer it is told again, so it
     /// pulls the kept one back. What a server does only while a setting is on, it can so be
     /// let do once: rust-analyzer starts a workspace reload it was asked for only while its
-    /// `cargo.autoreload` is on. Withdrawn when not pulled within [`LEND_FOR`]. Counted in
-    /// [`Session::lends`]. `Err` for a server that does not pull its configuration.
+    /// `cargo.autoreload` is on. Withdrawn when not pulled within [`LEND_FOR`]. Where it is,
+    /// [`Session::lend`]: the lender reads what it pumps until the kept one is back, and ends it
+    /// with [`Session::end_lend`]. Counted in [`Session::lends`]. `Err` for a server that does
+    /// not pull its configuration.
     pub fn lend_config(&mut self, patch: Value) -> Result<(), Failure> {
         if S::CONFIG_SECTION.is_none() {
             return Err(Failure::Error(format!(
@@ -69,7 +97,7 @@ impl<S: Server> Session<S> {
         }
         self.lends = self.lends.saturating_add(1);
         self.lent = Some(Lent {
-            patch: Some(patch),
+            state: State::Waiting(patch),
             at: Instant::now(),
             statuses: self.statuses,
         });
@@ -84,11 +112,27 @@ impl<S: Server> Session<S> {
         self.lends
     }
 
+    /// Where the last lent configuration is; `None` when none is lent, or it was ended
+    /// ([`Session::end_lend`]), or withdrawn unpulled past [`LEND_FOR`].
+    pub fn lend(&self) -> Option<Lend> {
+        match &self.lent.as_ref()?.state {
+            State::Waiting(_) => self.lend_waiting().then_some(Lend::Waiting),
+            State::Served(at) => Some(Lend::Unreturned(at.elapsed())),
+            State::Returned => Some(Lend::Returned),
+        }
+    }
+
+    /// Forgets the last lent configuration: unpulled, it is withdrawn (a later pull gets the
+    /// kept one); pulled, its lender is done with it.
+    pub fn end_lend(&mut self) {
+        self.lent = None;
+    }
+
     /// Whether the last lent configuration is still waiting for the server's pull.
     pub fn lend_waiting(&self) -> bool {
-        self.lent
-            .as_ref()
-            .is_some_and(|lent| lent.patch.is_some() && lent.at.elapsed() < LEND_FOR)
+        self.lent.as_ref().is_some_and(|lent| {
+            matches!(lent.state, State::Waiting(_)) && lent.at.elapsed() < LEND_FOR
+        })
     }
 
     /// How long ago the last configuration was lent, while the server has sent no status since
@@ -100,13 +144,27 @@ impl<S: Server> Session<S> {
             .map(|lent| lent.at.elapsed())
     }
 
-    /// The configuration a pull is answered with now: the lent one, taken, while it waits.
+    /// The configuration a pull is answered with now when it is not the kept one: the lent one,
+    /// taken, while it waits (it is then served). A pull while it is served gets the kept one,
+    /// and so returns it.
     pub(super) fn take_lent(&mut self) -> Option<Value> {
-        if !self.lend_waiting() {
-            return None;
+        let waiting = self.lend_waiting();
+        let lent = self.lent.as_mut()?;
+        match &lent.state {
+            State::Waiting(_) if waiting => {
+                let State::Waiting(patch) =
+                    std::mem::replace(&mut lent.state, State::Served(Instant::now()))
+                else {
+                    return None;
+                };
+                Some(pinned_over(self.config.clone(), &patch))
+            }
+            State::Served(_) => {
+                lent.state = State::Returned;
+                None
+            }
+            _ => None,
         }
-        let patch = self.lent.as_mut()?.patch.take()?;
-        Some(pinned_over(self.config.clone(), &patch))
     }
 }
 

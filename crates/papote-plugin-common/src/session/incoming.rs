@@ -21,6 +21,7 @@ impl<S: Server> Session<S> {
         match (method, message.get("id")) {
             (Some(method), Some(id)) => {
                 let pull = method == "workspace/configuration";
+                // A lent configuration's pull, or the pull that returns it.
                 let lent = if pull { self.take_lent() } else { None };
                 let answer = match self.answer(&method, params, lent.as_ref()) {
                     Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),

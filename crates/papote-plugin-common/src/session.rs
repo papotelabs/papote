@@ -11,7 +11,7 @@ mod documents;
 mod incoming;
 mod readiness;
 
-pub use config::pinned_over;
+pub use config::{Lend, RETURN_WITHIN, pinned_over};
 pub use readiness::Readiness;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -103,7 +103,7 @@ pub struct Session<S: Server> {
     config: Value,
     /// What [`Session::pin_config`] fixed over every configuration; null: nothing.
     pinned: Value,
-    /// What [`Session::lend_config`] lent for one pull, while the server has not pulled it.
+    /// What [`Session::lend_config`] lent for one pull, until [`Session::end_lend`].
     lent: Option<config::Lent>,
     /// The configurations lent since the project was last [`Readiness::Ready`].
     lends: u32,

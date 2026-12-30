@@ -7,7 +7,10 @@
 //! `activeSignature`). It reads the saved file, or, for a live call (`args.text`, the unsaved
 //! text), tells the server that text first; live diagnostics then wait for the server's list for it.
 //!
-//! The editor never waits long: a busy server answers no item rather than an error.
+//! The editor never waits long: a busy server answers no item rather than an error. So does a
+//! question about the project while the plugin says it is not loaded ([`Readiness`]): the server
+//! is not asked, since it would answer nothing as if final. The editor's slots have no "not yet"
+//! of their own but completion's `incomplete` (ask again), which that answer carries.
 
 use std::time::Duration;
 
@@ -16,7 +19,7 @@ use serde_json::{Value, json};
 use crate::host::Host;
 use crate::paths;
 use crate::server::Server;
-use crate::session::{Failure, Session};
+use crate::session::{Failure, Readiness, Session};
 
 mod completions;
 mod formatting;
@@ -58,6 +61,16 @@ pub const HANDLERS: [&str; 17] = [
 
 /// The one handler that is about no file (`files.symbols`: `args { query, limit? }`).
 pub const WORKSPACE_SYMBOLS: &str = "workspaceSymbols";
+
+/// The handlers that read the file alone, answered while the project is not loaded: its
+/// formatting, outline, folds and diagnostics. The others ask about the project.
+const ABOUT_THE_FILE: [&str; 5] = [
+    "format",
+    FORMAT_ON_SAVE,
+    "symbols",
+    "folding",
+    "diagnostics",
+];
 
 /// The save chain's handler (`files.save.transform`): `args { path, text, .. }` in, the same
 /// object with the formatted `text` out. It never fails: the text comes back as it was.
@@ -116,7 +129,38 @@ pub fn none(params: &Value) -> Value {
     json!({ "items": [], "rev": params.pointer("/args/rev") })
 }
 
-/// Answers handler `method` about the source file `path`.
+/// [`Server::tend`] before an editor's call, as before an agent's tool; when it refuses, the
+/// server is stopped and the refusal is the answer. Then whether the project is loaded.
+pub fn tended<S: Server>(session: &mut Session<S>, host: &dyn Host) -> Result<bool, String> {
+    S::tend(session, host).inspect_err(|why| session.stop_because(why))?;
+    Ok(*session.readiness() == Readiness::Ready)
+}
+
+/// What a handler about the project answers while it is not loaded: no item, `incomplete` for
+/// completion (the editor asks again). The unsaved text of a live call is still told, so the
+/// server holds it once the project is loaded.
+fn not_yet<S: Server>(
+    session: &mut Session<S>,
+    host: &dyn Host,
+    method: &str,
+    path: &str,
+    params: &Value,
+) -> Result<Value, Failure> {
+    if params
+        .pointer("/args/text")
+        .is_some_and(|text| !text.is_null())
+    {
+        position::synced(session, host, path, params)?;
+    }
+    let mut answer = none(params);
+    if method == "completion" {
+        answer["incomplete"] = json!(true);
+    }
+    Ok(answer)
+}
+
+/// Answers handler `method` about the source file `path`, after [`tended`]. The save chain's
+/// handler never fails: a refusal, or a stopped server, gives the text back as it was.
 pub fn call<S: Server>(
     session: &mut Session<S>,
     host: &dyn Host,
@@ -124,7 +168,18 @@ pub fn call<S: Server>(
     path: &str,
     params: &Value,
 ) -> Result<Value, String> {
+    let ready = match tended(session, host) {
+        Ok(ready) => ready,
+        Err(why) if method == FORMAT_ON_SAVE => {
+            eprintln!("{}: not formatted on save: {why}", S::NAME);
+            return Ok(params.get("args").cloned().unwrap_or_else(|| json!({})));
+        }
+        Err(why) => return Err(why),
+    };
     let answer = match method {
+        _ if !ready && !ABOUT_THE_FILE.contains(&method) => {
+            not_yet(session, host, method, path, params)
+        }
         "completion" => completion(session, host, path, params),
         "signature" => signature(session, host, path, params),
         "rename" => rename(session, host, path, params),

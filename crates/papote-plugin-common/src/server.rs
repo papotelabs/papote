@@ -75,8 +75,9 @@ pub trait Server: Sized + 'static {
     }
 
     /// Acts on what the server said, run after the session read it: at each tick of the timer
-    /// that reads its notifications, and before an agent's tool, again while a tool about a
-    /// place waits for the project ([`Readiness::Loading`](crate::session::Readiness)). It is
+    /// that reads its notifications, before an agent's tool, again while a tool about a place
+    /// waits for the project ([`Readiness::Loading`](crate::session::Readiness)), and before an
+    /// editor's call ([`crate::editor::tended`]). It is
     /// where a plugin sets the session's readiness and asks the server for what it will not do
     /// on its own (the Rust plugin's reload of a project it does not trust). `Err` stops the
     /// server, with why: the answer of the tool it ran for, and its next start checks again.

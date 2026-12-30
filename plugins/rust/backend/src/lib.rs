@@ -26,6 +26,10 @@ pub mod trust;
 #[cfg(test)]
 mod cargo_tests;
 #[cfg(test)]
+mod reload_fake;
+#[cfg(test)]
+mod reload_lend_tests;
+#[cfg(test)]
 mod reload_tests;
 #[cfg(test)]
 mod tests;
