@@ -10,6 +10,11 @@
 //! A tick that is cut short (the component restarted) leaves [`MARKER`] in the store: the tab then
 //! says the checks were interrupted and does not start them again on its own. Nor after they
 //! failed: Scan again asks for them.
+//!
+//! Checks that ended keep the commit they read: once HEAD is elsewhere (a commit, a checkout),
+//! they are `outOfDate`, as a scanner's result of an older commit is, and claim no zero; what they
+//! found stays shown, as of their read, until Scan again. Comparing HEAD does not see a file
+//! edited or staged since they ended.
 
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -47,10 +52,11 @@ impl History {
     }
 }
 
-/// The last built-in checks, and when they ended.
+/// The last built-in checks, when they ended, and the commit they read (empty with none yet).
 struct Checked {
     report: Report,
     finished_at: u64,
+    head: String,
 }
 
 #[derive(Default)]
@@ -103,10 +109,12 @@ impl Checks {
         }
     }
 
-    /// Keeps the checks a `scan` just ran, so the tab shows them; checks under way are dropped.
-    pub fn store(&mut self, report: &Report) {
-        self.last = Some(Checked { report: report.clone(), finished_at: crate::store::now_ms() });
+    /// Keeps the checks that just ended (a `scan`'s, or the timer's), read at the commit `head`,
+    /// so the tab shows them; checks under way are dropped, and an earlier failure is over.
+    pub fn store(&mut self, report: &Report, head: &str) {
+        self.last = Some(Checked { report: report.clone(), finished_at: crate::store::now_ms(), head: head.to_owned() });
         self.inspection = None;
+        self.failed = None;
     }
 
     /// Nothing can be read now: the work is dropped, and `why` is said.
@@ -129,7 +137,10 @@ impl Checks {
         let _ = crate::store::write_atomic(&marker, b"{}");
         if let Some(inspection) = self.inspection.as_mut() {
             match inspection.run(git, root, repo, Some(until)) {
-                Ok(Some(report)) => self.store(&report),
+                Ok(Some(report)) => {
+                    let head = inspection.head().to_owned();
+                    self.store(&report, &head);
+                }
                 // Steps are left: the next tick goes on.
                 Ok(None) => {}
                 Err(why) => self.fail(&why),
@@ -171,22 +182,30 @@ impl Checks {
         report
     }
 
-    /// What the tab says of the checks: `running` (with `reading`: `repository` while the checks
-    /// are under way, `history` once they ended and the history is read on), `done`, `failed`
-    /// (with why), `interrupted` (a tick was cut short) or `notRun`; `finishedAt` whenever checks
-    /// ended in this component's life, which are then what the findings are (an earlier read while
-    /// the checks run again or failed); and the history's progress.
-    pub fn status(&mut self, root: &Path, repo: &Repo, store: &Path) -> Value {
+    /// What the tab says of the checks, `head` being the commit HEAD is at now: `running` (with
+    /// `reading`: `repository` while the checks are under way, `history` once they ended and the
+    /// history is read on), `done`, `outOfDate` (they ended at another commit than `head`),
+    /// `failed` (with why), `interrupted` (a tick was cut short) or `notRun`; `finishedAt` and
+    /// `commit` (7 digits; none with no commit) whenever checks ended in this component's life,
+    /// which are then what the findings are (an earlier read while the checks run again, failed or
+    /// are out of date); and the history's progress.
+    pub fn status(&mut self, root: &Path, repo: &Repo, store: &Path, head: &str) -> Value {
+        let moved = self.last.as_ref().is_some_and(|last| last.head != head);
         let mut status = match (&self.failed, &self.last) {
             _ if self.inspection.is_some() => json!({ "state": "running", "reading": "repository" }),
             (Some(why), _) => json!({ "state": "failed", "message": why }),
             _ if self.interrupted(store) => json!({ "state": "interrupted" }),
+            // Before the history: a zero of an older commit is no zero, whatever is read on.
+            (None, Some(_)) if moved => json!({ "state": "outOfDate" }),
             (None, Some(_)) if self.reading => json!({ "state": "running", "reading": "history" }),
             (None, Some(_)) => json!({ "state": "done" }),
             (None, None) => json!({ "state": "notRun" }),
         };
-        if let Some(at) = self.finished_at() {
-            status["finishedAt"] = json!(at);
+        if let Some(last) = &self.last {
+            status["finishedAt"] = json!(last.finished_at);
+            if !last.head.is_empty() {
+                status["commit"] = json!(last.head.chars().take(7).collect::<String>());
+            }
         }
         if let Some((read, total)) = history::progress(self.history.state(&history::state_path(root, repo))) {
             status["history"] = json!({ "read": read, "total": total });

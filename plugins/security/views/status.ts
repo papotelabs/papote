@@ -61,7 +61,8 @@ function checksLines(w: SecurityWords, checks: ChecksState): Child[] {
   else if (checks.state === "running") out.push(el("ui-spinner", { label: w.t("checksRunning") }));
   else if (checks.state === "notRun") out.push(small(w.t("checksNotRun")));
   else if (checks.state === "done" && at !== undefined) out.push(small(w.t("checksDone", { time: at })));
-  if (at !== undefined && !history && (checks.state === "running" || checks.state === "failed")) out.push(small(w.t("earlierRead", { time: at })));
+  const earlier = checks.state === "running" || checks.state === "failed" || checks.state === "outOfDate";
+  if (at !== undefined && !history && earlier) out.push(small(w.t("earlierRead", { time: at })));
   if (checks.history) out.push(small(w.t("historyProgress", { read: checks.history.read, total: checks.history.total })));
   return out;
 }
@@ -88,12 +89,13 @@ function rerunLine(name: string, badge: ElementNode, button: ElementNode): Probl
   return { kind: "line", node: el("ui-row", { gap: 2, align: "center", wrap: true }, [el("ui-text", { size: "small" }, [name]), badge, button]) };
 }
 
-/** The leak checks' failure as a callout; cut short, a callout too, but a line with Scan again under All scanners. */
+/** The leak checks' failure as a callout; cut short or of an older commit, a callout too, but a line with Scan again under All scanners. */
 function checksProblems(ui: Ui, checks: ChecksState): Problem[] {
   const { w } = ui;
   if (checks.state === "failed") return [{ kind: "callout", node: callout(w, "danger", undefined, w.t("checksFailed", { message: checks.message ?? "" })) }];
-  if (checks.state !== "interrupted") return [];
-  if (ui.scope !== ALL) return [{ kind: "callout", node: callout(w, "warning", undefined, w.t("checksInterrupted")) }];
+  if (checks.state !== "interrupted" && checks.state !== "outOfDate") return [];
+  const says = checks.state === "interrupted" ? w.t("checksInterrupted") : w.t("checksOutOfDate");
+  if (ui.scope !== ALL) return [{ kind: "callout", node: callout(w, "warning", undefined, says) }];
   const again = el("ui-button", { size: "small", emphasis: "low", disabled: ui.loading }, [w.t("scanAgain")], { press: () => ui.scanAgain() });
   return [rerunLine(w.t("leakChecks"), checksBadge(w, checks), again)];
 }

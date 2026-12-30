@@ -332,7 +332,8 @@ function render(): void {
     ...left.showDrawn([w.locale, statesVersion, findingsVersion], () => (compact ? scannerSelect(u, list) : scannerList(u, list)), u.scope),
     // The section and the safe ones shown too: under All scanners it says what was not read of the findings listed.
     ...status.show([w.locale, statesVersion, findingsVersion, u.scope, loading, allNotes, section, showSafe], () => scopeStatus(u, answer)),
-    ...found.show([w.locale, findingsVersion, u.scope, section, showSafe, answer === null, readFailed], () => findingsPart(u)),
+    // `loading` too: the empty state's Scan again is disabled while a read the person asked for is pending.
+    ...found.show([w.locale, findingsVersion, u.scope, section, showSafe, answer === null, readFailed, loading], () => findingsPart(u)),
     ...dialogRecords(),
   ];
   if (records.length > 0) send(...records);

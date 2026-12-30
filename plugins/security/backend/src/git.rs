@@ -248,11 +248,15 @@ pub struct Repo {
     pub unborn: bool,
     /// The common git directory, relative to the workspace, `/`-separated (`.git`).
     pub common_dir: String,
+    /// The index file, relative to the workspace, `/`-separated (`.git/index`); None when it is
+    /// outside it. What the checks under way read to see a `git add` (`inspection.rs`).
+    pub index: Option<String>,
 }
 
 /// Opens the repository at the workspace folder, or says why Security cannot read it.
 pub fn open_repo(git: &mut Git, workspace: &str) -> Result<Repo, String> {
-    let args = ["rev-parse", "--is-bare-repository", "--is-inside-work-tree", "--show-prefix", "--path-format=absolute", "--git-common-dir"];
+    let args =
+        ["rev-parse", "--is-bare-repository", "--is-inside-work-tree", "--show-prefix", "--path-format=absolute", "--git-common-dir", "--git-path", "index"];
     let output = git.run(&args)?;
     if output.exit_code != Some(0) {
         let stderr = String::from_utf8_lossy(&output.stderr);
@@ -279,6 +283,13 @@ pub fn open_repo(git: &mut Git, workspace: &str) -> Result<Repo, String> {
     let Some(common_dir) = crate::paths::relative_to(line(3), workspace).filter(|dir| !dir.is_empty()) else {
         return Err(format!("the repository's git directory {} is outside this workspace's folder, so outside what Security was granted", line(3)));
     };
-    let unborn = git.run(&["rev-parse", "-q", "--verify", "HEAD^{commit}"])?.exit_code != Some(0);
-    Ok(Repo { unborn, common_dir })
+    let index = crate::paths::relative_to(line(4), workspace).filter(|path| !path.is_empty());
+    let unborn = head_commit(git)?.is_empty();
+    Ok(Repo { unborn, common_dir, index })
+}
+
+/// The commit HEAD is at, read now; empty with no commit yet.
+pub fn head_commit(git: &mut Git) -> Result<String, String> {
+    let output = git.run(&["rev-parse", "-q", "--verify", "HEAD^{commit}"])?;
+    Ok(if output.exit_code == Some(0) { text(&output).trim().to_owned() } else { String::new() })
 }

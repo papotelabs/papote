@@ -45,12 +45,14 @@ export interface ImageState {
 
 /**
  * The built-in checks and the history, read by the backend's timer. `finishedAt`: when the last
- * checks that ended did, which the findings are (an earlier read while they run again or failed);
+ * checks that ended did, which the findings are (an earlier read while they run again, failed or
+ * are out of date), and `commit`, the one they read; `outOfDate`: HEAD moved since they ended;
  * `reading` while running: the repository (the checks under way) or, once they ended, the history.
  */
 export interface ChecksState {
-  state: "running" | "done" | "failed" | "interrupted" | "notRun";
+  state: "running" | "done" | "outOfDate" | "failed" | "interrupted" | "notRun";
   finishedAt?: number;
+  commit?: string;
   message?: string;
   reading?: "repository" | "history";
   history?: { read: number; total: number };
@@ -129,7 +131,7 @@ export function offAndEmpty(answer: Answer | null, scope: string): ScanState | n
 
 const isString = (v: unknown): v is string => typeof v === "string";
 const list = (x: unknown): unknown[] => (Array.isArray(x) ? x : []);
-const CHECK_STATES = new Set(["running", "done", "failed", "interrupted", "notRun"]);
+const CHECK_STATES = new Set(["running", "done", "outOfDate", "failed", "interrupted", "notRun"]);
 
 /** The states of an answer as the tab can draw them: what is not the shape it expects is left out. */
 export function asStates(v: unknown): States {
@@ -143,6 +145,7 @@ export function asStates(v: unknown): States {
   // A state this tab does not know (or none) is no read: never "done", which would claim a zero.
   const checks: ChecksState = { state: CHECK_STATES.has(c.state as string) ? (c.state as ChecksState["state"]) : "notRun" };
   if (typeof c.finishedAt === "number") checks.finishedAt = c.finishedAt;
+  if (isString(c.commit)) checks.commit = c.commit;
   if (isString(c.message)) checks.message = c.message;
   if (c.reading === "repository" || c.reading === "history") checks.reading = c.reading;
   if (isObject(c.history) && typeof c.history.read === "number" && typeof c.history.total === "number") checks.history = { read: c.history.read, total: c.history.total };
@@ -164,13 +167,14 @@ export function busy(states: States): boolean {
   return states.scans.some((s) => s.state === "running" || s.state === "queued") || states.image?.state === "building" || states.checks.state === "running";
 }
 
-/** What changes the findings: each scanner's state and result, and the checks' state. */
+/** What changes the findings or whether a zero may be claimed: each scanner's state, result and freshness, and the checks' state and read. */
 export function resultKey(states: States): string {
   return JSON.stringify([
-    states.scans.map((s) => [s.id, s.state, s.finishedAt ?? null, s.findings ?? null, s.on]),
+    states.scans.map((s) => [s.id, s.state, s.finishedAt ?? null, s.findings ?? null, s.on, s.fresh ?? null]),
     states.checks.state,
     states.checks.reading ?? null,
     states.checks.finishedAt ?? null,
+    states.checks.commit ?? null,
   ]);
 }
 
@@ -321,12 +325,12 @@ export type Coverage = { read: true } | { read: false; noneOn: boolean; unread: 
 
 const UNREAD_STATES = new Set<string>(["running", "queued", "interrupted", "failed", "stopped", "unavailable"]);
 
-/** Why `source` has not read the repository as it is now; null once it has (the leak checks done, a scanner done at the current commit). */
+/** Why `source` has not read the repository as it is now; null once it has (the leak checks done at the current commit, a scanner done at it). */
 function unreadOf(states: Sources, source: string): UnreadState | null {
   if (source === BUILTIN) {
     const state = states.checks?.state;
     if (state === "done") return null;
-    return state === "running" || state === "failed" || state === "interrupted" ? state : "notRun";
+    return state === "running" || state === "failed" || state === "interrupted" || state === "outOfDate" ? state : "notRun";
   }
   const scan = states.scans.find((s) => s.id === source);
   if (!scan || !scan.on) return "off";

@@ -26,7 +26,8 @@ export interface ScanLine {
   fresh: boolean | null;
 }
 
-export type ChecksStateWord = "running" | "done" | "failed" | "interrupted" | "notRun";
+/** The built-in checks' state; `outOfDate`: they ended at another commit than HEAD's now. */
+export type ChecksStateWord = "running" | "done" | "outOfDate" | "failed" | "interrupted" | "notRun";
 
 /** What `summary` answers. */
 export interface Summary {
@@ -39,7 +40,7 @@ export interface Summary {
 }
 
 const SEVERITIES: readonly Severity[] = ["critical", "high", "medium", "low"];
-const CHECKS: readonly ChecksStateWord[] = ["running", "done", "failed", "interrupted", "notRun"];
+const CHECKS: readonly ChecksStateWord[] = ["running", "done", "outOfDate", "failed", "interrupted", "notRun"];
 
 const count = (v: unknown): number => (typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : 0);
 
@@ -127,6 +128,8 @@ export function checksLine(summary: Summary): Pick<NotLooked, "word" | "state"> 
       return { word: "failed", state: "failed" };
     case "interrupted":
       return { word: "interrupted", state: "warning" };
+    case "outOfDate":
+      return { word: "outOfDate", state: "warning" };
     default:
       return null;
   }

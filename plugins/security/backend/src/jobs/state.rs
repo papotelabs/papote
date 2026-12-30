@@ -82,18 +82,32 @@ fn unread_word(scan: &Value) -> Option<&str> {
     }
 }
 
-/// The note `scan` answers first when a scanner that is on has not read the current commit
-/// (interrupted, failed, stopped, unavailable, not run, starting, running, out of date): each by
-/// name with its state. Scanners that are off are not named; the tab draws the states itself.
-pub fn unread_note(scans: &[Value]) -> Option<String> {
-    let named: Vec<String> = scans
-        .iter()
-        .filter(|scan| scan["on"] == json!(true))
-        .filter_map(|scan| Some(format!("{} ({})", scan["label"].as_str()?, unread_word(scan)?)))
+/// What the built-in checks' state (as `Checks::status` gives it) says they have not done, in a
+/// word: None once they are done at the current commit.
+fn checks_word(checks: &Value) -> Option<&str> {
+    match checks["state"].as_str() {
+        Some("done") => None,
+        Some("outOfDate") => Some("out of date"),
+        Some("running") if checks["reading"] == json!("history") => Some("reading the history"),
+        Some("notRun") => Some("not run"),
+        Some(other) => Some(other),
+        None => Some("state unknown"),
+    }
+}
+
+/// The note `scan` answers first when the built-in leak checks, or a scanner that is on, have not
+/// read the current commit (interrupted, failed, stopped, unavailable, not run, starting,
+/// running, out of date): each by name with its state. Scanners that are off are not named; the
+/// tab draws the states itself.
+pub fn unread_note(scans: &[Value], checks: &Value) -> Option<String> {
+    let leak_checks = checks_word(checks).map(|word| format!("the built-in leak checks ({word})"));
+    let named: Vec<String> = leak_checks
+        .into_iter()
+        .chain(scans.iter().filter(|scan| scan["on"] == json!(true)).filter_map(|scan| Some(format!("{} ({})", scan["label"].as_str()?, unread_word(scan)?))))
         .collect();
     (!named.is_empty()).then(|| {
         format!(
-            "Not every scanner that is on has read the repository as it is now: {}. No finding from them does not mean all clear: run them again, then call scan later.",
+            "Not every check that is on has read the repository as it is now: {}. No finding from them does not mean all clear: run them again, then call scan later.",
             named.join(", ")
         )
     })

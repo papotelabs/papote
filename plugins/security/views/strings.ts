@@ -41,6 +41,7 @@ const EN = {
   checksNotRun: "Leak checks: not read yet.",
   checksFailed: "Leak checks could not run: {message}",
   checksInterrupted: "Leak checks: the plugin was restarted while it read the repository. Scan again to read it.",
+  checksOutOfDate: "Leak checks: read at an older commit. What was committed or checked out since is not read: Scan again to read the repository as it is now.",
   historyProgress: "History: {read} of {total} commits read so far.",
   imageBuildingStep: "Building the scanners image… {step}",
   imageFailed: "The scanners image could not be built: {message}",

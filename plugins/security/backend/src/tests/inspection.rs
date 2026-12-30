@@ -15,15 +15,15 @@ use crate::host::{Ended, Host, Run, RunError, RunOutput, Spawn};
 use crate::plugin::SecurityPlugin;
 
 /// What the slow host was asked, and how many more times its slow command runs out of time.
-struct Slow {
-    left: usize,
+pub(super) struct Slow {
+    pub(super) left: usize,
     /// Which command is slow.
     slow: fn(&[String]) -> bool,
     /// Every git command's arguments and the time it was given.
     asked: Vec<(Vec<String>, u32)>,
 }
 
-type Shared = Rc<RefCell<Slow>>;
+pub(super) type Shared = Rc<RefCell<Slow>>;
 
 /// The test host, but the slow command runs out of time while `left` lasts.
 struct SlowHost {
@@ -32,11 +32,11 @@ struct SlowHost {
 }
 
 /// Whether `args` is the `git grep` of the committed files.
-fn grep_head(args: &[String]) -> bool {
+pub(super) fn grep_head(args: &[String]) -> bool {
     args.iter().any(|arg| arg == "grep") && args.last().is_some_and(|arg| arg == "HEAD")
 }
 
-fn ran(args: &[String], command: &str) -> bool {
+pub(super) fn ran(args: &[String], command: &str) -> bool {
     args.iter().any(|arg| arg == command)
 }
 
@@ -75,33 +75,33 @@ impl Host for SlowHost {
 }
 
 /// A plugin whose committed-files grep runs out of time `times` times; and what its host was asked.
-fn slow_plugin(lab: &Lab, times: usize) -> (Server<SecurityPlugin>, Shared) {
+pub(super) fn slow_plugin(lab: &Lab, times: usize) -> (Server<SecurityPlugin>, Shared) {
     slow_plugin_on(lab, times, grep_head)
 }
 
-fn slow_plugin_on(lab: &Lab, times: usize, slow: fn(&[String]) -> bool) -> (Server<SecurityPlugin>, Shared) {
+pub(super) fn slow_plugin_on(lab: &Lab, times: usize, slow: fn(&[String]) -> bool) -> (Server<SecurityPlugin>, Shared) {
     let slow = Rc::new(RefCell::new(Slow { left: times, slow, asked: Vec::new() }));
     let host = SlowHost { inner: native(lab, &[]), slow: slow.clone() };
     (Server::new(SecurityPlugin::new(Box::new(host))), slow)
 }
 
 /// A repository with a committed `.env`.
-fn with_env() -> Lab {
+pub(super) fn with_env() -> Lab {
     let lab = repo();
     write(&lab, ".env", "API_URL=https://example.test\n");
     commit_all(&lab);
     lab
 }
 
-fn has_env(answer: &Value) -> bool {
+pub(super) fn has_env(answer: &Value) -> bool {
     kinds(answer).contains(&("committed".to_owned(), ".env".to_owned(), None))
 }
 
-fn count(slow: &Shared, what: impl Fn(&[String]) -> bool) -> usize {
+pub(super) fn count(slow: &Shared, what: impl Fn(&[String]) -> bool) -> usize {
     slow.borrow().asked.iter().filter(|(args, _)| what(args)).count()
 }
 
-fn findings(p: &mut Server<SecurityPlugin>, params: Value) -> Value {
+pub(super) fn findings(p: &mut Server<SecurityPlugin>, params: Value) -> Value {
     handler(p, "findings", params).unwrap()
 }
 

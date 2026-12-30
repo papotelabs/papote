@@ -55,6 +55,7 @@ const UNCHECKED: Record<Exclude<Summary["checks"], "done">, { title: PanelKey; t
   running: { title: "runningTitle", text: "runningText" },
   failed: { title: "failedTitle", text: "failedText" },
   interrupted: { title: "interruptedTitle", text: "interruptedText" },
+  outOfDate: { title: "checksOutOfDateTitle", text: "checksOutOfDateText" },
 };
 
 /** Whether nothing is open because not everything was checked: the leak checks, or a scanner that is on, have not read the repository as it is now. */

@@ -17,6 +17,7 @@ mod hardening;
 mod hostile;
 mod inspection;
 mod limits;
+mod moved;
 mod paging;
 mod panel;
 mod tab;

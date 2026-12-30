@@ -75,7 +75,7 @@ pub fn scans(cx: &mut Cx) -> Result<Value, String> {
     cx.jobs.sweep(&store);
     let head = tools::head(&mut cx.git, &repo)?;
     let scans: Vec<Value> = Scanner::ALL.into_iter().map(|scanner| cx.jobs.state(&store, cx.settings, scanner, &head).0).collect();
-    let mut answer = json!({ "scans": scans, "checks": cx.checks.status(cx.root, &repo, &store) });
+    let mut answer = json!({ "scans": scans, "checks": cx.checks.status(cx.root, &repo, &store, &head) });
     if let Some(image) = cx.jobs.image_status() {
         answer["image"] = image;
     }

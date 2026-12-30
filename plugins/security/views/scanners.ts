@@ -48,6 +48,8 @@ export function checksStateOf(w: SecurityWords, checks: ChecksState, open = 0): 
       return [w.t("stateFailed"), "failed"];
     case "interrupted":
       return [w.t("stateInterrupted"), "warning"];
+    case "outOfDate":
+      return [w.t("stateOutOfDate"), "warning"];
     case "done":
       return done(w, open, claimsZero({ checks, scans: [] }, BUILTIN));
     default:
