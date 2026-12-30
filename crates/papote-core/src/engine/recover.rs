@@ -3,7 +3,7 @@
 //! are left as they are: they survive a restart.
 //!
 //! Recovery raises no notification (decided 2026-11-20): the card stays, and the conversation
-//! shows as needing the person.
+//! shows as `interrupted`, which counts as needing the person.
 
 use super::{Engine, EngineError};
 use crate::call_agent::AgentCallEnd;
@@ -81,7 +81,7 @@ impl Engine {
             };
             let fallback = format!("Turn failed: interrupted. {INTERRUPTED_MESSAGE}");
             let card = self.new_card(&turn, None, CardBody::TurnFailed(data), fallback);
-            conv.state = ConversationState::NeedsYou;
+            conv.state = ConversationState::Interrupted;
             conv.updated_at = self.ports.clock.now();
             cards.push(card);
             // Recovery raises no notification: the parent hears of nothing at startup.

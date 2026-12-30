@@ -80,6 +80,8 @@ describe("what a running turn keeps", () => {
     expect(turnRunning("needs-you")).toBe(true);
     expect(turnRunning("your-turn")).toBe(false);
     expect(turnRunning("done")).toBe(false);
+    // Cut off by a restart: no turn holds the old choice, so a change is taken at once.
+    expect(turnRunning("interrupted")).toBe(false);
   });
 
   it("reads the fields from an answer, and none from a place that answers nothing", () => {

@@ -306,6 +306,7 @@ const EN = {
   byTagEmptyTitle: "No open conversation is tagged {tag}",
   byTagEmptyText: "Done and ended conversations are left out.",
   stateNeedsYou: "Needs you",
+  stateInterrupted: "Interrupted",
   stateYourTurn: "Your turn",
   stateWorking: "Working",
 } as const;

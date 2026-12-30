@@ -12,7 +12,7 @@ export const RENAME_WAIT = "Wait for the turn to finish, then rename.";
 
 /** Why Rename… cannot be chosen now, `null` when it can: not while a turn runs or a card waits. */
 export function renameWhy(state: Conversation["state"]): string | null {
-  return state === "working" || state === "needs-you" ? "wait for the turn to finish" : null;
+  return state === "working" || state === "needs-you" || state === "interrupted" ? "wait for the turn to finish" : null;
 }
 
 /** The title as the server takes it, trimmed; `null` when nothing is left. */

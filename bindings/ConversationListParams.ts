@@ -8,7 +8,8 @@ import type { Timestamp } from "./Timestamp";
 export type ConversationListParams = { 
 /**
  * Only the conversations in one of these states (as the list shows them: `needs-you`
- * while a card waits for the person). Absent or empty: every state.
+ * while a card waits for the person; `needs-you` also keeps the `interrupted` ones).
+ * Absent or empty: every state.
  */
 states?: Array<ConversationState>, 
 /**

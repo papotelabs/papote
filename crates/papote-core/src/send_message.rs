@@ -272,7 +272,7 @@ pub fn title_source(text: &str) -> &str {
 pub fn in_progress(state: ConversationState) -> bool {
     matches!(
         state,
-        ConversationState::Working | ConversationState::NeedsYou
+        ConversationState::Working | ConversationState::NeedsYou | ConversationState::Interrupted
     )
 }
 

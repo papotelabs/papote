@@ -40,7 +40,7 @@ const TARGET: Record<StateAction, StateOffer["to"]> = { done: "done", reopen: "y
 /** Why an item fits none: the states that block it, as the single menu says it, for several. */
 function blockedWhy(states: ConversationState[]): BulkStringKey | null {
   const working = states.includes("working");
-  const waiting = states.includes("needs-you");
+  const waiting = states.includes("needs-you") || states.includes("interrupted");
   if (working && waiting) return "why.stopOrAnswer";
   if (working) return "why.stop";
   if (waiting) return "why.answer";

@@ -6,12 +6,12 @@
 import { isObject } from "@papote/plugin/view";
 import { BY_TAG, NEEDS_YOU, SPEND, WORKING, type ConversationPanel } from "../shared/types.ts";
 
-export type ConvState = "your-turn" | "working" | "needs-you" | "done" | "ended";
+export type ConvState = "your-turn" | "working" | "needs-you" | "interrupted" | "done" | "ended";
 export type WaitingOn = "approval" | "question" | "cap" | "other";
 
-const STATES: readonly ConvState[] = ["your-turn", "working", "needs-you", "done", "ended"];
+const STATES: readonly ConvState[] = ["your-turn", "working", "needs-you", "interrupted", "done", "ended"];
 const WAITS: readonly WaitingOn[] = ["approval", "question", "cap", "other"];
-/** The states of a conversation that is not over. */
+/** The states of a conversation that is not over, as asked for: the core answers `needs-you` with the `interrupted` ones too. */
 export const OPEN_STATES: readonly ConvState[] = ["needs-you", "your-turn", "working"];
 
 /** A turn in progress: its counters; an allowance of 0 is no cap. */

@@ -163,6 +163,9 @@ pub fn waited_text(
     } else {
         let why = match state {
             ConversationState::NeedsYou => "it waits on a card for the person's answer",
+            ConversationState::Interrupted => {
+                "a restart cut its turn off, and it waits for the person to resume or stop it"
+            }
             ConversationState::Ended => "it is closed",
             _ => "its turn ended",
         };
@@ -244,6 +247,11 @@ mod tests {
         );
         let t = waited_text(&id, "Fix", ConversationState::NeedsYou, false, None);
         assert!(t.contains("waits on a card"), "{t}");
+        let t = waited_text(&id, "Fix", ConversationState::Interrupted, false, None);
+        assert!(
+            t.contains("is interrupted: a restart cut its turn off") && !t.contains("turn ended"),
+            "{t}"
+        );
         let t = waited_text(&id, "Fix", ConversationState::Working, true, None);
         assert!(t.starts_with("Timed out"), "{t}");
         let long = "x".repeat(LAST_MESSAGE_MAX * 2);

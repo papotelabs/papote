@@ -238,7 +238,7 @@ describe("usePluginItems", () => {
 });
 
 describe("the header's menu", () => {
-  const act = { fullView: () => undefined, worktree: () => undefined, move: () => undefined, compact: () => undefined, compactWith: () => undefined, learn: () => undefined, exportFile: () => undefined, setState: () => undefined, end: () => undefined, rename: () => undefined, editTags: () => undefined, remove: () => undefined };
+  const act = { resume: () => undefined, fullView: () => undefined, worktree: () => undefined, move: () => undefined, compact: () => undefined, compactWith: () => undefined, learn: () => undefined, exportFile: () => undefined, setState: () => undefined, end: () => undefined, rename: () => undefined, editTags: () => undefined, remove: () => undefined };
   const shown = (entries: readonly MenuEntry[]) => tidy(entries).map((e) => (e === SEPARATOR ? "|" : e.id));
 
   it("holds the plugins' items in a block of their own, after the items that lead somewhere and before Rename", () => {

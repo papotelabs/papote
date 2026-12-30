@@ -238,6 +238,7 @@ function MessageForm(props: { conversation: Conversation; onBack?: (() => void) 
       case "working":
         return cvt("composer.working", { agent: asker() });
       case "needs-you":
+      case "interrupted":
         return cvt("composer.needsYou", { agent: asker() });
       default:
         return null;

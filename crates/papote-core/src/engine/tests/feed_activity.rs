@@ -2,6 +2,7 @@
 
 use super::{ask_input, world};
 use crate::card::{CardAnswer, QuestionAnswer};
+use crate::conversation::ConversationState;
 use crate::fakes::block_on;
 use crate::plugin::activity::{Activity, ActivityInterface, ActivityOutcome};
 use serde_json::json;
@@ -34,6 +35,54 @@ fn a_failed_tool_call_is_a_tool_entry_without_its_arguments() {
     assert_eq!(call.conversation, Some(w.conv.to_string()));
     let wire = serde_json::to_string(call).unwrap();
     assert!(!wire.contains("hunter2"), "arguments never reach the feed");
+}
+
+#[test]
+fn an_interruption_is_no_act_of_the_person_and_its_resume_is_their_answer() {
+    let mut w = world();
+    w.engine = w.restarted().with_activity_sink(w.sink.clone());
+    // A turn left running, as a crash would.
+    let run = block_on(w.engine.send(&w.conv, "Work.")).unwrap();
+    w.engine = w.restarted().with_activity_sink(w.sink.clone());
+    assert_eq!(block_on(w.engine.recover()).unwrap(), 1);
+    let conv = w.conversation();
+    assert_eq!(conv.state, ConversationState::Interrupted);
+
+    w.engine.record_state(&conv);
+    assert!(of(&w, ActivityInterface::User).is_empty());
+
+    assert_eq!(block_on(w.engine.resume_interrupted(&w.conv)).unwrap(), run);
+    let users = of(&w, ActivityInterface::User);
+    assert_eq!(users.len(), 1, "{users:?}");
+    assert_eq!(users[0].kind.as_deref(), Some("user.answer"));
+    assert_eq!(users[0].conversation, Some(w.conv.to_string()));
+}
+
+#[test]
+fn closing_and_reopening_are_user_entries() {
+    let mut w = world();
+    w.engine = w.restarted().with_activity_sink(w.sink.clone());
+    let mut conv = w.conversation();
+    for state in [
+        ConversationState::Done,
+        ConversationState::Ended,
+        ConversationState::YourTurn,
+        ConversationState::Working,
+        ConversationState::NeedsYou,
+    ] {
+        conv.state = state;
+        w.engine.record_state(&conv);
+    }
+    let users = of(&w, ActivityInterface::User);
+    let kinds: Vec<_> = users.iter().filter_map(|a| a.kind.as_deref()).collect();
+    assert_eq!(
+        kinds,
+        [
+            "user.conversation.close",
+            "user.conversation.close",
+            "user.conversation.reopen"
+        ]
+    );
 }
 
 #[test]
