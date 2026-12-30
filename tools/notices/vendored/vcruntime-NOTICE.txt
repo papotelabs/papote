@@ -1,0 +1,9 @@
+vcruntime140.dll is the Microsoft Visual C++ runtime.
+Copyright (c) Microsoft Corporation. All rights reserved.
+
+It is Distributable Code of Microsoft Visual Studio, shipped here unmodified, in the folder of the
+program that uses it (rtk.exe), under the Microsoft Software License Terms of Visual Studio:
+https://visualstudio.microsoft.com/license-terms/
+
+It is not covered by Papote's own licence. You may use it only with Papote, and you may not modify,
+reverse engineer, decompile or disassemble it, except where the law allows it despite this limit.

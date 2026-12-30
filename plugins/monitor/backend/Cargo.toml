@@ -5,7 +5,7 @@
 # dispatcher runs natively too. `cargo test` runs its logic away from live processes.
 [package]
 name = "papote-plugin-monitor"
-version = "0.1.19"
+version = "0.1.20"
 edition = "2024"
 rust-version = "1.90"
 license = "BUSL-1.1"
@@ -30,6 +30,10 @@ ureq = { version = "3.5.2", default-features = false, features = ["rustls"] }
 # The app's data and log folders as Tauri finds them (Tauri uses dirs 6 too): a native backend
 # is given neither APPDATA nor LOCALAPPDATA, and dirs reads the known folders on Windows.
 dirs = "6.0.0"
+
+# build.rs: the Visual C++ runtime linked statically, as Papote's own programs do.
+[build-dependencies]
+static_vcruntime = "3.0.0"
 
 [dev-dependencies]
 tempfile = "3"

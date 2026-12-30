@@ -1,6 +1,6 @@
 # Installs a released Papote as a stranger would, starts it with no developer tool in reach, and
 # writes down what happened. Run by .github/workflows/clean-install.yml on a throwaway runner:
-# it moves Git away, can remove WebView2, and uninstalls Papote. NEVER RUN IT ON YOUR OWN PC; it
+# it moves Git and the Visual C++ runtime away, can remove WebView2, and uninstalls Papote. NEVER RUN IT ON YOUR OWN PC; it
 # refuses to start outside GitHub Actions.
 #
 # It reads only public addresses, with no token, and starts Papote with an environment built from
@@ -32,6 +32,7 @@ $OutDir = (Resolve-Path $OutDir).Path
 
 $script:Checks = [Collections.Generic.List[object]]::new()
 $script:Facts = [ordered]@{}
+$script:HiddenRuntime = [Collections.Generic.List[string]]::new()
 
 # result: pass, fail, or note (seen, neither good nor bad by itself).
 function Add-Check([string] $Name, [string] $Result, [string] $Detail) {
@@ -122,6 +123,8 @@ function Get-LogLines {
 }
 
 function Get-ReadyCount { @(Get-LogLines | Where-Object { $_ -match 'papote-server is ready' }).Count }
+# What Papote says once it stops trying to start.
+function Get-GaveUp { Get-LogLines | Where-Object { $_ -match "Papote couldn't start: " } | Select-Object -Last 1 }
 
 # --- What is on the disk and in the registry ------------------------------------------------------
 
@@ -215,6 +218,28 @@ function Hide-Git {
     Add-Check 'Tools the app can find on PATH' 'note' $(if ($seen) { $seen -join ', ' } else { 'none of git, node, cargo, rustup, claude, gemini, codex, pwsh, python' })
 }
 
+# The Visual C++ runtime, which GitHub's runners have and a fresh Windows does not: with it there,
+# 0.2.0 passed this test and then started on no fresh computer. Windows' own copies for .NET
+# (*_clr0400.dll) stay. A DLL in use can be renamed.
+function Hide-VcRuntime {
+    $names = 'vcruntime140*.dll', 'msvcp140*.dll', 'concrt140*.dll', 'vccorlib140*.dll', 'vcomp140*.dll'
+    $there = @(Get-ChildItem "$env:SystemRoot\System32\*" -Include $names | Where-Object Name -NotLike '*_clr0400.dll')
+    foreach ($file in $there) {
+        try { Rename-Item $file.FullName "$($file.Name).hidden"; $script:HiddenRuntime.Add($file.FullName) }
+        catch { Write-Host "$($file.Name) could not be moved: $($_.Exception.Message)" }
+    }
+    $where = Start-Plain "$env:SystemRoot\System32\where.exe" @('vcruntime140.dll') -Read
+    $found = $where.StandardOutput.ReadToEnd().Trim()
+    $where.WaitForExit()
+    $hidden = @($script:HiddenRuntime | Split-Path -Leaf) -join ', '
+    Test-That 'Visual C++ runtime is out of reach' (-not $found) $(if ($found) { "still there: $found" } else { "hidden from System32: $(if ($hidden) { $hidden } else { 'none was there' })" })
+    if ($found) { throw 'The Visual C++ runtime could not be hidden: the rest would test a computer that has it.' }
+}
+
+function Show-VcRuntime {
+    foreach ($file in $script:HiddenRuntime) { Rename-Item "$file.hidden" (Split-Path $file -Leaf) -ErrorAction SilentlyContinue }
+}
+
 function Install-Papote([string] $Installer) {
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $setup = Start-Plain $Installer @('/S')
@@ -240,9 +265,15 @@ function Start-Papote([string] $Name) {
     $before = Get-ReadyCount
     $script:Clock = [Diagnostics.Stopwatch]::StartNew()
     $app = Start-Plain $AppExe
-    $ready = Wait-For 120 { ($app.HasExited) -or ((Get-ReadyCount) -gt $before) }
-    $isReady = [bool] $ready -and -not $app.HasExited
-    Test-That "$Name reaches ready" $isReady $(if ($isReady) { "in $([math]::Round($script:Clock.Elapsed.TotalSeconds, 1)) s" } elseif ($app.HasExited) { "the app exited: $($app.ExitCode)" } else { 'not ready after 120 s' })
+    Wait-For 120 { ($app.HasExited) -or ((Get-ReadyCount) -gt $before) -or (Get-GaveUp) } | Out-Null
+    $isReady = (Get-ReadyCount) -gt $before -and -not $app.HasExited
+    $gaveUp = Get-GaveUp
+    Test-That "$Name reaches ready" $isReady $(if ($isReady) { "in $([math]::Round($script:Clock.Elapsed.TotalSeconds, 1)) s" } elseif ($app.HasExited) { "the app exited: $($app.ExitCode)" } elseif ($gaveUp) { $gaveUp } else { 'not ready after 120 s' })
+    if (-not $isReady) {
+        Start-Sleep -Seconds 3
+        Save-Screen 'did-not-start'
+        throw "Papote did not start: the rest needs it. $gaveUp"
+    }
     return $app
 }
 
@@ -371,6 +402,8 @@ function Add-LogNotes([string] $Number) {
     $lines = Get-LogLines
     $channel = $lines | Where-Object { $_ -match 'checking for an update on the (\w+) channel' } | Select-Object -First 1
     if ($channel) { Add-Check 'Update channel' 'note' "Papote $Number follows: $($channel -replace '^.*on the ' -replace ' channel.*')" }
+    $rtk = $lines | Where-Object { $_ -match 'rtk unavailable' } | Select-Object -First 1
+    Test-That 'rtk starts' (-not $rtk) $(if ($rtk) { $rtk } else { 'the log does not say it is unavailable' })
     $provider = $lines | Where-Object { $_ -match '  provider ' } | Select-Object -First 1
     Test-That 'Falls back to the demo' ($provider -match 'provider demo') ($provider -replace '^.*?  provider ', 'provider ')
 }
@@ -398,6 +431,7 @@ try {
     Test-Defender $installer
     if ($RemoveWebView2) { Remove-WebView2 }
     Hide-Git
+    Hide-VcRuntime
     Install-Papote $installer
     Test-FirstStart
     $app = Test-OpensInSight 'Second start' '3-over-a-maximised-window'
@@ -413,6 +447,7 @@ try {
 } finally {
     $hidden = Join-Path $env:ProgramFiles 'Git-hidden'
     if (Test-Path $hidden) { Rename-Item $hidden 'Git' }
+    Show-VcRuntime
     Save-Report $number
 }
 $failed = @($script:Checks | Where-Object result -EQ 'fail')

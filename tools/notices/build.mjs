@@ -22,7 +22,7 @@
 // - the shell's production npm packages (type-only `@types/*` left out), and the two build tools
 //   whose code Vite puts in the bundle: Tailwind's preflight CSS and Vite's preload helper;
 // - axe-core, vendored in papote-browser and compiled into papote-server; rtk, downloaded by the
-//   build and installed beside the server; Lucide's icon drawings, copied into the shell's source.
+//   build and installed beside the server, with the vcruntime140.dll it needs; Lucide's icon drawings, copied into the shell's source.
 //   (tools/notices/vendored/lucide-LICENSE.txt is lucide-icons/lucide's LICENSE, taken 2026-12-12.)
 // Not listed: the WebView2 runtime (the installer downloads Microsoft's bootstrapper when it is
 // missing, it does not carry it) and the built-in plugins (each package carries its own).
@@ -70,6 +70,8 @@ export function appNotices(env = process.env) {
     { name: "axe-core", version: axeVersion(path.join(axe, "axe.min.js")), license: "MPL-2.0", url: "https://github.com/dequelabs/axe-core",
       files: [path.join(axe, "LICENSE"), path.join(axe, "LICENSE-3RD-PARTY.txt")] },
     { name: "rtk", version: rtkPin.version, license: "Apache-2.0", url: "https://github.com/rtk-ai/rtk", files: [rtkLicence] },
+    { name: "Microsoft Visual C++ runtime", version: "(vcruntime140.dll)", license: "LicenseRef-Microsoft-Visual-Studio", url: "https://learn.microsoft.com/visualstudio/releases/2022/redistribution",
+      files: [path.join(checkout, "tools", "notices", "vendored", "vcruntime-NOTICE.txt")] },
     { name: "Lucide icons", version: "(icon drawings)", license: "ISC AND MIT", url: "https://lucide.dev",
       files: [path.join(checkout, "tools", "notices", "vendored", "lucide-LICENSE.txt")] },
   ]);

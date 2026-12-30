@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 rust-version = "1.90"
 license = "BUSL-1.1"
@@ -60,6 +60,10 @@ windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_System_Th
 # The desktop app (papote-app only).
 tauri = { version = "2.12.7", features = [] }
 tauri-build = { version = "2.6.3", features = [] }
+# VCRUNTIME linked statically, the UCRT (part of Windows) kept dynamic, for papote-server and
+# papote-plugin-runner, as tauri-build does for the app: else they need the Visual C++
+# Redistributable and do not start without it (0xC0000135). Already in the lock through tauri-build.
+static_vcruntime = "3.0.0"
 tauri-plugin-dialog = "2.7.3"
 # `~2.5`: held at the line that was current when the workspace was on tauri 2.11; 2.6 and later need tauri 2.12, which the updater now brings, so this can move up.
 tauri-plugin-opener = "~2.7.3"

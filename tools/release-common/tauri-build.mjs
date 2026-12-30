@@ -8,8 +8,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { cargoTargetDir, configuredTargetDir } from "../cargo-target-dir.mjs";
 import { bundleProblems } from "../release-plugins/bundle.mjs";
+import { bundleDir } from "../release-plugins/list.mjs";
 import { checkCargoAbout } from "../notices/notices.mjs";
 import { checkout, fail, installerName } from "./common.mjs";
+import { shippedLibraryProblems } from "./shipped-libraries.mjs";
 import { tool } from "./which.mjs";
 
 export const appDir = path.join(checkout, "crates", "papote-app");
@@ -66,8 +68,8 @@ export function tauriBuild({ version, env, installersDir, config, describe }) {
 }
 
 /**
- * After the bundling: checks the bundled plugins are exactly the listed ones and that the
- * installer and its .sig were written since `started`, then copies both into `installersDir`.
+ * After the bundling: checks the bundled plugins are exactly the listed ones, that no shipped
+ * program needs a library a fresh Windows lacks (shipped-libraries.mjs), and that the installer and its .sig were written since `started`, then copies both into `installersDir`.
  * @param {string} version @param {number} started @param {string} installersDir
  * @returns {string} The copied installer.
  */
@@ -76,6 +78,10 @@ export function takeInstaller(version, started, installersDir) {
   const bundled = path.join(releaseDir, "builtin-plugins");
   const wrong = bundleProblems(bundled);
   if (wrong.length > 0) fail(`the bundle in ${bundled} is not the listed plugins:\n  ${wrong.join("\n  ")}`);
+
+  // The export the installer embeds, not Tauri's copy, which keeps packages of earlier builds.
+  const missing = shippedLibraryProblems(releaseDir, bundleDir);
+  if (missing.length > 0) fail(`the installer would carry programs that do not start on a fresh Windows:\n  ${missing.join("\n  ")}`);
 
   const name = installerName(version);
   const installer = path.join(nsisDir, name);
