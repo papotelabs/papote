@@ -340,6 +340,7 @@ impl Engine {
             .remove(id);
         self.forget_title_jobs(id);
         self.started.forget(id);
+        self.child_notes.forget(id);
         self.origins.forget(id);
         self.folders_known
             .lock()
