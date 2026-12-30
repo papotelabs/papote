@@ -4,10 +4,12 @@
 //! goes), so every window on that workspace follows it. Each answers the merged list.
 
 use super::{Engine, EngineError};
+use crate::conversation::Workspace;
 use crate::ids::WorkspaceSlug;
 use crate::path;
 use crate::plugin::slots::MenuEntry;
-use crate::presets::merge::{PresetList, merge, narrow, plugin_presets};
+use crate::presets::merge::{PreparedPreset, PresetList, merge, narrow, plugin_presets};
+use crate::presets::upgrade::rows_to_upgrade;
 use crate::presets::{
     MAX_CHANGE, MAX_OWN, PresetChange, PresetEdit, PresetId, PresetRows, check_override, check_own,
     check_place_row,
@@ -21,8 +23,60 @@ impl Engine {
     /// whose plugin is gone. The slug must exist.
     pub async fn prepared_list(&self, slug: &WorkspaceSlug) -> Result<PresetList, EngineError> {
         self.workspace(slug).await?;
-        let saved = self.ports.store.prepared_presets(slug).await?;
+        let saved = self.saved_presets(slug).await?;
         self.merged(slug, &saved).await
+    }
+
+    /// Preset `id` of workspace `slug` as the list shows it (the person's changes applied),
+    /// with the workspace. [`EngineError::Invalid`] when the workspace has no such preset.
+    pub async fn prepared_preset(
+        &self,
+        slug: &WorkspaceSlug,
+        id: &PresetId,
+    ) -> Result<(PreparedPreset, Workspace), EngineError> {
+        let workspace = self.workspace(slug).await?;
+        let saved = self.saved_presets(slug).await?;
+        let preset = self
+            .merged(slug, &saved)
+            .await?
+            .presets
+            .into_iter()
+            .find(|p| &p.id == id)
+            .ok_or_else(|| EngineError::Invalid(format!("no preset {id} in this workspace")))?;
+        Ok((preset, workspace))
+    }
+
+    /// The workspace's stored rows, rewritten first when any is still in the old form (a single
+    /// `place`, a `{fact}` template): see [`rows_to_upgrade`]. Idempotent, and a no-op once
+    /// every row is upgraded.
+    async fn saved_presets(
+        &self,
+        slug: &WorkspaceSlug,
+    ) -> Result<BTreeMap<PresetId, PresetChange>, EngineError> {
+        let saved = self.ports.store.prepared_presets(slug).await?;
+        if rows_to_upgrade(&saved).is_empty() {
+            return Ok(saved);
+        }
+        let _edit = self.edit_workspace(slug).await;
+        self.upgrade_stored(slug).await
+    }
+
+    /// [`Engine::saved_presets`] for a caller that holds the workspace's edit lock.
+    async fn upgrade_stored(
+        &self,
+        slug: &WorkspaceSlug,
+    ) -> Result<BTreeMap<PresetId, PresetChange>, EngineError> {
+        let saved = self.ports.store.prepared_presets(slug).await?;
+        let set = rows_to_upgrade(&saved);
+        if set.is_empty() {
+            return Ok(saved);
+        }
+        let rows = PresetRows {
+            set,
+            ..PresetRows::default()
+        };
+        self.ports.store.change_prepared_presets(slug, rows).await?;
+        Ok(self.ports.store.prepared_presets(slug).await?)
     }
 
     /// Adds, replaces or changes presets of workspace `slug`, all or none: an edit without
@@ -40,7 +94,7 @@ impl Engine {
         let _edit = self.edit_workspace(slug).await;
         self.workspace(slug).await?;
         check_count(edits.len())?;
-        let saved = self.ports.store.prepared_presets(slug).await?;
+        let saved = self.upgrade_stored(slug).await?;
         let plugins = self.ports.plugins.snapshot(slug);
         let shipped = plugin_presets(&plugins);
         let mut plan = EditPlan {
@@ -80,7 +134,7 @@ impl Engine {
                 "{own} is a preset of your own: delete it instead"
             )));
         }
-        let saved = self.ports.store.prepared_presets(slug).await?;
+        let saved = self.upgrade_stored(slug).await?;
         let mut rows = PresetRows::default();
         for id in ids {
             let Some(change) = saved.get(&id) else {
@@ -111,7 +165,7 @@ impl Engine {
         let _edit = self.edit_workspace(slug).await;
         self.workspace(slug).await?;
         check_count(ids.len())?;
-        let saved = self.ports.store.prepared_presets(slug).await?;
+        let saved = self.upgrade_stored(slug).await?;
         let rows = PresetRows {
             remove: ids
                 .into_iter()

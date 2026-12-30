@@ -107,7 +107,7 @@ fn an_own_preset_needs_a_place_a_title_and_a_valid_prompt() {
     let ok = json!({ "place": "start", "title": "Plan", "prompt": "Plan for {workspace}" });
     check_own(&change(ok.clone())).unwrap();
     let cases: [(&str, Spoil); 10] = [
-        ("needs a `place`", |v| v["place"] = Value::Null),
+        ("needs 1 to 8 `places`", |v| v["place"] = Value::Null),
         ("takes no preset", |v| {
             v["place"] = json!("conversation/item")
         }),
@@ -147,7 +147,7 @@ fn an_owner_named_place_is_not_judged_by_its_facts() {
 fn an_override_keeps_the_place_of_its_plugin() {
     check_override(&change(json!({ "title": "Mine", "hidden": true }))).unwrap();
     let err = check_override(&change(json!({ "place": "start" }))).unwrap_err();
-    assert!(err.contains("keeps its `place`"), "{err}");
+    assert!(err.contains("keeps its `places`"), "{err}");
 }
 
 #[test]

@@ -167,7 +167,7 @@ fn a_bad_batch_changes_nothing() {
         ),
         (
             edit(Some("files.review"), json!({ "place": "start" })),
-            "keeps its `place`",
+            "keeps its `places`",
         ),
         (
             edit(None, json!({ "place": "start", "title": "t" })),
@@ -334,7 +334,8 @@ fn the_caps_hold_at_their_bounds() {
 #[test]
 fn an_id_is_named_once_a_batch_whatever_its_kind() {
     let w = with_plugins();
-    let plan = json!({ "place": "start", "title": "t", "prompt": "p" });
+    // In the current form, so the rewrite of old rows has nothing to write.
+    let plan = json!({ "places": ["start"], "title": "t", "prompt": "p", "syntax": "jinja" });
     block_on(
         w.engine
             .set_prepared(&w.slug, vec![edit(None, plan.clone())]),

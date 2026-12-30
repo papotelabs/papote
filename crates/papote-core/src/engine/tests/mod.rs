@@ -118,6 +118,7 @@ mod plugin_tags;
 mod plugins;
 mod prepared_review;
 mod presets;
+mod presets_upgrade;
 mod prompt_sources;
 mod prompt_texts;
 mod propose;

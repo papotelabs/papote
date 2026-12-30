@@ -39,7 +39,8 @@ pub struct TemplateError {
 }
 
 impl TemplateError {
-    fn new(line: Option<usize>, message: impl Into<String>) -> Self {
+    /// An error at `line` (from 1), when known.
+    pub fn new(line: Option<usize>, message: impl Into<String>) -> Self {
         Self {
             line,
             message: message.into(),

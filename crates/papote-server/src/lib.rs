@@ -94,6 +94,8 @@ mod plugin_rpc;
 mod plugin_start_methods;
 mod prepared_methods;
 mod prepared_review_methods;
+mod prepared_run_methods;
+mod prepared_sources;
 mod process_owners;
 pub mod provider_admin;
 pub mod provider_detect;

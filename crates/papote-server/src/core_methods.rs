@@ -19,7 +19,7 @@ use crate::rpc::{
 };
 use papote_core::agent_default::AgentDefault;
 use papote_core::engine::Sent;
-use papote_core::ids::RunId;
+use papote_core::ids::{AttachmentId, ConversationId, RunId};
 use serde_json::Value;
 use std::time::Duration;
 
@@ -122,14 +122,29 @@ impl App {
 
     async fn send(&self, params: Value) -> Result<Value, RpcError> {
         let p: ConversationSendParams = parse_params(params)?;
+        let attachments = p.attachments.unwrap_or_default();
+        to_json(
+            self.send_message(&p.conversation, &p.text, &attachments)
+                .await?,
+        )
+    }
+
+    /// The person's message `text` sent in `conversation`: a turn starts, or the message is
+    /// queued while one runs. What `conversation.send` and `prepared.start` do.
+    pub(crate) async fn send_message(
+        &self,
+        conversation: &ConversationId,
+        text: &str,
+        attachments: &[AttachmentId],
+    ) -> Result<ConversationSendResult, RpcError> {
         let sent = self
             .engine
-            .send_with(&p.conversation, &p.text, &p.attachments.unwrap_or_default())
+            .send_with(conversation, text, attachments)
             .await?;
         self.engine
-            .record_message(&p.conversation, matches!(sent, Sent::Queued(_)))
+            .record_message(conversation, matches!(sent, Sent::Queued(_)))
             .await;
-        let result = match sent {
+        Ok(match sent {
             Sent::Turn(turn) => {
                 self.spawn_turn(turn.clone());
                 ConversationSendResult {
@@ -141,8 +156,7 @@ impl App {
                 turn: None,
                 queued: Some(message),
             },
-        };
-        to_json(result)
+        })
     }
 
     async fn stop(&self, params: Value) -> Result<Value, RpcError> {
