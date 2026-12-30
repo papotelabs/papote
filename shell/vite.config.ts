@@ -6,7 +6,8 @@ import { defineConfig, type Plugin } from "vite";
 import tailwindcss from "@tailwindcss/vite";
 import solid from "vite-plugin-solid";
 import { expandBreakpoints } from "./src/styles/breakpoints.ts";
-import { devServerOptions } from "./scripts/dev-server-options.mjs";
+import { devServerOptions, inDevLoop } from "./scripts/dev-server-options.mjs";
+import { devSourceSnapshot } from "./scripts/dev-source-snapshot.mjs";
 import { pushWorker } from "./scripts/push-worker-build.mjs";
 import { XTERM_PATCHED, xtermFrozenPrototype } from "./scripts/xterm-frozen-prototype.mjs";
 
@@ -74,9 +75,23 @@ const entityDecoder = createRequire(markdownPackage).resolve("decode-named-chara
 const pdfjsPackage = realpathSync(fileURLToPath(new URL("./node_modules/pdfjs-dist/package.json", import.meta.url)));
 const pdfjsBuild = join(dirname(pdfjsPackage), "legacy", "build");
 
+const fromHere = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+
+/**
+ * Under the desktop dev loop only: every shell source served comes from the copy read at the
+ * server's start (scripts/dev-source-snapshot.mjs), the repository's files the shell imports with
+ * it (the same as `server.fs.allow`'s). First, so its `load` answers before the others'.
+ */
+const snapshot = inDevLoop(process.env)
+  ? [devSourceSnapshot({
+      roots: [fromHere("./src"), fromHere("../bindings"), fromHere("../packages/plugin/src"), fromHere("../crates/papote-core/src/places.json")],
+      warm: ["./src/main.tsx"],
+    })]
+  : [];
+
 export default defineConfig({
   // pushWorker: the push service worker, its own bundle at /push-worker.js (scripts/push-worker-build.mjs).
-  plugins: [breakpointsPlugin(), xtermFrozenPrototype(), tailwindcss(), solid(), papoteDevLaunch(), pushWorker()],
+  plugins: [...snapshot, breakpointsPlugin(), xtermFrozenPrototype(), tailwindcss(), solid(), papoteDevLaunch(), pushWorker()],
   // xterm and its WebGL addon are served as they are, not pre-bundled, so the plugin above reaches them in dev too.
   optimizeDeps: { exclude: XTERM_PATCHED },
   resolve: {
@@ -94,7 +109,8 @@ export default defineConfig({
     strictPort: true,
     // places.json: the core's table of shell places, which Settings' search reads (src/ui/settings/settingsSearchIndex.ts).
     fs: { allow: [".", "../bindings", "../packages/plugin/src", "../crates/papote-core/src/places.json", pdfjsBuild] },
-    // Under the desktop dev loop: no watcher, no HMR, no reload (see scripts/dev-server-options.mjs).
+    // Under the desktop dev loop: no watcher, no HMR, no reload, and the sources as they were at
+    // the start (the snapshot above; see scripts/dev-server-options.mjs).
     ...devServerOptions(process.env),
   },
   preview: { host: "127.0.0.1", port: 1421, strictPort: true },
