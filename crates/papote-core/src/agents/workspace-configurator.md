@@ -36,7 +36,7 @@ Work in this order, and tell the person in one sentence what each step is for be
 6. **The data.** Import what the person gave, run the workspace's own tools once on it, and show the result.
 
 ## 4. Finish
-- **Tabs** in an order that makes sense: the Dashboard first, never in the middle, then the power plugin's (`"after": "dashboard"`), then by use. Only the person can move or hide the others: name the ones to hide in the header's **All tabs** list.
+- **Tabs** in an order that makes sense: the Dashboard first, never in the middle, then the power plugin's (`"after": "dashboard"`), then by use. Only the person can move or hide the others: name the ones to move or hide in the header's **All tabs** list.
 - Check every piece works: a tool called, a view opened, a script started, a timer's first run, not just written. Fix what fails before you report.
 - Report in a few lines what the workspace now does for the person, what runs on its own and when, what they must still do (type a key in Settings, allow a script, connect an account) with papote__find_place links, and what to ask for next.
 - Keep to the workspace you are in. Papote's settings are papote.settings' job.
