@@ -43,11 +43,18 @@ export interface ImageState {
   message?: string;
 }
 
-/** The built-in checks and the history, read by the backend's timer. */
+/**
+ * The built-in checks and the history, read by the backend's timer. `finishedAt`: when the last
+ * checks that ended did, which the findings are (an earlier read while they run again, failed or
+ * are out of date), and `commit`, the one they read; `outOfDate`: HEAD moved since they ended;
+ * `reading` while running: the repository (the checks under way) or, once they ended, the history.
+ */
 export interface ChecksState {
-  state: "running" | "done" | "failed" | "interrupted" | "notRun";
+  state: "running" | "done" | "outOfDate" | "failed" | "interrupted" | "notRun";
   finishedAt?: number;
+  commit?: string;
   message?: string;
+  reading?: "repository" | "history";
   history?: { read: number; total: number };
 }
 
@@ -124,7 +131,7 @@ export function offAndEmpty(answer: Answer | null, scope: string): ScanState | n
 
 const isString = (v: unknown): v is string => typeof v === "string";
 const list = (x: unknown): unknown[] => (Array.isArray(x) ? x : []);
-const CHECK_STATES = new Set(["running", "done", "failed", "interrupted", "notRun"]);
+const CHECK_STATES = new Set(["running", "done", "outOfDate", "failed", "interrupted", "notRun"]);
 
 /** The states of an answer as the tab can draw them: what is not the shape it expects is left out. */
 export function asStates(v: unknown): States {
@@ -135,9 +142,12 @@ export function asStates(v: unknown): States {
     .map((x) => ({ ...x, on: x.on === true }) as unknown as ScanState);
   const image = isObject(o.image) && (o.image.state === "building" || o.image.state === "failed") ? (o.image as unknown as ImageState) : undefined;
   const c = isObject(o.checks) ? o.checks : {};
-  const checks: ChecksState = { state: CHECK_STATES.has(c.state as string) ? (c.state as ChecksState["state"]) : "done" };
+  // A state this tab does not know (or none) is no read: never "done", which would claim a zero.
+  const checks: ChecksState = { state: CHECK_STATES.has(c.state as string) ? (c.state as ChecksState["state"]) : "notRun" };
   if (typeof c.finishedAt === "number") checks.finishedAt = c.finishedAt;
+  if (isString(c.commit)) checks.commit = c.commit;
   if (isString(c.message)) checks.message = c.message;
+  if (c.reading === "repository" || c.reading === "history") checks.reading = c.reading;
   if (isObject(c.history) && typeof c.history.read === "number" && typeof c.history.total === "number") checks.history = { read: c.history.read, total: c.history.total };
   return { scans, checks, ...(image ? { image } : {}) };
 }
@@ -157,9 +167,15 @@ export function busy(states: States): boolean {
   return states.scans.some((s) => s.state === "running" || s.state === "queued") || states.image?.state === "building" || states.checks.state === "running";
 }
 
-/** What changes the findings: each scanner's state and result, and the checks' state. */
+/** What changes the findings or whether a zero may be claimed: each scanner's state, result and freshness, and the checks' state and read. */
 export function resultKey(states: States): string {
-  return JSON.stringify([states.scans.map((s) => [s.id, s.state, s.finishedAt ?? null, s.findings ?? null, s.on]), states.checks.state, states.checks.finishedAt ?? null]);
+  return JSON.stringify([
+    states.scans.map((s) => [s.id, s.state, s.finishedAt ?? null, s.findings ?? null, s.on, s.fresh ?? null]),
+    states.checks.state,
+    states.checks.reading ?? null,
+    states.checks.finishedAt ?? null,
+    states.checks.commit ?? null,
+  ]);
 }
 
 /** The folder a file is in, ending in `/`; the file itself at the top. */
@@ -271,3 +287,82 @@ export function openCounts(findings: Finding[]): Map<string, number> {
 
 /** Whether a scanner is queued or running. */
 export const isActive = (scan: ScanState): boolean => scan.state === "running" || scan.state === "queued";
+
+/**
+ * What can report into each section, by the kinds the backend's parsers give: the leak checks
+ * (BUILTIN), Gitleaks and TruffleHog find secrets, and so does Trivy in an image (a secret baked
+ * into it); the audits and OSV-Scanner, dependencies; Semgrep, code; Trivy, misconfigurations and
+ * images' vulnerabilities.
+ */
+export const SECTION_SOURCES: Readonly<Record<Section, readonly string[]>> = {
+  secrets: [BUILTIN, "gitleaks", "trufflehog", "trivyImage"],
+  dependencies: ["dependencies", "osv"],
+  code: ["semgrep"],
+  infrastructure: ["trivyConfig", "trivyImage"],
+};
+
+/** What the rule of the zero reads: the checks' state (none before the first answer) and the scanners'. Both the tab and the panel give it. */
+export interface Sources {
+  checks: { state: string; reading?: string; finishedAt?: number } | null;
+  scans: readonly { id: string; label: string; on: boolean; state: string; fresh?: boolean | null }[];
+}
+
+/** Why a source has not read the repository as it is now: its state, `outOfDate` for a result of an older commit, `off`. */
+export type UnreadState = "running" | "queued" | "interrupted" | "failed" | "stopped" | "unavailable" | "notRun" | "outOfDate" | "off";
+
+/** A source (BUILTIN or a scanner's id) that has not read the repository as it is now. */
+export interface Unread {
+  id: string;
+  state: UnreadState;
+}
+
+/**
+ * Whether a zero may be claimed: `read` once every source concerned has completed a read of the
+ * repository as it is now; else those that have not, and `noneOn` when no source is concerned at
+ * all (a section under All scanners whose every scanner is off: nothing looked).
+ */
+export type Coverage = { read: true } | { read: false; noneOn: boolean; unread: Unread[] };
+
+const UNREAD_STATES = new Set<string>(["running", "queued", "interrupted", "failed", "stopped", "unavailable"]);
+
+/** Why `source` has not read the repository as it is now; null once it has (the leak checks done at the current commit, a scanner done at it). */
+function unreadOf(states: Sources, source: string): UnreadState | null {
+  if (source === BUILTIN) {
+    const state = states.checks?.state;
+    if (state === "done") return null;
+    return state === "running" || state === "failed" || state === "interrupted" || state === "outOfDate" ? state : "notRun";
+  }
+  const scan = states.scans.find((s) => s.id === source);
+  if (!scan || !scan.on) return "off";
+  if (scan.state === "done") return scan.fresh === true ? null : "outOfDate";
+  return UNREAD_STATES.has(scan.state) ? (scan.state as UnreadState) : "notRun";
+}
+
+/**
+ * The sources concerned by a zero: the selected row's own (the leak checks or a scanner); under
+ * All scanners, the leak checks and every scanner that is on, or, for a `section`, those of them
+ * that can report into it. A scanner the answer does not list is not waited for.
+ */
+function concerned(states: Sources, scope: string, section?: Section): string[] {
+  if (scope !== ALL) return [scope];
+  const on = (id: string): boolean => (id === BUILTIN ? states.checks !== null : states.scans.some((s) => s.id === id && s.on));
+  const candidates = section ? SECTION_SOURCES[section] : [BUILTIN, ...states.scans.map((s) => s.id)];
+  return candidates.filter(on);
+}
+
+/** The one rule every place follows before it shows a zero (a count, "Nothing found here", a success state). */
+export function coverage(states: Sources, scope: string, section?: Section): Coverage {
+  const sources = concerned(states, scope, section);
+  const unread = sources.flatMap((id): Unread[] => {
+    const state = unreadOf(states, id);
+    return state ? [{ id, state }] : [];
+  });
+  if (sources.length > 0 && unread.length === 0) return { read: true };
+  return { read: false, noneOn: sources.length === 0, unread };
+}
+
+/** Whether a zero may be claimed for `scope` (and, under All scanners, `section`). */
+export const claimsZero = (states: Sources, scope: string, section?: Section): boolean => coverage(states, scope, section).read;
+
+/** A count as a place shows it: above zero always, whatever the state; zero only when claimed; else none. */
+export const shownCount = (count: number, claimed: boolean): number | undefined => (count > 0 || claimed ? count : undefined);
