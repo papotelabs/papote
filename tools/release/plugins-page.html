@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plugins · Papote</title>
+<meta name="description" content="The plugins of the Papote catalogue: files, Git, wiki, terminal, browser, AI providers and more, by Papote and by outside authors Papote reviewed.">
+<link rel="canonical" href="https://papotelabs.com/plugins/">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://papotelabs.github.io" crossorigin>
+<style>
+* { box-sizing: border-box; }
+html { color-scheme: light; scrollbar-gutter: stable; }
+body { margin: 0; }
+[hidden] { display: none !important; }
+.site {
+  --ink: #2a2238; --acc: #ff7043; --ground: #ffffff;
+  --paper: #ffffff; --soft: #f7f5f9; --muted: #6b6377; --body: #4f4859; --rule: #d9d4de; --field: #8a8195;
+  --rounded: ui-rounded, "SF Pro Rounded", "Nunito", "Varela Round", "Segoe UI", system-ui, sans-serif;
+  font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased; color: var(--ink); background: var(--paper);
+  min-height: 100vh; display: flex; flex-direction: column;
+}
+a { color: inherit; }
+button, input { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; border-radius: 4px; }
+.wrap { width: min(1120px, 100% - 48px); margin-inline: auto; }
+
+/* The logo, as on the home page. */
+.mark { display: block; width: 32px; height: 32px; overflow: visible; }
+.mark g { stroke: var(--ground); stroke-width: .24; stroke-linejoin: round; }
+.mark .i { fill: var(--ink); } .mark .a { fill: var(--acc); }
+.wm { display: block; width: 98px; height: 22px; overflow: visible; }
+.wm .k { fill: none; stroke: var(--ink); stroke-width: 11; stroke-linecap: round; stroke-linejoin: round; }
+.wm .o { fill: none; stroke: var(--acc); stroke-width: 11; }
+.wm .t { fill: var(--acc); stroke: var(--acc); stroke-width: 3; stroke-linejoin: round; }
+
+.top { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 20px; }
+.brand { display: flex; align-items: center; gap: 12px; text-decoration: none; }
+.btn { display: inline-flex; align-items: center; justify-content: center; padding: 9px 18px; border-radius: 10px; border: 0;
+  background: var(--ink); color: var(--paper); text-decoration: none; font-weight: 700; font-size: 15px; cursor: pointer; }
+.btn:hover { background: #3d3350; }
+
+h1 { font: 800 clamp(30px, 5vw, 44px)/1.15 var(--rounded); letter-spacing: -.01em; margin: 40px 0 0; }
+.lead { margin: 14px 0 0; font-size: 18px; color: var(--body); max-width: 640px; }
+
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 20px; margin-top: 32px; }
+.search { flex: 1 1 260px; max-width: 380px; min-height: 44px; padding: 8px 14px; border: 1px solid var(--field); border-radius: 10px; background: var(--paper); }
+.search::placeholder { color: var(--muted); opacity: 1; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { min-height: 36px; padding: 4px 14px; border: 1px solid var(--rule); border-radius: 999px; background: var(--paper); font-size: 14px; cursor: pointer; }
+.chip:hover { border-color: var(--field); }
+.chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.count { margin: 20px 0 0; font-size: 14px; color: var(--muted); min-height: 1.6em; }
+
+.grid { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); }
+.card { position: relative; display: flex; flex-direction: column; gap: 14px; padding: 20px; border: 1px solid var(--rule); border-radius: 14px; background: var(--paper);
+  transition: border-color .15s, box-shadow .15s; }
+.card:hover { border-color: var(--field); box-shadow: 0 6px 20px rgba(42, 34, 56, .08); }
+.head { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.head > div { min-width: 0; }
+.name { margin: 0; font: 700 17px/1.3 var(--rounded); }
+.open { all: unset; cursor: pointer; }
+.open::after { content: ""; position: absolute; inset: 0; border-radius: 14px; }
+.open:focus-visible { outline: none; }
+.open:focus-visible::after { outline: 2px solid var(--ink); outline-offset: 2px; }
+.by { font-size: 14px; color: var(--muted); }
+.desc { margin: 0; font-size: 15px; line-height: 1.55; color: var(--body); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.foot { margin-top: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 13px; color: var(--muted); }
+.badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; font-size: 12.5px; font-weight: 600; background: var(--soft); color: var(--body); }
+.badge svg { width: 13px; height: 13px; }
+.badge.ok { background: #e6f4e4; color: #2b5e27; }
+.badge.beta { background: #e8ecfb; color: #2d3f8f; }
+.badge.exp { background: #fdeede; color: #8a4b12; }
+
+/* A plugin's tile: its own artwork in one of Papote's colourings (the app's --av-* colours). */
+.logo { flex: none; width: 48px; height: 48px; border-radius: 12px; display: grid; place-items: center; background: var(--tile); color: var(--pair); overflow: hidden; }
+.logo svg, .logo img { width: 26px; height: 26px; display: block; }
+.fig { --tile: #f6e4ee; --pair: #6b2d5c; --pieces: #f59e5b; }
+.lagoon { --tile: #dcf0f1; --pair: #0b5e66; --pieces: #ff8a65; }
+.sage { --tile: #e7efdb; --pair: #3f5f1d; --pieces: #e9a23b; }
+.iris { --tile: #e9e6fb; --pair: #3d32a8; --pieces: #ff7043; }
+.honey { --tile: #fbedc8; --pair: #6b4210; --pieces: #e0572e; }
+.papote { --tile: #211f1c; --pair: #fff8f1; --pieces: #ff7043; }
+
+.note { margin: 24px 0 0; padding: 40px 24px; text-align: center; border-radius: 14px; background: var(--soft); color: var(--body); }
+.note p { margin: 0 0 16px; }
+
+dialog { width: min(560px, 100% - 32px); max-height: min(86vh, 760px); padding: 28px; border: 0; border-radius: 16px; color: var(--ink); background: var(--paper); box-shadow: 0 24px 64px rgba(42, 34, 56, .28); overflow: auto; }
+dialog::backdrop { background: rgba(42, 34, 56, .45); }
+dialog h2 { margin: 0; font: 800 24px/1.25 var(--rounded); }
+dialog h3 { margin: 24px 0 6px; font: 700 15px/1.4 var(--rounded); }
+dialog p, dialog ol { margin: 0; color: var(--body); }
+dialog ol { padding-left: 1.3em; }
+dialog .head { padding-right: 40px; }
+dialog .foot { margin: 16px 0; }
+.close { position: absolute; top: 18px; right: 18px; width: 40px; height: 40px; border: 0; border-radius: 10px; background: transparent; cursor: pointer; display: grid; place-items: center; }
+.close:hover { background: var(--soft); }
+.facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 20px; margin: 20px 0 0; font-size: 15px; }
+.facts dt { color: var(--muted); } .facts dd { margin: 0; overflow-wrap: anywhere; }
+
+.end { margin-top: 56px; padding-block: 28px; border-top: 1px solid var(--rule); font-size: 14px; color: var(--muted); }
+.end p { margin: 0; max-width: 720px; }
+.end p + p { margin-top: 10px; }
+@media (max-width: 600px) { .wrap { width: calc(100% - 32px); } h1 { margin-top: 24px; } .search { max-width: none; } }
+@media (prefers-reduced-motion: reduce) { .card { transition: none; } }
+</style>
+</head>
+<body>
+<div class="site">
+  <header class="wrap top">
+    <a class="brand" href="/" aria-label="Papote, home">
+      <svg class="mark" viewBox="0 0 8 8" aria-hidden="true"><g><polygon class="i" points="4,4 0,0 8,0"/><polygon class="i" points="4,4 8,0 8,8"/><polygon class="a" points="0,8 0,4 4,8"/><polygon class="a" points="2,2 0,4 0,0"/><polygon class="a" points="4,4 6,6 2,6"/><polygon class="a" points="0,4 2,2 4,4 2,6"/><polygon class="a" points="2,6 6,6 8,8 4,8"/></g></svg>
+      <svg class="wm" viewBox="5.5 7.5 257 58" aria-hidden="true"><g class="k"><path d="M11 25.5 V74"/><circle cx="25.5" cy="40" r="14.5"/><circle cx="71.5" cy="40" r="14.5"/><path d="M86 25.5 V54.5"/><path d="M107 25.5 V74"/><circle cx="121.5" cy="40" r="14.5"/><path d="M203 13 V45.5 Q203 54.5 213 54.5 M194 25.5 H212"/><path d="M227.5 40 H256.5 A14.5 14.5 0 1 0 252.25 50.25"/></g><circle class="o" cx="167.5" cy="40" r="14.5"/><path class="t" d="M152.1 47.2 L160.3 55.4 L147.5 64 Z"/></svg>
+    </a>
+    <a class="btn" href="/download">Download Papote</a>
+  </header>
+
+  <main class="wrap">
+    <h1>Plugins</h1>
+    <p class="lead">Each plugin adds tools to Papote, for you and for your agents. You add them from inside the app, and you decide what each one can reach.</p>
+
+    <div class="tools" id="tools" hidden>
+      <input class="search" id="search" type="search" placeholder="Search plugins" aria-label="Search plugins" autocomplete="off" spellcheck="false">
+      <div class="chips" id="chips" role="group" aria-label="Category"></div>
+    </div>
+    <p class="count" id="count" role="status">Loading the catalogue…</p>
+    <ul class="grid" id="grid"></ul>
+    <div class="note" id="note" hidden><p id="noteText"></p><button class="btn" id="noteButton" type="button"></button></div>
+    <noscript><p class="note">This page needs JavaScript to read the catalogue. The same plugins are listed in Papote, under Settings › Plugins › Marketplace.</p></noscript>
+  </main>
+
+  <footer class="wrap end">
+    <p>“Reviewed by Papote” means the Papote team read an outside plugin's code before adding it to the catalogue.</p>
+    <p><a href="/">papotelabs.com</a> · <a href="https://github.com/papotelabs/papote">Source on GitHub</a></p>
+  </footer>
+
+<dialog id="dialog" aria-labelledby="dName">
+  <button class="close" id="dClose" type="button" aria-label="Close"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+  <div id="dBody"></div>
+</dialog>
+</div>
+
+<script>
+// The plugins of Papote's signed catalogue, read live from the file the app itself reads (the TUF
+// targets on GitHub Pages): a plugin published there shows here with nothing to redeploy. The page
+// only displays it; the app checks the signatures when it installs. Every text is written as text,
+// never as HTML. Nothing is read from papotelabs.com.
+(() => {
+  const BASE = "https://papotelabs.github.io/releases/";
+  const REPO = "https://github.com/papotelabs/papote/tree/dev/plugins/";
+  // Where an outside plugin's code is (tools/catalogue/catalogue.json); one not listed shows no link.
+  const OUTSIDE = {
+    "demo": "https://github.com/papotelabs/papote-example-plugins/tree/main/demo",
+    "dice-faces": "https://github.com/papotelabs/papote-example-plugins/tree/main/dice-faces",
+  };
+  const COLOURS = ["fig", "lagoon", "sage", "iris", "honey"];
+  // Lucide icons (ISC licence) for the plugins without artwork of their own.
+  const ICONS = {
+    "activity": '<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>',
+    "play": '<polygon points="6 3 20 12 6 21 6 3"/>',
+    "terminal": '<polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/>',
+    "layers": '<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"/><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"/>',
+    "wind": '<path d="M12.8 19.6A2 2 0 1 0 14 16H2"/><path d="M17.5 8a2.5 2.5 0 1 1 2 4H2"/><path d="M9.8 4.4A2 2 0 1 1 11 8H2"/>',
+    "cpu": '<rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2M15 20v2M2 15h2M2 9h2M20 15h2M20 9h2M9 2v2M9 20v2"/>',
+    "search": '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+    "brain": '<path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"/><path d="M15 13a4.5 4.5 0 0 1-3-4 4.5 4.5 0 0 1-3 4"/>',
+    "map-pin": '<path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/>',
+    "calendar": '<path d="M8 2v4M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>',
+    "key-round": '<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/>',
+    "dice-5": '<rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><path d="M16 8h.01M8 8h.01M8 16h.01M16 16h.01M12 12h.01"/>',
+    "map": '<path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z"/><path d="M15 5.764v15"/><path d="M9 3.236v15"/>',
+    "puzzle": '<path d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"/>',
+    "shield-check": '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
+  };
+
+  const $ = (id) => document.getElementById(id);
+  /** An element with a class and children (strings become text). */
+  const el = (tag, cls, ...children) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    e.append(...children.filter((c) => c !== null && c !== undefined && c !== false));
+    return e;
+  };
+  const link = (href, text) => { const a = el("a", "", text); a.href = href; return a; };
+  const icon = (name) => {
+    const holder = document.createElement("template");
+    holder.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${Object.hasOwn(ICONS, name) ? ICONS[name] : ICONS.puzzle}</svg>`;
+    return holder.content.firstChild;
+  };
+
+  /** Orders two versions, x.y.z before a pre-release of the next. */
+  const compare = (a, b) => {
+    const cut = (v) => { const [core, pre] = v.split("+")[0].split(/-(.*)/s); return [core.split(".").map(Number), pre]; };
+    const [x, p] = cut(a), [y, q] = cut(b);
+    for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0);
+    if (!p || !q) return p ? -1 : q ? 1 : 0;
+    return p.localeCompare(q, "en", { numeric: true });
+  };
+
+  /** One entry per plugin: its newest stable version, else its newest beta. Withdrawn versions are left out. */
+  const pluginsOf = (targets) => {
+    const best = new Map();
+    for (const [path, target] of Object.entries(targets)) {
+      const m = /^plugins\/([a-z][a-z0-9-]*)\/([0-9][0-9A-Za-z.+-]*)\/[^/]+\.zip$/.exec(path);
+      const c = target.custom;
+      if (!m || !c || c.yanked === true || (c.channel !== "stable" && c.channel !== "beta")) continue;
+      const found = { id: m[1], version: m[2], beta: c.channel === "beta", c };
+      const old = best.get(found.id);
+      if (!old || (old.beta === found.beta ? compare(found.version, old.version) > 0 : old.beta)) best.set(found.id, found);
+    }
+    const text = (v, or = "") => (typeof v === "string" ? v : or);
+    return [...best.values()].map(({ id, version, beta, c }) => ({
+      id, version, beta,
+      name: text(c.name, id), description: text(c.description), publisher: text(c.publisher), category: text(c.category, "Other"),
+      keywords: Array.isArray(c.keywords) ? c.keywords.filter((k) => typeof k === "string") : [],
+      published: new Date(text(c.published)), reviewed: c.reviewed === true, experimental: c.experimental === true,
+      icon: text(c.icon), mark: text(c.mark), logo: text(c.logo),
+    })).sort((a, b) => a.name.localeCompare(b.name, "en"));
+  };
+
+  /** The plugin's artwork as the app draws it: its logo file, its tangram mark, else its icon. */
+  const logo = (p) => {
+    let hash = 0;
+    for (const ch of p.id) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+    const tile = el("div", `logo ${COLOURS[hash % COLOURS.length]}`);
+    tile.setAttribute("aria-hidden", "true");
+    const fallback = () => tile.replaceChildren(icon(p.icon));
+    if (p.logo.startsWith(`plugins/${p.id}/`) && !p.logo.includes("..") && /\.(svg|png|webp)$/.test(p.logo)) {
+      const img = el("img");
+      img.alt = "";
+      img.addEventListener("error", fallback, { once: true });
+      img.src = `${BASE}targets/${p.logo}`;
+      tile.append(img);
+      return tile;
+    }
+    try {
+      const mark = JSON.parse(p.mark);
+      if (![...COLOURS, "papote"].includes(mark.colouring)) throw new Error("colouring");
+      const NS = "http://www.w3.org/2000/svg";
+      const svg = document.createElementNS(NS, "svg");
+      svg.setAttribute("viewBox", "0 0 16 16");
+      for (const piece of mark.pieces) {
+        const shape = document.createElementNS(NS, "polygon");
+        shape.setAttribute("points", piece.points.map(([x, y]) => `${Number(x)},${Number(y)}`).join(" "));
+        shape.style.fill = piece.tone === "ink" ? "var(--pair)" : piece.tone === "accent" ? "var(--pieces)" : "var(--tile)";
+        svg.append(shape);
+      }
+      tile.className = `logo ${mark.colouring}`;
+      tile.append(svg);
+    } catch { fallback(); }
+    return tile;
+  };
+
+  const badges = (p) => {
+    const reviewed = p.reviewed && el("span", "badge ok", icon("shield-check"), "Reviewed by Papote");
+    return [reviewed, p.beta && el("span", "badge beta", "Beta"), p.experimental && el("span", "badge exp", "Experimental")];
+  };
+
+  const card = (p) => {
+    const open = el("button", "open", p.name);
+    open.type = "button";
+    open.setAttribute("aria-haspopup", "dialog");
+    open.addEventListener("click", () => { location.hash = p.id; });
+    return el("li", "card",
+      el("div", "head", logo(p), el("div", "", el("h2", "name", open), el("div", "by", `by ${p.publisher || "unknown"}`))),
+      el("p", "desc", p.description),
+      el("div", "foot", el("span", "badge", p.category), ...badges(p)));
+  };
+
+  let all = [], category = "All";
+  const shown = () => {
+    const words = $("search").value.toLowerCase().split(/\s+/).filter(Boolean);
+    return all.filter((p) => {
+      if (category !== "All" && p.category !== category) return false;
+      const text = [p.id, p.name, p.description, p.category, p.publisher, ...p.keywords].join(" ").toLowerCase();
+      return words.every((w) => text.includes(w));
+    });
+  };
+  const note = (text, button, action) => {
+    $("noteText").textContent = text;
+    $("noteButton").textContent = button;
+    $("noteButton").onclick = action;
+    $("note").hidden = false;
+  };
+  const draw = () => {
+    const list = shown();
+    $("grid").replaceChildren(...list.map(card));
+    $("count").textContent = list.length === 1 ? "1 plugin" : `${list.length} plugins`;
+    $("note").hidden = true;
+    for (const chip of $("chips").children) chip.setAttribute("aria-pressed", String(chip.dataset.category === category));
+    if (list.length === 0) note("No plugin matches.", "Show all plugins", () => { $("search").value = ""; category = "All"; draw(); $("search").focus(); });
+  };
+  const chips = () => {
+    const names = [...new Set(all.map((p) => p.category))].sort((a, b) => a.localeCompare(b, "en"));
+    $("chips").replaceChildren(...["All", ...names].map((name) => {
+      const chip = el("button", "chip", name);
+      chip.type = "button";
+      chip.dataset.category = name;
+      chip.addEventListener("click", () => { category = name; draw(); });
+      return chip;
+    }));
+  };
+
+  /** How to add it, from what the catalogue says of it. */
+  const steps = (p) => {
+    const flags = [p.publisher !== "Papote" && "Remote marketplace", p.experimental && "Experimental plugins"].filter(Boolean);
+    return el("ol", "",
+      p.beta && el("li", "", "Use the beta version of Papote: this plugin is not in the stable one yet."),
+      flags.length > 0 && el("li", "", `In Settings › Experimental, turn on ${flags.join(" and ")}.`),
+      el("li", "", `In Settings › Plugins › Marketplace, find ${p.name} and add it to your workspace.`));
+  };
+  const details = (p) => {
+    const facts = el("dl", "facts");
+    const fact = (name, value) => { if (value) facts.append(el("dt", "", name), el("dd", "", value)); };
+    fact("Version", p.version);
+    fact("Published", Number.isNaN(p.published.getTime()) ? "" : p.published.toLocaleDateString("en", { year: "numeric", month: "long", day: "numeric" }));
+    fact("Keywords", p.keywords.join(", "));
+    const source = p.publisher === "Papote" ? REPO + p.id : Object.hasOwn(OUTSIDE, p.id) ? OUTSIDE[p.id] : null;
+    fact("Source", source && link(source, "Code on GitHub"));
+    const title = el("h2", "", p.name);
+    title.id = "dName";
+    $("dBody").replaceChildren(
+      el("div", "head", logo(p), el("div", "", title, el("div", "by", `by ${p.publisher || "unknown"}`))),
+      el("div", "foot", el("span", "badge", p.category), ...badges(p)),
+      el("p", "", p.description), facts, el("h3", "", "Add it in Papote"), steps(p));
+  };
+
+  // The open plugin is the address's #id, so its page can be linked and Back closes it.
+  const dialog = $("dialog");
+  const follow = () => {
+    const p = all.find((x) => x.id === location.hash.slice(1));
+    if (p) { details(p); if (!dialog.open) dialog.showModal(); dialog.scrollTop = 0; } else if (dialog.open) dialog.close();
+  };
+  dialog.addEventListener("close", () => { if (location.hash) history.replaceState(null, "", location.pathname + location.search); });
+  dialog.addEventListener("click", (e) => { if (e.target === dialog) {
+    const r = dialog.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dialog.close();
+  } });
+  $("dClose").addEventListener("click", () => dialog.close());
+  addEventListener("hashchange", follow);
+  $("search").addEventListener("input", draw);
+
+  const load = async () => {
+    $("note").hidden = true;
+    $("count").textContent = "Loading the catalogue…";
+    try {
+      const res = await fetch(`${BASE}metadata/targets.json`, { signal: AbortSignal.timeout(20000) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      all = pluginsOf((await res.json()).signed.targets);
+      if (all.length === 0) throw new Error("no plugin in the catalogue");
+      chips();
+      $("tools").hidden = false;
+      draw();
+      follow();
+    } catch (e) {
+      console.error("The catalogue could not be read:", e);
+      $("count").textContent = "";
+      note("The catalogue could not be loaded right now.", "Try again", load);
+    }
+  };
+  void load();
+})();
+</script>
+</body>
+</html>
