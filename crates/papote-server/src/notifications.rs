@@ -12,7 +12,7 @@ use crate::methods::App;
 use crate::rpc::{RpcError, codes, parse_params, to_json};
 use papote_core::ids::{ConversationId, NotificationId, WorkspaceSlug};
 use papote_core::notification::{
-    DismissScope, NewNotification, Notification, NotificationKind, Notifications,
+    DismissPlace, DismissScope, NewNotification, Notification, NotificationKind, Notifications,
     NotificationsDismissed, NotificationsRead, NotificationsSettled, ReadScope,
 };
 use papote_core::plugin::activity::Activity;
@@ -66,8 +66,10 @@ pub struct NotificationsMarkAllReadParams {
     pub conversation: Option<ConversationId>,
 }
 
-/// `notifications.dismiss` params: the entries to remove for good. Exactly one of the two is
-/// given; none or both is refused, so an empty call can never clear the bell.
+/// `notifications.dismiss` params: the entries to remove for good. Exactly one of `ids`,
+/// `conversation` and `through` is given; none or several is refused, so an empty call can
+/// never clear the bell: clearing it names the newest entry the person saw (`through`), and an
+/// entry raised after it stays.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 #[ts(export)]
@@ -80,15 +82,43 @@ pub struct NotificationsDismissParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub conversation: Option<ConversationId>,
+    /// Every entry, read or unread, raised no later than this one (ids sort by time): the
+    /// newest one the person saw, which need not be kept any more.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub through: Option<NotificationId>,
+    /// Only with `through`: only this workspace's entries.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub workspace: Option<WorkspaceSlug>,
+    /// Only with `through`: only the entries outside any workspace. Refused with `workspace`;
+    /// `false` when absent.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub outside_workspaces: bool,
 }
 
 impl NotificationsDismissParams {
-    /// What to remove; `None` when the params name nothing or both.
-    pub fn scope(self) -> Option<DismissScope> {
-        match (self.ids, self.conversation) {
-            (Some(ids), None) => Some(DismissScope::Ids(ids)),
-            (None, Some(conversation)) => Some(DismissScope::Conversation(conversation)),
-            _ => None,
+    /// What to remove; why not when the params name nothing, several things, or narrow a
+    /// `through` they do not give.
+    pub fn scope(self) -> Result<DismissScope, &'static str> {
+        let place = match (self.workspace, self.outside_workspaces) {
+            (Some(_), true) => return Err("workspace and outsideWorkspaces exclude each other"),
+            (Some(w), false) => DismissPlace::Workspace(w),
+            (None, true) => DismissPlace::OutsideWorkspaces,
+            (None, false) => DismissPlace::Everywhere,
+        };
+        if self.through.is_none() && place != DismissPlace::Everywhere {
+            return Err("workspace and outsideWorkspaces are only taken with through");
+        }
+        match (self.ids, self.conversation, self.through) {
+            (Some(ids), None, None) => Ok(DismissScope::Ids(ids)),
+            (None, Some(conversation), None) => Ok(DismissScope::Conversation(conversation)),
+            (None, None, Some(through)) => Ok(DismissScope::Through { through, place }),
+            (None, None, None) => Err(
+                "notifications.dismiss takes one of ids, conversation and through; none was given",
+            ),
+            _ => Err("notifications.dismiss takes only one of ids, conversation and through"),
         }
     }
 }
@@ -115,12 +145,9 @@ impl App {
 
     async fn notifications_dismiss(&self, params: Value) -> Result<Value, RpcError> {
         let p: NotificationsDismissParams = parse_params(params)?;
-        let scope = p.scope().ok_or_else(|| {
-            RpcError::new(
-                codes::INVALID_PARAMS,
-                "notifications.dismiss takes exactly one of ids and conversation",
-            )
-        })?;
+        let scope = p
+            .scope()
+            .map_err(|why| RpcError::new(codes::INVALID_PARAMS, why))?;
         let dismissed = self.notifications.dismiss(&scope).await.map_err(internal)?;
         to_json(&dismissed)
     }

@@ -37,6 +37,11 @@ const EN = {
   "bell.empty.keep": "Kept 30 days, the newest 500.",
   "bell.empty.filter": "Nothing here matches this filter.",
   "bell.settings": "Notification settings",
+  // Delete all, in the foot and the head's right-click menu; its tooltip says what the workspace picker leaves it
+  "bell.deleteAll": "Delete all",
+  "bell.deleteAll.all": "Delete every notification, of every workspace",
+  "bell.deleteAll.workspace": "Delete every notification of {workspace}",
+  "bell.deleteAll.outside": "Delete every notification outside any workspace",
   "bell.earlier.one": "+ {count} earlier from this conversation",
   "bell.earlier.other": "+ {count} earlier from this conversation",
   "bell.fewer": "Hide earlier",

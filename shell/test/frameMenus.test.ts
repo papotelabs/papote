@@ -122,9 +122,17 @@ describe("bellEntryEntries", () => {
 });
 
 describe("bellHeadEntries", () => {
-  it("greys Mark all read with nothing unread", () => {
-    expect(action(bellHeadEntries(0, noop), "bell-mark-all").disabled).toBe(true);
-    expect(action(bellHeadEntries(3, noop), "bell-mark-all").disabled).toBe(false);
+  it("greys Mark all read with nothing unread, and Delete all with nothing to delete", () => {
+    const act = { markAll: noop, deleteAll: vi.fn() };
+    expect(ids(bellHeadEntries({ unread: 0, deletable: false }, act))).toEqual(["bell-mark-all", "|", "bell-delete-all"]);
+    expect(action(bellHeadEntries({ unread: 0, deletable: false }, act), "bell-mark-all").disabled).toBe(true);
+    expect(action(bellHeadEntries({ unread: 3, deletable: false }, act), "bell-mark-all").disabled).toBe(false);
+    expect(action(bellHeadEntries({ unread: 0, deletable: false }, act), "bell-delete-all").disabled).toBe(true);
+    const del = action(bellHeadEntries({ unread: 0, deletable: true }, act), "bell-delete-all");
+    expect(del.disabled).toBe(false);
+    expect(del.label).toBe("Delete all");
+    del.run();
+    expect(act.deleteAll).toHaveBeenCalledTimes(1);
   });
 });
 

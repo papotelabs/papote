@@ -7,8 +7,8 @@ use super::{SqliteStore, backend, bodies, encode};
 use async_trait::async_trait;
 use papote_core::ids::{CardId, NotificationId, WorkspaceSlug};
 use papote_core::notification::{
-    DismissScope, Notification, NotificationCounts, NotificationRetention, NotificationSettled,
-    NotificationStore, ReadScope,
+    DismissPlace, DismissScope, Notification, NotificationCounts, NotificationRetention,
+    NotificationSettled, NotificationStore, ReadScope,
 };
 use papote_core::store::StoreError;
 use rusqlite::{Transaction, params};
@@ -21,6 +21,13 @@ const MARK_READ: &str = "UPDATE notifications SET read = 1, body = json_set(body
 /// A `needs-you` row whose card has not settled, in SQL over the JSON `body`.
 const WAITING: &str = "json_extract(body, '$.kind') = 'needs-you' \
      AND json_extract(body, '$.settled') IS NULL";
+
+/// The ids a [`DismissScope::Through`] takes, oldest first: `?1` the newest the person saw
+/// (ids sort by time, as `list_notifications`' `before` compares them), `?2` the place
+/// (`everywhere`, `workspace` with `?3` its slug, or `outside`).
+const THROUGH: &str = "SELECT id FROM notifications WHERE id <= ?1 AND (?2 = 'everywhere' \
+     OR (?2 = 'workspace' AND workspace = ?3) OR (?2 = 'outside' AND workspace IS NULL)) \
+     ORDER BY id";
 
 #[async_trait]
 impl NotificationStore for SqliteStore {
@@ -196,18 +203,22 @@ impl NotificationStore for SqliteStore {
             let gone = match scope {
                 DismissScope::Ids(ids) => remove(&tx, ids)?,
                 DismissScope::Conversation(c) => {
-                    let ids: Vec<String> = {
-                        let mut stmt = tx
-                            .prepare_cached(
-                                "SELECT id FROM notifications WHERE conversation = ?1 ORDER BY id",
-                            )
-                            .map_err(backend)?;
-                        let rows = stmt
-                            .query_map([c.as_str()], |row| row.get(0))
-                            .map_err(backend)?;
-                        rows.collect::<Result<_, _>>().map_err(backend)?
+                    let ids = select_ids(
+                        &tx,
+                        "SELECT id FROM notifications WHERE conversation = ?1 ORDER BY id",
+                        params![c.as_str()],
+                    )?;
+                    remove(&tx, ids)?
+                }
+                DismissScope::Through { through, place } => {
+                    let (place, workspace) = match &place {
+                        DismissPlace::Everywhere => ("everywhere", None),
+                        DismissPlace::Workspace(w) => ("workspace", Some(w.as_str())),
+                        DismissPlace::OutsideWorkspaces => ("outside", None),
                     };
-                    remove(&tx, parse_ids(&ids)?)?
+                    let ids =
+                        select_ids(&tx, THROUGH, params![through.as_str(), place, workspace])?;
+                    remove(&tx, ids)?
                 }
             };
             tx.commit().map_err(backend)?;
@@ -215,6 +226,18 @@ impl NotificationStore for SqliteStore {
         })
         .await
     }
+}
+
+/// The ids `sql` selects (one column), as read back.
+fn select_ids(
+    tx: &Transaction<'_>,
+    sql: &str,
+    params: impl rusqlite::Params,
+) -> Result<Vec<NotificationId>, StoreError> {
+    let mut stmt = tx.prepare_cached(sql).map_err(backend)?;
+    let rows = stmt.query_map(params, |row| row.get(0)).map_err(backend)?;
+    let ids: Vec<String> = rows.collect::<Result<_, _>>().map_err(backend)?;
+    parse_ids(&ids)
 }
 
 /// Deletes `ids`; returns those that were kept, in the order given.

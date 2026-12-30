@@ -59,11 +59,11 @@ The newest 500 within 30 days are kept (`KEEP_MAX`, `KEEP_DAYS`). A change of re
 
 | | Shape |
 |---|---|
-| Params (`NotificationsDismissParams`) | Exactly one of `ids` (these entries; one no longer kept, pruned, purged or dismissed already, is passed over) or `conversation` (every entry of that conversation, in any workspace). None or both is `-32602`, so an empty call can never clear the bell; there is no "all" |
+| Params (`NotificationsDismissParams`) | Exactly one of `ids` (these entries; one no longer kept, pruned, purged or dismissed already, is passed over), `conversation` (every entry of that conversation, in any workspace) or `through` (every entry with that id or older; ids sort by time, and that entry need not be kept any more). `through` may be narrowed by `workspace` (that workspace's entries) or `outsideWorkspaces: true` (those outside any workspace), never both. None or several of the three, both narrowings, or a narrowing without `through` is `-32602` |
 | Result (`NotificationsDismissedParams`) | `{ ids, unread, needsYou }`: the ids removed, oldest first (empty when none was), and the counts left, of every workspace and outside any |
 | Notification `notifications.dismissed` | The same object, sent to every connection that said `hello` once the rows are deleted, only when `ids` is not empty |
 
-The store removes them in one transaction (`dismiss_notifications` in [store.rs](file:crates/papote-core/src/notification/store.rs)); `Notifications::dismiss` in [service.rs](file:crates/papote-core/src/notification/service.rs) reads the counts after it and tells the sink. The client calls it when the person opens an entry or presses its x, and for a whole conversation once it is on screen ([[Notifications and the bell#Removing entries]]).
+The store removes them in one transaction (`dismiss_notifications` in [store.rs](file:crates/papote-core/src/notification/store.rs)); `Notifications::dismiss` in [service.rs](file:crates/papote-core/src/notification/service.rs) reads the counts after it and tells the sink. Clearing the bell names the newest entry the person saw (`through`) rather than "all", for two reasons: a call that names nothing can never clear the bell, and an entry raised after the person looked is newer, so it stays. The client calls it when the person opens an entry or presses its x, for a whole conversation once it is on screen, and with `through` for Delete all ([[Notifications and the bell#Removing entries]]).
 
 ## Web Push
 

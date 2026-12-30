@@ -7,7 +7,7 @@
 //!   `needs-you`) ever change once one is saved.
 //! - Removal only takes the oldest (by age, then by count), on insert; the notifications of a
 //!   conversation purged for good; and those the person dismissed ([`DismissScope`]), which
-//!   always names entries, never "all".
+//!   always names something: clearing the bell names the newest entry seen, never "all".
 
 use super::{DismissScope, Notification, NotificationCounts, NotificationSettled};
 use crate::ids::{CardId, ConversationId, NotificationId, WorkspaceSlug};

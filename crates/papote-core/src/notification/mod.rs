@@ -27,7 +27,7 @@ mod tests;
 #[cfg(test)]
 mod tests_dismiss;
 
-pub use dismissed::{DismissScope, NOTIFICATIONS_DISMISSED, NotificationsDismissed};
+pub use dismissed::{DismissPlace, DismissScope, NOTIFICATIONS_DISMISSED, NotificationsDismissed};
 pub use service::Notifications;
 pub use settled::{
     NOTIFICATIONS_SETTLED, NotificationCounts, NotificationSettled, NotificationsSettled,
