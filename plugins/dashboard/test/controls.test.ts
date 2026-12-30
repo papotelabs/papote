@@ -40,7 +40,8 @@ describe("New dashboard", () => {
     for (const size of ["wide", "compact"]) {
       await start(new FakeBackend([dash("d_1", "Today"), dash("d_2", "Release")]), size);
       const strip = shell.one("ui-tabs");
-      expect(strip.props).toMatchObject({ addLabel: "New dashboard", collapse: true });
+      expect(strip.props).toMatchObject({ addLabel: "New dashboard" });
+      expect(strip.props.collapse).toBeUndefined();
       expect(strip.events).toContain("add");
       expect(items()).not.toContain("new");
       await act(strip, "add");
@@ -66,6 +67,39 @@ describe("New dashboard", () => {
     await shell.settle();
     expect(strip().props.addLabel).toBe("New dashboard");
     expect(items()).not.toContain("new");
+  });
+});
+
+describe("the header's strip", () => {
+  it("stays the same nodes when another dashboard is shown or renamed: its scroll and focus are kept", async () => {
+    await start(new FakeBackend([dash("d_1", "Today"), dash("d_2", "Release"), dash("d_3", "Ops")]));
+    const ids = () => [shell.one("ui-page-toolbar").id, shell.one("ui-tabs").id, ...shell.all("ui-tab").map((t) => t.id)];
+    const before = ids();
+    await act(shell.one("ui-tabs"), "select", { key: "d_3" });
+    expect(shell.sent("navigate").at(-1)).toMatchObject({ path: ["d_3"] });
+    shell.context(["d_3"]);
+    await shell.settle();
+    expect(shell.one("ui-tab", { current: true }).props.label).toBe("Ops");
+    expect(shell.one("ui-page-toolbar").props.overflowLabel).toBe("Actions for Ops");
+    expect(items()).toEqual(["add-panel", "details", "left", "right:off", "delete"]);
+    expect(ids()).toEqual(before);
+  });
+
+  it("disables what acts on the shown dashboard while none is shown, and gives it back with one", async () => {
+    await start(new FakeBackend([dash("d_1", "Today"), dash("d_2", "Release")]));
+    const bar = () => shell.one("ui-page-toolbar");
+    shell.context(["d_9"]);
+    await shell.settle();
+    expect(shell.one("ui-empty").props.title).toBe("No such dashboard");
+    expect(items()).toEqual(["add-panel:off", "details:off", "left:off", "right:off", "delete:off"]);
+    expect(bar().props.overflowLabel).toBe("Dashboard actions");
+    // The strip and its "+" stay: New dashboard does not need one shown.
+    expect(shell.one("ui-tabs").events).toContain("add");
+
+    shell.context(["d_2"]);
+    await shell.settle();
+    expect(items()).toEqual(["add-panel", "details", "left", "right:off", "delete"]);
+    expect(bar().props.overflowLabel).toBe("Actions for Release");
   });
 });
 

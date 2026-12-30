@@ -51,6 +51,10 @@ Plugins send design props, never CSS ([[UI guidelines › Styling]]); every comp
 
 **Named exception, decided by the person on 2026-12-26: Terminal, Browser and Files keep their own chrome and have no standard page header.** Terminal's strip of sessions is its header, Browser's is the window's address bar and tabs, and Files has an explorer and one header per open file. No other tab is excused. These three still follow the rest of the language: the same empty, loading and not-loaded states, the same dialogs, the same status vocabulary, and a `ui-empty` with the one action when nothing is open.
 
+## Tabs led by their tabs
+
+The title form above is the default. A tab whose subject is its own sub-pages, as Dashboard's dashboards are, may let them lead the header instead: `ui-page-header` with `lead: "tabs"` and the `ui-tabs` strip in its `ui-page-toolbar`, so the strip, its "+", the facts, the primary action and the ⋯ share one row ([[UI guidelines › Component library]]). The title is still given; it names the header for assistive software. Used today by Dashboard only ([bar.ts](file:plugins/dashboard/views/bar.ts)). A tab with one subject and a few views of it keeps the title and puts its `ui-tabs` under the header (part 3).
+
 ## Spacing and type
 
 - Page body: `ui-stack gap: 3, pad: 3`. Inside a section `gap: 2`; inside a row of a list or a group of chips `gap: 1` or `2`. Never `pad: 4` or more in a tab (it is for dialogs and cards).

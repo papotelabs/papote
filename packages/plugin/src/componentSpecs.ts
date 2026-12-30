@@ -179,7 +179,7 @@ export const COMPONENTS = {
   "ui-legend": { props: ["label", "items", "vertical"], events: [], children: false },
   "ui-breadcrumb": { props: ["label", "items", "current", "moreLabel"], events: ["select"], children: false },
   "ui-toolbar": { props: ["label", "items", "overflowLabel"], events: ["press"], children: false },
-  "ui-page-header": { props: ["title", "icon", "badge", "meta", "truncate", "menu", "menuContext", "wandSlot"], events: [], children: true, most: { "ui-page-meta": 1 } },
+  "ui-page-header": { props: ["title", "icon", "badge", "meta", "truncate", "lead", "menu", "menuContext", "wandSlot"], events: [], children: true, most: { "ui-page-meta": 1 } },
   "ui-page-meta": { props: [], events: [], children: true, within: ["ui-page-header"] },
   "ui-page-toolbar": { props: ["label", "items", "overflowLabel", "nowrap"], events: ["press"], children: true },
   "ui-split-button": { props: ["text", "icon", "tone", "disabled", "options", "menuLabel", "label"], events: ["press", "select"], children: false },

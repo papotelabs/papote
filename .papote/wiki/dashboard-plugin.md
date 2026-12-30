@@ -17,7 +17,17 @@ The plugin ([plugin.json](file:plugins/dashboard/plugin.json), 0.2.0) has six: *
 
 The four read through one backend handler, `conversations.list` ([conversations.rs](file:plugins/dashboard/backend/src/conversations.rs)), which passes `states`, `tag`, `since` and `limit` to the core's request `conversation.list` and returns its answer. The core answers only a plugin whose grant holds `capability:conversations.read` (small), which the manifest asks with a reason; without it a panel says so and links to the permissions. A panel lists again when the core sends the view event `conversations.changed` and when the tab is shown, never on a timer. It sees a conversation's title, state, tags, agent and costs, never a message; each title links to its conversation ([convViews.ts](file:plugins/dashboard/views/convViews.ts)). The request and the event are in [[Plugin system › Runtime#Protocol]].
 
-- **New dashboard** is the "+" at the end of the dashboards' `ui-tabs` strip, beside the picker on a narrow page; the ⋯ menu names it, disabled, only while it cannot be done (read-only, at the limit) ([bar.ts](file:plugins/dashboard/views/bar.ts)).
+## The header
+
+The dashboards are the page's header ([bar.ts](file:plugins/dashboard/views/bar.ts)): a `ui-page-header` with `lead: "tabs"` ([[UI guidelines › Component library]]), one 48 px row at every width. From the left edge come the dashboards as underlined tabs, then the "+" of **New dashboard**, then, at the row's end, the shown dashboard's count of panels, **Add a panel** as the primary button (icon `grid-2x2-plus`, a grid with a "+" in a corner, from [pluginViewIcons.tsx](file:shell/src/ui/lib/pluginViewIcons.tsx)) and the ⋯ menu "Actions for {name}": rename or change icon, move left or right, delete. The title "Dashboard" is not drawn but names the header. On a narrow page the count gives way first, then the tabs scroll sideways with the current one kept in view; below 24 rem **Add a panel** is its icon alone. There is no picker.
+
+- **New dashboard** is shown only while the file is writable and under the limit; otherwise the ⋯ menu names it, disabled.
+- At an address that names no dashboard ("No such dashboard"), **Add a panel** and the ⋯ entries are disabled and the ⋯ is named "Dashboard actions"; the strip and its "+" stay.
+- Showing or renaming another dashboard changes the tabs in place, so the strip's scroll and the focused tab are kept.
+
+## Other details
+
+
 - A done todo is a `ui-checkbox` with `done`: struck through and muted. A Note's editor, once closed (Escape, Cancel, Save), gives the focus back to its pencil, and says the note's size only from 80% of the limit ([note.ts](file:plugins/dashboard/views/note.ts)).
 - The automation form says what is wrong under each field (prompt, hours, time), several at once, never in a toast ([automationForm.ts](file:plugins/dashboard/views/automationForm.ts)).
 
