@@ -1,6 +1,7 @@
 // Lucide icons the shell's own screens name: a conversation's Compact (`shrink`) and Learn
 // (`graduation-cap`) in its menus (ui/dock/dockMenus.ts), and a pane's (`panel-right`, and
-// `panel-left` for a plugin's pane that names none). Spread into Icon.tsx's table;
+// `panel-left` for a plugin's pane that names none), and the conversation list's tag picker
+// (`hash`). Spread into Icon.tsx's table;
 // test/shellIconsUsed.test.ts holds every name the shell's code names drawn.
 
 import type { JSX } from "solid-js";
@@ -26,6 +27,12 @@ export const SHELL_ICONS: Record<string, () => JSX.Element> = {
   "panel-right": () => (
     <>
       <rect width="18" height="18" x="3" y="3" rx="2" /><path d="M15 3v18" />
+    </>
+  ),
+  // The conversation list's tag picker in a narrow head (ui/dock/ListTools.tsx's TagFilter).
+  hash: () => (
+    <>
+      <path d="M4 9h16" /><path d="M4 15h16" /><path d="M10 3 8 21" /><path d="m16 3-2 18" />
     </>
   ),
 };

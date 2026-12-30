@@ -8,12 +8,29 @@ import type { WorkingFolder } from "@bindings/WorkingFolder";
 import { Show, createSignal } from "solid-js";
 import { cvt } from "../../state/conversationStrings";
 import { Chip, Code, Popover } from "../lib";
+import { Icon } from "../lib/Icon";
 import { useGrantCodeCopy } from "../plugins/RemoteCopy";
 import { MarkdownView } from "../settings/MarkdownView";
 import { useHeadFit } from "./headFit";
 
 /** The label's widest in the status line: a longer one is the only text there cut with an ellipsis. */
 const LABEL_MAX_REM = 16;
+/** A working folder's icon, the chip's and a list row's. */
+const FOLDER_ICON = "folder-git-2";
+
+/** The folder's tooltip: its label (the branch) and path, and whether the conversation owns it. */
+export function folderTitle(folder: WorkingFolder, shared: boolean): string {
+  return cvt(shared ? "folderChip.sharedTitle" : "folderChip.title", { label: folder.label, path: folder.path });
+}
+
+/** A list row's mark of its working folder: the chip's icon, the tooltip its name too. `class` places it. */
+export function FolderMark(props: { folder: WorkingFolder; shared: boolean; class?: string }) {
+  return (
+    <span class={props.class} role="img" aria-label={folderTitle(props.folder, props.shared)} title={folderTitle(props.folder, props.shared)} data-part="row-folder">
+      <Icon name={FOLDER_ICON} />
+    </span>
+  );
+}
 
 export function WorkingFolderChip(props: {
   folder: WorkingFolder;
@@ -36,13 +53,13 @@ export function WorkingFolderChip(props: {
     <>
       <Chip
         ref={setChip}
-        icon="folder-git-2"
+        icon={FOLDER_ICON}
         mono
         selected={open()}
         label={labelled() ? props.folder.label : undefined}
         maxWidth={labelled() ? LABEL_MAX_REM : undefined}
         aria-label={labelled() ? undefined : props.folder.label}
-        title={cvt(shared() ? "folderChip.sharedTitle" : "folderChip.title", { label: props.folder.label, path: props.folder.path })}
+        title={folderTitle(props.folder, shared())}
         aria-controls={props.panelId}
         data-action="working-folder-chip"
         data-shared={shared() ? "" : undefined}

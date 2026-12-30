@@ -17,7 +17,7 @@ import { hdt } from "../../state/headStrings";
 import { sharedFolderNote } from "../../state/sharedFolder";
 import { AgentChip } from "./AgentChip";
 import { RunAgent } from "./AutomatedRun";
-import { StateChip } from "./Dock";
+import { StateChip } from "./StateChip";
 import { TagList } from "./TagList";
 import { UsageMeter } from "./UsageMeter";
 import { WorkingFolderChip } from "./WorkingFolderChip";
