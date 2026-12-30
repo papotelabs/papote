@@ -31,6 +31,8 @@ const ST_BASE = "inline-flex flex-none items-center gap-[0.25rem] rounded-pill b
 export const ST: Record<ConversationState, string> = {
   working: cx(ST_BASE, "border-transparent bg-pending-bg text-pending-text"),
   "needs-you": cx(ST_BASE, "border-bad-border bg-bad-bg font-bold text-bad-text"),
+  // ↯ Interrupted: cut off by a restart, waiting for Resume; the pending tone, outlined and bold so it is not Working.
+  interrupted: cx(ST_BASE, "border-pending-text bg-pending-bg font-semibold text-pending-text"),
   "your-turn": cx(ST_BASE, "border-accent-line bg-accent-soft font-semibold text-accent-text"),
   // ✓ Done: nothing left; calm, near – Ended, its mark in the ok tone (mockup: .st-done).
   done: cx(ST_BASE, "border-transparent bg-surface-2 text-ok-text"),
@@ -44,6 +46,7 @@ export const ST: Record<ConversationState, string> = {
 export const ST_MARK: Record<ConversationState, string> = {
   working: "inline-block leading-none animate-[ui-spin_2s_linear_infinite] motion-reduce:animate-none",
   "needs-you": "",
+  interrupted: "",
   "your-turn": "",
   done: "",
   ended: "",

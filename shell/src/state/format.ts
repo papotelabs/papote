@@ -104,6 +104,7 @@ export const STATE_LABEL: Record<ConversationState, { mark: string; text: string
   "your-turn": { mark: "↩", text: "Your turn" },
   working: { mark: "◐", text: "Working" },
   "needs-you": { mark: "⏸", text: "Needs you" },
+  interrupted: { mark: "↯", text: "Interrupted" },
   done: { mark: "✓", text: "Done" },
   ended: { mark: "–", text: "Ended" },
 };

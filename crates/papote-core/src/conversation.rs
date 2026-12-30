@@ -50,6 +50,8 @@ pub enum ConversationState {
     Working,
     /// A turn waits on a card the person must answer.
     NeedsYou,
+    /// A turn was cut off by a restart or a crash; its `turn-failed` card offers Resume and Stop.
+    Interrupted,
     /// The person marked it done (`conversation.setState`): nothing is left for them. Only
     /// the person sets it, or an agent given `papote.set_conversation_state` for another
     /// conversation; never the engine by itself. A message sent to it resumes it like one

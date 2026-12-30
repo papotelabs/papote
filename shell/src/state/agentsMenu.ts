@@ -63,7 +63,7 @@ export function agentsGroups(
   const own = scope === "workspace" && workspace !== null;
   for (const c of presentConversations(conversations)) {
     if (own && c.workspace !== workspace) continue;
-    if (c.state === "needs-you") groups.needsYou.push(c);
+    if (c.state === "needs-you" || c.state === "interrupted") groups.needsYou.push(c);
     else if (c.state === "working") groups.working.push(c);
   }
   groups.needsYou.sort(byCreated);

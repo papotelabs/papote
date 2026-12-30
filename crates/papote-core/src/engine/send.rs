@@ -74,7 +74,9 @@ impl Engine {
         let conv = self.conversation(id).await?;
         match conv.state {
             ConversationState::Ended => Err(EngineError::Ended),
-            ConversationState::Working | ConversationState::NeedsYou => Err(EngineError::Conflict(
+            ConversationState::Working
+            | ConversationState::NeedsYou
+            | ConversationState::Interrupted => Err(EngineError::Conflict(
                 "a turn is in progress: it reads the queued messages itself".into(),
             )),
             ConversationState::YourTurn | ConversationState::Done => {
@@ -112,7 +114,11 @@ impl Engine {
         let conv = self.conversation(id).await?;
         match conv.state {
             ConversationState::Ended => Err(EngineError::Ended),
-            ConversationState::Working | ConversationState::NeedsYou if may_queue => {
+            ConversationState::Working
+            | ConversationState::NeedsYou
+            | ConversationState::Interrupted
+                if may_queue =>
+            {
                 // A turn waits on a card, or is saved and not driven yet: its loop reads it.
                 let Some(open) = self.ports.store.open_turn(id).await? else {
                     return Err(EngineError::Conflict(
@@ -123,7 +129,9 @@ impl Engine {
                 let queued = self.queue_message(&conv, &turn, text, attachments).await?;
                 Ok(Sent::Queued(queued))
             }
-            ConversationState::Working | ConversationState::NeedsYou => Err(EngineError::Conflict(
+            ConversationState::Working
+            | ConversationState::NeedsYou
+            | ConversationState::Interrupted => Err(EngineError::Conflict(
                 "a turn is already running or waiting for a card".into(),
             )),
             ConversationState::YourTurn | ConversationState::Done => self

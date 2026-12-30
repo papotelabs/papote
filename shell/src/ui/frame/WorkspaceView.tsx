@@ -73,7 +73,7 @@ export function WorkspaceView(props: { slug: string; page?: FramePage }) {
 
 function Frame(props: { snapshot: WorkspaceSnapshot; page: FramePage | undefined }) {
   const conversations = createMemo(() => presentConversations(props.snapshot.conversations));
-  const needsYou = createMemo(() => conversations().filter((c) => c.state === "needs-you").length);
+  const needsYou = createMemo(() => conversations().filter((c) => c.state === "needs-you" || c.state === "interrupted").length);
   /** The panel lists this workspace's conversations, as one group. */
   const list = createMemo((): ListSource => {
     const ws = props.snapshot.workspace;

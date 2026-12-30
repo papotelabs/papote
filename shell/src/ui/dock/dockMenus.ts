@@ -56,6 +56,8 @@ export function copyConversationEntries(link: string, id: string, copy: Copy): M
 
 /** What the header's items do: those of the ⋯ menu. */
 export interface HeadActions {
+  /** Answers the turn-failed card of an interrupted conversation with Resume (`conversation.resume`). */
+  resume: () => void;
   fullView: () => void;
   move: () => void;
   /** Points the tabs at the worktree of the offer (`offers.worktree`), or back at the main checkout. */
@@ -92,6 +94,7 @@ export function headEntries(
   lent: readonly (readonly PluginItem[])[] = [],
 ): MenuEntry[] {
   const entries: MenuEntry[] = [];
+  if (offers.resume) entries.push({ id: "resume", label: dmt("item.resume"), icon: "play", detail: dmt("item.resume.detail"), run: act.resume }, SEPARATOR);
   if (offers.fullView) entries.push({ id: "open-full-view", label: dmt("item.fullView"), icon: "maximize-2", run: act.fullView });
   const wt = offers.worktree;
   if (wt !== null) {

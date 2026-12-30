@@ -165,7 +165,9 @@ impl Engine {
         let mut conv = self.conversation(id).await?;
         if matches!(
             conv.state,
-            ConversationState::Working | ConversationState::NeedsYou
+            ConversationState::Working
+                | ConversationState::NeedsYou
+                | ConversationState::Interrupted
         ) {
             return Err(conflict());
         }
@@ -203,7 +205,9 @@ impl Engine {
             let conv = self.conversation(id).await?;
             if matches!(
                 conv.state,
-                ConversationState::Working | ConversationState::NeedsYou
+                ConversationState::Working
+                    | ConversationState::NeedsYou
+                    | ConversationState::Interrupted
             ) {
                 return Ok(None);
             }
@@ -382,15 +386,15 @@ impl Engine {
 
 /// Whether the person may move a conversation from `from` to `to`.
 fn check_change(from: ConversationState, to: ConversationState) -> Result<(), EngineError> {
-    use ConversationState::{Done, Ended, NeedsYou, Working, YourTurn};
+    use ConversationState::{Done, Ended, Interrupted, NeedsYou, Working, YourTurn};
     match (from, to) {
-        (_, Working | NeedsYou) => Err(EngineError::Invalid(
+        (_, Working | NeedsYou | Interrupted) => Err(EngineError::Invalid(
             "only your-turn, done or ended can be set".into(),
         )),
         (Working, _) => Err(EngineError::Conflict(
             "a turn is running; stop it first".into(),
         )),
-        (NeedsYou, _) => Err(EngineError::Conflict(
+        (NeedsYou | Interrupted, _) => Err(EngineError::Conflict(
             "a card waits for an answer; answer it or stop the turn first".into(),
         )),
         (Ended, Done) => Err(EngineError::Conflict(

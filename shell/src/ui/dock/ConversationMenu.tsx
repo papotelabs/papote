@@ -13,7 +13,7 @@
 import { cx } from "../lib/native";
 import type { Conversation } from "@bindings/Conversation";
 import { For, Show, createEffect, createSignal, createUniqueId } from "solid-js";
-import { messageOf, moveConversation, workspaces } from "../../state/client";
+import { messageOf, moveConversation, resumeConversation, workspaces } from "../../state/client";
 import { deleteWithUndo } from "../../state/conversationDelete";
 import { setStateWithUndo } from "../../state/conversationStateUndo";
 import { compacting, runCompaction } from "../../state/conversationCompact";
@@ -76,6 +76,7 @@ export function ConversationMenu(props: {
       return headEntries(
         { ...offers, ends: offers.ends.map((a) => shownEnd(c.id, a)) },
         {
+          resume: () => { runAction(props.onError, resumeConversation(c.id)); },
           fullView: () => { navigate(conversationsHref(c.id)); },
           worktree: (slug) => { if (c.workspace !== null) showWorktreeInTabs(c.workspace, c.id, slug); },
           move: () => { setView("move"); },
@@ -171,6 +172,16 @@ export function SharedItems(props: {
   createEffect(() => { probeEndSafety(id(), offers().ends); });
   return (
     <>
+      <Show when={offers().resume}>
+        <MenuItem
+          icon="play"
+          label={dmt("item.resume")}
+          detail={dmt("item.resume.detail")}
+          data-action="resume"
+          onSelect={() => { run(resumeConversation(id())); }}
+        />
+        <MenuDivider />
+      </Show>
       <Show when={offers().fullView}>
         <MenuItem icon="maximize-2" label={dmt("item.fullView")} data-action="open-full-view" onSelect={() => { navigate(conversationsHref(props.conversation.id)); }} />
       </Show>

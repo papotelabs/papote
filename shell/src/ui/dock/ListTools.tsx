@@ -7,7 +7,7 @@
 // the field, or closes it once empty; ↓ goes to the list. No slot: these are the list's own
 // controls (UI component guidelines, rule 2). Home and each workspace have their own filter (`filter`).
 
-import type { ConversationState } from "@bindings/ConversationState";
+import type { ChipState } from "../../state/conversationQuery";
 import { cx } from "../lib/native";
 import { For, Show } from "solid-js";
 import {
@@ -23,7 +23,7 @@ import { MultiPicker } from "../lib/MultiPicker";
 import type { ListSearch } from "./listSearch";
 import * as L from "./look";
 
-const CHIP_KEY: Record<ConversationState, "filter.needs-you" | "filter.your-turn" | "filter.working" | "filter.done" | "filter.ended"> = {
+const CHIP_KEY: Record<ChipState, "filter.needs-you" | "filter.your-turn" | "filter.working" | "filter.done" | "filter.ended"> = {
   "needs-you": "filter.needs-you",
   "your-turn": "filter.your-turn",
   working: "filter.working",

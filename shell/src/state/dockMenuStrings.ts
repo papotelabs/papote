@@ -22,6 +22,8 @@ const EN = {
   "state.done": "Mark done",
   "state.reopen": "Reopen",
   "state.ended": "End conversation",
+  "item.resume": "Resume",
+  "item.resume.detail": "Go on from where Papote restarted",
   "item.fullView": "Open in full view",
   "item.worktreeShow": "Switch to branch / worktree",
   "item.worktreeMain": "Back to main",

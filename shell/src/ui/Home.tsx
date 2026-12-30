@@ -35,7 +35,7 @@ export function Home(props: { full: boolean }) {
   const conversations = () => topic().data?.conversations ?? {};
   const groups = createMemo(() => groupConversations(conversations(), workspaces.list));
   const list = createMemo((): ListSource => ({ status: topic().status, error: topic().error, groups: groups() }));
-  const needsYou = createMemo(() => presentConversations(conversations()).filter((c) => c.state === "needs-you").length);
+  const needsYou = createMemo(() => presentConversations(conversations()).filter((c) => c.state === "needs-you" || c.state === "interrupted").length);
   /** The open conversation's workspace: a workspace card keeps it open only if it is that one's. */
   const openIn = () => {
     const id = conversationParam();
