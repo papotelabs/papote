@@ -1,11 +1,11 @@
 //! [`Notifications`]: raises, lists and marks read the bell's notifications, saving each change
 //! before it is sent, so a window that lists right after a notification arrives sees it.
-//! Each changed entry is sent to every connection: new, read, or its card settled.
+//! Each changed entry is sent to every connection: new, read, its card settled, or dismissed.
 
 use super::{
-    KEEP_DAYS, KEEP_MAX, LIST_DEFAULT, LIST_MAX, NewNotification, Notification, NotificationPage,
-    NotificationRetention, NotificationStore, NotificationsRead, NotificationsSettled, ReadScope,
-    settled_of,
+    DismissScope, KEEP_DAYS, KEEP_MAX, LIST_DEFAULT, LIST_MAX, NewNotification, Notification,
+    NotificationPage, NotificationRetention, NotificationStore, NotificationsDismissed,
+    NotificationsRead, NotificationsSettled, ReadScope, settled_of,
 };
 use crate::card::Card;
 use crate::ids::{IdGen, NotificationId};
@@ -124,6 +124,25 @@ impl Notifications {
         };
         self.sink.notifications_settled(told.clone());
         Ok(Some(told))
+    }
+
+    /// Removes for good every entry `scope` takes, read or not; every connection is told which
+    /// went (when any did), with the counts left. A card that settles later finds nothing.
+    pub async fn dismiss(
+        &self,
+        scope: &DismissScope,
+    ) -> Result<NotificationsDismissed, StoreError> {
+        let ids = self.store.dismiss_notifications(scope).await?;
+        let counts = self.store.notification_counts().await?;
+        let dismissed = NotificationsDismissed {
+            ids,
+            unread: counts.unread,
+            needs_you: counts.needs_you,
+        };
+        if !dismissed.ids.is_empty() {
+            self.sink.notifications_dismissed(dismissed.clone());
+        }
+        Ok(dismissed)
     }
 
     async fn told(&self, ids: Vec<NotificationId>) -> Result<NotificationsRead, StoreError> {

@@ -32,6 +32,13 @@ export const DND_ON = "flex flex-wrap items-center gap-x-3 gap-y-2 rounded-sm bg
 export const DND_UNTIL = "inline-flex items-center gap-2 text-sm [&_.ui-text-field]:px-[0.4rem] [&_.ui-text-field]:py-[0.2rem]";
 export const SUB = "text-xs text-muted";
 
+/** The kinds card's title row: the h2, then its "?" (NotificationColumnsHelp.tsx). */
+export const NK_TITLE = "flex items-center gap-1";
+/** The "?": muted until hovered, focused or open, as Explain's; as tall as the title's line. */
+export const NK_HELP = "-my-1 inline-flex flex-none opacity-55 hover:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100";
+/** What each column means: its name in bold, then its words. */
+export const NK_HELP_LIST = "m-0 flex flex-col gap-2 text-sm [&_dt]:font-semibold [&_dd]:m-0 [&_dd]:text-muted";
+
 /** A line of the Sounds card: its words, its control. */
 export const LINE = "flex flex-wrap items-center gap-x-3 gap-y-2 text-sm @max-regular/page:min-block-[44px]";
 export const VOLUME = "flex items-center gap-2 text-muted [&_.ui-glyph]:inline-[0.85rem] [&_.ui-glyph]:block-[0.85rem] @max-regular/page:[&_.ui-slider]:inline-[9rem]";

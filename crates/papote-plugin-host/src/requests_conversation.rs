@@ -23,6 +23,9 @@
 //!   `-32001`, logged in Activity (an answered list is not: a dashboard lists at each change).
 //!   `-32602` for bad params. After the workspace's list changes, the plugin's views hear
 //!   `conversations.changed` ([`crate::Host::conversations_changed`]).
+//! - `conversation.event { kind, summary, target?, data?, conversation? }` → `{ recorded }`: the
+//!   plugin reports an event of its own, written in Activity as the interface `event`
+//!   ([`crate::requests_event`]).
 //!
 //! - `conversation.meta.set`, `.remove` and `.list`: the plugin's items on conversations, in
 //!   [`crate::requests_conversation_meta`].
@@ -41,6 +44,7 @@ use crate::requests_secret::LogActivity;
 use crate::rpc_codes::{INVALID_PARAMS, NO_METHOD, REFUSED};
 use papote_core::ids::{ConversationId, WorkspaceSlug};
 use papote_core::plugin::activity::{Activity, ActivityInterface, ActivityOutcome};
+use papote_core::plugin::activity_event::{EVENT, EventLimiter};
 use papote_core::plugin::browser::RelayedRequest;
 use papote_core::plugin::conversation_list::{CHANGED_EVENT, ConversationQuery, LIST};
 use papote_core::plugin::conversation_tags::{
@@ -75,6 +79,9 @@ pub(crate) struct ConversationAccess {
     /// The ids of the `shell.command`s its manifest declares now, for the actions of the items
     /// it attaches (`conversation.meta.set`).
     pub commands: Arc<dyn Fn() -> Vec<String> + Send + Sync>,
+    /// How many events each plugin reported lately, for `conversation.event` (the host's, shared
+    /// by all its processes).
+    pub events: Arc<EventLimiter>,
 }
 
 impl ConversationAccess {
@@ -92,6 +99,7 @@ impl ConversationAccess {
             log: Arc::new(|_| {}),
             list_granted: Arc::new(|| false),
             commands: Arc::new(Vec::new),
+            events: Arc::default(),
         }
     }
 }
@@ -207,6 +215,7 @@ async fn answer(
         m if m.starts_with(papote_core::conversation_meta::META_PREFIX) => {
             crate::requests_conversation_meta::answer(&access, port, m, serving, &params).await
         }
+        EVENT => crate::requests_event::report(&access, serving, params),
         _ => Err((NO_METHOD, format!("the core answers no {method:?}"))),
     }
 }
@@ -326,6 +335,7 @@ impl Inner {
                     })
                 })
             },
+            events: self.event_limiter.clone(),
         }
     }
 }

@@ -238,6 +238,11 @@ impl<'a> Git<'a> {
         &*self.host
     }
 
+    /// Reports an event for the Activity feed (`events.rs`); never fails the call.
+    pub fn report(&mut self, event: &papote_plugin_sdk::events::Event) {
+        self.host.event(event);
+    }
+
     fn full_args(&self, args: &[&str]) -> Vec<String> {
         let mut full = hardening::global_options(self.safe.iter().map(String::as_str));
         // `check-ignore` refuses the flag: it takes path names, never pathspec magic or globs.

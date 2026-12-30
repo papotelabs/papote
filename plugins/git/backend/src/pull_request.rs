@@ -271,6 +271,24 @@ pub fn create(git: &mut Git, repo: &Repo, args: &PullArgs) -> Result<Value, Valu
             answer["autoMerge"] = auto_merge::enable(git, wanted, answer["draft"] == json!(true), node.as_deref());
             pr_meta::attach_answer(git, &repository.slug(), title, &mut answer);
             work.done();
+            if let (Some(number), Some(url)) = (answer["number"].as_u64(), answer["url"].as_str()) {
+                let slug = repository.slug();
+                let facts = crate::events::PullFacts {
+                    repo: &slug,
+                    number,
+                    url,
+                    title,
+                    base: answer["base"].as_str().unwrap_or(&base),
+                    head: answer["head"].as_str().unwrap_or(&head),
+                    draft: answer["draft"] == json!(true),
+                };
+                crate::events::pull_request(git, "pull-request.opened", &facts, args.conversation);
+                // The Pull requests panel must not report it again when it sees it open.
+                crate::observe::note_opened(git, &slug, number);
+                if answer["autoMerge"]["enabled"] == json!(true) {
+                    crate::events::pull_request(git, "pull-request.auto-merge", &facts, args.conversation);
+                }
+            }
             Ok(answer)
         }
         Err(mut answer) => {

@@ -5,10 +5,11 @@
 //! - Notifications are ordered by id (ids sort by time); lists are newest first.
 //! - Only `read` (from `false` to `true`) and `settled` (from absent to set, on a
 //!   `needs-you`) ever change once one is saved.
-//! - Removal only takes the oldest (by age, then by count), on insert, and the notifications
-//!   of a conversation purged for good.
+//! - Removal only takes the oldest (by age, then by count), on insert; the notifications of a
+//!   conversation purged for good; and those the person dismissed ([`DismissScope`]), which
+//!   always names entries, never "all".
 
-use super::{Notification, NotificationCounts, NotificationSettled};
+use super::{DismissScope, Notification, NotificationCounts, NotificationSettled};
 use crate::ids::{CardId, ConversationId, NotificationId, WorkspaceSlug};
 use crate::store::StoreError;
 use crate::time::Timestamp;
@@ -64,6 +65,13 @@ pub trait NotificationStore: Send + Sync {
     async fn mark_all_notifications_read(
         &self,
         scope: &ReadScope,
+    ) -> Result<Vec<NotificationId>, StoreError>;
+
+    /// Removes every notification `scope` takes, read or not, in one transaction. Returns
+    /// those removed, oldest first; an unknown id is passed over.
+    async fn dismiss_notifications(
+        &self,
+        scope: &DismissScope,
     ) -> Result<Vec<NotificationId>, StoreError>;
 }
 

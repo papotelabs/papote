@@ -5,7 +5,7 @@
 import { ask as askBackend, type Outcome } from "@papote/plugin/view";
 import { asCompare, asCompareFile, type Compare, type CompareFile } from "../shared/compare.ts";
 import { asBranches, type Branches } from "../shared/branches.ts";
-import { asMarked, asPulls, asReview, asReviewFile, type Marked, type Pulls, type Review, type ReviewFile, type ReviewRefused, type ReviewSource } from "../shared/review.ts";
+import { asMarked, asPulls, asReview, asReviewFile, asStarted, type Marked, type Pulls, type Review, type ReviewFile, type ReviewRefused, type ReviewSource, type StartedOk } from "../shared/review.ts";
 import { asWorktrees, type Worktrees } from "../shared/worktrees.ts";
 import { withFolder } from "./folder.ts";
 import {
@@ -130,6 +130,16 @@ export class Backend {
   /** `branches`: the local and remote branches, for the Review panel's pickers. */
   branches(): Promise<Outcome<Branches>> {
     return ask("branches", {}, asBranches, this.unreadable);
+  }
+
+  /** `review.started`: the reviews begun, newest mark first, whichever folder is looked at (the marks are the repository's). */
+  reviewStarted(): Promise<Outcome<StartedOk>> {
+    return askBackend("review.started", {}, asStarted, this.unreadable);
+  }
+
+  /** `changes` of the main checkout, whichever folder the view looks at: its uncommitted files for the Review pane's list. */
+  mainChanges(): Promise<Outcome<Changes>> {
+    return askBackend("changes", {}, asChanges, this.unreadable);
   }
 
   /** `review.pulls`: the open pull requests of the repository's GitHub remote. */

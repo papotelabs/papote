@@ -87,7 +87,7 @@ export function Bell(props: { workspace: string | null }) {
             <Button emphasis="low" disabled={unreadHere() === 0} data-action="bell-mark-all" onPress={markAll}>
               {nt("bell.markAll")}
             </Button>
-            <IconButton icon="x" label={nt("bell.close")} onPress={() => setOpen(false)} />
+            <IconButton icon="x" label={nt("bell.close")} data-action="bell-close" onPress={() => setOpen(false)} />
           </div>
           <div class={POP_BODY}>
             <BellList filter={filter()} onFilter={setFilter} workspace={ws()} onWorkspace={setWs} onDone={() => setOpen(false)} />

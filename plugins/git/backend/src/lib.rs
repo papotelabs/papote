@@ -24,6 +24,7 @@ pub mod compare;
 pub mod decorations;
 pub mod diff;
 pub mod edit;
+pub mod events;
 pub mod explore;
 pub mod fastforward;
 pub mod fetch;
@@ -48,6 +49,7 @@ pub mod linechanges;
 pub mod merge;
 pub mod nested;
 pub mod network;
+pub mod observe;
 pub mod owners;
 pub mod paths;
 pub mod plugin;
@@ -61,6 +63,7 @@ pub mod review;
 pub mod review_fold;
 pub mod review_folder;
 pub mod review_marks;
+pub mod review_started;
 pub mod show;
 pub mod show_pin;
 pub mod show_tool;
@@ -136,6 +139,14 @@ mod component {
         fn conversation(&mut self, method: &str, params: &serde_json::Value) -> Result<serde_json::Value, String> {
             let answer = papote_plugin_sdk::component::conversation::request(method, &params.to_string())?;
             serde_json::from_str(&answer).map_err(|e| format!("{method} answered no JSON: {e}"))
+        }
+
+        /// The Activity feed's event, through the core; a refusal (a minute's cap, a bad kind) is
+        /// logged, never the action's failure.
+        fn event(&mut self, event: &papote_plugin_sdk::events::Event) {
+            if let Err(why) = event.report() {
+                eprintln!("git: an Activity event was not recorded: {why}");
+            }
         }
 
         /// The runner checks the host against the grant and puts the Git token in place of its

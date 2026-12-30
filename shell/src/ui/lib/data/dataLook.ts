@@ -92,9 +92,12 @@ export const TABLE_PLUS = {
   span: "ui-table-span px-3 py-2 align-top",
 } as const;
 
-/** An item list: rows of any height in the select list, with a second line. */
+/**
+ * An item list: rows of any height in the select list, with a second line. The wheel goes on to what
+ * scrolls around it: a view stacks several whole lists in one pane, where a contained one would trap it.
+ */
 export const ITEM_LIST = {
-  frame: "ui-item-list flex min-block-0 flex-1 flex-col",
+  frame: "ui-item-list flex min-block-0 flex-1 flex-col [&_.ui-select-list]:overscroll-auto",
   row: "flex min-inline-0 flex-1 flex-col gap-[0.15rem]",
   line: "flex min-inline-0 items-center gap-2",
   /** A row with an icon and no label: the icon, then the row's children in the label's place (they wrap, the icon stays on their first line). */

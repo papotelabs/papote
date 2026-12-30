@@ -41,6 +41,9 @@ const EN = {
   "bell.earlier.other": "+ {count} earlier from this conversation",
   "bell.fewer": "Hide earlier",
   "bell.unread": "Unread",
+  // An entry's x: its tooltip, and its accessible name naming the entry
+  "bell.dismiss": "Remove",
+  "bell.dismissEntry": "Remove from notifications: {title}",
   // An entry's words after its bold title, on its line; the body goes on the next
   "entry.needs": "needs you",
   "entry.needed": "needed you",
@@ -199,6 +202,11 @@ const SETTINGS = {
   "kinds.sound": "Sound",
   "kinds.desktop": "System",
   "kinds.play": "Play {sound}",
+  // The "?" after the card's title, and the popover it opens (NotificationColumnsHelp.tsx)
+  "kinds.help": "What the columns mean",
+  "kinds.help.toast": "A small message inside Papote's window.",
+  "kinds.help.sound": "The sound played for that event; the play button (▶) lets you hear it. Unless you change it under Sounds, it plays only while Papote is not in front.",
+  "kinds.help.desktop": "A notification from your computer (Windows' notification centre, for example), shown outside Papote and only while Papote is not in front. It is also what reaches a phone that has notifications on.",
   "kinds.foot": "Each one is also a bell entry, always: the bell is the record. Nothing is raised for the conversation you have open while Papote is in front; its entry is marked read at once. With Papote behind another app, it reaches you like any other.",
   "desk.granted": "System notifications are allowed.",
   "desk.grantedTab": "System notifications are allowed, while Papote stays open in this browser.",

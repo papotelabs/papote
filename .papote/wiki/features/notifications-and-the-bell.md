@@ -12,6 +12,18 @@ Something the person should hear about raises one notification: an agent's notic
 - Times read "now", "33 min. ago" under a day, then the time under the day's heading.
 - Settings › Papote › Notifications has **Do not disturb** (for an hour, until a time or tomorrow), for each kind whether to show a toast, play which sound and raise a system notification (the column **System**, called Desktop before 2026-12-28), the sounds' volume, a mode per workspace, and Advanced. System notifications ask for the system's permission when the person presses to turn them on, never on load. In a browser tab the permission line says they show only while Papote stays open in that browser ([NotificationKinds.tsx](file:shell/src/ui/settings/NotificationKinds.tsx)).
 
+## Removing entries
+
+An entry leaves the bell for good, read or not: the server deletes it, so it is gone from every window and after a restart, its toast, system notification and pushed notification too ([notifications.ts](file:shell/src/state/notifications.ts), `notifications.dismiss` in [[Backend › Topics and notifications#The bell]]).
+
+- **Opening an entry** (pressing its row in the bell, its toast, its system or pushed notification) opens its conversation or place and removes it. A pushed notification clicked while the page still connects removes it once connected.
+- **A conversation on screen** (open, with Papote in front for a moment), whatever route opened it (the bell, the conversation list, a link, a toast, a notification, Papote coming in front again): every entry about it leaves the bell, read or not, `needs-you` ones and the folded earlier ones included, and those the bell has not loaded yet too. A new entry about it while it is on screen is removed as it comes. Open behind another program, nothing is removed.
+- **The x** on each entry, folded earlier ones included ([BellEntry.tsx](file:shell/src/ui/frame/BellEntry.tsx)), removes that one entry without opening anything; the dropdown stays open and the focus moves to a neighbouring entry's x. Its tooltip is "Remove", its accessible name "Remove from notifications: <title>". The right-click menu has **Remove** too, after **Mark read**.
+- The entry goes at once; if the server refuses, it comes back with an error line ([bell.ts](file:shell/src/state/bell.ts)). A list page or a `notification` that was on its way does not bring a removed entry back ([bellGone.ts](file:shell/src/state/bellGone.ts)).
+- **Mark read** stays, in the right-click menu: it keeps the entry and drops its unread dot.
+
+**Built 2026-12-30**, checked against the code that day. Before, opening an entry or its conversation marked it read.
+
 ## What to expect
 
 - Agents use notifications only for a result the person waits on, never progress, at most 5 a minute.
@@ -24,8 +36,8 @@ A part of Settings › Notifications, shown only in a browser tab of a remote Pa
 
 - **What is pushed:** the kinds whose **System** switch is on, under the same rules as a system notification: the workspace's mode, Do not disturb (Needs you included) and its nightly hours in this browser's time zone; a notice that a plugin was refused something outside any tool call is never pushed (a missing program or a locked store still is). **Show the text** (Advanced) off sends no title or text at all, only "Dev: a conversation needs you". A change of the settings is sent to the server 0.8 s after the last one, from one window only.
 - **Buttons:** **Turn on for this device** asks the browser's permission from that press only, never on load; then **Send a test** (its outcome in words: sent, no longer valid, refused, push service unreachable, or too soon) and **Turn off for this device**. A line under them says the text is encrypted for this device alone.
-- **No double alert:** with push on here, the page shows no system notification of its own; the push shows it, and while Papote is in front on this device the server holds the push back, so only the page's toast shows. An entry read elsewhere closes its pushed notification here.
-- **A click** on a pushed notification focuses an open Papote window and opens the entry as the bell does (its conversation or place, marked read, its toast gone), or opens a window at that place; only a place on Papote's own origin opens. A test's click opens Settings › Notifications.
+- **No double alert:** with push on here, the page shows no system notification of its own; the push shows it, and while Papote is in front on this device the server holds the push back, so only the page's toast shows. An entry read or removed elsewhere closes its pushed notification here.
+- **A click** on a pushed notification focuses an open Papote window and opens the entry as the bell does (its conversation or place, removed from the bell, its toast gone), or opens a window at that place; only a place on Papote's own origin opens. A test's click opens Settings › Notifications.
 - **Sign out** drops this browser's subscription; the server removes the subscriptions of that session too, and Sign out everywhere all of them. A session that expires keeps them.
 
 | State | What the part says ([notificationStrings.ts](file:shell/src/state/notificationStrings.ts), [pushSupport.ts](file:shell/src/state/pushSupport.ts)) |

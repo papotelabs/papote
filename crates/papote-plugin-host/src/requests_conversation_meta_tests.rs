@@ -120,6 +120,7 @@ fn setup_with(core: Arc<Items>) -> Setup {
     ];
     let (port, log) = (core.clone(), logged.clone());
     let access = ConversationAccess {
+        events: Arc::default(),
         conversations: Arc::new(move || port.clone()),
         callers: callers.clone(),
         ws: WorkspaceSlug::parse("dev").unwrap_or_else(|e| panic!("{e}")),

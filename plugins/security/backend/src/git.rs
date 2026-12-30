@@ -5,14 +5,26 @@
 //! program), unquoted paths, no colour, no pager; `GIT_TERMINAL_PROMPT=0`, `GIT_OPTIONAL_LOCKS=0`,
 //! `LC_ALL=C`.
 
+use std::time::Instant;
+
 use crate::hardening;
 use crate::host::{Host, Run, RunOutput};
 
 /// The folder the component names the workspace by.
 pub const WORKSPACE: &str = "/workspace";
 
-/// Each git command is stopped after this; a tool call has 120 s in all.
+/// Each git command is stopped after this at most; a tool call has 120 s in all.
 pub const TIMEOUT_MS: u32 = 30_000;
+
+/// Less than this left before the deadline, a command is not started: it is said to have run out.
+const LEAST_MS: u32 = 1_000;
+
+/// A git command that ran out of the time it was given: its name and that time.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TimedOut {
+    pub command: String,
+    pub limit_ms: u32,
+}
 
 pub struct Git<'a> {
     host: &'a mut dyn Host,
@@ -22,11 +34,33 @@ pub struct Git<'a> {
     /// the first command that could run one, then kept for the call's later commands. A `Git`
     /// lives for one call, so the tab's next refresh reads it again.
     config: Option<Result<(), String>>,
+    /// When every command of the call must have ended: a handler's or a timer tick's, well before
+    /// the runner's 15 s, past which the component is restarted. None: [`TIMEOUT_MS`] each.
+    deadline: Option<Instant>,
+    /// The last command that ran out of time, if the last one did.
+    timed_out: Option<TimedOut>,
 }
 
 impl<'a> Git<'a> {
     pub fn new(host: &'a mut dyn Host, safe: Option<String>) -> Self {
-        Self { host, safe, config: None }
+        Self { host, safe, config: None, deadline: None, timed_out: None }
+    }
+
+    /// Bounds every later command by what is left until `deadline`.
+    pub fn set_deadline(&mut self, deadline: Option<Instant>) {
+        self.deadline = deadline;
+    }
+
+    /// The command that ran out of time, when the last failure was that; taken once.
+    pub fn take_timeout(&mut self) -> Option<TimedOut> {
+        self.timed_out.take()
+    }
+
+    /// The time the next command is given: [`TIMEOUT_MS`], or less when the deadline is nearer.
+    fn time_left(&self) -> u32 {
+        let Some(deadline) = self.deadline else { return TIMEOUT_MS };
+        let left = deadline.saturating_duration_since(Instant::now()).as_millis();
+        u32::try_from(left).unwrap_or(TIMEOUT_MS).min(TIMEOUT_MS)
     }
 
     pub fn host(&self) -> &dyn Host {
@@ -81,14 +115,21 @@ impl<'a> Git<'a> {
     }
 
     fn run_unchecked(&mut self, cwd: &str, args: &[&str], stdin: Option<&[u8]>) -> Result<RunOutput, String> {
+        self.timed_out = None;
+        let command = hardening::command(args).map_or_else(|| args.first().copied().unwrap_or("git"), |(_, command)| command);
+        let timeout_ms = self.time_left();
+        if timeout_ms < LEAST_MS {
+            self.timed_out = Some(TimedOut { command: command.to_owned(), limit_ms: timeout_ms });
+            return Err(format!("git {command} was not started: only {} were left of the time it had", seconds(timeout_ms)));
+        }
         let full = self.full_args(args);
         let env: Vec<(String, String)> =
             [("GIT_TERMINAL_PROMPT", "0"), ("GIT_OPTIONAL_LOCKS", "0"), ("LC_ALL", "C")].iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
-        let command = args.first().copied().unwrap_or("git");
-        let run = Run { args: &full, cwd, env: &env, stdin, timeout_ms: TIMEOUT_MS };
+        let run = Run { args: &full, cwd, env: &env, stdin, timeout_ms };
         let output = self.host.git(&run).map_err(|error| error.sentence("git", "Security", cwd))?;
         if output.timed_out {
-            return Err(format!("git {command} took longer than {} s and was stopped", TIMEOUT_MS / 1000));
+            self.timed_out = Some(TimedOut { command: command.to_owned(), limit_ms: timeout_ms });
+            return Err(format!("git {command} took longer than {} and was stopped", seconds(timeout_ms)));
         }
         Ok(output)
     }
@@ -113,6 +154,11 @@ impl<'a> Git<'a> {
             _ => Err(failure(args.first().copied().unwrap_or("git"), &output)),
         }
     }
+}
+
+/// A time limit in seconds as a message says it: `30 s`, `11.8 s`.
+pub fn seconds(ms: u32) -> String {
+    if ms.is_multiple_of(1000) { format!("{} s", ms / 1000) } else { format!("{:.1} s", f64::from(ms) / 1000.0) }
 }
 
 fn text(output: &RunOutput) -> String {
@@ -179,9 +225,11 @@ pub fn failure(command: &str, output: &RunOutput) -> String {
 }
 
 /// The workspace folder's host path: the runner puts it in place of `${workspace}` in an argument,
-/// and `git rev-parse --sq-quote` prints it back. Run in `/data`, outside any repository.
-pub fn workspace_host_path(host: &mut dyn Host) -> Result<String, String> {
+/// and `git rev-parse --sq-quote` prints it back. Run in `/data`, outside any repository, ending by
+/// `deadline`.
+pub fn workspace_host_path(host: &mut dyn Host, deadline: Instant) -> Result<String, String> {
     let mut git = Git::new(host, None);
+    git.set_deadline(Some(deadline));
     let output = git.run_in("/data", &["rev-parse", "--sq-quote", "${workspace}"])?;
     if output.exit_code != Some(0) {
         return Err(failure("rev-parse", &output));
@@ -200,11 +248,15 @@ pub struct Repo {
     pub unborn: bool,
     /// The common git directory, relative to the workspace, `/`-separated (`.git`).
     pub common_dir: String,
+    /// The index file, relative to the workspace, `/`-separated (`.git/index`); None when it is
+    /// outside it. What the checks under way read to see a `git add` (`inspection.rs`).
+    pub index: Option<String>,
 }
 
 /// Opens the repository at the workspace folder, or says why Security cannot read it.
 pub fn open_repo(git: &mut Git, workspace: &str) -> Result<Repo, String> {
-    let args = ["rev-parse", "--is-bare-repository", "--is-inside-work-tree", "--show-prefix", "--path-format=absolute", "--git-common-dir"];
+    let args =
+        ["rev-parse", "--is-bare-repository", "--is-inside-work-tree", "--show-prefix", "--path-format=absolute", "--git-common-dir", "--git-path", "index"];
     let output = git.run(&args)?;
     if output.exit_code != Some(0) {
         let stderr = String::from_utf8_lossy(&output.stderr);
@@ -231,6 +283,13 @@ pub fn open_repo(git: &mut Git, workspace: &str) -> Result<Repo, String> {
     let Some(common_dir) = crate::paths::relative_to(line(3), workspace).filter(|dir| !dir.is_empty()) else {
         return Err(format!("the repository's git directory {} is outside this workspace's folder, so outside what Security was granted", line(3)));
     };
-    let unborn = git.run(&["rev-parse", "-q", "--verify", "HEAD^{commit}"])?.exit_code != Some(0);
-    Ok(Repo { unborn, common_dir })
+    let index = crate::paths::relative_to(line(4), workspace).filter(|path| !path.is_empty());
+    let unborn = head_commit(git)?.is_empty();
+    Ok(Repo { unborn, common_dir, index })
+}
+
+/// The commit HEAD is at, read now; empty with no commit yet.
+pub fn head_commit(git: &mut Git) -> Result<String, String> {
+    let output = git.run(&["rev-parse", "-q", "--verify", "HEAD^{commit}"])?;
+    Ok(if output.exit_code == Some(0) { text(&output).trim().to_owned() } else { String::new() })
 }

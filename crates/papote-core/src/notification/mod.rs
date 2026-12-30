@@ -8,11 +8,14 @@
 //! connection, in a workspace or not. A change of read state is sent the same way, as
 //! [`NOTIFICATIONS_READ`]. When the card a `needs-you` entry waits on settles (answered,
 //! declined, expired by a stop), the entry takes [`NotificationSettled`] and every connection
-//! is told, as [`NOTIFICATIONS_SETTLED`]. [`Notifications`] is the one way to do all three.
+//! is told, as [`NOTIFICATIONS_SETTLED`]. The person may remove entries for good
+//! ([`DismissScope`]), and every connection is told which went, as [`NOTIFICATIONS_DISMISSED`].
+//! [`Notifications`] is the one way to do all four.
 //!
 //! What the shell makes of each (a toast, a sound, a desktop notice) is its own choice, per
 //! [`NotificationKind`]; the core keeps no settings for it.
 
+mod dismissed;
 mod service;
 mod settled;
 mod store;
@@ -21,7 +24,10 @@ mod store;
 pub mod fake;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_dismiss;
 
+pub use dismissed::{DismissScope, NOTIFICATIONS_DISMISSED, NotificationsDismissed};
 pub use service::Notifications;
 pub use settled::{
     NOTIFICATIONS_SETTLED, NotificationCounts, NotificationSettled, NotificationsSettled,

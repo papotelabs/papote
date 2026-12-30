@@ -135,6 +135,13 @@ impl EventSink for Watched {
     fn notifications_settled(&self, settled: papote_core::notification::NotificationsSettled) {
         self.inner.notifications_settled(settled);
     }
+
+    fn notifications_dismissed(
+        &self,
+        dismissed: papote_core::notification::NotificationsDismissed,
+    ) {
+        self.inner.notifications_dismissed(dismissed);
+    }
 }
 
 #[cfg(test)]

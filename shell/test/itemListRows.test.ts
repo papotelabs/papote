@@ -82,6 +82,14 @@ async function contentOf(rows: Wire[], key: string) {
   return { option, content: option.firstElementChild };
 }
 
+describe("a ui-item-list among others in a pane", () => {
+  it("lets the wheel go on to the pane that scrolls around it", async () => {
+    const host = await draw(el("il", "ui-item-list", { label: "Worktrees" }, [el("a", "ui-list-item", { key: "a", label: "One" })]));
+    expect(host.querySelector(".ui-item-list .ui-select-list")).not.toBeNull();
+    expect(classOf(host.querySelector(".ui-item-list"))).toContain("[&_.ui-select-list]:overscroll-auto");
+  });
+});
+
 describe("a ui-item-list row with no label", () => {
   it("draws the icon and the row's children on the first line, the detail under them", async () => {
     const { option, content } = await contentOf([row("wt", { icon: "folder", detail: "papote/fix-the-login-form" }, named("wt", "fix-the-login-form", "1 uncommitted"))], "wt");

@@ -13,14 +13,15 @@
 //! A plugin's `view.event` reaches the same subscribers of `workspace/<slug>/plugins` as the
 //! notification `plugin.event`, outside the patches: no `seq`, nothing kept.
 //!
-//! The bell's `notification` and `notifications.read` reach **every** connection that said
+//! The bell's `notification`, `notifications.read`, `notifications.settled` and
+//! `notifications.dismissed` reach **every** connection that said
 //! `hello` ([`Hub::join`]), whatever topics it watches.
 
 use crate::rpc::{PatchNotice, notification};
 use papote_core::experimental::{EXPERIMENTAL_CHANGED, ExperimentalFlags};
 use papote_core::notification::{
-    NOTIFICATION, NOTIFICATIONS_READ, NOTIFICATIONS_SETTLED, Notification, NotificationsRead,
-    NotificationsSettled,
+    NOTIFICATION, NOTIFICATIONS_DISMISSED, NOTIFICATIONS_READ, NOTIFICATIONS_SETTLED, Notification,
+    NotificationsDismissed, NotificationsRead, NotificationsSettled,
 };
 use papote_core::plugin::auto_update::{PLUGIN_AUTO_UPDATED, PluginAutoUpdated};
 use papote_core::plugin::event::{PLUGIN_EVENT, PluginEvent};
@@ -382,6 +383,12 @@ impl EventSink for Hub {
     /// person answered (or a stop expired), so every window's bell shows the outcome.
     fn notifications_settled(&self, settled: NotificationsSettled) {
         self.tell_all(notification(NOTIFICATIONS_SETTLED, &settled));
+    }
+
+    /// Sends `notifications.dismissed` to every connection: entries the person removed for
+    /// good, so every window's bell drops them.
+    fn notifications_dismissed(&self, dismissed: NotificationsDismissed) {
+        self.tell_all(notification(NOTIFICATIONS_DISMISSED, &dismissed));
     }
 
     /// Sends `plugin.event` to the connections watching the plugin's workspace

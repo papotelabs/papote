@@ -2569,7 +2569,7 @@
     {
       "id": "50a4fe27-6171-4b1b-9acc-9ccec1dbdeb0",
       "name": "Activity",
-      "description": "The workspace's log of what its plugins reached or were refused (network, programs, secrets, files, grants, MCP calls and more): the live pane, the stored log, retention and per-plugin usage counts.",
+      "description": "The workspace's Activity feed: what plugins reached or were refused, what agents called and asked, what the person did, and the events plugins report. The live pane and its filters, the interfaces and kinds, the plugin events hook, papote.read_activity, retention and per-plugin usage counts.",
       "dir": "features",
       "sources": [
         {
@@ -2578,7 +2578,19 @@
         },
         {
           "kind": "file",
+          "path": "crates/papote-core/src/plugin/activity_kinds.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/activity_event.rs"
+        },
+        {
+          "kind": "file",
           "path": "crates/papote-core/src/plugin/activity_log.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/read_activity.rs"
         },
         {
           "kind": "file",
@@ -2590,7 +2602,31 @@
         },
         {
           "kind": "file",
+          "path": "crates/papote-plugin-sdk/src/events.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-host/src/requests_event.rs"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/backend/src/events.rs"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/backend/src/observe.rs"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/GUIDE.md"
+        },
+        {
+          "kind": "file",
           "path": "shell/src/ui/frame/ActivityPane.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/activity.ts"
         },
         {
           "kind": "file",

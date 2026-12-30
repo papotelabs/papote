@@ -337,6 +337,7 @@ fn a_message_that_slipped_in_as_the_turn_completed_starts_the_next() {
             text: "One more".into(),
         }],
         prompt_sources: None,
+        agent: None,
     };
     block_on(w.store.commit(ChangeSet {
         messages: vec![late],

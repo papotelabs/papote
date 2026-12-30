@@ -70,7 +70,7 @@ impl Engine {
                 format!("MCP call, {took_ms} ms: {e}"),
             ),
         };
-        let entry = Activity::one(
+        let mut entry = Activity::one(
             ws.clone(),
             GrantOwner::from(owner),
             ActivityInterface::Mcp,
@@ -79,6 +79,9 @@ impl Engine {
             0,
             Some(reason),
         );
+        // As the agent's other tool calls: the kind and the conversation it was made in.
+        entry.kind = Some(crate::plugin::activity_kinds::TOOL_CALL.to_owned());
+        entry.conversation = Some(run.conv.id.to_string());
         // The gateway's activity sink takes every entry, not only grant changes.
         self.gateway.log_grant(&[entry]);
     }

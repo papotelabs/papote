@@ -57,6 +57,7 @@ fn msg(id: u8, turn: u8, role: Role, text: &str) -> Message {
         created_at: Timestamp(1),
         blocks: vec![Block::Text { text: text.into() }],
         prompt_sources: None,
+        agent: None,
     }
 }
 

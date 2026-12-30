@@ -3,10 +3,11 @@
 // DOM objects are needed: each function takes the few fields of the event it reads, so tests
 // pass plain objects.
 //
-// **Points are the page's viewport CSS pixels.** The picture is drawn scaled to fit, from the
-// top-left corner (ui/lib/screencastDraw.ts); its shape is the page's (`deviceWidth` ×
-// `deviceHeight` of the frame's meta), so a point of the box maps to the page by the same scale,
-// whatever the frame's pixel size. A point beside the picture is outside the page: nothing goes.
+// **Points are the page's viewport CSS pixels.** The picture is drawn where screencastLayout.ts
+// places it (whole from the top-left corner for the person's tabs; the box's width, centred and
+// scrolled, for an agent's page); its shape is the page's (`deviceWidth` × `deviceHeight` of the
+// frame's meta), so a point of the box maps to the page through that same placement, whatever
+// the frame's pixel size. A point beside the picture is outside the page: nothing goes.
 
 import type { BrowserFrameMeta } from "@bindings/BrowserFrameMeta";
 import type { BrowserKeyKind } from "@bindings/BrowserKeyKind";
@@ -15,6 +16,7 @@ import type { BrowserMouseKind } from "@bindings/BrowserMouseKind";
 import type { BrowserRelayButton } from "@bindings/BrowserRelayButton";
 import type { ScreencastKeyParams } from "@bindings/ScreencastKeyParams";
 import type { ScreencastMouseParams } from "@bindings/ScreencastMouseParams";
+import { layoutPage, pageSizeOf, type PictureFill } from "./screencastLayout";
 
 /** The input params without `stream`, which the reader adds. */
 export type MouseInput = Omit<ScreencastMouseParams, "stream">;
@@ -39,19 +41,24 @@ export const WHEEL_LINE = 40;
 /** The server's bound on one `screencast.text` (relay.rs, `MAX_RELAY_TEXT`). */
 export const MAX_RELAY_TEXT = 100_000;
 
+/** How the box shows the picture: its fill (`fit` when absent) and how far it is scrolled down. */
+export interface BoxView {
+  fill?: PictureFill;
+  scrollTop?: number;
+}
+
 /**
- * The page point under `(offsetX, offsetY)`, CSS pixels from the box's top-left corner, for a
- * `boxW` × `boxH` box showing the frame of `meta`; `null` beside the picture or without one.
+ * The page point under `(offsetX, offsetY)`, CSS pixels from the visible box's top-left corner,
+ * for a `boxW` × `boxH` box (its client area, without a scrollbar) showing the frame of `meta` as
+ * `view` says; `null` beside the picture or without one.
  */
-export function pagePoint(meta: BrowserFrameMeta | null, boxW: number, boxH: number, offsetX: number, offsetY: number): PagePoint | null {
-  if (!meta) return null;
-  const pageW = meta.deviceWidth;
-  const pageH = meta.deviceHeight - meta.offsetTop;
-  if (![pageW, pageH, boxW, boxH].every((n) => n > 0)) return null;
-  const scale = Math.min(boxW / pageW, boxH / pageH);
-  const x = offsetX / scale;
-  const y = offsetY / scale;
-  if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x > pageW || y > pageH) return null;
+export function pagePoint(meta: BrowserFrameMeta | null, boxW: number, boxH: number, offsetX: number, offsetY: number, view: BoxView = {}): PagePoint | null {
+  const page = pageSizeOf(meta);
+  const at = page && layoutPage(page, { width: boxW, height: boxH }, view.fill ?? "fit");
+  if (!page || !at) return null;
+  const x = (offsetX - at.x) / at.scale;
+  const y = (offsetY + (view.scrollTop ?? 0) - at.y) / at.scale;
+  if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x > page.width || y > page.height) return null;
   // Kept to two decimals: CDP takes fractions, and the wire stays short.
   return { x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100 };
 }

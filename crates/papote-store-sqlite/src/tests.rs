@@ -71,17 +71,18 @@ pub(crate) fn records() -> ChangeSet {
         pool: Some(run.clone()),
     };
     let messages = (3..5)
-        .map(|n| Message {
-            id: MessageId::parse(&format!("m_{}", id(n))).unwrap(),
-            conversation_id: conv_id.clone(),
-            turn_id: run.clone(),
-            role: if n == 3 { Role::User } else { Role::Assistant },
-            status: MessageStatus::Complete,
-            created_at: Timestamp(n.into()),
-            blocks: vec![Block::Text {
-                text: format!("text {n}"),
-            }],
-            prompt_sources: None,
+        .map(|n| {
+            Message::new(
+                MessageId::parse(&format!("m_{}", id(n))).unwrap(),
+                conv_id.clone(),
+                run.clone(),
+                if n == 3 { Role::User } else { Role::Assistant },
+                MessageStatus::Complete,
+                Timestamp(n.into()),
+                vec![Block::Text {
+                    text: format!("text {n}"),
+                }],
+            )
         })
         .collect();
     let card = Card {

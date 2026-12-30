@@ -100,9 +100,12 @@ pub struct RiskSizes {
 /// These sizes also stand when no row of the person's table covers the tool
 /// ([`core_tool_size`]): a table saved before a tool shipped has no row for it, and must not
 /// leave a tool that changes settings small.
-const CORE_TOOL_SIZES: [(&str, Size); 21] = [
+const CORE_TOOL_SIZES: [(&str, Size); 22] = [
     ("list_conversations", Size::Small),
     ("read_conversation", Size::Medium),
+    // The feed holds what plugins reached, what agents called and asked, and what the person
+    // did, so reading it is a permission of its own, as reading a conversation is.
+    ("read_activity", Size::Medium),
     ("edit_conversation", Size::Medium),
     ("set_conversation_state", Size::Medium),
     ("delete_conversation", Size::Large),
