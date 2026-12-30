@@ -2,32 +2,12 @@
 // and marking read shown at once and put back when refused.
 
 import type { NotificationParams } from "@bindings/NotificationParams";
-import type { NotificationsListParams } from "@bindings/NotificationsListParams";
-import type { NotificationsListResult } from "@bindings/NotificationsListResult";
-import type { NotificationsReadParams } from "@bindings/NotificationsReadParams";
 import { describe, expect, it } from "vitest";
-import { createBell, type BellRequests } from "../src/state/bell";
-import { bellGroups, filterEntries } from "../src/state/bellRows";
-import { seenToMark } from "../src/state/notificationRules";
-
-function entry(n: number, more: Partial<NotificationParams> = {}): NotificationParams {
-  return { id: `n_${String(n).padStart(4, "0")}`, kind: "notify", title: `t${String(n)}`, at: n * 1000, read: false, workspace: "dev", ...more };
-}
-
-/** Requests answered by hand: each call waits until the test settles it. */
-function fakeRequests() {
-  const lists: { params: NotificationsListParams; resolve: (r: NotificationsListResult) => void; reject: (e: unknown) => void }[] = [];
-  const marks: { ids: string[] | null; workspace: string | null; conversation?: string; resolve: (r: NotificationsReadParams) => void; reject: (e: unknown) => void }[] = [];
-  const requests: BellRequests = {
-    list: (params) => new Promise((resolve, reject) => { lists.push({ params, resolve, reject }); }),
-    markRead: (ids) => new Promise((resolve, reject) => { marks.push({ ids, workspace: null, resolve, reject }); }),
-    markAllRead: (scope) => new Promise((resolve, reject) => { marks.push({ ids: null, workspace: scope.workspace ?? null, conversation: scope.conversation, resolve, reject }); }),
-  };
-  return { requests, lists, marks };
-}
+import { createBell } from "../src/state/bell";
+import { filterEntries } from "../src/state/bellRows";
+import { entry, fakeRequests, ids } from "./bellFakes";
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
-const ids = (bell: ReturnType<typeof createBell>) => bell.state.entries.map((e) => e.id);
 
 describe("createBell", () => {
   it("loads the first page newest first, with the server's unread count", async () => {
@@ -168,28 +148,6 @@ describe("createBell", () => {
     await tick();
   });
 
-  it("reads a whole conversation on the server, the entries it has not loaded too", async () => {
-    const f = fakeRequests();
-    const bell = createBell(f.requests, String);
-    const loading = bell.load();
-    const about = { conversation: "c_1", kind: "needs-you" } as const;
-    f.lists[0]?.resolve({ notifications: [entry(3, about), entry(2), entry(1, { conversation: "c_2" })], unread: 9, needsYou: 4, more: true });
-    await loading;
-    const marking = bell.markConversationRead("c_1");
-    expect(f.marks[0]).toMatchObject({ ids: null, workspace: null, conversation: "c_1" });
-    // The loaded one is read at once and the counts follow; the server then gives the real counts.
-    expect(bell.state.entries.filter((e) => e.read).map((e) => e.id)).toEqual(["n_0003"]);
-    expect([bell.state.unread, bell.state.needsYou]).toEqual([8, 3]);
-    f.marks[0]?.resolve({ ids: ["n_0000", "n_0003"], unread: 6, needsYou: 2 });
-    await marking;
-    expect([bell.state.unread, bell.state.needsYou]).toEqual([6, 2]);
-    // Refused: the bell lists again, the server's counts being the truth.
-    const refused = bell.markConversationRead("c_2");
-    f.marks[1]?.reject(new Error("socket closed"));
-    await refused;
-    expect(f.lists).toHaveLength(2);
-  });
-
   it("takes the needs-you count from the server's list, read and settled messages", async () => {
     const f = fakeRequests();
     const bell = createBell(f.requests, String);
@@ -282,23 +240,5 @@ describe("createBell", () => {
     f.lists[2]?.resolve({ notifications: [entry(4), entry(3)], unread: 4, needsYou: 0, more: true });
     await tick();
     expect(filterEntries(bell.state.entries, "unread", "*").map((e) => e.id)).toEqual(["n_0004", "n_0003", "n_0002", "n_0001"]);
-  });
-
-  it("reads every entry of a seen conversation, the folded earlier ones too: the count and the Unread filter follow", async () => {
-    const f = fakeRequests();
-    const bell = createBell(f.requests, String);
-    const loading = bell.load();
-    const about = { conversation: "c_1", kind: "turn-finished" } as const;
-    f.lists[0]?.resolve({ notifications: [entry(3, about), entry(2, about), entry(1, about), entry(4)], unread: 4, needsYou: 0, more: false });
-    await loading;
-    // One row for c_1, two folded under it.
-    expect(bellGroups(bell.state.entries, 5000)[0]?.rows.find((r) => r.entry.id === "n_0003")?.earlier).toHaveLength(2);
-    const seen = bell.markRead(seenToMark(bell.state.entries, "c_1", new Set()));
-    expect(f.marks[0]?.ids).toEqual(["n_0003", "n_0002", "n_0001"]);
-    expect(bell.state.unread).toBe(1);
-    expect(filterEntries(bell.state.entries, "unread", "*").map((e) => e.id)).toEqual(["n_0004"]);
-    f.marks[0]?.resolve({ ids: ["n_0003", "n_0002", "n_0001"], unread: 1, needsYou: 0 });
-    await seen;
-    expect(bell.state.unread).toBe(1);
   });
 });

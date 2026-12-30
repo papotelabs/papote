@@ -2,7 +2,8 @@
 // you → Answer (opens the conversation) while its card waits, Open conversation once it settled, a notify → its own button (the card's path, notifyRun.ts)
 // or Open conversation without one, a finished turn → Open conversation, a notice → See Activity,
 // or Unlock… (`secretStoreLocked`) / Detect again (`programMissing`), read from the saved entry.
-// Opening marks the entry read and takes its toast away; `onDone` lets the bell close. In the bell
+// Opening (openEntry) removes the entry from the bell and takes its toast away; a button that does
+// something else (a notify's own, Undo, Detect again) marks it read. `onDone` lets the bell close. In the bell
 // (`opens={false}`) Answer and Open conversation are left out: the row itself opens it. A notice
 // (an error the refusal desk raised) also offers Investigate (state/investigate.ts).
 

@@ -6,6 +6,8 @@ import { catalogue } from "./catalog";
 
 const EN = {
   "bell.markRead": "Mark read",
+  // Takes one entry out of the bell, as its x does
+  "bell.dismiss": "Remove",
   "toast.dismiss": "Dismiss",
   "toast.copy": "Copy text",
   // A count in the Activity pane while older entries, not loaded, may add to it

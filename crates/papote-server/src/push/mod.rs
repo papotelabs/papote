@@ -289,7 +289,7 @@ impl Push {
         }
     }
 
-    /// Entries read or settled: a push not sent yet for them is not sent.
+    /// Entries read, settled or dismissed: a push not sent yet for them is not sent.
     pub fn forget(&self, ids: &[NotificationId]) {
         self.0.pending.done(ids);
     }

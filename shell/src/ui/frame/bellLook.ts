@@ -52,18 +52,24 @@ export const POP_MORE = "flex justify-center px-4 py-3";
 
 /* ---------- An entry ---------- */
 
-/** One row: the face, then the words, their meta line and actions; a dot while unread. */
+/** One row: the face, then the words, their meta line and actions; in the end column its x, and a dot while unread. */
 export const ENTRY = cx(
   "relative grid flex-none grid-cols-[2rem_minmax(0,1fr)] items-start gap-x-3 border-be border-border bg-surface py-3 ps-4 pe-[2.25rem] text-sm leading-[1.4]",
   "last:border-be-0 hover:bg-bg max-regular:ps-3",
   "data-unread:bg-[color-mix(in_srgb,var(--accent-soft)_45%,var(--surface))] data-unread:hover:bg-accent-soft",
 );
-export const ENTRY_DOT = "absolute inset-bs-[1.05rem] end-4 inline-[8px] block-[8px] rounded-[50%] bg-accent";
+/** The unread dot, under the x (both centred 1.25rem from the end edge). */
+export const ENTRY_DOT = "absolute inset-bs-[2.45rem] end-4 inline-[8px] block-[8px] rounded-[50%] bg-accent";
+/**
+ * The x that removes the entry, in the end column the dot shares; above the row's own button.
+ * Always shown (not on hover only), muted until pointed at.
+ */
+export const ENTRY_X = "absolute! inset-bs-[0.45rem] end-[0.45rem] z-1 text-muted hover:text-text [&_.ui-icon]:inline-[0.85rem] [&_.ui-icon]:block-[0.85rem]";
 export const ENTRY_TEXT = "[overflow-wrap:anywhere] line-clamp-4";
 export const ENTRY_ACTS = "relative z-1 mbs-2 flex flex-wrap items-center gap-2";
 /**
  * The row's own button, stretched over the whole row: a press anywhere on it opens the entry. The
- * buttons in the row (ENTRY_ACTS, ENTRY_FOLD) sit above it; its focus ring is drawn inside the row,
+ * buttons in the row (ENTRY_ACTS, ENTRY_FOLD, ENTRY_X) sit above it; its focus ring is drawn inside the row,
  * which the list's scroll would clip outside. Drawn on the library's Button, its look taken off.
  */
 export const ENTRY_HIT = "absolute! inset-0 z-0 cursor-pointer rounded-none! border-0! bg-transparent! p-0! hover:bg-transparent! focus-visible:outline-offset-[-2px]";

@@ -1,18 +1,19 @@
 //! The person's bell over the API (wiki: MVP scope): the methods
-//! `notifications.list`, `notifications.markRead` and `notifications.markAllRead`, and the
-//! sink that turns a plugin's `notice` into a bell entry too.
+//! `notifications.list`, `notifications.markRead`, `notifications.markAllRead` and
+//! `notifications.dismiss`, and the sink that turns a plugin's `notice` into a bell entry too.
 //!
 //! What reaches the connections: each new entry as the notification `notification`, each
 //! change of read state as `notifications.read`, each `needs-you` whose card settled as
-//! `notifications.settled`, all to **every** connection that said
+//! `notifications.settled`, each removal as `notifications.dismissed`, all to **every**
+//! connection that said
 //! `hello`, whatever it watches ([`crate::hub::Hub`]).
 
 use crate::methods::App;
 use crate::rpc::{RpcError, codes, parse_params, to_json};
 use papote_core::ids::{ConversationId, NotificationId, WorkspaceSlug};
 use papote_core::notification::{
-    NewNotification, Notification, NotificationKind, Notifications, NotificationsRead,
-    NotificationsSettled, ReadScope,
+    DismissScope, NewNotification, Notification, NotificationKind, Notifications,
+    NotificationsDismissed, NotificationsRead, NotificationsSettled, ReadScope,
 };
 use papote_core::plugin::activity::Activity;
 use papote_core::plugin::event::PluginEvent;
@@ -65,6 +66,33 @@ pub struct NotificationsMarkAllReadParams {
     pub conversation: Option<ConversationId>,
 }
 
+/// `notifications.dismiss` params: the entries to remove for good. Exactly one of the two is
+/// given; none or both is refused, so an empty call can never clear the bell.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+#[ts(export)]
+pub struct NotificationsDismissParams {
+    /// These entries; those no longer kept are passed over.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub ids: Option<Vec<NotificationId>>,
+    /// Every entry of this conversation, read or unread.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub conversation: Option<ConversationId>,
+}
+
+impl NotificationsDismissParams {
+    /// What to remove; `None` when the params name nothing or both.
+    pub fn scope(self) -> Option<DismissScope> {
+        match (self.ids, self.conversation) {
+            (Some(ids), None) => Some(DismissScope::Ids(ids)),
+            (None, Some(conversation)) => Some(DismissScope::Conversation(conversation)),
+            _ => None,
+        }
+    }
+}
+
 fn internal(e: StoreError) -> RpcError {
     RpcError::new(codes::INTERNAL, e.to_string())
 }
@@ -80,8 +108,21 @@ impl App {
             "notifications.list" => self.notifications_list(params).await,
             "notifications.markRead" => self.notifications_mark_read(params).await,
             "notifications.markAllRead" => self.notifications_mark_all_read(params).await,
+            "notifications.dismiss" => self.notifications_dismiss(params).await,
             _ => return None,
         })
+    }
+
+    async fn notifications_dismiss(&self, params: Value) -> Result<Value, RpcError> {
+        let p: NotificationsDismissParams = parse_params(params)?;
+        let scope = p.scope().ok_or_else(|| {
+            RpcError::new(
+                codes::INVALID_PARAMS,
+                "notifications.dismiss takes exactly one of ids and conversation",
+            )
+        })?;
+        let dismissed = self.notifications.dismiss(&scope).await.map_err(internal)?;
+        to_json(&dismissed)
     }
 
     async fn notifications_list(&self, params: Value) -> Result<Value, RpcError> {
@@ -184,6 +225,10 @@ impl EventSink for NoticeBell {
 
     fn notifications_settled(&self, settled: NotificationsSettled) {
         self.inner.notifications_settled(settled);
+    }
+
+    fn notifications_dismissed(&self, dismissed: NotificationsDismissed) {
+        self.inner.notifications_dismissed(dismissed);
     }
 }
 

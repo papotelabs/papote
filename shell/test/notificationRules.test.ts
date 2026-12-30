@@ -3,7 +3,7 @@
 import type { NotificationParams } from "@bindings/NotificationParams";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_PREFS, parsePrefs, type NotificationPrefs } from "../src/state/notificationPrefs";
-import { cutText, quietNotice, reactionTo, type Moment, seenToMark, toastAfterDesktop } from "../src/state/notificationRules";
+import { cutText, quietNotice, reactionTo, type Moment, seenToDismiss, toastAfterDesktop } from "../src/state/notificationRules";
 
 const NOW = new Date(2026, 10, 20, 14, 0).getTime();
 const away: Moment = { now: NOW, front: false, onScreen: null };
@@ -33,15 +33,15 @@ describe("toastAfterDesktop", () => {
 describe("reactionTo", () => {
   it("away from Papote: toast, sound and desktop, by the defaults", () => {
     // By default every toast hides after `toastSeconds` (8 s).
-    expect(reactionTo(n(), DEFAULT_PREFS, away)).toEqual({ toast: true, toastMs: 8000, sound: "knock", desktop: true, markRead: false });
+    expect(reactionTo(n(), DEFAULT_PREFS, away)).toEqual({ toast: true, toastMs: 8000, sound: "knock", desktop: true, dismiss: false });
     expect(reactionTo(n({ kind: "turn-finished" }), DEFAULT_PREFS, away)).toMatchObject({ toastMs: 8000, sound: "pop" });
-    expect(reactionTo(n({ kind: "notice" }), DEFAULT_PREFS, away)).toEqual({ toast: true, toastMs: 8000, sound: null, desktop: false, markRead: false });
+    expect(reactionTo(n({ kind: "notice" }), DEFAULT_PREFS, away)).toEqual({ toast: true, toastMs: 8000, sound: null, desktop: false, dismiss: false });
   });
 
   it("a refusal notice raises nothing, whatever the kind's switches; a missing program or a locked store still reacts", () => {
     const refused: NonNullable<NotificationParams["refused"]> = { plugin: "codex", resource: "program", target: "codex" };
     const loud = prefs((p) => { p.kinds.notice = { ...p.kinds.notice, toast: true, sound: true, desktop: true }; });
-    const NONE = { toast: false, toastMs: null, sound: null, desktop: false, markRead: false };
+    const NONE = { toast: false, toastMs: null, sound: null, desktop: false, dismiss: false };
     expect(quietNotice({ kind: "notice", refused })).toBe(true);
     expect(reactionTo(n({ kind: "notice", conversation: undefined, refused }), loud, away)).toEqual(NONE);
     expect(reactionTo(n({ kind: "notice", conversation: undefined, refused }), DEFAULT_PREFS, front)).toEqual(NONE);
@@ -59,16 +59,16 @@ describe("reactionTo", () => {
   });
 
   it("nothing for an entry already read; only marked read for the conversation on screen", () => {
-    expect(reactionTo(n({ read: true }), DEFAULT_PREFS, away)).toMatchObject({ toast: false, sound: null, desktop: false, markRead: false });
-    expect(reactionTo(n(), DEFAULT_PREFS, { ...front, onScreen: "c_1" })).toEqual({ toast: false, toastMs: null, sound: null, desktop: false, markRead: true });
+    expect(reactionTo(n({ read: true }), DEFAULT_PREFS, away)).toMatchObject({ toast: false, sound: null, desktop: false, dismiss: false });
+    expect(reactionTo(n(), DEFAULT_PREFS, { ...front, onScreen: "c_1" })).toEqual({ toast: false, toastMs: null, sound: null, desktop: false, dismiss: true });
   });
 
   it("the open conversation while Papote is not in front: as any other entry, and not marked read", () => {
     const open: Moment = { ...away, onScreen: "c_1" };
     expect(reactionTo(n(), DEFAULT_PREFS, open)).toEqual(reactionTo(n(), DEFAULT_PREFS, away));
-    expect(reactionTo(n(), DEFAULT_PREFS, open)).toEqual({ toast: true, toastMs: 8000, sound: "knock", desktop: true, markRead: false });
+    expect(reactionTo(n(), DEFAULT_PREFS, open)).toEqual({ toast: true, toastMs: 8000, sound: "knock", desktop: true, dismiss: false });
     // The prefs still decide: a quiet workspace stays quiet, and nothing is marked read.
-    expect(reactionTo(n(), prefs((p) => { p.workspaces.dev = "bell-only"; }), open)).toMatchObject({ toast: false, sound: null, desktop: false, markRead: false });
+    expect(reactionTo(n(), prefs((p) => { p.workspaces.dev = "bell-only"; }), open)).toMatchObject({ toast: false, sound: null, desktop: false, dismiss: false });
   });
 
   it("follows each workspace's level", () => {
@@ -112,18 +112,18 @@ describe("cutText", () => {
   });
 });
 
-describe("seenToMark", () => {
+describe("seenToDismiss", () => {
   const e = (id: string, over: Partial<NotificationParams> = {}): NotificationParams => ({ id, kind: "turn-finished", title: "t", at: 0, read: false, conversation: "c_1", ...over });
   const entries = [e("n_3"), e("n_2", { read: true }), e("n_1"), e("n_0", { conversation: "c_2" }), e("n_9", { conversation: undefined })];
 
-  it("marks every unread entry about the conversation on screen, the folded earlier ones too", () => {
-    expect(seenToMark(entries, "c_1", new Set())).toEqual(["n_3", "n_1"]);
-    expect(seenToMark(entries, "c_2", new Set())).toEqual(["n_0"]);
+  it("removes every entry about the conversation on screen, read or not, the folded earlier ones too", () => {
+    expect(seenToDismiss(entries, "c_1", new Set())).toEqual(["n_3", "n_2", "n_1"]);
+    expect(seenToDismiss(entries, "c_2", new Set())).toEqual(["n_0"]);
   });
-  it("marks nothing with no conversation on screen (none open, or Papote not in front)", () => {
-    expect(seenToMark(entries, null, new Set())).toEqual([]);
+  it("removes nothing with no conversation on screen (none open, or Papote not in front)", () => {
+    expect(seenToDismiss(entries, null, new Set())).toEqual([]);
   });
   it("does not ask again for what it asked while the conversation stays on screen", () => {
-    expect(seenToMark(entries, "c_1", new Set(["n_3"]))).toEqual(["n_1"]);
+    expect(seenToDismiss(entries, "c_1", new Set(["n_3"]))).toEqual(["n_2", "n_1"]);
   });
 });
