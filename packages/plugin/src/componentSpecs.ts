@@ -114,7 +114,7 @@ export const COMPONENTS = {
   "ui-list": { props: [...LIST_PROPS, "reorderable"], events: [...LIST_EVENTS, "reorder"], children: true, only: ["ui-list-item"] },
   "ui-tree": { props: [...LIST_PROPS], events: [...LIST_EVENTS], children: true, only: ["ui-list-item"] },
   "ui-list-item": {
-    props: ["index", "key", "depth", "expandable", "expanded", "icon", "label", "detail", "sortKeys", "dim", "tone", "decoration", "menuContext"],
+    props: ["index", "key", "depth", "expandable", "expanded", "icon", "label", "marks", "detail", "sortKeys", "dim", "tone", "decoration", "menuContext"],
     events: [],
     children: true,
     // At most two trailing icon buttons (a script's Start or Stop): they never select the row.

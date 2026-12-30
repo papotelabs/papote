@@ -72,7 +72,8 @@ pub(crate) fn relay(result: Result<Value, String>, out: &mut Outbox) -> Result<V
 
 /// The Search side of the Files tab: `search.run { query, regex?, caseSensitive? }` counts per
 /// file over the workspace, `search.file { path, query, … }` the matching lines of one file. The
-/// agent's search, so the same skips (decision 12) and the same bounds.
+/// agent's search, so the same skips (decision 12) and the same bounds. Each line of
+/// `search.file` carries the `ranges` of its matches, for the highlight ([`crate::ranges`]).
 pub(crate) fn search_handler(ws: &Workspace, limits: &Limits, programs: &mut dyn Programs, params: &Value, one: bool) -> Result<Value, String> {
     let given = Args::new(params);
     given.only_for(
@@ -91,5 +92,5 @@ pub(crate) fn search_handler(ws: &Workspace, limits: &Limits, programs: &mut dyn
     if one {
         args["path"] = json!(given.string("path")?);
     }
-    search::search_value(ws, limits, programs, &Args::new(&args))
+    search::search_marked(ws, limits, programs, &Args::new(&args), one)
 }

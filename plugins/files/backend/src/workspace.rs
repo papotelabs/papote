@@ -156,11 +156,20 @@ pub enum Unit {
     Chars,
 }
 
+/// Where [`clip`] by [`Unit::Bytes`] cuts `text`: its length when it fits in `cap`, else the
+/// last character boundary at or before `cap`.
+pub fn byte_cut(text: &str, cap: usize) -> usize {
+    if text.len() <= cap {
+        return text.len();
+    }
+    (0..=cap).rev().find(|&i| text.is_char_boundary(i)).unwrap_or(0)
+}
+
 /// At most `cap` of `unit` of `text`, with an ellipsis when it was cut.
 pub fn clip(text: &str, cap: usize, unit: Unit) -> String {
     let end = match unit {
         Unit::Bytes if text.len() <= cap => return text.to_owned(),
-        Unit::Bytes => (0..=cap).rev().find(|&i| text.is_char_boundary(i)).unwrap_or(0),
+        Unit::Bytes => byte_cut(text, cap),
         Unit::Chars => match text.char_indices().nth(cap) {
             Some((i, _)) => i,
             None => return text.to_owned(),

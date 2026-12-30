@@ -1,6 +1,6 @@
 # Files search redesign
 
-Build spec for the Search side of the Files tab (Ctrl ⇧ F, "Search in all files"). Decided on 2026-12-28. Slice 1 is built, checked on screen on 2026-12-29; slices 2 and 3 are not. Mockups: folder `files/search-redo` in the Mockups tab.
+Build spec for the Search side of the Files tab (Ctrl ⇧ F, "Search in all files"). Decided on 2026-12-28. Slice 1 (search as you type, controls, states) and slice 2 (match highlight) are built, last checked on screen on 2026-12-30. Slice 3 (file filters, whole word) is not: [Slice 3](#slice-3-filters-and-whole-word) holds what it needs. Mockups: folder `files/search-redo` in the Mockups tab.
 
 ## Problem
 
@@ -18,7 +18,7 @@ The person looks for text across the workspace, usually from a narrow left side 
 ## Behaviour (every slice)
 
 - **Search as you type.** A search runs 300 ms after the last key; Enter runs at once. Clearing the field empties the results and the count at once. Escape in the field clears it. Each search drops the answer of an earlier one (the `seq` check already does this).
-- **Controls.** The field (hidden label "Search in all files", placeholder the same, `search: true`) sits in one row with three toggles at its end: Aa (Match case), ab (Whole word, slice 3) and .* (Regular expression). Each toggle is a `ui-chip` with `selected`, which sets `aria-pressed`. Its name is the full word, and its tooltip gives the shortcut (Alt C, Alt W, Alt R).
+- **Controls.** The field (hidden label "Search in all files", placeholder the same, `search: true`) sits in one row with three toggles at its end: Aa (Match case), ab (Whole word, slice 3) and .* (Regular expression). Each toggle is an icon-only item of one `ui-toolbar`, with `pressed` and the full word as its name (a `ui-chip` draws its `label`, so it cannot show "Aa" and be named "Match case"). Shortcuts: Alt C, Alt R, and Alt W in slice 3, while the focus is in the side; not on macOS, where Option types characters.
 - **Summary row.** The count on the left ("16 matches in 5 files", `role=status`). On the right: Filters (slice 3), Collapse all, and Search again.
 - **File rows.** The file name first, then its folder dimmed, then the count badge. The folder shrinks first, cut at its start ("…backend/src/tests"); the name is cut only after that. The tooltip gives the full path.
 - **Line rows.** The line number dimmed and right-aligned, the text trimmed, and the match highlighted (slice 2). When the match would fall out of view, the text is cut before it ("…`maximum` of `searchMaxMatches`").
@@ -36,28 +36,55 @@ The person looks for text across the workspace, usually from a narrow left side 
 | Too many results | A warning `ui-callout`: "Only the first N files are listed; M more files match." (from `moreFiles`), with "Add a filter". When the answer is `partial` (it stopped at its time limit): "The search stopped before the end; narrow it to see every match." |
 | Search failed (other) | `ui-error-state` with the reason and Retry. |
 
-## Slice 1: view only (no backend or shell change)
+## Slice 1: as built
 
-Files: `plugins/files/views/searchSide.ts`, `searchModel.ts`, `strings.ts`, `plugins/files/shared/types.ts`, and their tests under `plugins/files/test/`.
+Pull request #294, view only. In `plugins/files/views`:
 
-- Search as you type (300 ms; a timer the tests drive with fake timers), Enter at once, an empty field clears, Escape clears.
-- A clear `ui-icon-button` (`x`, "Clear the search") right after the field, since `ui-text-field` has no clear button. The checkboxes become chips (Aa, .*).
-- The summary row with Collapse all (a new `closeAll` on `SearchResults`, which `TreeRows.closeAll` already provides) and Search again.
-- File rows: `label` is the file name, `detail` the folder. Check how `ui-list-item` draws `detail` in a `ui-tree`, and whether it can cut at its start. If it can't, cutting at the start becomes a small shell change in this slice; say so in the PR.
-- The states in the table above. A regex error is today a plain string from the backend, `invalid regex: …` (`search.rs:42`). Slice 1 recognises that prefix, and slice 3 replaces it with a typed answer.
-- `SearchRun` gains `partial?: boolean` (the backend already sends it; the view ignores it today).
-- Recent searches: view state, cleared when the tab closes.
+| File | What it holds |
+|---|---|
+| `searchSide.ts` | The side: the query, the runs and their `seq`, the rows, Find references |
+| `searchControls.ts` | The field, the toggles, the summary row, the block under it |
+| `searchNodes.ts` | The states and the file rows |
+| `searchState.ts` | Outcomes, summary words, the regex error read from its message, recent searches, the 300 ms pause, the folder's cut |
+| `searchModel.ts` | The results as rows |
 
-## Slice 2: match highlight
+- Recent searches are kept per folder shown, on Enter, from Ctrl K, or when a line is opened, not at each pause.
+- When the tab shows another folder, the old rows go at once. A file's lines asked for older results are dropped.
+- The folder of a file row is cut at its start to a fixed number of characters: a row's trailing box does not shrink.
+- Tests share `test/searchHarness.ts`, whose `timed` drives the pause with fake timers.
 
-- **Backend:** each line of `search.file` gains `ranges: [from, to][]`, as UTF-16 columns. `find.rs` already converts byte ranges to UTF-16 (`utf16_columns`). rg already runs with `--json`, whose `submatches` give the ranges; the walk fallback gets them from the same `Regex`. Add the field to `SearchLine` in `shared/types.ts` and check it in `isSearchFile`.
-- **Component:** `ui-list-item` gains `marks: [from, to][]` over its `label`, drawn as highlighted spans (a token for the match colour, readable in both themes). Put it in `packages/plugin/src/componentSpecs.ts` and the component types, the shell's list item, and the Mockups `ui` kind if it lists props. The plugin contract changes, so follow its version rules.
-- **View:** sends `marks` on line rows, trims leading spaces (shifting the ranges), and cuts the text before the first match when it would fall out of view.
+## Slice 2: as built
+
+- **Backend.** Each line of `search.file` carries `ranges: [from, to][]`, UTF-16 columns of the text sent (`ranges.rs`, at most 100 a line). They come from the same `Regex` that finds the lines: a search of one file never runs rg. The agent's `files.search` never has them.
+- **Row.** `ui-list-item` takes `marks: [from, to][]` over its `label` (`packages/plugin/src/list.ts`, at most `MAX_ROW_MARKS`, 32). The shell checks them (`shell/src/ui/lib/marks.ts`) and draws each as a `<mark>` in the editor's find-match colours (`MarkedText.tsx`), in `ui-list`, `ui-tree` and `ui-item-list`.
+- **View.** `searchLabel.ts` shifts the ranges for the "12: " prefix and the trimmed spaces, and cuts the text before a first match that would fall out of view: 30 units for the whole label, at most 14 kept before the match.
+- **Papote 0.2.0 does not know `marks`** and refuses a whole row inserted with it, so the view inserts the row, then sends `marks` as a change of its own (`marking` in `searchSide.ts`). Keep it so until the plugin's `papote` range leaves 0.2.0 out. The range is checked at load too, so it cannot be raised above the version `dev` itself carries. Slice 3 needs the same care with any new component property.
 
 ## Slice 3: filters and whole word
 
-- **Backend:** `search.run` and `search.file` accept `include` and `exclude` (lists of globs, read as rg reads `--glob`, with `path_glob_match` in the walk fallback), `wholeWord`, and `skipIgnored` (default true: the `exclude` setting and `.gitignore`). Today only `query`, `regex` and `caseSensitive` are accepted (`plugin_util.rs:78-90`). Answer a regex error as a typed error (for instance `{ error: "regex", message }`) rather than a string. Bound the number and length of globs as the other inputs are.
-- **View:** the Whole word chip; the Filters chip, `selected` while open and showing how many filters are set while closed; and a panel under the summary row with "Files to include", "Files to exclude" (comma-separated globs), "Skip excluded and .gitignored files" (its detail lists the setting's globs) and "Clear filters". The filters search as they change, like the query. Escape in a filter field closes the panel and keeps the filters.
+Start from a fresh branch off `dev`, once slice 2 is merged. The mockups are 3 (filters open) and 4 (the no-match state with filters).
+
+**Backend** (`plugins/files/backend/src`). As of 2026-12-30:
+
+- `search_handler` (`plugin_util.rs`) accepts only `query`, `regex` and `caseSensitive`, with `path` for one file, and refuses any other key. It calls `search_marked` (`search.rs`), whose own list of keys is the agent's tool's: the new inputs are the view's, so the agent's `files.search` must neither accept nor document them unless that is decided.
+- Add to both handlers `include` and `exclude` (lists of globs), `wholeWord`, and `skipIgnored` (default true). Bound the number of globs and the length of each.
+- **rg** gets its globs in `common` (`rg.rs`): the `exclude` setting as `--glob !…`, then the scope's glob. In rg the last glob that matches wins, and a glob that includes also overrides `.gitignore`. So an `include` must not bring back excluded or ignored files while `skipIgnored` is on: test it with real rg, not only the canned one of the tests.
+- **The walk** (`walk.rs`), used without rg, has `path_glob_match` (`ignore.rs`). It must give the same files as rg for the same filters.
+- `skipIgnored: false` leaves out the `exclude` setting and `.gitignore`. `.git` and binary files stay skipped.
+- **Whole word** must agree in three places: rg's counts (`-w`), the walk's, and the `Regex` of `search.file` with its `ranges`. The editor's find bar has its own test, `word_bounded` in `find.rs`, applied to each match. Decide on one meaning (letters outside ASCII, a query that starts or ends with a symbol) and test that a file's count equals its lines.
+- **A regex error** is a string today, `invalid regex: …` (`matcher` in `search.rs`), which the view reads by its prefix (`regexReason` in `searchState.ts`). An error's own code does not reach the view: the host keeps a numeric code and the message (`find.rs`, "Errors"). So a typed error has to be a result, for instance `{ error: "regex", message }`; the agent's tool keeps its message.
+
+**View:**
+
+- The Whole word toggle (ab) between Aa and .*, and Alt W.
+- A Filters button in the summary row, pressed while the panel is open, showing how many filters are set while it is closed, so a narrowed search is never taken for a full one.
+- A panel under the summary row: "Files to include", "Files to exclude" (globs, comma-separated), "Skip excluded and .gitignored files" (its detail lists the setting's globs) and "Clear filters". They search as they change, like the query, after the same pause. Escape in a filter field should close the panel and keep the filters, but the shell takes a `search` field's Escape itself and the view only sees an empty `input`: check what a plain text field does.
+- `ran` (what the rows were searched with) must hold the filters and Whole word too, since `search.file` is asked with it.
+- The no-match state names each thing that narrowed the search, with a button to undo it ("Search all files", "Turn off Whole word"). The too-many callout gets "Add a filter".
+- Filters are kept while the tab is open. Decide whether they stay when another folder is shown.
+- `searchSide.ts` is over 430 lines and the limit is 500: put the filters in a module of their own.
+
+**Done when** the tests cover both rg and the walk, the panel is checked on screen at 280 and 360 px in both themes, and `plugins/files/CHANGELOG.md` says it.
 
 ## Mockups
 
@@ -222,8 +249,33 @@ The picture is wide: open it from the link under it.
 - [2b Results with match preview](mockup:files/search-redo/2b%20Results%20with%20match%20preview%20%28alternative%29): one row per match with a code preview, but it needs a side wider than about 560 px.
 - Replace: left out. Later, a row under the field.
 
-## Open
+## Left open
 
-- Whether `ui-list-item`'s `detail` can be cut at its start in a `ui-tree`, or needs a shell change (slice 1).
-- The highlight colour token and its contrast in the light theme (slice 2).
-- Shortcuts Alt C, Alt W, Alt R: check that they don't clash with the editor's find panel or the shell's keys.
+From the screen checks of 2026-12-29 and 2026-12-30.
+
+Needs the shell or the SDK:
+
+- A list row takes no tooltip, so a file's full path is not shown on hover.
+- A toolbar item's tooltip is its name, so Alt C and Alt R are shown nowhere.
+- The count is not announced to screen readers: there is no live-region component.
+- A row's trailing box does not shrink, so the folder is cut to a fixed length whatever the width.
+- The no-match state should use the icon `search-x`, which the shell does not have.
+
+Small, in the plugin:
+
+- After a press on the clear button the focus stays on it, now disabled; it should go to the field.
+
+Matters of taste, left as they are:
+
+- At 360 px a cut line can leave about a third of the row empty, as the view budgets for 280 px.
+- With a long match only a few characters are kept before it.
+- In the light theme the highlight's fill is pale: its ring and text colour carry it.
+- Highlights of adjacent rows almost touch.
+- A folder can be cut in the middle of a name, and a pressed toggle only gets an outline.
+
+Not checked on screen:
+
+- Find references with real results: the language server answered none in the preview.
+- The switch to another folder or worktree with results shown (tests cover it).
+- Flicker of the highlight while scrolling, a focused row that is not selected, and a filled list of another plugin.
+- Once, the first file opened in a session landed on line 1 instead of the line clicked; it did not happen again.
