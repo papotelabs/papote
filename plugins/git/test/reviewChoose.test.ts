@@ -136,7 +136,8 @@ describe("the list for choosing what to review", () => {
   it("says once that neither the commits nor the files of a conversation were counted", () => {
     const row = { slug: "late", path: "C:/w/late", conversation: "c9", title: "Late", branch: "papote/late", base: { branch: "main", commit: "d".repeat(40) }, ahead: null, changed: null, gone: false };
     const trees = { ok: true, value: { state: "ok", worktrees: [row], total: 1 } } as unknown as ChooseData["trees"];
-    expect(allChoices(w, data({ trees })).find((c) => c.key === "conv:late")?.facts).toEqual(["not counted in time"]);
+    const rows = chooseList(w, data({ trees }), ALL).groups.flatMap((g) => g.choices);
+    expect(rows.find((c) => c.key === "conv:late")?.facts).toEqual(["not counted in time"]);
   });
 
   it("counts the conversations and the pull requests for the chips, unknown while unread", () => {
