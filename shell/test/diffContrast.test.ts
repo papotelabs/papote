@@ -19,8 +19,8 @@ function syntaxTokens(): string[] {
 
 /** What a token stands for on a changed line: diffLook's own value of it there, else itself. */
 function onChangedLine(name: string): string {
-  const own = new RegExp(`"--${name}": "var\\(--([\\w-]+)\\)"`).exec(diffLook)?.[1];
-  return own ?? name;
+  const own = [...diffLook.matchAll(/"--([\w-]+)": "var\(--([\w-]+)\)"/g)].find((m) => m[1] === name);
+  return own?.[2] ?? name;
 }
 
 /** `ink` at `share` over `ground`, as the browser composites the patch (sRGB). */
