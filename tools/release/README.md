@@ -564,6 +564,22 @@ works, above).
 days. **A new timestamp key** (Rotate the root key): put it in the secret the same way, right
 after the rotation's `pages`; until then the workflow's runs fail and write nothing.
 
+## The plugins page on papotelabs.com
+
+https://papotelabs.com/plugins/ is one static file, `plugins-page.html`. It reads the live catalogue
+in the visitor's browser: a plugin published with `plugins` or `publish` shows there by itself.
+The page only displays the catalogue; Papote checks the signatures when it installs.
+
+- **A new outside plugin** needs one change by hand: add its id and the address of its code to the
+  `OUTSIDE` list in the page's script, then upload the page. Without it the plugin is listed with
+  no "Code on GitHub" link.
+- **To upload it**, by hand, with access to the site's server: in the site's folder, copy the
+  current `plugins/index.html` to `plugins/index.html.bak-<date>`, then put `plugins-page.html` in
+  its place as `plugins/index.html`, readable by the web server. Open the page and one plugin.
+- **To undo**, copy the backup over `plugins/index.html`. To take the page down, remove the
+  `plugins` folder and the home page's "Browse the plugins" link (the home page is not in this
+  repository; its copy from before the link is beside it as `index.html.bak-2026-12-29`).
+
 ## The files
 
 | File | Does |
@@ -584,6 +600,7 @@ after the rotation's `pages`; until then the workflow's runs fail and write noth
 | `paths.mjs` | Folders, keys, the Pages clone and addresses from the environment; a Git Bash `/c/...` path becomes `C:/...` |
 | `password.mjs` | The hidden password prompt |
 | `download-page.html` | papotelabs.com/download/: GitHub's latest release, else the Pages feed, else a link to the latest release on GitHub |
+| `plugins-page.html` | papotelabs.com/plugins/: the catalogue's plugins, read live from the Pages `metadata/targets.json`, so publishing one needs no redeploy. See The plugins page on papotelabs.com, above |
 | `*.test.mjs` | `node --test tools/release/*.test.mjs` (no key, network or GitHub needed: `github.test.mjs` and `verify.test.mjs` play GitHub and Pages in memory; `pages.test.mjs` pushes to a bare repository made in a temp folder; `prepare.test.mjs` prepares a throwaway repository, cargo played by a function; `versions.test.mjs` prepares `dev` and `main` clones of a bare origin, with a made-up catalogue; `release-sh.test.mjs` runs `release.sh` with Git Bash in a throwaway repository, its `node` a stub that only records its arguments; `build.test.mjs` makes a throwaway git repository) |
 
 Shared with `tools/release-test`: `tools/release-common/` (`common.mjs` arguments and version,
