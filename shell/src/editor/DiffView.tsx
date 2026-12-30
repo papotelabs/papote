@@ -3,7 +3,9 @@
 // read through the plugin's `<source>.open` and `.read`; the diff is computed here, in the shell.
 // Draws the loading and failed states, the sides' labels, and a bar saying where the person is
 // among the changes, with Previous and Next (F7, Shift F7) and, in `resolve`, **Use a** and
-// **Use b** for the change at hand; the text itself is diffEditors.ts's.
+// **Use b** for the change at hand; the text itself is diffEditors.ts's. A view may draw the labels
+// and the bar itself (`controls: false`, the event `current`), turn wrapping off (`wrap: false`)
+// and have the diff fill its parent with no box (`fill`).
 
 import type { Text } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
@@ -24,7 +26,7 @@ import { askAboutLines } from "./askAboutStart";
 import { createDiffEditors, type DiffEditors, type DiffSideName } from "./diffEditors";
 import { extensionClientOf } from "./extensionClient";
 import { SideClient, type FilesCall } from "./sideClient";
-import { DIFF, DIFF_BAR, DIFF_BODY, DIFF_COUNT, DIFF_HEAD, DIFF_HEADS, DIFF_HEADS_INLINE, DIFF_HOST, DIFF_LEGEND_A, DIFF_LEGEND_B, DIFF_MAP, DIFF_MARK_ADDED, DIFF_MARK_MODIFIED, DIFF_MARK_REMOVED, DIFF_STATE } from "./diffLook";
+import { DIFF, DIFF_BAR, DIFF_BODY, DIFF_COUNT, DIFF_FILL, DIFF_HEAD, DIFF_HEADS, DIFF_HEADS_INLINE, DIFF_HOST, DIFF_LEGEND_A, DIFF_LEGEND_B, DIFF_MAP, DIFF_MARK_ADDED, DIFF_MARK_MODIFIED, DIFF_MARK_REMOVED, DIFF_STATE } from "./diffLook";
 import { sameMarks, type DiffMark } from "./diffMap";
 import { markStyle } from "./ChangeStrip";
 import { checkSides, DiffError, overLimit, readSide, sideOf, tooLarge, type SideSpec } from "./diffSides";
@@ -191,7 +193,28 @@ export const DiffView: Part = (props) => {
     const w = props.node.props.whitespace;
     return (DIFF_WHITESPACE as readonly unknown[]).includes(w) ? (w as DiffWhitespace) : "all";
   };
-  createEffect(on([phase, layout, host, generation, () => props.node.props.language, path, whitespace], ([p, lay, el]) => {
+  /** Long lines wrap unless the view says `wrap: false`. */
+  const wrap = () => props.node.props.wrap !== false;
+  /** The component's own rows (labels or legend, the change bar): hidden by `controls: false`, never in `resolve`, whose bar holds Use a and Use b. */
+  const ownRows = () => resolve() || props.node.props.controls !== false;
+  const fill = () => props.node.props.fill === true;
+
+  // Where the person is among the changes, told as the event `current` whenever it or the count
+  // changes: what a view that draws the controls itself shows.
+  let sentCurrent = "";
+  createEffect(() => {
+    if (!editors()) {
+      sentCurrent = "";
+      return;
+    }
+    const at = { index: current(), count: count() };
+    const key = `${at.index}/${at.count}`;
+    if (key === sentCurrent) return;
+    sentCurrent = key;
+    emit("current", at);
+  });
+
+  createEffect(on([phase, layout, host, generation, () => props.node.props.language, path, whitespace, wrap], ([p, lay, el]) => {
     setDrawFailure(null);
     if (p.kind !== "ready" || !el) return;
     const s = untrack(sides);
@@ -249,6 +272,7 @@ export const DiffView: Part = (props) => {
         bDoc,
         resolve: isResolve,
         whitespace: untrack(whitespace),
+        wrap: untrack(wrap),
         language,
         keys: hunkKeys,
         labels: { a: label("a"), b: label("b") },
@@ -258,16 +282,22 @@ export const DiffView: Part = (props) => {
         path: path(),
         ask: untrack(askFor),
       });
-      setEditors(built);
-      setCurrent(-1);
-      refresh();
+      const drawn = built;
+      // One step: `current` is told once, with this diff's count, not the last one's.
+      batch(() => {
+        setEditors(drawn);
+        setCurrent(-1);
+        refresh();
+      });
       for (const c of waiting.splice(0)) command(c.name, c.args);
     });
   }));
 
   /**
    * Moves to the next or previous hunk. The person's key or button focuses its side; a view's
-   * `next-hunk`/`previous-hunk` (`fromView`) only as the focus rule allows (focusGate.ts).
+   * `next-hunk`/`previous-hunk` (`fromView`) only as the focus rule allows (focusGate.ts), and never
+   * when the view draws the controls itself (`controls: false`): its own button, or its showing
+   * a file's first change, leaves the focus where it is, so the view's single-key commands still work.
    */
   const step = (by: 1 | -1, fromView = false) => {
     const ed = editors();
@@ -276,7 +306,11 @@ export const DiffView: Part = (props) => {
     const at = current();
     const next = at < 0 ? edgeHunk(by, n) : (at + by + n) % n;
     setCurrent(next);
-    ed.show(next, fromView ? focusFromView : (side) => { side.focus(); });
+    ed.show(next, focusOf(fromView));
+  };
+  const focusOf = (fromView: boolean): ((side: EditorView) => void) => {
+    if (!fromView) return (side) => { side.focus(); };
+    return ownRows() ? focusFromView : () => undefined;
   };
   /** A click on a mark of the change map: that hunk becomes the current one and is shown. */
   const go = (index: number) => {
@@ -334,12 +368,16 @@ export const DiffView: Part = (props) => {
   return (
     <section
       ref={setBox}
-      class={DIFF}
+      class={fill() ? DIFF_FILL : DIFF}
       aria-label={t("diff.region", { path: path(), a: label("a"), b: label("b") })}
       data-node={id()}
       data-key-scope="editor"
       data-layout={layout()}
+      data-wrap={wrap() ? "" : undefined}
+      data-fill={fill() ? "" : undefined}
       data-mode={resolve() ? "resolve" : "view"}
+      // keys/typing.ts's TYPING_REGION: side a, read-only beside the side typed in, takes no single-key command.
+      data-key-typing={resolve() ? "" : undefined}
       data-phase={failure() ? "failed" : phase().kind}
       data-hunks={editors() ? count() : undefined}
     >
@@ -359,28 +397,30 @@ export const DiffView: Part = (props) => {
           <output class={cx("block", DIFF_STATE)}>{t("diff.loading", { path: path() })}</output>
         </Match>
         <Match when={phase().kind === "ready"}>
-          <Show
-            when={layout() === "split"}
-            fallback={
-              <div class={DIFF_HEADS_INLINE}>
-                <span class={DIFF_LEGEND_A}>{t("diff.legendA", { label: label("a") })}</span>
-                <span class={DIFF_LEGEND_B}>{t("diff.legendB", { label: label("b") })}</span>
+          <Show when={ownRows()}>
+            <Show
+              when={layout() === "split"}
+              fallback={
+                <div class={DIFF_HEADS_INLINE}>
+                  <span class={DIFF_LEGEND_A}>{t("diff.legendA", { label: label("a") })}</span>
+                  <span class={DIFF_LEGEND_B}>{t("diff.legendB", { label: label("b") })}</span>
+                </div>
+              }
+            >
+              <div class={DIFF_HEADS}>
+                <For each={["a", "b"] as const}>{(side) => <span class={DIFF_HEAD} data-diff-side={side}>{label(side)}</span>}</For>
               </div>
-            }
-          >
-            <div class={DIFF_HEADS}>
-              <For each={["a", "b"] as const}>{(side) => <span class={DIFF_HEAD} data-diff-side={side}>{label(side)}</span>}</For>
+            </Show>
+            <div class={DIFF_BAR} data-resolve={resolve() ? "" : undefined} role="toolbar" aria-label={t("diff.changes")}>
+              <span class={DIFF_COUNT} role="status" aria-live="polite">{countText()}</span>
+              <IconButton icon="arrow-up" size="small" label={t("diff.previous")} disabled={count() === 0} onPress={() => { step(-1); }} data-diff-action="previous" />
+              <IconButton icon="arrow-down" size="small" label={t("diff.next")} disabled={count() === 0} onPress={() => { step(1); }} data-diff-action="next" />
+              <Show when={resolve()}>
+                <Button size="small" disabled={current() < 0} onPress={() => { use("a"); }} data-diff-action="use-a">{t("diff.use", { label: label("a") })}</Button>
+                <Button size="small" disabled={current() < 0} onPress={() => { use("b"); }} data-diff-action="use-b">{t("diff.use", { label: label("b") })}</Button>
+              </Show>
             </div>
           </Show>
-          <div class={DIFF_BAR} data-resolve={resolve() ? "" : undefined} role="toolbar" aria-label={t("diff.changes")}>
-            <span class={DIFF_COUNT} role="status" aria-live="polite">{countText()}</span>
-            <IconButton icon="arrow-up" size="small" label={t("diff.previous")} disabled={count() === 0} onPress={() => { step(-1); }} data-diff-action="previous" />
-            <IconButton icon="arrow-down" size="small" label={t("diff.next")} disabled={count() === 0} onPress={() => { step(1); }} data-diff-action="next" />
-            <Show when={resolve()}>
-              <Button size="small" disabled={current() < 0} onPress={() => { use("a"); }} data-diff-action="use-a">{t("diff.use", { label: label("a") })}</Button>
-              <Button size="small" disabled={current() < 0} onPress={() => { use("b"); }} data-diff-action="use-b">{t("diff.use", { label: label("b") })}</Button>
-            </Show>
-          </div>
           <div class={DIFF_BODY}>
             <div ref={setHost} class={DIFF_HOST} />
             <Show when={marks().length > 0}>
