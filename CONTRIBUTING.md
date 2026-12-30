@@ -69,6 +69,7 @@ Open every pull request against `dev`, the default branch. Betas (`0.2.0-beta.1`
 
 - the main check: how far behind the base (`origin/dev`) the branch is, and a conflict test (`git merge-tree`, the working tree untouched); a conflict fails, merge the base first;
 - the 500-line limit on changed files (`guards.rs` for Rust, eslint's `max-lines` for TypeScript): split the file, never raise the limit;
+- a `.rs` file or a `Cargo.toml` touched: every `.rs` file must be part of its crate (a `mod` line or a `Cargo.toml` target leads to it), since cargo skips the others in silence and their tests never run;
 - Rust touched: `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked` for `papote-guards` and each touched crate, then a check that `bindings/` did not change; a warning tells when an added line gates code on the OS (`cfg(windows)` and so on), which CI's other OS lints differently;
 - a plugin or package touched: its `typecheck`, `lint` and `test` scripts and its backend's `cargo fmt --check` (`packages/plugin` is rebuilt first);
 - `shell/` touched: `pnpm typecheck`, `pnpm lint` and `vitest run --changed <merge base>`; `tools/release/` touched: its tests; `scripts/` touched: their tests and eslint;

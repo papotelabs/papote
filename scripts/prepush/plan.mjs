@@ -1,6 +1,6 @@
 // The steps to run for a list of changed files: a pure function, so it is tested without a repository.
 // A step is either a command (`kind: "cmd"`, run in `cwd`, a posix path from the root, "" for it)
-// or one of the checks of steps.mjs (`main`, `guard`, `scan`, `cfg`, `bindings`, `gitleaks`,
+// or one of the checks of steps.mjs (`main`, `guard`, `orphans`, `scan`, `cfg`, `bindings`, `gitleaks`,
 // `coverage`, `duplication`, `sonar-scripts`, `tests-nearby`).
 import { isCoverageSource } from "./coverage.mjs";
 
@@ -145,6 +145,7 @@ export function buildPlan(changes, opts, env, mergeBase) {
   const steps = [inline("main", `merge check against ${opts.base}`, "main")];
   if (paths.length === 0) return steps;
   steps.push(inline("guard", "500-line limit", "guard"));
+  if (paths.some((p) => /(?:\.rs|(?:^|\/)Cargo\.toml)$/u.test(p))) steps.push(inline("rust-orphans", ".rs files no crate includes", "orphans"));
   steps.push(...rustSteps(paths, opts, env));
   steps.push(...unitSteps(paths, env));
   if (paths.some((p) => p.startsWith("shell/"))) {
