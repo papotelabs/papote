@@ -3,7 +3,7 @@
 // is labelled where it stands (`aria-labelledby` or `aria-label`, as a settings row does). The
 // caller owns the value: a choice calls back at once and the caller sets the prop back.
 
-import { For, Show, createEffect, splitProps, type JSX } from "solid-js";
+import { For, Show, createEffect, on, splitProps, type JSX } from "solid-js";
 import { rowsOf } from "../../plugins/components";
 import { CHOICE_BOX, CHOICE_GRID, DISABLED, FOCUS_INSET, TOUCH } from "./look";
 import { classes, cx, type Native } from "./native";
@@ -100,10 +100,17 @@ export interface TextFieldProps extends InputNative {
 export function TextField(props: TextFieldProps) {
   const [own, rest] = splitProps(props, ["label", "labelHidden", "placeholder", "value", "disabled", "type", "onInput", "onSubmit", "class", "onKeyDown", "search", "keyHint", "autoFocus", "focusRoot", "ref"]);
   const boxed = () => own.search === true || own.keyHint !== undefined;
+  let field: HTMLInputElement | undefined;
+  // `autoFocus` turned on on a field already drawn (a view's "focus the filter": false, then true):
+  // focused as when it was inserted, under the same rule.
+  createEffect(on(() => own.autoFocus === true, (now, before) => {
+    if (now && before === false && field?.isConnected === true) autoFocusField(field, own.focusRoot);
+  }));
   const input = () => (
     <input
       {...rest}
       ref={(el) => {
+        field = el;
         if (own.autoFocus === true) autoFocusField(el, own.focusRoot);
         if (typeof own.ref === "function") own.ref(el);
       }}

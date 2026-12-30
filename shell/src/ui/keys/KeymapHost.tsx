@@ -7,6 +7,9 @@ import { Show, createEffect, createMemo, onCleanup, onMount } from "solid-js";
 import { armChord, takeChord } from "../../editor/chords";
 import { pressBinding, sameKeys } from "../../keys/chord";
 import { blocksInText, resolveKey, scopeChain } from "../../keys/keymap";
+import { fallbackChain, forgetScope, noteScope, onNothing } from "../../keys/lastScope";
+import { isTextField } from "../../keys/typing";
+import { noteCommandKey } from "../lib/focusGate";
 import { onMac } from "../../plugins/keys";
 import { hostCommands } from "../../state/hostCommands";
 import { keyPlace, overrides, pluginRunnable, setKeyPlace } from "../../state/keymap";
@@ -17,17 +20,6 @@ import { SETTINGS_COMMAND, shellCommands } from "../../state/shellCommands";
 import { isTauri } from "../../state/external";
 import { GlobalKeyHost } from "./GlobalKeyHost";
 import { Palette } from "./Palette";
-
-/** Inputs that take no typing: keys pressed there are not typing either. */
-const NOT_TYPED = new Set(["button", "checkbox", "radio", "submit", "reset", "range", "color", "file", "image"]);
-
-/** Whether a key pressed in `el` is typing (a text field, a select, an editable element). */
-export function isTextField(el: Element | null): boolean {
-  if (!el) return false;
-  if (el instanceof HTMLInputElement) return !NOT_TYPED.has(el.type);
-  if (el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) return true;
-  return el instanceof HTMLElement && el.isContentEditable;
-}
 
 /** The key recorder of Settings › Keyboard shortcuts takes every key, the reserved ones too. */
 function recording(el: Element | null): boolean {
@@ -92,27 +84,39 @@ export function KeymapHost(props: { workspace: string | null }) {
       if (press === null) return;
       const list = keyPlace().commands;
       const defs = list.map((c) => c.def);
-      const inText = isTextField(target);
+      // A character key in read-only text (a diff, a read-only editor) types nothing: it is no typing.
+      const inText = isTextField(target, press);
       // Back and Forward never fire from a field, but the browser's own Back on their key must
       // not leave the page either; the field had its turn already (this listener bubbles).
       if (inText && blocksInText(defs, overrides(), press, mac)) e.preventDefault();
       const inPalette = target?.closest("[data-palette]") != null;
       if (!inPalette && modalOpen()) return;
-      const def = resolveKey(defs, overrides(), scopeChain(target), press, inText, mac);
+      // The focus on nothing (the focused element was redrawn away): a character key falls back to the last scope.
+      const chain = (onNothing(target) ? fallbackChain(press, window.location.pathname) : null) ?? scopeChain(target);
+      const def = resolveKey(defs, overrides(), chain, press, inText, mac);
       const found = def ? list.find((c) => c.def === def) : undefined;
       if (!found) return;
       e.preventDefault();
       // A held key runs its command once; its repeats are only kept from the browser.
       if (e.repeat) return;
+      // The person's own key ran this plugin's command: its views may move the focus a moment (focusGate.ts).
+      if (e.isTrusted && found.plugin !== undefined) noteCommandKey(found.plugin.id);
       const context = inPalette ? paletteContext() : here();
       if (inPalette) closePalette();
       void found.run(context, "key");
     };
+    // Capture: where the person focuses or presses, before a handler of the page stops it.
+    const note = (e: Event) => { noteScope(e.target, window.location.pathname); };
     window.addEventListener("keydown", reserved, true);
     document.addEventListener("keydown", command);
+    document.addEventListener("focusin", note, true);
+    document.addEventListener("pointerdown", note, true);
     onCleanup(() => {
       window.removeEventListener("keydown", reserved, true);
       document.removeEventListener("keydown", command);
+      document.removeEventListener("focusin", note, true);
+      document.removeEventListener("pointerdown", note, true);
+      forgetScope();
     });
   });
 

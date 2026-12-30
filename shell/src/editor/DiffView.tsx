@@ -295,7 +295,9 @@ export const DiffView: Part = (props) => {
 
   /**
    * Moves to the next or previous hunk. The person's key or button focuses its side; a view's
-   * `next-hunk`/`previous-hunk` (`fromView`) only as the focus rule allows (focusGate.ts).
+   * `next-hunk`/`previous-hunk` (`fromView`) only as the focus rule allows (focusGate.ts), and never
+   * when the view draws the controls itself (`controls: false`): its own button, or its showing
+   * a file's first change, leaves the focus where it is, so the view's single-key commands still work.
    */
   const step = (by: 1 | -1, fromView = false) => {
     const ed = editors();
@@ -304,7 +306,11 @@ export const DiffView: Part = (props) => {
     const at = current();
     const next = at < 0 ? edgeHunk(by, n) : (at + by + n) % n;
     setCurrent(next);
-    ed.show(next, fromView ? focusFromView : (side) => { side.focus(); });
+    ed.show(next, focusOf(fromView));
+  };
+  const focusOf = (fromView: boolean): ((side: EditorView) => void) => {
+    if (!fromView) return (side) => { side.focus(); };
+    return ownRows() ? focusFromView : () => undefined;
   };
   /** A click on a mark of the change map: that hunk becomes the current one and is shown. */
   const go = (index: number) => {
@@ -370,6 +376,8 @@ export const DiffView: Part = (props) => {
       data-wrap={wrap() ? "" : undefined}
       data-fill={fill() ? "" : undefined}
       data-mode={resolve() ? "resolve" : "view"}
+      // keys/typing.ts's TYPING_REGION: side a, read-only beside the side typed in, takes no single-key command.
+      data-key-typing={resolve() ? "" : undefined}
       data-phase={failure() ? "failed" : phase().kind}
       data-hunks={editors() ? count() : undefined}
     >
