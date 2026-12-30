@@ -3,8 +3,9 @@
 
 import { el, type Child, type ElementNode } from "@papote/plugin/view";
 import { plain } from "./answers.ts";
-import { graphOf, type Connections, type Link, type Svc } from "./model.ts";
+import { graphOf, type Connections, type Container, type Link, type Svc } from "./model.ts";
 import { linksTable, servicesTable } from "./rows.ts";
+import type { Strings } from "./strings.ts";
 
 /** What the graph shows and does: the open project, the focused service, a press and a right-click on a node. */
 export interface GraphOptions {
@@ -15,47 +16,78 @@ export interface GraphOptions {
 }
 
 /** The services as the `ui-graph` widget (the logic is graphOf, in model.ts); pressing a node focuses it. */
-export function graphView(services: Svc[], links: Link[], shared: Set<string>, o: GraphOptions): ElementNode {
+export function graphView(w: Strings, services: Svc[], links: Link[], shared: Set<string>, o: GraphOptions): ElementNode {
   const { nodes, edges } = graphOf(services, links, shared, o.focus);
   return el("ui-graph", {
-    label: `Services of ${plain(o.project ?? "the project")} and who calls whom`,
+    label: w.t("conn.graphLabel", { project: plain(o.project ?? w.t("conn.theProject")) }),
     nodes,
     edges,
-    groups: shared.size > 0 ? [{ id: "shared", label: "Shared" }] : [],
+    groups: shared.size > 0 ? [{ id: "shared", label: w.t("conn.shared") }] : [],
     selected: o.focus,
     focus: "neighbours",
     edgeLabels: "selected",
     legend: [
-      { label: "Seen by a scan", kind: "edge" },
-      { label: "Configured", kind: "edge", dashed: true },
+      { label: w.t("conn.legendSeen"), kind: "edge" },
+      { label: w.t("conn.legendConfigured"), kind: "edge", dashed: true },
     ],
-    empty: "No service.",
+    empty: w.t("conn.noService"),
   }, [], {
     select: (e) => { o.select(e.id); },
     contextmenu: (e) => { if (e.key !== undefined) o.contextmenu(e.key, { x: e.x, y: e.y }); },
   });
 }
 
+/** What the right-click menu of a graph node shows and does. */
+export interface NodeMenuOptions {
+  /** The containers that run the service. */
+  containers: readonly Container[];
+  focused: boolean;
+  busy: boolean;
+  /** Called before an action runs: the menu is no longer open. */
+  dismiss: () => void;
+  /** The menu was closed with no action: it goes away. */
+  close: () => void;
+  focus: () => void;
+  logs: (c: Container) => void;
+  start: (ids: string[]) => void;
+  stop: (ids: string[]) => void;
+}
+
+/** The menu of a node: the actions the Containers table offers for its container(s), and the focus. */
+export function nodeMenuOf(w: Strings, menu: { service: string; at: { x: number; y: number } }, o: NodeMenuOptions): ElementNode {
+  const first = o.containers[0];
+  const running = o.containers.filter((c) => c.state === "running").map((c) => c.id);
+  const stopped = o.containers.filter((c) => c.state !== "running").map((c) => c.id);
+  const act = (run: () => void) => () => { o.dismiss(); run(); };
+  const item = (label: string, select: () => void, more: Record<string, unknown> = {}) => el("ui-menu-item", { label, ...more }, [], { select });
+  const items: ElementNode[] = [item(o.focused ? w.t("menu.clearFocus") : w.t("menu.focus"), act(o.focus))];
+  if (first) items.push(item(w.t("action.logs"), act(() => o.logs(first)), { icon: "scroll-text", disabled: o.busy }));
+  if (stopped.length > 0) items.push(item(w.t("action.start"), act(() => o.start(stopped)), { icon: "play", disabled: o.busy }));
+  if (running.length > 0) items.push(item(w.t("action.stop"), act(() => o.stop(running)), { icon: "square", disabled: o.busy }));
+  if (!first) items.push(item(w.t("menu.noContainer"), o.close, { disabled: true }));
+  return el("ui-menu", { open: true, at: menu.at, label: w.t("menu.label", { name: plain(menu.service) }) }, items, { close: o.close });
+}
+
 /** The connections as Mermaid text, with a Copy button; `close` shuts the dialog. */
-export function mermaidDialog(text: string, close: () => void): ElementNode {
-  return el("ui-dialog", { open: true, title: "Connections as Mermaid" }, [
-    el("ui-text", { size: "small" }, ["Copy it with the button: a dashed arrow is configured, a solid one was seen by a scan."]),
-    el("ui-code-block", { label: "Mermaid", text, language: "mermaid", copyLabel: "Copy Mermaid", copiedLabel: "Copied" }),
-    el("ui-button", { emphasis: "low" }, ["Close"], { press: close }),
+export function mermaidDialog(w: Strings, text: string, close: () => void): ElementNode {
+  return el("ui-dialog", { open: true, title: w.t("mermaid.title") }, [
+    el("ui-text", { size: "small" }, [w.t("mermaid.text")]),
+    el("ui-code-block", { label: w.t("mermaid.label"), text, language: "mermaid", copyLabel: w.t("mermaid.copy"), copiedLabel: w.t("mermaid.copied") }),
+    el("ui-button", { emphasis: "low" }, [w.t("mermaid.close")], { press: close }),
   ], { close });
 }
 
 /** The table shape: the services, then who calls whom. */
-export function tableView(c: Extract<Connections, { state: "available" }>, shared: Set<string>): Child[] {
+export function tableView(w: Strings, c: Extract<Connections, { state: "available" }>, shared: Set<string>): Child[] {
   const callers = new Map<string, Set<string>>();
   for (const l of c.links) callers.set(l.to, (callers.get(l.to) ?? new Set()).add(l.from));
-  const out: Child[] = [el("ui-heading", { level: 3 }, ["Services"])];
+  const out: Child[] = [el("ui-heading", { level: 3 }, [w.t("conn.services")])];
   out.push(
-    servicesTable(c.services, (name) => (shared.has(name) ? (callers.get(name)?.size ?? 0) : null)),
-    el("ui-heading", { level: 3 }, ["Who calls whom"]),
+    servicesTable(w, c.services, (name) => (shared.has(name) ? (callers.get(name)?.size ?? 0) : null)),
+    el("ui-heading", { level: 3 }, [w.t("conn.callsWhom")]),
   );
-  if (c.links.length === 0) out.push(el("ui-empty", { title: "No link known", text: "Nothing in the compose configuration names another service. Run a scan while the app is in use to see the links it makes." }));
-  else out.push(linksTable(c.links));
-  out.push(el("ui-text", { size: "small" }, ["Only service names, ports and variable names are kept, never a value. A link nobody used during a scan is not seen."]));
+  if (c.links.length === 0) out.push(el("ui-empty", { title: w.t("conn.noLink"), text: w.t("conn.noLinkText") }));
+  else out.push(linksTable(w, c.links));
+  out.push(el("ui-text", { size: "small" }, [w.t("conn.kept")]));
   return out;
 }

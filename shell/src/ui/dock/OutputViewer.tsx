@@ -8,6 +8,7 @@ import { Match, Show, Switch, createSignal, onMount } from "solid-js";
 import { InvestigateError } from "../InvestigateButton";
 import { RpcFailure, codes } from "../../api/rpc";
 import { connection, messageOf } from "../../state/client";
+import { dmt } from "../../state/dockMenuStrings";
 import { OUTPUT_PAGE_LINES, commandLine, exitOf, neighbours, pageWords, type LineRange } from "../../state/command";
 import { Loader } from "../brand/Loader";
 import { EXIT_CHIP, OUT_BODY, OUT_FOOT, OUT_HEAD, OUT_TEXT } from "./commandLook";
@@ -70,7 +71,7 @@ export function OutputViewer(props: { conversation: string; output: string; argv
         </p>
         <Switch>
           <Match when={load().status === "loading"}>
-            <output class="flex items-center gap-2 text-xs text-muted"><Loader size={16} decorative /> Loading the output…</output>
+            <output class="flex items-center gap-2 text-xs text-muted"><Loader size={16} decorative /> {dmt("output.loading")}</output>
           </Match>
           <Match when={failed()}>
             {(m) => <><p class="text-xs text-bad-text" role="alert" data-output-error="">The output could not be read: {m()}</p><InvestigateError surface="conversation-panel" area="Output viewer" message={`The output could not be read: ${m()}`} /></>}

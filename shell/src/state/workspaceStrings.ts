@@ -57,6 +57,7 @@ const EN = {
   "switcher.home": "Home",
   "switcher.heading": "Workspaces",
   "switcher.loading": "Loading…",
+  "home.loading": "Loading your workspaces…",
   "switcher.none": "No workspace yet.",
   "scope.settings.lead": "in",
   "scope.settings.label": "in {name}. Show another workspace's settings",
