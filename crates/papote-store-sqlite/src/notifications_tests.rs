@@ -250,3 +250,90 @@ async fn dismissing_a_conversation_takes_its_read_and_unread_entries_only() {
     let again = DismissScope::Conversation(conversation);
     assert!(s.dismiss_notifications(&again).await.unwrap().is_empty());
 }
+
+/// 1 in `dev` (read), 2 in `ops`, 3 outside any, 4 in `dev`: the newest, raised after the
+/// person saw 3.
+async fn four_places() -> SqliteStore {
+    let s = store_with(&[
+        note(1, Some("dev"), 1),
+        note(2, Some("ops"), 2),
+        note(3, None, 3),
+        note(4, Some("dev"), 4),
+    ])
+    .await;
+    s.mark_notifications_read(&[note(1, None, 1).id])
+        .await
+        .unwrap();
+    s
+}
+
+fn through(n: u32, place: DismissPlace) -> DismissScope {
+    DismissScope::Through {
+        through: note(n, None, 0).id,
+        place,
+    }
+}
+
+fn ids(of: &[u32]) -> Vec<NotificationId> {
+    of.iter().map(|&n| note(n, None, 0).id).collect()
+}
+
+async fn left(s: &SqliteStore) -> Vec<NotificationId> {
+    let mut left: Vec<_> = (s.list_notifications(None, 10).await.unwrap())
+        .into_iter()
+        .map(|n| n.id)
+        .collect();
+    left.reverse();
+    left
+}
+
+#[tokio::test]
+async fn dismissing_through_an_entry_takes_every_older_one_and_no_newer() {
+    let s = four_places().await;
+    let gone = s
+        .dismiss_notifications(&through(3, DismissPlace::Everywhere))
+        .await
+        .unwrap();
+    assert_eq!(gone, ids(&[1, 2, 3]));
+    assert_eq!(left(&s).await, ids(&[4]));
+    assert_eq!(s.notification_counts().await.unwrap().unread, 1);
+}
+
+#[tokio::test]
+async fn dismissing_through_an_entry_keeps_to_one_workspace_or_to_none() {
+    let s = four_places().await;
+    let dev = DismissPlace::Workspace(WorkspaceSlug::parse("dev").unwrap());
+    let gone = s.dismiss_notifications(&through(3, dev)).await.unwrap();
+    assert_eq!(gone, ids(&[1]));
+    let outside = through(4, DismissPlace::OutsideWorkspaces);
+    assert_eq!(s.dismiss_notifications(&outside).await.unwrap(), ids(&[3]));
+    assert_eq!(left(&s).await, ids(&[2, 4]));
+}
+
+#[tokio::test]
+async fn dismissing_through_an_entry_already_gone_takes_the_older_ones() {
+    let s = four_places().await;
+    let two = DismissScope::Ids(ids(&[2]));
+    s.dismiss_notifications(&two).await.unwrap();
+    let gone = s
+        .dismiss_notifications(&through(2, DismissPlace::Everywhere))
+        .await
+        .unwrap();
+    assert_eq!(gone, ids(&[1]));
+    assert_eq!(left(&s).await, ids(&[3, 4]));
+}
+
+#[tokio::test]
+async fn dismissing_through_the_newest_clears_a_full_bell() {
+    let full: Vec<_> = (1..=500)
+        .map(|n| note(n, Some("dev"), i64::from(n)))
+        .collect();
+    let s = store_with(&full).await;
+    let gone = s
+        .dismiss_notifications(&through(500, DismissPlace::Everywhere))
+        .await
+        .unwrap();
+    assert_eq!(gone.len(), 500);
+    assert_eq!(gone.first(), Some(&full[0].id));
+    assert!(left(&s).await.is_empty());
+}

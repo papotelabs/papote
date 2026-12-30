@@ -14,6 +14,7 @@ import { createEffect, createRoot, createSignal, on, untrack } from "solid-js";
 import { appInFront, checkAppFront, followAppFront, onPersonInput } from "./appFront";
 import { createBell } from "./bell";
 import { desktopText, entryHref } from "./bellLinks";
+import { clearable, inClearScope, type ClearScope } from "./bellScope";
 import { connection, messageOf, workspaces } from "./client";
 import { checkDesktopPermission, onDesktopClick, requestAttention, showDesktop, withdrawDesktop } from "./desktopNotify";
 import { dndEnd, followPrefsAcrossWindows, notificationPrefs } from "./notificationPrefs";
@@ -113,6 +114,16 @@ export function openEntry(n: NotificationParams, href: string | null = entryHref
 export function dismissEntry(n: Pick<NotificationParams, "id">): void {
   void bell.dismiss([n.id]);
   toasts.dismissEntry(n.id);
+}
+
+/**
+ * Delete all, as the bell's workspace picker says: its entries leave the bell at once, their toasts
+ * too; the server's `notifications.dismissed` takes the rest out of the system's centre.
+ */
+export function deleteAll(scope: ClearScope): void {
+  if (!clearable(bell.state, scope)) return;
+  for (const e of bell.state.entries) if (inClearScope(scope, e)) toasts.dismissEntry(e.id);
+  void bell.dismissAll(scope);
 }
 
 /** Goes where an entry leads: its `show:` link, whose anchor is rung, or its route, kept in the workspace's panel. */
