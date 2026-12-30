@@ -6,6 +6,7 @@ import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import type { Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
+import { focusRing } from "./focusRing";
 
 const look = EditorView.theme({
   // It fills the widget's host below the find bar, and scrolls inside it (look.ts's CM_HOST).
@@ -65,5 +66,5 @@ const syntax = HighlightStyle.define([
   { tag: [tags.invalid], color: "var(--bad-text)" },
 ]);
 
-/** The theme and the syntax colours, as one extension. */
-export const editorTheme: Extension = [look, syntaxHighlighting(syntax)];
+/** The theme, the syntax colours and the focus ring's rule (focusRing.ts), as one extension. */
+export const editorTheme: Extension = [look, syntaxHighlighting(syntax), focusRing];

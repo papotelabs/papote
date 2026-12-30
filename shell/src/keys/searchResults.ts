@@ -81,9 +81,13 @@ export function readResult(raw: unknown, provider: string, plugin: string, defau
   };
 }
 
+/** The `secondary` rows taken on top of `limit` (Files' "Find in…" and "Search in all files"). */
+export const MAX_SECONDARY = 8;
+
 /**
- * A provider's answer for `seq`, at most `limit` results, ids unique (a repeated id is dropped);
- * null when it is not for `seq` or not an answer at all.
+ * A provider's answer for `seq`: at most `limit` results that are not `secondary` and
+ * `MAX_SECONDARY` that are (a provider adds those on top of the limit), ids unique (a repeated id
+ * is dropped); null when it is not for `seq` or not an answer at all.
  */
 export function readAnswer(
   raw: unknown,
@@ -94,10 +98,17 @@ export function readAnswer(
   if (!isRecord(raw) || raw.seq !== seq || !Array.isArray(raw.results)) return null;
   const seen = new Set<string>();
   const results: SearchResult[] = [];
-  for (const entry of raw.results) {
-    if (results.length >= limit) break;
+  let main = 0;
+  let secondary = 0;
+  // A provider lists its secondary rows after the others: read past the limit for them, not forever.
+  const walk = Math.max(0, limit) + MAX_SECONDARY + 64;
+  for (const entry of raw.results.slice(0, walk)) {
+    if (main >= limit && secondary >= MAX_SECONDARY) break;
     const r = readResult(entry, provider.key, provider.plugin, provider.title);
     if (r === null || seen.has(r.id)) continue;
+    if (r.secondary ? secondary >= MAX_SECONDARY : main >= limit) continue;
+    if (r.secondary) secondary += 1;
+    else main += 1;
     seen.add(r.id);
     results.push(r);
   }
@@ -105,38 +116,14 @@ export function readAnswer(
   return { provider: provider.key, results, more };
 }
 
-export interface ResultGroup {
-  /** `<provider key>\n<group>`. */
-  key: string;
-  title: string;
-  /** The provider's plugin name, shown beside the heading. */
-  plugin: string;
-  results: SearchResult[];
+/** How many results match in all: those listed that are not `secondary`, and `more`. */
+export function answerTotal(answer: ProviderAnswer): number {
+  return answer.results.filter((r) => !r.secondary).length + answer.more;
 }
 
-/**
- * The answers as groups: providers in the order given, each one's groups in the order of their
- * first result, results inside a group by score (higher first, ties as answered); at most
- * `total` results in all.
- */
-export function groupAnswers(answers: readonly ProviderAnswer[], total: number): ResultGroup[] {
-  const groups: ResultGroup[] = [];
-  let left = Math.max(0, total);
-  for (const answer of answers) {
-    const mine = new Map<string, ResultGroup>();
-    for (const r of answer.results) {
-      let g = mine.get(r.group);
-      if (!g) {
-        g = { key: `${answer.provider}\n${r.group}`, title: r.group, plugin: r.plugin, results: [] };
-        mine.set(r.group, g);
-      }
-      g.results.push(r);
-    }
-    for (const g of mine.values()) {
-      g.results = g.results.map((r, i) => ({ r, i })).sort((a, b) => b.r.score - a.r.score || a.i - b.i).map((x) => x.r).slice(0, left);
-      left -= g.results.length;
-      if (g.results.length > 0) groups.push(g);
-    }
-  }
-  return groups;
+/** `answer` with result `id`'s detail set (`search.update`); null when it has no such result. */
+export function withDetail(answer: ProviderAnswer, id: string, detail: string | null): ProviderAnswer | null {
+  if (!answer.results.some((r) => r.id === id)) return null;
+  return { ...answer, results: answer.results.map((r) => (r.id === id ? { ...r, detail } : r)) };
 }
+

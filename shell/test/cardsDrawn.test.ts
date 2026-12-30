@@ -166,6 +166,10 @@ describe("a question option's preview", () => {
     expect(preview?.textContent).toBe("# five\n**as typed**");
     expect(preview?.querySelector("h1, strong")).toBeNull();
     expect(preview?.closest("[data-value]")?.getAttribute("data-value")).toBe("5 seconds");
+    // A Tab stop so the keys scroll a wide sketch, named for what it is when the focus lands on it.
+    expect(preview?.getAttribute("tabindex")).toBe("0");
+    expect(preview?.getAttribute("role")).toBe("group");
+    expect(preview?.getAttribute("aria-label")).toBe("Preview of 5 seconds");
     radio(host, "5 seconds")?.click();
     expect(shown(host)).toBe(preview);
     radio(host, "15 seconds")?.click();

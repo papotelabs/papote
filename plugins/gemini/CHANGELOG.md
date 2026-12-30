@@ -6,11 +6,14 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-29
+
 ### Changed
 
 - `gemini` on the plugin's Blocked list is told apart from not granted: the tab and the panel say to press **Unblock**, then **Grant again**. The card for a CLI that is not set up, its words and links, is the one every CLI provider shares. A read that failed (the CLI, the sign-in, the status) shows a quiet line with **Retry** in its place instead of a red block, and a refusal of Papote's sandbox explains itself with no notification. Needs Papote 0.2.0-beta.1 or later.
 - The Gemini tab is hidden until **Show the tab** is on in the plugin's settings (off by default: the Dashboard panel shows the essentials). The panel no longer links to the tab.
 - The tab is laid out as the Claude and Codex tabs are: one **Refresh** in the header runs `gemini --version` again and reads everything again (**Look again** is gone), with one "Updated" time beside it instead of "Status read at", "Detected" and "asked every … minutes". Links and words name **Settings › Agents & models › Providers**. Each loading state names what is read.
+- Rebuilt for Papote 0.2.0.
 
 ### Fixed
 

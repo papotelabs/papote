@@ -301,35 +301,29 @@ fn a_view_that_may_not_see_a_page_is_refused() {
         &PageOwner::Person,
     );
     assert!(why.contains("does not act for the person"), "{why}");
-    let why = refused(
-        WatchFacts {
-            conversation: Some(Some(workspace("other"))),
+    let unknown = judge(
+        &conversation(),
+        &WatchFacts {
+            conversation: None,
             ..facts()
         },
-        &conversation(),
     );
-    assert!(why.contains("in workspace other"), "{why}");
-    let why = refused(
-        WatchFacts {
-            conversation: Some(None),
-            ..facts()
-        },
-        &conversation(),
-    );
-    assert!(why.contains("outside any workspace"), "{why}");
-    assert!(matches!(
-        judge(
-            &conversation(),
-            &WatchFacts {
-                conversation: None,
-                ..facts()
-            }
-        ),
+    assert_eq!(
+        unknown,
         Err(WatchRefusal::NotFound(
             NotFoundReason::UnknownConversation,
-            _
+            format!("conversation {CONV}")
         ))
-    ));
+    );
+    // Another workspace's conversation, or one outside any, is refused as one that does not
+    // exist: the answer never tells this workspace's view that it does.
+    for home in [Some(workspace("other")), None] {
+        let foreign = WatchFacts {
+            conversation: Some(home.clone()),
+            ..facts()
+        };
+        assert_eq!(judge(&conversation(), &foreign), unknown, "{home:?}");
+    }
     assert!(matches!(
         judge(
             &PageOwner::Person,

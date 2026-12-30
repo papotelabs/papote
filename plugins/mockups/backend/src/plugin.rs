@@ -163,7 +163,10 @@ pub fn resolve(store: &Store, params: &Value) -> Result<Value, StoreError> {
     Ok(json!({ "results": results }))
 }
 
-/// `search.palette { query, seq, limit }`: the mockups whose id holds every word of the query.
+/// `search.palette { query, seq, limit }`: the mockups whose id holds every word of the query. At
+/// most `limit` of them (1 to 100, 8 when not given), those whose name starts with the first word
+/// first; `more` counts the matching mockups left out, so `results` and `more` add up to every
+/// mockup that matches. A result's `detail` is the mockup's folder, then its kind, joined by ` · `.
 pub fn palette(store: &Store, params: &Value) -> Result<Value, StoreError> {
     let seq = params["seq"].clone();
     let query = params["query"].as_str().unwrap_or_default().to_lowercase();
@@ -172,18 +175,32 @@ pub fn palette(store: &Store, params: &Value) -> Result<Value, StoreError> {
         return Ok(json!({ "seq": seq, "results": [] }));
     }
     let limit = params["limit"].as_u64().map_or(8, |n| usize::try_from(n).unwrap_or(8)).clamp(1, 100);
-    let found: Vec<Mockup> = store.list()?.into_iter().filter(|m| words.iter().all(|w| m.id().to_lowercase().contains(w))).collect();
+    // The score ranks the Mockups' own results; it is not a measure other providers share.
+    let mut found: Vec<(f64, Mockup)> = store
+        .list()?
+        .into_iter()
+        .filter(|m| words.iter().all(|w| m.id().to_lowercase().contains(w)))
+        .map(|m| (if m.name.to_lowercase().starts_with(words[0]) { 0.9 } else { 0.7 }, m))
+        .collect();
+    // Stable: mockups of one score stay in the listing's order. The best are the ones kept.
+    found.sort_by(|a, b| b.0.total_cmp(&a.0));
     let results: Vec<Value> = found
         .iter()
         .take(limit)
-        .map(|m| {
-            let score = if m.name.to_lowercase().starts_with(words[0]) { 0.9 } else { 0.7 };
-            let mut result = json!({ "id": m.id(), "group": "Mockups", "title": m.name, "icon": ICON, "target": link_of(&m.id()), "score": score });
-            if !m.dir.is_empty() {
-                result["detail"] = json!(m.dir);
-            }
-            result
+        .map(|(score, m)| {
+            let kind = kind_label(m.kind);
+            let detail = if m.dir.is_empty() { kind.to_owned() } else { format!("{} · {kind}", m.dir) };
+            json!({ "id": m.id(), "group": "Mockups", "title": m.name, "detail": detail, "icon": ICON, "target": link_of(&m.id()), "score": score })
         })
         .collect();
     Ok(json!({ "seq": seq, "results": results, "more": found.len().saturating_sub(results.len()) }))
+}
+
+/// A kind as the tab names it (`kind.*` in `views/strings.ts`): keep the two in step.
+fn kind_label(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Ui => "Papote UI",
+        Kind::Wireframe => "Wireframe",
+        Kind::Html => "HTML",
+    }
 }

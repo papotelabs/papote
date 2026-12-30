@@ -120,9 +120,12 @@ impl OriginDesk {
     }
 
     /// Takes back what was lent to `conversation` once: **Allow once** lasts until the end of
-    /// the turn it was given in, no longer.
+    /// the turn it was given in, no longer. The hosts lent go, and the tabs shared for the turn
+    /// ([`super::TabAccess::end_turn`]); what was allowed until restart stays. Called at the end
+    /// of a top-level turn only: a nested run shares its caller's conversation and turn.
     pub fn end_turn(&self, conversation: &ConversationId) {
         self.lock().lent.remove(conversation);
+        self.tabs.end_turn(conversation);
     }
 
     /// Forgets what was lent to `conversation`: it was purged, and its id is never used again.

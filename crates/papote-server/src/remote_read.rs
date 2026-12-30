@@ -106,7 +106,7 @@ pub(crate) async fn installed_now(
     let Some(installed) = installed.cloned() else {
         return Ok(Default::default());
     };
-    let local = installed.local.clone();
+    let local = installed.local.now();
     let loaded = tokio::task::spawn_blocking(move || installed.store.load())
         .await
         .map_err(|e| RpcError::new(codes::INTERNAL, e.to_string()))?;
@@ -145,14 +145,23 @@ fn same_channel(index: Channel, followed: SourceChannel) -> bool {
 }
 
 fn listing_source(source: SavedSource, usable: bool, index: &SourceIndex) -> ListingSource {
+    let reviewed_ok = trusts_reviewed(&source);
     ListingSource {
         id: source.id,
         usable,
+        root_fingerprint: index.root_fingerprint.clone(),
         plugins: index
             .plugins
             .iter()
             .filter(|(_, p)| !p.versions.is_empty())
-            .map(|(id, p)| (id.clone(), p.versions.iter().map(listing_version).collect()))
+            .map(|(id, p)| {
+                let versions = p
+                    .versions
+                    .iter()
+                    .map(|v| listing_version(v, reviewed_ok))
+                    .collect();
+                (id.clone(), versions)
+            })
             .collect(),
         yanked: index
             .plugins
@@ -163,7 +172,21 @@ fn listing_source(source: SavedSource, usable: bool, index: &SourceIndex) -> Lis
     }
 }
 
-fn listing_version(v: &IndexedVersion) -> ListingVersion {
+/// Whether `source`'s `reviewed` flags may reach the listing: only the Papote catalogue's
+/// ([`SavedSource::is_catalogue`], the one built-in source of kind `PapoteCatalogue`). Its key
+/// is the one that signs a review. A company copy, a community registry, an offline export or
+/// a local folder shows `reviewed = false` whatever its signed metadata says: its root is
+/// the person's own choice, and it could claim "Reviewed by Papote" for anything.
+///
+/// The built-in offline export (`builtin`, signed by the same root) does **not** keep the mark:
+/// the code treats it as an `OfflineExport`, not as the catalogue, so it is false by default.
+pub(crate) fn trusts_reviewed(source: &SavedSource) -> bool {
+    source.is_catalogue()
+}
+
+/// One version as listed. `reviewed_ok` says the source may vouch for the "reviewed" mark
+/// ([`trusts_reviewed`]); without it the card's `reviewed` is always false.
+fn listing_version(v: &IndexedVersion, reviewed_ok: bool) -> ListingVersion {
     ListingVersion {
         version: v.version.clone(),
         papote: v.papote.clone(),
@@ -183,6 +206,7 @@ fn listing_version(v: &IndexedVersion) -> ListingVersion {
             // Re-checked: the index is a file on disk, not trusted either.
             mark: v.card.mark.clone().and_then(|m| mark::read(m).ok()),
             experimental: v.card.experimental,
+            reviewed: reviewed_ok && v.card.reviewed,
         },
         has_logo: v.logo.is_some(),
     }
@@ -220,14 +244,70 @@ mod tests {
             "colouring": "fig",
             "pieces": [{ "tone": "ink", "points": [[0.0, 0.0], [16.0, 0.0], [8.0, 8.0]] }]
         });
-        let card = listing_version(&indexed(Some(good))).card;
+        let card = listing_version(&indexed(Some(good)), true).card;
         let mark = card.mark.expect("a good mark is carried");
         assert_eq!(mark.pieces.len(), 1);
         assert_eq!(mark.pieces[0].points[2], [8.0, 8.0]);
 
         // An index edited on disk: re-checked here, never failing the listing.
         let bad = json!({ "colouring": "fig", "pieces": [] });
-        assert_eq!(listing_version(&indexed(Some(bad))).card.mark, None);
-        assert_eq!(listing_version(&indexed(None)).card.mark, None);
+        assert_eq!(listing_version(&indexed(Some(bad)), true).card.mark, None);
+        assert_eq!(listing_version(&indexed(None), true).card.mark, None);
+    }
+
+    #[test]
+    fn reviewed_is_kept_only_for_the_papote_catalogue() {
+        use papote_core::plugin::sources::{SourceId, SourceKind};
+        let mut v = indexed(None);
+        v.card.reviewed = true;
+        let source = |kind, id: &str| {
+            let mut s = SavedSource::catalogue();
+            s.kind = kind;
+            s.id = SourceId::parse(id).expect("a valid id");
+            s
+        };
+        let listed = |s: SavedSource| {
+            let mut index = index_with(v.clone());
+            index.channel = Channel::Stable;
+            let listing = listing_source(s, true, &index);
+            listing.plugins["wiki"][0].card.reviewed
+        };
+        assert!(listed(SavedSource::catalogue()), "the Papote catalogue");
+        for (kind, id) in [
+            (SourceKind::CompanyCopy, "acme"),
+            (SourceKind::CommunityRegistry, "registry"),
+            (SourceKind::OfflineExport, "builtin"),
+            (SourceKind::LocalFolder, "mine"),
+        ] {
+            assert!(!listed(source(kind, id)), "{kind:?} must not show reviewed");
+        }
+        assert!(!listing_version(&v, false).card.reviewed);
+        assert!(listing_version(&v, true).card.reviewed);
+        v.card.reviewed = false;
+        assert!(!listing_version(&v, true).card.reviewed);
+    }
+
+    #[test]
+    fn a_listing_carries_the_root_its_index_verified_against() {
+        let listing = listing_source(SavedSource::catalogue(), true, &index_with(indexed(None)));
+        assert_eq!(listing.root_fingerprint, "ab");
+    }
+
+    fn index_with(v: IndexedVersion) -> SourceIndex {
+        use papote_artifacts::client::index::{INDEX_FORMAT, IndexedPlugin};
+        SourceIndex {
+            format: INDEX_FORMAT,
+            checked: "2026-01-01T00:00:00Z".into(),
+            channel: Channel::Stable,
+            root_fingerprint: "ab".into(),
+            made_on: None,
+            plugins: BTreeMap::from([(
+                "wiki".to_string(),
+                IndexedPlugin {
+                    versions: vec![v],
+                    yanked: Vec::new(),
+                },
+            )]),
+        }
     }
 }

@@ -35,6 +35,7 @@ import { AgentAvatar } from "../brand/Avatar";
 import { Loader } from "../brand/Loader";
 import { CardView } from "../cards/CardView";
 import { Replaceable } from "../plugins/Replaceable";
+import { anchorToasts } from "../frame/toastAnchor";
 import { AgentChip } from "./AgentChip";
 import { RunAgent, RunBanner } from "./AutomatedRun";
 import { WorkingFolderChip } from "./WorkingFolderChip";
@@ -120,7 +121,7 @@ function unitKindOf(b: Message["blocks"][number], runningCall: string | null): U
 /** The header: ←, the agent's avatar (a blank tile while it loads), the title over the chip and meta line and the tags' line, then the buttons. */
 function Head(props: { title: string; agent?: string; workspace?: string | null; chip?: JSX.Element; meta?: JSX.Element; tags?: JSX.Element; children?: JSX.Element; onBack: () => void; ref?: (el: HTMLDivElement) => void }) {
   return (
-    <div class={L.CONVO_HEAD} ref={(el) => { props.ref?.(el); }} data-conversation-head="">
+    <div class={L.CONVO_HEAD} ref={(el) => { anchorToasts(el); props.ref?.(el); }} data-conversation-head="">
       <IconButton icon="arrow-left" label="Back to the list" class="back-btn" data-action="back-to-list" onPress={() => { props.onBack(); }} />
       <Show when={props.agent} fallback={<span class={L.FACE_PENDING} aria-hidden="true" />}>
         {(agent) => <AgentAvatar name={agent()} workspace={props.workspace} size={24} />}

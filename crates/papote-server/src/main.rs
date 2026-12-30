@@ -205,6 +205,10 @@ async fn run(raw: Vec<String>, boot: &BootOut) -> anyhow::Result<()> {
             }
         })?;
     boot.log("database open");
+    // The messages written before the search index existed are read into it beside the start,
+    // never in it: `conversation.search` finds titles at once and messages as they are read.
+    // A failure is tried again a few times before it waits for the next start.
+    tokio::spawn(papote_server::search_index::fill(store.clone()));
     // Before the providers: an Anthropic, OpenAI, Mistral or Mammouth key may be saved in it.
     boot.waiting("the secret store");
     let secrets = secret_store(&args.data_dir, boot).await?;
@@ -232,7 +236,15 @@ async fn run(raw: Vec<String>, boot: &BootOut) -> anyhow::Result<()> {
     let saved = sources.store.clone();
     let saved = tokio::task::spawn_blocking(move || saved.read()).await?;
     let saved = papote_server::local_sources::saved_folders(&saved.file);
-    let catalog = load_plugins(&args.plugin_dirs, &saved, installed.clone(), boot.clone()).await?;
+    let granted = papote_server::plugin_loading::granted_places(&store).await;
+    let catalog = load_plugins(
+        &args.plugin_dirs,
+        &saved,
+        installed.clone(),
+        granted,
+        boot.clone(),
+    )
+    .await?;
     // Their rows say when they were read: now, for all of them.
     let read_at = SystemClock.now();
     for dir in sources.command_line.iter().chain(&saved) {
@@ -248,7 +260,7 @@ async fn run(raw: Vec<String>, boot: &BootOut) -> anyhow::Result<()> {
     }
     stores.installed = Some(InstalledPlugins {
         store: installed,
-        local: catalog.local_ids(),
+        local: Default::default(),
         incoming,
     });
     stores.sources = Some(sources);

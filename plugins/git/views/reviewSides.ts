@@ -23,7 +23,9 @@ function side(s: ReviewSide, label: string, target: ReviewTarget | null, w: Word
  * commit by its short hash), or as the working folder.
  */
 export function reviewSides(w: Words, f: ReviewFile, target: ReviewTarget | null, commit = false): { a: DiffSide; b: DiffSide } {
-  const head = target?.source.kind === "branches" ? shortRef(target.source.head) : "";
+  const source = target?.source;
+  // A pull request's head is the commit fetched for it, whatever its base: named as the pull request.
+  const head = source?.kind === "branches" ? shortRef(source.head) : source?.kind === "pr" ? w.t("rv.diff.pull", { number: source.number }) : "";
   const a = side(f.a, w.t(commit ? "rv.diff.label.parent" : "rv.diff.label.base", { short: (f.a.commit ?? "").slice(0, 7) }), target, w);
   const b = side(f.b, f.b.ref === "worktree" ? w.t("rv.diff.label.worktree") : w.t("rv.diff.label.head", { ref: head }), target, w);
   return { a, b };

@@ -59,6 +59,7 @@ export function MarketplaceRemoteCard(props: {
         src={logoSrc()}
         icon={props.item.icon}
         mark={props.item.mark}
+        reviewed={props.remote.reviewed}
       >
         <SourceBadge source={props.remote.source} />
       </CardHead>

@@ -394,7 +394,7 @@ fn pruning_keeps_the_newest_and_every_active_run_and_drops_the_findings_of_the_r
 }
 
 #[test]
-fn creating_a_run_prunes_too() {
+fn creating_a_run_prunes_nothing_beginning_it_does() {
     let mut f = fixture();
     f.settings(json!({ "keepRuns": 2 }));
     let mut done = Vec::new();
@@ -403,7 +403,9 @@ fn creating_a_run_prunes_too() {
         f.tool("end_run", json!({ "runId": id, "state": "done" }));
         done.push(id);
     }
-    create(&mut f);
+    let pending = create(&mut f);
+    assert!(exists(&f, &done[0]) && exists(&f, &done[1]));
+    f.tool("begin_run", json!({ "runId": pending, "branch": "dev" }));
     assert!(!exists(&f, &done[0]));
     assert!(exists(&f, &done[1]));
 }

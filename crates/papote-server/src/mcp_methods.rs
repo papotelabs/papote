@@ -201,7 +201,11 @@ impl From<LinkError> for RpcError {
                 Some(local) => refused(McpRefusalData::NeedsConfirmation { local }),
                 None => refused(McpRefusalData::Failed),
             },
-            LinkError::Store(_) => RpcError::new(codes::INTERNAL, message),
+            // Saved, but not sure to survive a power cut: the store's own words, as
+            // `secrets.*` answers them.
+            LinkError::Store(_) | LinkError::NotDurable(_) => {
+                RpcError::new(codes::INTERNAL, message)
+            }
         }
     }
 }
@@ -377,5 +381,16 @@ mod tests {
         assert_eq!(failed.data, Some(json!({ "reason": "failed" })));
         let locked: RpcError = LinkError::SecretStoreLocked.into();
         assert_eq!(locked.data, Some(json!({ "reason": "locked" })));
+    }
+
+    #[test]
+    fn a_change_saved_but_unsure_answers_the_stores_words() {
+        let words = "the change was saved, but it may not survive a power cut";
+        let unsure: RpcError = LinkError::NotDurable(words.into()).into();
+        assert_eq!(
+            (unsure.code, unsure.message.as_str()),
+            (codes::INTERNAL, words)
+        );
+        assert_eq!(unsure.data, None, "no refusal: nothing was refused");
     }
 }

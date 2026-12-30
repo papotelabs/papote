@@ -6,6 +6,7 @@
 import type { Adds } from "@bindings/Adds";
 import type { HostCapability } from "@bindings/HostCapability";
 import type { PluginPermissions } from "@bindings/PluginPermissions";
+import type { Publisher } from "@bindings/Publisher";
 import type { Requirement } from "@bindings/Requirement";
 import { codes } from "../api/rpc";
 import { HOST_TITLE, HOST_WORDS, isHostCapability } from "./hostLines";
@@ -39,6 +40,17 @@ export function safeHttpsUrl(text: string | null | undefined): string | null {
  */
 export function safeWebUrl(text: string | null | undefined): string | null {
   return safeUrl(text, true);
+}
+
+/**
+ * The publisher a store page names: the signed one (RemoteFacts.signedPublisher) when there is
+ * one, else the manifest's; the manifest's address is kept only beside the manifest's own name,
+ * never under a signed name it did not give. Null when neither names one.
+ */
+export function shownPublisher(manifest: Publisher | undefined, signed: string | null): { name: string; url: string | null } | null {
+  const name = signed ?? manifest?.name ?? null;
+  if (name === null) return null;
+  return { name, url: manifest !== undefined && manifest.name === name ? safeHttpsUrl(manifest.url) : null };
 }
 
 /** Whether `href`, an address one of the two checks above gave, is not encrypted (`http:`). */

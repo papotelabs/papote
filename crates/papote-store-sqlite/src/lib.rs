@@ -20,6 +20,7 @@ mod key_bindings;
 mod levels;
 mod levels_migration;
 mod links;
+mod locked_rows_migration;
 mod notifications;
 mod plugin_rows;
 mod prepared_presets;
@@ -28,11 +29,13 @@ mod prompt_texts;
 mod provider_default;
 mod push;
 mod schema;
+mod search;
 mod setting_approvals;
 mod snapshot;
 mod upgrade;
 mod workspaces;
 
+pub use search::SearchIndexing;
 pub use upgrade::OpenError;
 
 use async_trait::async_trait;
@@ -57,6 +60,8 @@ use std::sync::{Arc, Mutex};
 #[derive(Clone)]
 pub struct SqliteStore {
     conn: Arc<Mutex<Connection>>,
+    /// A read-only connection for searches ([`search`]); `None` in memory.
+    reader: Option<Arc<Mutex<Connection>>>,
 }
 
 fn backend(e: impl std::fmt::Display) -> StoreError {
@@ -68,8 +73,13 @@ impl SqliteStore {
     /// data that needs migrating is snapshotted beside the file first and put back if a step
     /// fails; one newer than this build is refused ([`OpenError::NewerData`]).
     pub fn open(path: &Path) -> Result<Self, OpenError> {
-        let conn = upgrade::open_file(path, schema::MIGRATIONS, jiff::Timestamp::now())?;
-        Ok(Self::wrap(conn))
+        let mut conn = upgrade::open_file(path, schema::MIGRATIONS, jiff::Timestamp::now())?;
+        search::prepare(&mut conn)?;
+        let reader = search::reader(path);
+        Ok(Self {
+            reader,
+            ..Self::wrap(conn)
+        })
     }
 
     /// A database in memory, for tests.
@@ -79,12 +89,14 @@ impl SqliteStore {
 
     fn with(mut conn: Connection) -> Result<Self, StoreError> {
         schema::migrate(&mut conn)?;
+        search::prepare(&mut conn)?;
         Ok(Self::wrap(conn))
     }
 
     fn wrap(conn: Connection) -> Self {
         Self {
             conn: Arc::new(Mutex::new(conn)),
+            reader: None,
         }
     }
 
@@ -237,6 +249,15 @@ impl Store for SqliteStore {
                    (NOT json_valid(body) OR json_extract(body, '$.automation') IS NULL) \
                    ORDER BY id";
         self.all(sql).await
+    }
+
+    async fn search_conversations(
+        &self,
+        slug: &WorkspaceSlug,
+        query: &papote_core::conversation_search::SearchQuery,
+        limit: u32,
+    ) -> Result<papote_core::conversation_search::ConversationSearchAnswer, StoreError> {
+        self.search_rows(slug, query, limit).await
     }
 
     async fn messages(&self, id: &ConversationId) -> Result<Vec<Message>, StoreError> {

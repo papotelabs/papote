@@ -132,7 +132,7 @@ export function withRemote(found: readonly MarketItem[], listed: readonly Remote
   const byId = new Map(listed.map((r) => [r.id, r]));
   const out = found.map((item) => {
     const r = byId.get(item.id);
-    return r === undefined ? item : { ...item, icon: item.icon ?? r.icon, mark: item.mark ?? r.mark, remote: foundFacts(item.origin, r) };
+    return r === undefined ? item : { ...item, icon: item.icon ?? r.icon, mark: item.mark ?? r.mark, remote: foundFacts(item.origin, r, item.version) };
   });
   const have = new Set(found.map((i) => i.id));
   for (const r of listed) if (!have.has(r.id)) out.push(listedItem(r));
@@ -140,7 +140,7 @@ export function withRemote(found: readonly MarketItem[], listed: readonly Remote
 }
 
 /** A plugin only a source lists: not installed here, so not added anywhere. */
-function listedItem(r: RemotePlugin): MarketItem {
+export function listedItem(r: RemotePlugin): MarketItem {
   return {
     id: r.id,
     name: r.name?.trim() || r.id,

@@ -27,6 +27,7 @@ import { copyText } from "../lib/textMenu";
 import { activityRowEntries } from "./frameMenus";
 import { RIGHT_PANE } from "./Layout";
 import { Splitter } from "./PanelChrome";
+import { anchorToasts } from "./toastAnchor";
 import { Icon } from "../lib/Icon";
 import { EmptyState } from "../brand/EmptyState";
 import { et } from "../../state/emptyStrings";
@@ -135,7 +136,7 @@ export function ActivityPane(props: { slug: string; settings: WorkspaceSettings;
   return (
     <aside class={cx(DOCK, RIGHT_PANE)} id="pane-activity" aria-label="Activity" data-pane="activity">
       <Splitter />
-      <div class={DOCK_HEAD}>
+      <div class={DOCK_HEAD} ref={anchorToasts}>
         <h2>Activity</h2>
         <Show when={refused() > 0}>
           <span class={BADGE_BAD} data-activity-count="refused">{counted(refused(), moreOf("refused"))} refused</span>

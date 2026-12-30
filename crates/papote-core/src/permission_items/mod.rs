@@ -28,6 +28,8 @@ mod deny_tests;
 #[cfg(test)]
 mod level_tests;
 #[cfg(test)]
+mod locked_own_tests;
+#[cfg(test)]
 mod never_ask_tests;
 #[cfg(test)]
 mod pathext_tests;

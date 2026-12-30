@@ -96,6 +96,10 @@ ulid.workspace = true
 # A Web Push endpoint read and checked as the dial reads it (src/push/endpoint.rs); in the lock.
 url.workspace = true
 
+[build-dependencies]
+# VCRUNTIME linked statically (build.rs): the server starts without the Visual C++ Redistributable.
+static_vcruntime.workspace = true
+
 [dev-dependencies]
 papote-plugin-host.workspace = true
 # test-util: the front door's time limits (a body's deadline, a stalled write) are tested on

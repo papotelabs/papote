@@ -1,5 +1,6 @@
-//! The second half of a session on real shells: the busy check, the wait after a write, the
-//! holder and its viewers, the take-over and the share, the screen of a full-screen program.
+//! The second half of a session on real shells: the wait after a write, the holder and its
+//! viewers, the take-over and the share, the screen of a full-screen program. The busy check
+//! is `tests_busy.rs`'s.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)] // a failing unwrap is a failing test
 
@@ -24,49 +25,6 @@ fn agents_shell() -> NewSession {
         conversation: conversation(1),
     };
     new
-}
-
-/// Polls the busy check until `done` holds of it; gives the last answer.
-async fn busy_until(
-    session: &Session,
-    done: impl Fn(&[ForegroundProcess]) -> bool,
-) -> Vec<ForegroundProcess> {
-    let started = std::time::Instant::now();
-    loop {
-        let found = session.busy().await.unwrap();
-        if done(&found) || started.elapsed() > LIMIT {
-            return found;
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-}
-
-fn runs(found: &[ForegroundProcess], name: &str) -> bool {
-    found.iter().any(|p| {
-        p.name
-            .as_deref()
-            .is_some_and(|n| n.to_ascii_lowercase().starts_with(name))
-    })
-}
-
-#[tokio::test]
-async fn a_shell_is_busy_while_a_program_runs_in_front_and_idle_at_its_prompt() {
-    let sessions = sessions();
-    let session = create(&sessions, shell()).await;
-    wait_log(&session, 0, if cfg!(windows) { ">" } else { "$" }).await;
-    assert_eq!(session.busy().await.unwrap(), [], "at its prompt");
-    let (line, name): (&[u8], _) = if cfg!(windows) {
-        (b"ping -n 3 127.0.0.1\r", "ping")
-    } else {
-        (b"sleep 2\r", "sleep")
-    };
-    session.write(line).await.unwrap();
-    let found = busy_until(&session, |f| runs(f, name)).await;
-    assert!(runs(&found, name), "{found:?}");
-    let found = busy_until(&session, <[_]>::is_empty).await;
-    assert_eq!(found, [], "back at its prompt");
-    sessions.close_all(Close::Kill).await;
-    assert_eq!(session.busy().await.unwrap(), [], "an ended session");
 }
 
 #[tokio::test]

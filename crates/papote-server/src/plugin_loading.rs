@@ -1,34 +1,68 @@
 //! The plugins the binary loads at start: the local folders (`--plugins-dir`, else in a debug
 //! build the repository's `plugins/`), the saved local folder sources, then the plugins
 //! installed under the app data folder, a plugin of the local folders shadowing an installed
-//! one of its id, one of a saved source refused for it (wiki: Updates and distribution ›
-//! Installed plugins). Each is told to the boot screen and logged on stderr as it is read.
+//! one of its id. One of a saved source is refused for an installed id, unless the grants
+//! recorded were given to the folder's copy and none to the installed one: then the folder's
+//! is loaded, and the installed copy never runs under them ([`granted_places`]; wiki: Updates
+//! and distribution › Installed plugins). Each is told to the boot screen and logged on stderr
+//! as it is read.
 
 use crate::boot_out::BootOut;
+use papote_core::plugin::grant_place::GrantedPlaces;
+use papote_core::store::Store;
 use papote_plugin_host::{Catalog, InstalledStore, Loading};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
+/// The copies every workspace's grants were given to, by plugin id, read from `store` before
+/// the plugins are: of a saved folder's plugin and an installed one of the same id, the one
+/// loaded is the one granted ([`Catalog::load_sources`]). A workspace that cannot be read
+/// records nothing, which keeps the installed copy, as before places were recorded.
+pub async fn granted_places(store: &dyn Store) -> GrantedPlaces {
+    let mut places = GrantedPlaces::new();
+    let workspaces = match store.workspaces().await {
+        Ok(workspaces) => workspaces,
+        Err(e) => {
+            eprintln!("papote-server: plugins: the workspaces could not be read: {e}");
+            return places;
+        }
+    };
+    for workspace in workspaces {
+        match store.added_plugins(&workspace.slug).await {
+            Ok(added) => {
+                for grant in added {
+                    let id = grant.plugin.to_string();
+                    places.entry(id).or_default().extend(grant.place);
+                }
+            }
+            Err(e) => eprintln!(
+                "papote-server: plugins: the plugins of {} could not be read: {e}",
+                workspace.slug
+            ),
+        }
+    }
+    places
+}
+
 /// Reads the local plugin folders `given` (see [`plugin_dirs`]) and the enabled saved local
 /// folder sources `saved` after them (wiki: Updates and distribution › Local folders), then
-/// the plugins installed in `installed`, telling `boot` the count, then each plugin as it is
+/// the plugins installed in `installed`, of a saved folder's plugin and an installed one of
+/// the same id the one `granted` records, telling `boot` the count, then each plugin as it is
 /// read; the same goes to the log on stderr, with the warnings of the load. Fails only when
 /// the blocking task does.
 pub async fn load_plugins(
     given: &[PathBuf],
     saved: &[PathBuf],
     installed: Arc<InstalledStore>,
+    granted: GrantedPlaces,
     boot: BootOut,
 ) -> Result<Catalog, tokio::task::JoinError> {
     let (dirs, saved) = (plugin_dirs(given), saved.to_vec());
     let (catalog, warnings) = tokio::task::spawn_blocking(move || {
-        // A saved source's plugin never takes an installed plugin's id; a folder given (the
-        // dev loop's `plugins/`) shadows it.
-        Catalog::load_sources(
-            &dirs,
-            &saved,
-            Some(&installed),
-            &mut |loading| match loading {
+        // A saved source's plugin takes an installed plugin's id only when it was granted and
+        // that one was not; a folder given (the dev loop's `plugins/`) shadows it.
+        Catalog::load_sources(&dirs, &saved, Some(&installed), &granted, &mut |loading| {
+            match loading {
                 Loading::Found { total } => {
                     boot.log(format_args!("{total} to load"));
                     boot.progress(0, total);
@@ -59,8 +93,8 @@ pub async fn load_plugins(
                     boot.log(&line);
                     boot.progress(done, total);
                 }
-            },
-        )
+            }
+        })
     })
     .await?;
     for w in warnings {

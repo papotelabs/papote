@@ -23,6 +23,7 @@ import { IF_ERR, IF_ERR_ICON, IF_FROM, IS_DL, IS_FP } from "./installLook";
 import { InstallFromLink } from "./InstallFromLink";
 import { BADGE_ACCENT, BADGE_CUSTOM } from "./marketLook";
 import { PluginLogo } from "./PluginLogo";
+import { ReviewedMark } from "./ReviewedMark";
 import { SourceBadge } from "./SourceBadge";
 import { mp } from "./storeStrings";
 import { RichText } from "./WithPart";
@@ -34,6 +35,10 @@ const nameOf = (id: string) => sourceName(id, sourcesState.sources);
 export interface HeroFacts {
   plugin: string;
   name: string;
+  /**
+   * The publisher this source's signed record names: the listing's while downloading, the plan's
+   * once checked (never the package's plugin.json). Null once checked: "Publisher not verified".
+   */
   publisher: string | null;
   category: string | null;
   version: string | null;
@@ -46,11 +51,15 @@ export interface HeroFacts {
   icon?: string;
   /** The manifest's `mark` once the package is read; none from a listing. */
   mark?: PluginMark;
+  /** This source's signed record says Papote's team reviewed this version: the "Reviewed by Papote" mark. */
+  reviewed?: boolean;
 }
 
 export function SourceHero(props: {
   facts: HeroFacts;
   source: string;
+  /** The source's name as the plan gives it (PlanSource.name), the confirmation's; else the saved list's. */
+  sourceName?: string;
   /** The button and the state line. */
   children: JSX.Element;
   /** The package is here and checked. */
@@ -68,7 +77,13 @@ export function SourceHero(props: {
       <div class={MP_ID}>
         <h1 id="mp-name" class={MP_NAME}>{props.facts.name}</h1>
         <span class={MP_BY}>
-          <Show when={props.facts.publisher}>{(p) => <>{mp("by", { publisher: p() })} </>}</Show>
+          <Show
+            when={props.facts.publisher}
+            fallback={<Show when={props.checked}><span data-part="publisher">{six("publisher.unverified", { source: props.sourceName ?? nameOf(props.source) })}</span>{" "}</Show>}
+          >
+            {(p) => <>{mp("by", { publisher: p() })} </>}
+          </Show>
+          <Show when={props.facts.reviewed === true}><ReviewedMark /> </Show>
           <SourceBadge source={props.source} />
         </span>
         <div class={MP_FACTS}>

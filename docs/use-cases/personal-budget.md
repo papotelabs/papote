@@ -36,7 +36,7 @@ These names are examples. The Assistant builds the parts you asked for and leave
 
 ## What runs on its own
 
-A timer in the plugin's backend watches an `inbox/` folder. When you save a new statement there, it imports it. When a category passes 80% of its limit, you get a notification in Papote's bell. Papote has no scheduler of its own, so the timer runs while Papote is open.
+A timer in the plugin's backend watches an `inbox/` folder. When you save a new statement there, it imports it. When a category passes 80% of its limit, you get a notification in Papote's bell. The timer runs only while Papote is open and, after you restart Papote, only once you use this workspace again.
 
 ## Agents and outside services
 

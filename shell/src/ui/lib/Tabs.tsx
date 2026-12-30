@@ -12,13 +12,14 @@
 // tab gives up less. Fuller still, the strip scrolls sideways (a vertical wheel too), the edge(s) with more tabs
 // faded (stripScroll.ts, as the top bar's strip): the current tab, and a tab the arrows focus, is
 // brought clear of the fade when the strip is first drawn and when another tab becomes the current
-// one, by the strip's own scroll. The box (`.ui-tabs`) holds the line and the background, whole
-// while the list in it (`role="tablist"`, tabs only) fades; with `onAdd`, on any look, a "+" button
-// stands in the box after the list, so a full strip never scrolls it away.
+// one, by the strip's own scroll; a current tab whole in view that grows (its unsaved dot, say) is
+// kept whole in view. The box (`.ui-tabs`) holds the line and the background, whole while the list
+// in it (`role="tablist"`, tabs only) fades; with `onAdd`, on any look, a "+" button stands in the
+// box after the list, so a full strip never scrolls it away.
 
 import type { TabMark } from "@papote/plugin";
-import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show, splitProps } from "solid-js";
-import { reveal, STRIP_FADE, watchStrip, type MoreSide } from "./stripScroll";
+import { createComputed, createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show, splitProps } from "solid-js";
+import { clearOf, reveal, STRIP_FADE, watchStrip, type MoreSide } from "./stripScroll";
 import type { RenameEnd } from "./renameEnd";
 import { TabRename } from "./TabRename";
 import { tabText, tabTitle } from "./tabStrings";
@@ -221,10 +222,38 @@ export function Tabs(props: TabsProps) {
     if (active === null || active === document.body || strip?.contains(active) === true) tabButton(key)?.focus();
   });
   // The current tab comes into view when the strip is first drawn and when another tab becomes the
-  // current one: the strip's own scroll, just enough to clear the fade, never the page's. No other
-  // update scrolls it, so the person's own scroll of the strip is kept.
+  // current one: the strip's own scroll, just enough to clear the fade, never the page's. When the
+  // current tab grows (its dot, lock, label or mark) it is kept so, but only if it was whole in view
+  // before. No other update scrolls it, so the person's own scroll of the strip is kept.
   const currentKey = createMemo(() => own.tabs.find((t) => t.current === true)?.key);
-  createEffect(on(currentKey, () => { show(strip?.querySelector<HTMLElement>("[data-key][data-current]")); }));
+  /** What sets the current tab's width; a string, so an equal one redrawn wakes nothing. */
+  const currentLook = createMemo(() => {
+    const t = own.tabs.find((c) => c.current === true);
+    return t ? JSON.stringify([t.label, t.icon, t.dot, t.lock, t.mark?.icon, t.mark?.text, t.closable, t.menu, t.editing]) : "";
+  });
+  /** The strip's box and the current tab's, as drawn now; null when `key`'s tab is not drawn as current. */
+  const boxes = (key: string | undefined) => {
+    const tab = strip?.querySelector<HTMLElement>("[data-key][data-current]");
+    if (!strip || !tab || tab.dataset.key !== key) return null;
+    return { tab, clear: clearOf(strip, tab), s: strip.getBoundingClientRect(), t: tab.getBoundingClientRect() };
+  };
+  /** The current tab before this change, measured then: other tabs and the window change its width too. */
+  let before: ReturnType<typeof boxes> = null;
+  // A computed runs before the strip is drawn anew, the effect after.
+  createComputed(on([currentKey, currentLook], ([key]) => { before = boxes(key); }));
+  createEffect(on([currentKey, currentLook], ([key]) => {
+    const now = boxes(key);
+    if (!strip || !now) return;
+    if (before) {
+      // The same tab changed: it was whole in view, give or take a pixel (the strip's scroll is whole
+      // pixels, a tab's box is not), and its end side moved past where it is clear of the fade.
+      if (before.t.left < before.s.left - 1 || before.t.right > before.s.right + 1) return;
+      const rtl = getComputedStyle(strip).direction === "rtl";
+      const moved = rtl ? now.t.left < before.t.left : now.t.right > before.t.right;
+      if (!moved || (rtl ? now.t.left >= now.s.left + now.clear : now.t.right <= now.s.right - now.clear)) return;
+    }
+    show(now.tab);
+  }));
   const addName = () => own.addLabel || tabText("add");
   /** A rename ended: by Enter or Escape, focus goes back to the tab, drawn again by then. */
   const renamed = (tab: TabItem, end: RenameEnd, byKey: boolean) => {

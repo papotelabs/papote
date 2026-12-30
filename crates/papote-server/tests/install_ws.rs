@@ -14,9 +14,11 @@ use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-/// A plugin folder `notes` `version` under `dir`, asking for `network`.
+/// The plugin folder `notes` under `dir`, written at `version`, asking for `network`: each
+/// version is written into the same folder, so an update comes from the place the first was
+/// installed from, and the grants given to that copy carry over.
 fn folder(dir: &Path, version: &str, network: &[&str]) -> PathBuf {
-    let path = dir.join(format!("notes-{version}"));
+    let path = dir.join("notes");
     std::fs::create_dir_all(&path).unwrap();
     let m = json!({ "id": "notes", "name": "Notes", "version": version, "api": 1,
         "description": "Jot things down", "permissions": { "network": network } });
@@ -63,7 +65,7 @@ async fn a_folder_is_installed_updated_undone_and_uninstalled_without_a_restart(
         papote_server::Stores::sqlite(Arc::new(SqliteStore::open_in_memory().unwrap()));
     stores.installed = Some(InstalledPlugins {
         store,
-        local: catalog.local_ids(),
+        local: Default::default(),
         incoming: Arc::new(Incoming::new(&data)),
     });
     let server = start_stores_bare(stores, catalog).await;
@@ -152,7 +154,14 @@ async fn a_folder_is_installed_updated_undone_and_uninstalled_without_a_restart(
     assert_eq!(undone["result"]["version"], "1.0.0", "{undone}");
     assert_eq!(undone["result"]["kind"], Value::Null);
     let sub = c.resub("workspace/default/plugins").await;
-    assert_eq!(sub["snapshot"]["plugins"]["notes"]["version"], "1.0.0");
+    let view = &sub["snapshot"]["plugins"]["notes"];
+    assert_eq!(view["version"], "1.0.0");
+    // Updated and undone from the place it was installed from: never held back.
+    assert!(
+        view["error"].is_null() && view["state"] != "failed",
+        "{view}"
+    );
+    assert_eq!(updated["heldBack"], json!([]), "{updated}");
 
     // Removed from the workspace, then from disk.
     let removed = c
@@ -224,7 +233,7 @@ async fn an_uninstall_waits_for_the_install_under_way_to_be_in_force() {
         papote_server::Stores::sqlite(Arc::new(SqliteStore::open_in_memory().unwrap()));
     stores.installed = Some(InstalledPlugins {
         store,
-        local: catalog.local_ids(),
+        local: Default::default(),
         incoming: Arc::new(Incoming::new(&data)),
     });
     let server = start_stores_bare(stores, catalog).await;

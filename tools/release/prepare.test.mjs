@@ -30,6 +30,8 @@ function git(dir, args) {
 }
 
 const hasGit = spawnSync("git", ["--version"]).status === 0;
+/** No plugin version used elsewhere (versions.test.mjs covers the others). */
+const NONE = new Map();
 
 /** @param {string} root @param {Record<string, string>} files */
 function write(root, files) {
@@ -215,25 +217,25 @@ test("prepare bumps Papote and its plugins, runs cargo everywhere, and lists the
     git(root, ["add", "-A"]);
     git(root, ["commit", "-q", "-m", "Beta changes"]);
     const ids = ["alpha", "beta"];
-    assert.throws(() => plan(root, "0.1.12", "2026-12-20", ids), /not above the current version 0\.1\.12/);
-    assert.throws(() => plan(root, "0.2", "2026-12-20", ids), /not x\.y\.z/);
+    assert.throws(() => plan(root, "0.1.12", "2026-12-20", ids, NONE), /not above the current version 0\.1\.12/);
+    assert.throws(() => plan(root, "0.2", "2026-12-20", ids, NONE), /not x\.y\.z/);
 
     /** @type {string[]} */
     const lines = [];
     /** @type {string[]} */
     const calls = [];
-    const dry = prepare({ root, version: "0.1.13", date: "2026-12-20", ids, since: built, dryRun: true, cargo: fakeCargo(root, calls), log: (l) => lines.push(l) });
+    const dry = prepare({ root, version: "0.1.13", date: "2026-12-20", ids, used: NONE, since: built, dryRun: true, cargo: fakeCargo(root, calls), log: (l) => lines.push(l) });
     assert.equal(git(root, ["status", "--porcelain"]), "", "a dry run writes nothing");
     assert.deepEqual(calls, []);
     assert.deepEqual(dry.lockDirs, ["plugins/alpha/backend", "plugins/demo/backend"]);
     assert.ok(lines.some((l) => l.includes("Alpha 0.2.10 and Beta 1.0.1")), lines.join("\n"));
 
     fs.writeFileSync(path.join(root, "stray.txt"), "x");
-    assert.throws(() => prepare({ root, version: "0.1.13", date: "2026-12-20", ids, cargo: fakeCargo(root, calls), log: () => {} }), /uncommitted changes or untracked files \(stray\.txt\)/);
+    assert.throws(() => prepare({ root, version: "0.1.13", date: "2026-12-20", ids, used: NONE, cargo: fakeCargo(root, calls), log: () => {} }), /uncommitted changes or untracked files \(stray\.txt\)/);
     fs.rmSync(path.join(root, "stray.txt"));
 
     lines.length = 0;
-    const done = prepare({ root, version: "0.1.13", date: "2026-12-20", ids, since: built, cargo: fakeCargo(root, calls), log: (l) => lines.push(l) });
+    const done = prepare({ root, version: "0.1.13", date: "2026-12-20", ids, used: NONE, since: built, cargo: fakeCargo(root, calls), log: (l) => lines.push(l) });
     assert.deepEqual(calls, [".", "plugins/alpha/backend", "plugins/demo/backend"]);
     assert.match(read(root, "Cargo.toml"), /\[workspace\.package\]\nversion = "0\.1\.13"/);
     assert.match(read(root, "Cargo.lock"), /papote-plugin-sdk"\nversion = "0\.1\.13"/);
@@ -270,7 +272,7 @@ test("commit makes the release commit, then the plugins' one, and refuses stray 
   inTemp((root) => {
     fixture(root);
     assert.throws(() => commit(root), /nothing prepared/);
-    prepare({ root, version: "0.1.13", date: "2026-12-20", ids: ["alpha", "beta"], cargo: fakeCargo(root, []), log: () => {} });
+    prepare({ root, version: "0.1.13", date: "2026-12-20", ids: ["alpha", "beta"], used: NONE, cargo: fakeCargo(root, []), log: () => {} });
     write(root, { "shell/x.ts": "\n" });
     assert.throws(() => commit(root), /changes outside the release's files: shell\/x\.ts/);
     fs.rmSync(path.join(root, "shell"), { recursive: true });
@@ -286,14 +288,14 @@ test("a beta version is accepted above the current one, and 0.2.0-beta.1 is belo
   inTemp((root) => {
     fixture(root);
     const ids = ["alpha", "beta"];
-    const p = plan(root, "0.2.0-beta.1", "2026-12-20", ids);
+    const p = plan(root, "0.2.0-beta.1", "2026-12-20", ids, NONE);
     assert.equal(p.version, "0.2.0-beta.1");
     assert.match(String(p.files.get("Cargo.toml")), /\[workspace\.package\]\nversion = "0\.2\.0-beta\.1"/);
     assert.equal(p.files.get("plugins/alpha/plugin.json") !== undefined && JSON.parse(String(p.files.get("plugins/alpha/plugin.json"))).releaseNotes, "Rebuilt for Papote 0.2.0-beta.1.");
-    assert.throws(() => plan(root, "0.1.11-beta.1", "2026-12-20", ids), /not above the current version 0\.1\.12/);
-    assert.throws(() => plan(root, "0.2.0-rc.1", "2026-12-20", ids), /not x\.y\.z or x\.y\.z-beta\.N/);
-    assert.throws(() => plan(root, "0.2.0-beta.0", "2026-12-20", ids), /not x\.y\.z or x\.y\.z-beta\.N/);
-    assert.throws(() => plan(root, "0.2.0+build", "2026-12-20", ids), /not x\.y\.z or x\.y\.z-beta\.N/);
+    assert.throws(() => plan(root, "0.1.11-beta.1", "2026-12-20", ids, NONE), /not above the current version 0\.1\.12/);
+    assert.throws(() => plan(root, "0.2.0-rc.1", "2026-12-20", ids, NONE), /not x\.y\.z or x\.y\.z-beta\.N/);
+    assert.throws(() => plan(root, "0.2.0-beta.0", "2026-12-20", ids, NONE), /not x\.y\.z or x\.y\.z-beta\.N/);
+    assert.throws(() => plan(root, "0.2.0+build", "2026-12-20", ids, NONE), /not x\.y\.z or x\.y\.z-beta\.N/);
   }));
 
 test("a beta bumps plugins and lockfiles, touches no CHANGELOG.md, and says so", { skip: !hasGit && "needs git" }, () =>
@@ -303,7 +305,7 @@ test("a beta bumps plugins and lockfiles, touches no CHANGELOG.md, and says so",
     const lines = [];
     /** @type {string[]} */
     const calls = [];
-    const done = prepare({ root, version: "0.2.0-beta.1", date: "2026-12-20", ids: ["alpha", "beta"], since: built, cargo: fakeCargo(root, calls), log: (l) => lines.push(l), branch: "dev" });
+    const done = prepare({ root, version: "0.2.0-beta.1", date: "2026-12-20", ids: ["alpha", "beta"], used: NONE, since: built, cargo: fakeCargo(root, calls), log: (l) => lines.push(l), branch: "dev" });
     assert.deepEqual(calls, [".", "plugins/alpha/backend", "plugins/demo/backend"]);
     assert.ok(!done.files.has("CHANGELOG.md") && !done.files.has("plugins/alpha/CHANGELOG.md") && !done.files.has("plugins/beta/CHANGELOG.md"));
     assert.equal(read(root, "CHANGELOG.md"), CHANGELOG, "Papote's changelog is left as it is");
@@ -327,7 +329,7 @@ test("a beta refuses a changed CHANGELOG.md at commit, and warns off dev", { ski
     fixture(root);
     /** @type {string[]} */
     const lines = [];
-    prepare({ root, version: "0.2.0-beta.1", date: "2026-12-20", ids: ["alpha", "beta"], cargo: fakeCargo(root, []), log: (l) => lines.push(l) });
+    prepare({ root, version: "0.2.0-beta.1", date: "2026-12-20", ids: ["alpha", "beta"], used: NONE, cargo: fakeCargo(root, []), log: (l) => lines.push(l) });
     assert.ok(lines.some((l) => /^warning: the checkout is on main, but a beta is prepared on dev/.test(l)), lines.join("\n"));
     write(root, { "CHANGELOG.md": `${CHANGELOG}\r\n- Edit.\r\n` });
     assert.throws(() => commit(root), /changes outside the release's files: CHANGELOG\.md/);

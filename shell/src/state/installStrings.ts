@@ -50,8 +50,22 @@ export function problemText(problem: InstallProblem): string {
     }
     case "breaks-dependent":
       return `${refName(problem.plugin)} requires it at ${problem.range}, which this version does not meet.`;
+    case "local-copy":
+      // "Try again", not "install it": the same words refuse an Undo.
+      return `The local folder ${problem.folder} already provides it. Turn off or remove that local folder source, then try again.`;
   }
   return "It cannot be installed.";
+}
+
+/**
+ * An Undo refused: "would break other plugins" leads only the problems that do; a local folder
+ * holding the id follows them, or has its own lead when it is the only reason.
+ */
+function undoRefusalText(name: string, version: string, problems: readonly InstallProblem[]): string {
+  const breaks = problems.filter((p) => p.kind !== "local-copy");
+  const local = problems.filter((p) => p.kind === "local-copy");
+  const lead = breaks.length > 0 || local.length === 0 ? `Going back to ${name} ${version} would break other plugins:` : `${name} cannot go back to ${version}:`;
+  return [lead, ...breaks.map(problemText), ...local.map(problemText)].join(" ").trim();
 }
 
 const UNSAFE_WORDS: Record<UnsafeEntry, string> = {
@@ -119,7 +133,7 @@ export function refusalText(refusal: InstallRefusalData, ctx: RefusalContext): s
     case "no-previous":
       return `There is no earlier version of ${ctx.nameOf(refusal.plugin)} to go back to.`;
     case "undo-breaks":
-      return `Going back to ${ctx.nameOf(refusal.plugin)} ${refusal.version} would break other plugins: ${refusal.problems.map(problemText).join(" ")}`.trim();
+      return undoRefusalText(ctx.nameOf(refusal.plugin), refusal.version, refusal.problems);
     case "in-use":
       return `${ctx.nameOf(refusal.plugin)} is still added to ${listWords(refusal.workspaces.map(ctx.workspaceName))}. Remove it there first.`;
     case "source-off":
@@ -184,6 +198,53 @@ export function installedText(name: string, version: string, kind: InstallKind |
     case null:
       return `${name} is back to ${version}.`;
   }
+}
+
+/**
+ * The workspaces an answer's `heldBack` names, each once: read as untrusted, since the shell does
+ * not check answers at runtime and an older server leaves the field out.
+ */
+function heldBackSlugs(heldBack: unknown): string[] {
+  if (!Array.isArray(heldBack)) return [];
+  const slugs = heldBack.flatMap((h: unknown) => {
+    const workspace: unknown = typeof h === "object" && h !== null ? (h as { workspace?: unknown }).workspace : undefined;
+    return typeof workspace === "string" && workspace !== "" ? [workspace] : [];
+  });
+  return [...new Set(slugs)];
+}
+
+/**
+ * The sentence after an install, an update, an Undo or a Reload that says where the plugin does
+ * not run now (`heldBack`: its grant there went to another copy, or it gained a backend); "" when
+ * it runs everywhere it is added. `plugins`: the names it is about, "It" when none.
+ */
+export function heldBackText(heldBack: unknown, workspaceName: (slug: string) => string, plugins: readonly string[] = []): string {
+  const slugs = heldBackSlugs(heldBack);
+  if (slugs.length === 0) return "";
+  const where = listWords(slugs.map(workspaceName));
+  return plugins.length > 1
+    ? `${listWords(plugins)} do not run in ${where} until they are removed there and added again: their pages say why.`
+    : `${plugins[0] ?? "It"} does not run in ${where} until it is removed there and added again: its page says why.`;
+}
+
+/** Several plugins' held-back sentences (Update all, a source's Reload): one a group held back in the same workspaces. */
+export function heldBackOfMany(results: readonly { name: string; heldBack?: unknown }[], workspaceName: (slug: string) => string): string {
+  const groups = new Map<string, { heldBack: string[]; names: string[] }>();
+  for (const r of results) {
+    const slugs = heldBackSlugs(r.heldBack);
+    if (slugs.length === 0) continue;
+    const key = slugs.join("\n");
+    const group = groups.get(key) ?? { heldBack: slugs, names: [] };
+    group.names.push(r.name);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map((g) => heldBackText(g.heldBack.map((workspace) => ({ workspace })), workspaceName, g.names)).join(" ");
+}
+
+/** `text` followed by `more` as its own sentence; `text` alone when `more` is empty. */
+export function withSentence(text: string, more: string): string {
+  if (more === "") return text;
+  return /[.!?…]$/.test(text) ? `${text} ${more}` : `${text}. ${more}`;
 }
 
 /** The origin as a short line: "From a file", "Recovered", or the source. */

@@ -204,27 +204,37 @@ impl Engine {
     }
 
     /// Applies the plan's steps in order, a level's to `scope`. A step that is refused ends the
-    /// call with an error that says what was changed before it: that stays changed. `asked`:
-    /// the person confirmed it on the card (else the conversation never asks).
+    /// call with an error that says what was changed before it: that stays changed. A step
+    /// applied but not yet sure to survive a power cut counts as changed, its doubt added to
+    /// the result. `asked`: the person confirmed it on the card (else the conversation never
+    /// asks).
     async fn apply_security_settings(
         &self,
         scope: &LevelScope,
         plan: &Plan,
         asked: bool,
     ) -> ToolStep {
+        let mut doubts = String::new();
         for (at, step) in plan.steps.iter().enumerate() {
-            if let Err(e) = self.apply_security_step(scope, &step.op).await {
-                return failed(card::failed_text(plan, at, &e));
+            match self.apply_security_step(scope, &step.op).await {
+                Ok(None) => {}
+                Ok(Some(doubt)) => doubts.push_str(&format!(" {}: {doubt}.", step.title)),
+                Err(e) => return failed(card::failed_text(plan, at, &e) + &doubts),
             }
         }
-        done(card::changed_text(plan, asked))
+        done(card::changed_text(plan, asked) + &doubts)
     }
 
-    /// One step, the security settings held by the caller ([`super::security_hold`]).
-    async fn apply_security_step(&self, scope: &LevelScope, op: &Op) -> Result<(), String> {
+    /// One step, the security settings held by the caller ([`super::security_hold`]): `Ok`
+    /// with the words of a doubt when it was applied but may not survive a power cut.
+    async fn apply_security_step(
+        &self,
+        scope: &LevelScope,
+        op: &Op,
+    ) -> Result<Option<String>, String> {
         let mode = |id: &str| ApprovalMode::new(id).map_err(|e| e.to_string());
         let said = |e: super::EngineError| e.to_string();
-        match op {
+        let applied = match op {
             Op::SaveLevel(level) => {
                 let saved = self.save_level_held(scope, level.clone()).await;
                 saved.map(drop).map_err(said)
@@ -242,10 +252,13 @@ impl Engine {
                 saved.map(drop).map_err(said)
             }
             Op::ResetSizes => self.reset_risk_sizes_held().await.map(drop).map_err(said),
-            Op::RemoveSecret { plugin, id } => match &self.secret_names {
-                Some(names) => names.remove(plugin, id).await,
-                None => Err(NO_SECRET_STORE.to_owned()),
-            },
-        }
+            Op::RemoveSecret { plugin, id } => {
+                return match &self.secret_names {
+                    Some(names) => names.remove(plugin, id).await,
+                    None => Err(NO_SECRET_STORE.to_owned()),
+                };
+            }
+        };
+        applied.map(|()| None)
     }
 }

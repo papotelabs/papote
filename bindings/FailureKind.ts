@@ -4,4 +4,4 @@
  * Why a start failed, for the shell to choose its words and the app whether to try again.
  * Serialized in kebab-case (`"port-in-use"`).
  */
-export type FailureKind = "port-in-use" | "data-folder" | "database" | "missing-server" | "could-not-start" | "api-mismatch" | "bad-output" | "timed-out" | "crashed" | "other";
+export type FailureKind = "port-in-use" | "data-folder" | "database" | "missing-server" | "missing-component" | "could-not-start" | "api-mismatch" | "bad-output" | "timed-out" | "crashed" | "other";

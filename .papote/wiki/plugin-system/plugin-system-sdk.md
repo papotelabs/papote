@@ -47,7 +47,7 @@ A plugin with its own words by key binds them once with `wordedTellers(retryKey)
 
 What the view is about (a program not installed, signed out, a limit reached) is a state, not a failure, and stays on screen.
 
-The `ui-*` components are described by `ComponentProps`, `ComponentEvents` and `COMPONENTS`; what they look like is [[UI guidelines › Component library]].
+The `ui-*` components are described by `ComponentProps`, `ComponentEvents` and `COMPONENTS`; what they look like, and the props of `ui-diff` and `ui-text-field`'s `autoFocus`, are in [[UI guidelines › Component library]].
 
 **Background activities** ([background.ts](file:packages/plugin/src/view/background.ts)). `beginBackground(label, { detail?, estimate?, progress? })` shows work in the status bar's tray and resolves with a task (`shown`, `update`, `end`); `trackBackground(label, work)` shows it while `work` runs and ends it when it settles. Neither breaks the work: a begin the shell refuses gives a task not `shown`, and a failed update or end is dropped. They go over the view's `call` as the handlers `papote:background.begin`, `.update` and `.end`, which the shell answers itself ([viewBackground.ts](file:shell/src/plugins/viewBackground.ts)): it checks the fields again, signs the activity with the view's own plugin and workspace (never what the worker sent), allows 4 at once per view, paces updates, and ends what the view left when it goes. See [[Background activities]].
 

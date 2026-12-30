@@ -71,6 +71,8 @@ describe("the panel's model", () => {
       { session: "b", profile: "", state: "ended", exitCode: 3 },
       { session: "c", profile: "x", state: "ended" },
       { session: "d", profile: "x", state: "running", busy: true, lastOutputAgoS: -1 },
+      { session: "e", profile: "x", state: "running", busy: null },
+      { session: "f", profile: "x", state: "running", busy: false },
     ]);
     const { rows, more } = panelList(list, [], w, 100_500);
     expect(rows.map((r) => [r.state, r.stateText, r.busy, r.printedAt])).toEqual([
@@ -78,6 +80,8 @@ describe("the panel's model", () => {
       ["failed", "Exited 3", null, null],
       ["stopped", "Ended", null, null],
       ["running", "Running", true, null],
+      ["running", "Running", null, null],
+      ["running", "Running", false, null],
     ]);
     expect(rows[1]?.detail).toBe("Terminal · opened by you");
     expect(rows[1]?.name).toBe("b");
@@ -114,6 +118,18 @@ describe("the Terminals panel", () => {
     const links = shell.all("ui-link").map((n) => n.props.href);
     expect(links).toEqual(["papote:terminal?session=t_1", "papote:terminal?session=t_2", "papote:terminal?session=t_3", "papote:terminal?session=t_4", "papote:terminal?session=t_5", "papote:terminal"]);
     expect(shell.text()).not.toContain("more");
+  });
+
+  it("says neither busy nor at the prompt of a running session the core cannot tell about (busy null)", async () => {
+    await start((b) => {
+      b.add("pwsh", { busy: null });
+      b.add("cmd", { busy: false });
+    });
+    expect(rowText("t_1")).toContain("Running");
+    expect(rowText("t_1")).not.toContain("busy");
+    expect(rowText("t_1")).not.toContain("at the prompt");
+    expect(rowText("t_2")).toContain("at the prompt");
+    expect(shell.all("ui-badge")).toEqual([]);
   });
 
   it("shows the tabs a Papote restart ended, in the strip's order", async () => {

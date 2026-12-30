@@ -31,6 +31,13 @@ All notable changes to the QA plugin are listed here. The format follows [Keep a
 
 - A run no longer shows **Running** for ever when its agent's turn ended without `end_run` (a crash, a stop, a closed or deleted conversation, a batch that skipped some of its runs): it is shown stopped, with a note, once its conversation (the one that called `begin_run`, else the one attached) is listed with no turn in progress, or with a turn started after its agent last acted on the run. When that cannot be checked (no grant, a deleted conversation, an automation's hidden one), after 24 hours with no act of its agent. The tab reads again on `conversations.changed` while a run goes on. An agent that comes back to such a run (`add_finding`, `mark_fixed`, `end_run`) finds it running again, and pruning keeps it a week for that.
 
+- **Run** and **Run all** no longer delete old runs before you say yes: a cancelled start deletes nothing, and older runs go only as the new ones really begin.
+- A scenario that still fails on a problem already in the list shows **Failed**, not **Passed**; its results list that problem as **Already known**. The older run that first found it is kept as long as a newer one refers to it.
+- When a batch is shared out, a test that waits for your answer is no longer ended as failed, and the app it uses is not stopped under it.
+- Shift and click over a long list selects every scenario in between, also those off screen.
+- With several scenarios selected, **Run** and **Delete** always act on the ones selected now, also when two have the same name.
+- A **Run all** of any size, and a scenario of any length, reach the agent whole: a large batch is read page by page with the new tool `read_batch { batch, from? }`, and `read_scenario` gives a long scenario in parts (`from`).
+
 - A scenario with no goal, steps or expected result no longer draws an empty panel above Results.
 
 - The scenario list is a `ui-tree`, not a `ui-list`: only a tree draws a folder's open/close arrow and opens and closes it with Right and Left, so folders can now be collapsed.

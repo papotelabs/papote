@@ -44,6 +44,9 @@ interface RowValue {
   more?: number;
 }
 
+/** The filter of a tree made without one: every entry shows. Frozen, as every such tree shares it. */
+const SHOW_ALL: TreeFilter = Object.freeze({ showIgnored: true, showHidden: true });
+
 export class FileTree {
   private readonly folders = new Map<string, Folder>();
   private readonly model = new TreeRows<RowValue>(() => this.itemsOf("", false));
@@ -55,7 +58,7 @@ export class FileTree {
    * `compare` orders names within a folder (the locale's collation); folders come first. `filter`
    * (read at every listing, so changing it needs `refilter`) says which entries show.
    */
-  constructor(compare: (a: string, b: string) => number, filter: TreeFilter = { showIgnored: true, showHidden: true }) {
+  constructor(compare: (a: string, b: string) => number, filter: TreeFilter = SHOW_ALL) {
     this.compare = compare;
     this.filter = filter;
   }

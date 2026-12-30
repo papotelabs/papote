@@ -1,8 +1,9 @@
 // Keeps the toast stack clear of the composer, whose Send, Done and End sat under the toasts: each
 // composer on the page is measured as its size changes, and what it takes from the window's bottom
-// goes to `--toast-floor`, which the stack's bottom edge reads (bellLook.ts, STACK). With no
-// composer, or a hidden one (its pane is not shown), the variable is removed and the stack sits
-// just above the status bar.
+// goes to `--toast-floor` (bellLook.ts, STACK): at compact width the stack's bottom edge stands on
+// it; from regular width, where the stack hangs from the top (toastAnchor.ts), its height ends
+// there. With no composer, or a hidden one (its pane is not shown), the variable is removed and the
+// stack keeps above the status bar.
 
 import { onCleanup } from "solid-js";
 

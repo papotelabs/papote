@@ -182,7 +182,7 @@ impl Host {
         let added = lock(&self.inner.added);
         let list = added.get(ws).map(Vec::as_slice).unwrap_or_default();
         self.inner
-            .grant_in(&added, ws, key)
+            .stored_grant_in(&added, ws, key)
             .map(|g| missing_view(g, found, list))
     }
 
@@ -224,14 +224,19 @@ impl Host {
                 };
             }
         };
-        let (grant, required_by) = {
+        let (stored, held_back, required_by) = {
             let added = lock(&self.inner.added);
             let list = added.get(ws).map(Vec::as_slice).unwrap_or_default();
-            (
-                self.inner.grant_in(&added, ws, m.id.as_str()).cloned(),
-                required_by(found, list, m.id.as_str()),
-            )
+            let stored = self
+                .inner
+                .stored_grant_in(&added, ws, m.id.as_str())
+                .cloned();
+            let held_back = stored.as_ref().and_then(|g| self.inner.held_back(g));
+            (stored, held_back, required_by(found, list, m.id.as_str()))
         };
+        // Held back (given to another copy): listed as added and failed, with why, and none of
+        // its contributions, so it can only be removed.
+        let grant = stored.clone().filter(|_| held_back.is_none());
         let idle = if m.backend.is_some() {
             PluginState::Idle
         } else {
@@ -249,14 +254,20 @@ impl Host {
             origin: entry.origin.clone(),
             warnings: m.warnings.clone(),
             required_by,
-            unusable_here: unusable_here(m, grant.as_ref(), place),
+            unusable_here: unusable_here(m, stored.as_ref(), place),
             keep_alive: m.backend.as_ref().is_some_and(|b| b.keep_alive),
             experimental: m.experimental,
             ..empty_view(m.id.to_string(), m.name.clone(), idle)
         };
-        if grant.is_none() {
+        if let Some(why) = held_back {
+            view.state = PluginState::Failed;
+            view.error = Some(why);
+            view.added = stored;
             return view;
         }
+        let Some(granted) = &grant else {
+            return view;
+        };
         let mut status: Vec<StatusView> = m
             .contribute
             .status
@@ -271,17 +282,22 @@ impl Host {
             view.state = st.phase;
             view.error = st.error.clone();
         }
-        view.host = grant
-            .as_ref()
-            .map(|g| g.permissions.host.clone())
-            .unwrap_or_default();
+        // A backend the grant does not allow (gained since it was added, or of another kind)
+        // never starts: said at once rather than at the first start.
+        if let Some(backend) = &m.backend
+            && let Err(e) = granted.allows(backend.kind())
+        {
+            view.state = PluginState::Failed;
+            view.error = Some(e.to_string());
+        }
+        view.host = granted.permissions.host.clone();
         // The interface changes only for a grant that records a power plugin: an edited
         // `plugin.json` cannot gain them without the plugin being added again.
-        if grant.as_ref().is_some_and(|g| g.power) {
+        if granted.power {
             view.ui = m.ui.clone();
         }
         view.frames = m.frames.clone();
-        view.added = grant;
+        view.added = grant.clone();
         view.tabs = m.contribute.tabs.clone();
         view.status = status;
         view.cards = m.contribute.cards.clone();

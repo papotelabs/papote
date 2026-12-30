@@ -67,6 +67,54 @@ export function treeRows(rows: readonly ScenarioRow[], dirs: readonly string[], 
   return out;
 }
 
+/** What a `select` event of the list says: the shell's selection, and the row and modifiers of the gesture. */
+export interface Gesture {
+  selected: readonly string[];
+  key?: string;
+  index?: number;
+  anchor?: number;
+  mods?: { ctrl: boolean; shift: boolean };
+}
+
+/** What the list knew before a gesture: the key of the row its last selection without Shift was on (null: none), and the keys selected. */
+export interface Before {
+  anchor: string | null;
+  selected: readonly string[];
+}
+
+/**
+ * The keys a gesture selects, among the `rows` the list draws (filtered, in tree order). Without
+ * Shift, the shell's selection stands. With Shift, the shell's range is not trusted: it leaves out
+ * the rows far from the screen, and starts at its `anchor`, a row number it keeps while the rows
+ * change. The range runs from `before.anchor`, found by key (else the shell's anchor row, else the
+ * row clicked alone), to the row clicked (by `key`, else `index`), whole and in the rows' order; an
+ * open folder's row in it stands for nothing (its scenarios are rows of their own). With Ctrl, it
+ * comes after what `before` held outside it. A row clicked that is not drawn changes nothing.
+ */
+export function rangeKeys(g: Gesture, rows: readonly TreeRow[], before: Before): string[] {
+  if (!g.mods?.shift) return [...g.selected];
+  const keys = rows.map((r) => r.key);
+  let end = -1;
+  if (g.key !== undefined) end = keys.indexOf(g.key);
+  else if (g.index !== undefined && keys[g.index] !== undefined) end = g.index;
+  if (end < 0) return [...before.selected];
+  let start = before.anchor === null ? -1 : keys.indexOf(before.anchor);
+  if (start < 0) start = g.anchor !== undefined && keys[g.anchor] !== undefined ? g.anchor : end;
+  const range = rows
+    .slice(Math.min(start, end), Math.max(start, end) + 1)
+    .filter((r) => r.kind !== "dir" || !r.expanded)
+    .map((r) => r.key);
+  if (!g.mods.ctrl) return range;
+  const inRange = new Set(range);
+  return [...before.selected.filter((k) => !inRange.has(k)), ...range];
+}
+
+/** The key of the row a gesture selected without Shift (where the shell's next Shift range starts), else `anchor` as it was. */
+export function anchorAfter(g: Gesture, rows: readonly TreeRow[], anchor: string | null): string | null {
+  if (g.mods?.shift) return anchor;
+  return g.key ?? (g.index === undefined ? undefined : rows[g.index]?.key) ?? anchor;
+}
+
 /** The ids a list selection stands for: a scenario's own, a folder's every scenario of `rows` under it; each once. */
 export function idsOfKeys(keys: readonly string[], rows: readonly ScenarioRow[]): string[] {
   const ids = new Set<string>();

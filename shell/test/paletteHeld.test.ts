@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-// The Ctrl K palette under a list that changes (ui/keys/Palette.tsx): the highlighted row stays on
-// its item while a conversation's activity reorders the rows, so Enter opens the one highlighted;
-// typing starts again at the first row; and "Nothing matches" waits while the conversations' or
-// the workspaces' list is still loading, saying "Searching…" meanwhile.
+// The Ctrl K palette under a list that changes (ui/keys/Palette.tsx, state/palette.ts): a
+// conversation's activity does not reorder the rows shown, and the highlighted row stays on its
+// item, so Enter opens the one highlighted; a new query starts again at the first row; a row gone
+// gives the highlight to the default; and "Nothing matches" waits while the conversations' or the
+// workspaces' list is still loading, saying "Searching…" meanwhile.
 
 import { createComponent } from "solid-js";
 import { render } from "solid-js/web";
@@ -16,7 +17,8 @@ const h = await vi.hoisted(async () => {
   return { conversations, setConversations, topic, setTopic, spaces, setSpaces, navigated: [] as string[] };
 });
 vi.mock("../src/state/client", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../src/state/client")>()),
+  // Connected (paletteMocks.ts), with the lists of this test.
+  ...(await import("./paletteMocks")).clientMock(await importOriginal<typeof import("../src/state/client")>()),
   workspaces: { get status() { return h.spaces(); }, error: null, list: [] },
   useTopic: () => () => ({ status: h.topic(), error: null, errorCode: null, data: h.topic() === "ready" ? { conversations: h.conversations() } : undefined }),
 }));
@@ -26,10 +28,10 @@ vi.mock("../src/state/router", async (importOriginal) => ({
 }));
 
 const { setKeyPlace } = await import("../src/state/keymap");
-const { closePalette, openPalette } = await import("../src/state/palette");
+const { SETTLE_MS, closePalette, openPalette } = await import("../src/state/palette");
 const { Palette } = await import("../src/ui/keys/Palette");
 
-const conv = (id: string, title: string, updatedAt: number) => ({ id, title, workspace: null, updatedAt });
+const conv = (id: string, title: string, updatedAt: number) => ({ id, title, workspace: null, state: "done", updatedAt });
 
 let dispose: (() => void) | undefined;
 beforeAll(() => {
@@ -45,6 +47,7 @@ afterEach(() => {
   h.navigated.length = 0;
   h.setTopic("ready");
   h.setSpaces("ready");
+  vi.useRealTimers();
 });
 
 function opened() {
@@ -58,22 +61,22 @@ function opened() {
   const key = (k: string) => { input.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true })); };
   const chosen = () => document.getElementById(input.getAttribute("aria-activedescendant") ?? "")?.dataset.row;
   const rows = () => Array.from(host.querySelectorAll<HTMLElement>('[role="option"]'), (r) => r.dataset.row);
-  const note = () => host.querySelector(".pal-note")?.textContent ?? null;
-  const foot = () => host.querySelector(".palette-foot")?.textContent ?? "";
+  const note = () => host.querySelector("[data-note=nothing]")?.textContent ?? null;
+  const foot = () => host.querySelector("[data-part=foot]")?.textContent ?? "";
   return { type, key, chosen, rows, note, foot };
 }
 
 describe("the palette's highlighted row", () => {
-  it("stays on its conversation while the list reorders, and Enter opens that one", () => {
+  it("stays on its conversation, kept in its place while the list reorders, and Enter opens that one", () => {
     h.setConversations({ c_1: conv("c_1", "Bench notes", 10), c_2: conv("c_2", "Bench plan", 20) });
     const p = opened();
     p.type("bench");
-    expect(p.rows()).toEqual(["conversation:c_2", "conversation:c_1"]);
-    expect(p.chosen()).toBe("conversation:c_2");
-    // The other conversation was just active: it moves first, the highlight does not follow the place.
+    expect(p.rows()).toEqual(["conversations:c_2", "conversations:c_1"]);
+    expect(p.chosen()).toBe("conversations:c_2");
+    // The other conversation was just active: the rows shown keep their place, and the highlight its item.
     h.setConversations({ c_1: conv("c_1", "Bench notes", 30), c_2: conv("c_2", "Bench plan", 20) });
-    expect(p.rows()).toEqual(["conversation:c_1", "conversation:c_2"]);
-    expect(p.chosen()).toBe("conversation:c_2");
+    expect(p.rows()).toEqual(["conversations:c_2", "conversations:c_1"]);
+    expect(p.chosen()).toBe("conversations:c_2");
     p.key("Enter");
     expect(h.navigated).toEqual(["/?c=c_2"]);
   });
@@ -83,13 +86,15 @@ describe("the palette's highlighted row", () => {
     const p = opened();
     p.type("bench");
     h.setConversations({ c_1: conv("c_1", "Bench notes", 30), c_2: conv("c_2", "Bench plan", 20) });
-    expect(p.chosen()).toBe("conversation:c_2");
-    p.type("bench ");
-    expect(p.chosen()).toBe("conversation:c_1");
+    expect(p.chosen()).toBe("conversations:c_2");
+    p.type("benc");
+    expect(p.rows()).toEqual(["conversations:c_1", "conversations:c_2"]);
+    expect(p.chosen()).toBe("conversations:c_1");
     p.key("ArrowDown");
-    expect(p.chosen()).toBe("conversation:c_2");
+    expect(p.chosen()).toBe("conversations:c_2");
     h.setConversations({ c_1: conv("c_1", "Bench notes", 30), c_2: null });
-    expect(p.chosen()).toBe("conversation:c_1");
+    expect(p.rows()).toEqual(["conversations:c_1"]);
+    expect(p.chosen()).toBe("conversations:c_1");
   });
 });
 
@@ -102,17 +107,42 @@ describe("the palette while the names load", () => {
     expect(p.note()).toBeNull();
     expect(p.foot()).toContain("Searching…");
     h.setTopic("error");
-    expect(p.note()).toBe("Nothing matches “zzz”.");
     expect(p.foot()).not.toContain("Searching…");
+    // dev said "Nothing matches" here; the list was never read, so the conversations were not
+    // searched: their results are said missing, and "Searched …" no longer names them. Retry
+    // could not read the list again (the topic retries itself), so none is offered.
+    const missing = document.querySelector("[data-note=missing][data-kind=conversations]");
+    expect(missing?.textContent).toContain("Conversations could not search");
+    expect(missing?.querySelector("[data-action=retry]")).toBeNull();
+    expect(p.note()).toContain("Nothing matches “zzz”.");
+    expect(p.note()).not.toContain("Conversations");
+    expect(p.foot()).toContain("without Conversations");
   });
 
-  it("waits for the workspaces' list too, and only for a query", () => {
+  it("says the workspaces are missing when their list failed to load, not that none matches", () => {
+    h.setSpaces("error");
+    const p = opened();
+    p.type("zzz");
+    const missing = document.querySelector("[data-note=missing][data-kind=workspaces]");
+    expect(missing?.textContent).toContain("Workspaces could not search");
+    expect(missing?.querySelector("[data-action=retry]")).toBeNull();
+    expect(p.note()).not.toContain("Workspaces");
+  });
+
+  it("waits for the workspaces' list too, and only for a query, at most the settle time", async () => {
+    vi.useFakeTimers();
     h.setSpaces("loading");
     const p = opened();
     expect(p.foot()).not.toContain("Searching…");
     p.type("zzz");
     expect(p.note()).toBeNull();
     h.setSpaces("ready");
-    expect(p.note()).toBe("Nothing matches “zzz”.");
+    expect(p.note()).toContain("Nothing matches “zzz”.");
+    h.setSpaces("loading");
+    p.type("yyy");
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+    // Shown after the settle time, still saying it searches: not "Nothing matches" yet.
+    expect(p.note()).toBeNull();
+    expect(p.foot()).toContain("Searching…");
   });
 });

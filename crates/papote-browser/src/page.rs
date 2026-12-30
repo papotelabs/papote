@@ -11,6 +11,7 @@ use crate::resolve::Resolver;
 use crate::screencast::Cast;
 use crate::top::SharedTop;
 use crate::typing::PersonTyping;
+use crate::webrtc::WebRtcOff;
 use crate::world::{self, Worlds};
 use papote_core::plugin::browser::{BrowserFailure, PageAccess, Size};
 use serde_json::{Value, json};
@@ -91,6 +92,8 @@ pub(crate) struct Page {
     limited: bool,
     /// The page was an agent's and became a tab of the person's: nothing limits it now.
     lifted: AtomicBool,
+    /// WebRTC kept out of an agent's page's documents until it is lifted ([`crate::webrtc`]).
+    webrtc: WebRtcOff,
     /// When the person last typed in this page, so an agent's action on that field gives way.
     pub(crate) typing: PersonTyping,
     _watcher: Watcher,
@@ -185,6 +188,7 @@ impl Page {
             log: Arc::new(Mutex::new(PageLog::new())),
             resolver,
             agent: AgentWindow::default(),
+            webrtc: WebRtcOff::default(),
         };
         let guard = if limited {
             let guard = Guard::new(ward.clone(), &session, &main_frame);
@@ -239,6 +243,7 @@ impl Page {
             agent: ward.agent,
             limited,
             lifted: AtomicBool::new(false),
+            webrtc: ward.webrtc,
             typing,
             _watcher: watcher,
         };
@@ -259,12 +264,24 @@ impl Page {
         *lock(&self.access) = access;
     }
 
+    /// The site the tab is lent to an agent for in this call ([`PageAccess::shared_site`]):
+    /// what it logged is answered for that site alone.
+    pub(crate) fn shared_site(&self) -> Option<String> {
+        lock(&self.access).shared_site().map(str::to_owned)
+    }
+
     /// An agent's action starts on this page, with `access` (what the host said for the call).
     /// On a tab lent to an agent, with the setting on, the navigations it causes will carry the
     /// transparency header until the returned value is dropped, and a little after
     /// ([`crate::disclose`]). Nothing for any other access.
     pub(crate) async fn agent_acts(&self, access: &PageAccess) -> Option<AgentCall> {
-        if !matches!(access, PageAccess::Lent { tell_sites: true }) {
+        if !matches!(
+            access,
+            PageAccess::Lent {
+                tell_sites: true,
+                ..
+            }
+        ) {
             return None;
         }
         let call = self
@@ -279,10 +296,13 @@ impl Page {
     }
 
     /// The page is the person's now (its conversation ended): its guard lets everything pass
-    /// from this request on, and it counts as a page made for the person.
-    pub(crate) fn lift_limits(&self) {
+    /// from this request on, and it counts as a page made for the person. Its later documents
+    /// have WebRTC once the future answered ends ([`WebRtcOff::lift`]: bounded, never failing),
+    /// which its caller awaits before handing the page over; it borrows nothing of the page.
+    pub(crate) fn lift_limits(&self) -> impl Future<Output = ()> + Send + 'static {
         self.set_access(PageAccess::Unrestricted);
         self.lifted.store(true, Ordering::SeqCst);
+        self.webrtc.lift(&self.client)
     }
 
     /// The page's target id.

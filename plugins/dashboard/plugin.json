@@ -14,14 +14,14 @@
       { "tone": "ink", "points": [[7, 5], [16, 5], [16, 16], [7, 16]] }
     ]
   },
-  "version": "0.2.1",
+  "version": "0.2.4",
   "api": 1,
   "publisher": {
     "name": "Papote",
     "url": "https://papote.dev"
   },
   "license": "BUSL-1.1",
-  "releaseNotes": "Four built-in conversation panels: Needs you (who waits on you, and why), Working now (running turns, steps and cost against their allowance), Spend (today and the last 7 days, top 5 by conversation or agent, with the cost cap per turn) and By tag (the open conversations carrying a tag). Each title opens its conversation; the panels read again when a conversation changes, never on a timer. New permission: capability:conversations.read (sees this workspace's conversations, never what is said in them). Rebuilt for Papote 0.1.17.",
+  "releaseNotes": "**Add a panel** is one searchable list, grouped by plugin; a panel's head stays on one line, with its actions in one menu; dashboards can be moved left and right. What fails is told in a notification with **Retry**. In Ctrl K, a dashboard's line says how many panels it holds. No new permission.",
   "keywords": [
     "dashboard",
     "overview",

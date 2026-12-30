@@ -48,7 +48,7 @@ In practice:
 ## Outside contributors
 
 - Settings › Actions (2026-12-20): the workflows of a pull request from a fork run only once a maintainer approves the run, for every external contributor, not only first-time ones.
-- [main-guard.yml](file:.github/workflows/main-guard.yml): a pull request into `main` opened by someone who is not the owner, a member or a collaborator is moved to `dev`, with a comment saying why. It runs on `pull_request_target` and never checks out or runs the pull request's code.
+- [main-guard.yml](file:.github/workflows/main-guard.yml): a pull request into `main` opened by someone who is not the owner, a member, a collaborator or anyone else with write access is moved to `dev`, with a comment saying why. This repository's own `dev` into `main` is always left alone; a fork's `dev` is not. The author's permission is read from the API as well, because the event does not say `MEMBER` for a private organisation membership. It runs on `pull_request_target` and never checks out or runs the pull request's code.
 - The CLA is checked by [cla.yml](file:.github/workflows/cla.yml).
 
 ## CI on each branch

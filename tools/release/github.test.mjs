@@ -239,6 +239,18 @@ test("a stable patch published after a beta is made the latest release", () =>
     assert.equal(gh.releases[0].prerelease, false);
   }));
 
+test("a stable patch with a newer beta published: --version picks it on --channel stable; without it the beta is taken and refused", () =>
+  inTemp(async (dir) => {
+    const s = releaseFolder(dir, { "0.1.18": { channel: "stable" }, "0.1.19": { channel: "stable" }, "0.2.0-beta.1": { channel: "beta" } }, ["0.1.19"]);
+    const gh = fakeGitHub();
+    await run(s, ["--version", "0.1.19", "--channel", "stable"], gh);
+    assert.equal(gh.releases.length, 1);
+    assert.equal(gh.releases[0].tag_name, "v0.1.19");
+    assert.equal(gh.releases[0].prerelease, false);
+    assert.equal(gh.tags["v0.1.19"], COMMIT);
+    await assert.rejects(run(s, ["--channel", "stable"], fakeGitHub()), /--channel stable contradicts version 0\.2\.0-beta\.1/);
+  }));
+
 test("--channel must agree with the version, and defaults from it", () =>
   inTemp(async (dir) => {
     const v = "0.2.0-beta.1";

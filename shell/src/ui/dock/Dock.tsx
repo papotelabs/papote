@@ -30,7 +30,8 @@ import { ConversationView } from "./ConversationView";
 import { CostEstimate } from "./ProviderNotes";
 import { createRowMenu } from "./RowMenu";
 import { StartForm } from "./StartForm";
-import { ListTools } from "./ListTools";
+import { ListTools, SearchToggle } from "./ListTools";
+import { createListSearch } from "./listSearch";
 import { TagList } from "./TagList";
 import { taskUnsent } from "./suggestion";
 import { Button, ButtonLink, Chip, SelectList } from "../lib";
@@ -38,6 +39,7 @@ import { Icon } from "../lib/Icon";
 import { MIRROR_RTL } from "../lib/look";
 import * as L from "./look";
 import { contextMenu } from "../lib/contextMenu";
+import { anchorToasts } from "../frame/toastAnchor";
 import { emptyListEntries } from "./dockMenus";
 import { LOADING_LINE, WS_ICO_NONE_SM } from "../look";
 
@@ -160,6 +162,8 @@ export function ConversationList(props: {
   /** This place's search and filters: Home's, or the workspace's own. */
   const filter = createMemo(() => listFilterOf(props.frame));
   const filtering = () => filter().filtered();
+  /** Its search field, shown by the header's magnifying glass (listSearch.ts). */
+  const search = createListSearch(filter);
   const searched = createMemo(() =>
     searchGroups(props.list.groups, filter().appliedQuery(), (agent, workspace) => agentLabel(agent, agentsOf(workspace))),
   );
@@ -250,15 +254,16 @@ export function ConversationList(props: {
   const menu = createRowMenu({ conversations: all, frame: () => props.frame, full: () => props.full === true, selected, setSelected });
   return (
     <section ref={section} class={L.CV} id={props.full ? "conversations-full" : "cv-list"} aria-label="Conversations list">
-      <div class={L.DOCK_HEAD}>
+      <div class={L.DOCK_HEAD} ref={anchorToasts}>
         <Show when={props.full} fallback={<h2>Conversations</h2>}><h1 class={L.DOCK_H1}>Conversations</h1></Show>
         <span class="flex-1" />
+        <Show when={all().length > 0}><SearchToggle search={search} /></Show>
         <Button tone="primary" data-action="new-conversation" onPress={() => { props.onNew(); }}>
           ＋ New
         </Button>
       </div>
       <Show when={all().length > 0}>
-        <ListTools filter={filter()} counts={counts()} tags={tags()} shown={shownCount()} total={all().length} onFocusList={focusList} />
+        <ListTools filter={filter()} search={search} counts={counts()} tags={tags()} shown={shownCount()} total={all().length} onFocusList={focusList} />
         <output class="sr-only" data-part="conversation-results">{filtering() ? resultText(shownCount(), all().length) : ""}</output>
       </Show>
       <Switch>
@@ -289,7 +294,7 @@ export function ConversationList(props: {
             figure="fish"
             area="pane"
             title={clt("none.title")}
-            actions={<Button size="large" data-action="clear-conversation-filters" onPress={() => { filter().clear(); }}>{clt("none.showAll")}</Button>}
+            actions={<Button size="large" data-action="clear-conversation-filters" onPress={() => { search.clear(); }}>{clt("none.showAll")}</Button>}
             name="conversations-filtered"
           >
             {searchedCount() > 0 ? clt("none.filter") : clt("none.query", { query: filter().appliedQuery().trim() })}

@@ -6,6 +6,8 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.0.21] - 2026-12-29
+
 ### Changed
 
 - A program the plugin may not run says which button cures it, in the words every plugin uses: **Grant again** beside it (**Unblock** first if it is blocked) under What it may touch in Settings › Plugins › Docker, instead of "it was not found when the plugin was added".
@@ -13,6 +15,7 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 - An engine that could not list the containers is not asked again for 30 seconds, by either sub-tab: opening the tab and switching sub-tab no longer wait on it, nor repeat the refusal of a program the plugin may not run. Read again, an engine start or stop and a changed Docker command setting ask at once.
 - A first read shows as "Reading the …" with a spinner in the place of the list; the links to compose files and Dockerfiles are quiet.
 - **A failure is a toast, no longer a red box in the tab.** A failed Up, Start, Stop, engine start or stop, scan, scan Stop or log read is a danger toast that names what failed and on what ("Bringing up docker/compose.sonar.yml failed") with Docker's own words, whether it was refused at once or failed later in the background; an open tab tells each once, not at each refresh, and not those that failed before it opened. The ended action stays as a quiet row ("failed", and what it was); a compose up keeps its last output lines, neutral. A read that fails is a toast with **Retry**, told once while it keeps failing the same way; what was read stays on screen, and with nothing read yet the place says "Containers not loaded" (or the files, the connections, the log) with **Retry**. "Docker is not set up" and "Docker is not running" stay states, with no toast.
+- Rebuilt for Papote 0.2.0.
 
 ## [0.0.16] - 2026-12-18
 

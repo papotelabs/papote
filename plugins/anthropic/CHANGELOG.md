@@ -6,6 +6,8 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-29
+
 ### Changed
 
 - No key is **No key found**, instead of **Not set up**, on the tab and the panel. The Dashboard panel's **API status** has a heading, a pill and a link to status.claude.com, as the other providers' **Services**. A read that failed shows a quiet line with **Retry** in its place instead of a red block, and a refusal of Papote's sandbox explains itself with no notification.
@@ -14,6 +16,7 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 - When the API cannot be reached, the tab says so once, in the Provider card; Rate limits and Models say "Shown once the Anthropic API can be reached."
 - The Dashboard panel no longer links to the tab, which is hidden until **Show the tab** is on.
 - The store page, the key's setting and its permission link to the Claude Console's keys page.
+- Rebuilt for Papote 0.2.0.
 
 ### Fixed
 

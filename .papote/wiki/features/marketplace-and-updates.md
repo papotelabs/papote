@@ -13,4 +13,5 @@ The Marketplace is where the person finds plugins and adds them to a workspace; 
 
 - Settings › Experimental has switches that gate this: remote marketplace (remote sources and installing from them), updates (the only one on by default) and experimental plugins. With remote marketplace off, only folder-backed sources work.
 - Papote only accepts an update that is newer and from its release repository, and checks the installer's signature before keeping it.
-- What a plugin may do once added is set by its permissions ([[Plugin permissions]]).
+- What a plugin may do once added is set by its permissions ([[Plugin permissions]]). They are given to one copy of the plugin: another copy that takes its id (another local folder, an install from another source or file) is listed as failed until the person removes the plugin from the workspace and adds it again, and an install or update is refused while a local folder holds the plugin's id ([[Plugin grants#When a change applies]]).
+- The curated remote catalogue, with reviewed outside plugins, is designed on [[Remote marketplace]] (not built).

@@ -9,6 +9,7 @@ use crate::plugin::activity::Activity;
 use crate::plugin::added::{Found, PluginGrant};
 use crate::plugin::details::PluginDetails;
 use crate::plugin::fake_callers::Reporter;
+use crate::plugin::grant_place::GrantPlace;
 use crate::plugin::live_grant::Allowances;
 use crate::plugin::mcp::ToolOutcome;
 use crate::plugin::names::PluginId;
@@ -236,6 +237,25 @@ impl FakePlugins {
     /// Answers [`PluginHost::component_digest`] for `plugin` with `digest` from now on.
     pub fn set_digest(&self, plugin: &str, digest: &str) {
         lock(&self.digests).insert(plugin.to_owned(), digest.to_owned());
+    }
+
+    /// Answers [`PluginHost::place_of`] for `plugin` with `place` from now on (`None`: no copy
+    /// found). A plugin never set is given at start from a folder named by its id when it is
+    /// found, as the dev loop's plugins are, so every grant fits it.
+    pub fn set_plugin_place(&self, plugin: &str, place: Option<GrantPlace>) {
+        lock(&self.places).insert(plugin.to_owned(), place);
+    }
+
+    /// [`PluginHost::place_of`]: see [`FakePlugins::set_plugin_place`].
+    pub(super) fn fake_place_of(&self, plugin: &str) -> Option<GrantPlace> {
+        if let Some(place) = lock(&self.places).get(plugin) {
+            return place.clone();
+        }
+        let found = lock(&self.found);
+        let there = found.get(plugin).is_some() || found.refused.contains_key(plugin);
+        there.then(|| GrantPlace::Given {
+            path: plugin.to_owned(),
+        })
     }
 
     /// Each [`PluginHost::set_allowed_once`] so far, in order.

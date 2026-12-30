@@ -255,7 +255,10 @@ impl Engine {
         changes.conversations = vec![conv.clone()];
         changes.turns = vec![turn.clone()];
         let messages = changes.messages.clone();
-        self.commit(changes).await?;
+        // Read by this turn once saved; until then a wait on one of them keeps waiting, a failed
+        // save leaves them to the turn that reads them later, and a dropped one to the store.
+        let marks = self.waits.reading(queued, &read);
+        marks.saved(self.commit(changes).await)?;
         if let Some(text) = titled_from {
             self.note_title_job(&turn.id, conv, &text);
         }

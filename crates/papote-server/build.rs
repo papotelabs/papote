@@ -8,6 +8,10 @@
 //!   empty, and the catalogue is "not configured".
 //!
 //! A change of either, or of the root file, rebuilds the server.
+//!
+//! It also links VCRUNTIME statically and the UCRT dynamically (`static_vcruntime`, as
+//! tauri-build does for the app), in every profile so tests run what ships: a Windows without
+//! the Visual C++ Redistributable then still starts the server. Nothing on other targets.
 
 use std::path::PathBuf;
 
@@ -19,6 +23,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("cargo:rerun-if-env-changed=PAPOTE_CHECKOUT");
     println!("cargo:rerun-if-env-changed=PAPOTE_RELEASE_URL");
     println!("cargo:rerun-if-env-changed=PAPOTE_CATALOGUE_ROOT");
+    static_vcruntime::metabuild();
     let out = PathBuf::from(std::env::var_os("OUT_DIR").ok_or("cargo sets OUT_DIR")?);
     let root = match std::env::var_os("PAPOTE_CATALOGUE_ROOT").filter(|p| !p.is_empty()) {
         Some(path) => {

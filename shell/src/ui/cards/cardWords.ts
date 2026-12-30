@@ -23,6 +23,8 @@ const EN = {
   "question.other": "Other",
   "question.notes": "Additional notes or question",
   "question.notesOn": "Additional notes or question on: {header}",
+  /** An option's preview, focusable so the keys scroll it: its accessible name. */
+  "question.preview": "Preview of {option}",
   "budget.continued": "✓ You continued once: another {round} for this turn",
   "budget.stopped": "■ You stopped the turn at its cap",
   "add.reason": "Why {agent} proposes it:",

@@ -464,7 +464,7 @@ function drawCentre(): void {
   }
   const several = pickedRows();
   if (several.length > 1) {
-    centre.set(JSON.stringify(["selection", several.map((x) => x.name)]), () => selectionPane(s, several, { run: (rows) => void runRows(rows), askDelete: menuActions.askDelete }));
+    centre.set(JSON.stringify(["selection", several.map((x) => [x.id, x.name])]), () => selectionPane(s, several, { run: (rows) => void runRows(rows), askDelete: menuActions.askDelete }));
     return;
   }
   const scenario = current();

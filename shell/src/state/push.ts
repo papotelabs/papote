@@ -23,6 +23,7 @@ import type { PushPrefs } from "@bindings/PushPrefs";
 import type { PushRefusal } from "@bindings/PushRefusal";
 import { createSignal } from "solid-js";
 import { knownOf, pushRefusedOf, pushStatusOf, subscribedIdOf, testOutcomeOf, type PushMethods } from "../api/pushWire";
+import { trailingRun } from "./charRuns";
 import { NO_RECORD, type PushRecord, type RecordStore } from "./pushRecord";
 import { deviceBlock, type DeviceBlock, type DeviceFacts } from "./pushSupport";
 
@@ -96,7 +97,8 @@ export const PREFS_WAIT_MS = 800;
 export function base64url(buf: ArrayBuffer): string {
   let s = "";
   for (const b of new Uint8Array(buf)) s += String.fromCharCode(b);
-  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const text = btoa(s).replace(/\+/g, "-").replace(/\//g, "_");
+  return text.slice(0, text.length - trailingRun(text, "="));
 }
 
 /** base64url (padded or not) as bytes. */

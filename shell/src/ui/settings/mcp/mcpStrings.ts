@@ -222,6 +222,11 @@ const EN = {
   "remove.cancel": "Cancel",
   "remove.confirm": "Remove {name}",
   "remove.removing": "Removing…",
+  /** The toast when the link is gone but the call failed after it (its secrets' removal not synced to disk). */
+  "remove.unsure": "{name} is removed: {message}",
+  /** The same answer once its view is gone (Settings left, workspace switched): no list says whether the link went. */
+  "remove.unknown": "Removing {name}: {message}",
+  "remove.toastFrom": "Papote",
 
   "refusal.failed": "It could not be reached: {message}",
   "refusal.needsSignIn": "It asks to sign in first.",

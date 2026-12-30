@@ -47,6 +47,10 @@ tokio = { workspace = true, features = ["signal"] }
 # folder held above it (src/trash/place_unix.rs); the workspace's, already in the lock.
 libc.workspace = true
 
+[build-dependencies]
+# VCRUNTIME linked statically (build.rs): the runner starts without the Visual C++ Redistributable.
+static_vcruntime.workspace = true
+
 [dev-dependencies]
 # tests/host.rs drives wasm plugins through the host; here, cargo builds this runner first.
 papote-plugin-host.workspace = true

@@ -310,11 +310,12 @@ checksum = "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d"
 
 [[package]]
 name = "papote-plugin-monitor"
-version = "0.1.16"
+version = "0.1.19"
 dependencies = [
  "dirs",
  "papote-plugin-sdk",
  "serde_json",
+ "static_vcruntime",
  "sysinfo",
  "tempfile",
  "ureq",
@@ -322,7 +323,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-sdk"
-version = "0.2.0-beta.1"
+version = "0.2.0"
 dependencies = [
  "serde_json",
  "wasip2",
@@ -501,6 +502,12 @@ name = "shlex"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
+
+[[package]]
+name = "static_vcruntime"
+version = "3.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ff7589a1859b09232522bb9edf076ca7fcf14ded96685d3fa629db73023ffbb7"
 
 [[package]]
 name = "subtle"

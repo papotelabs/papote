@@ -54,12 +54,14 @@ mod ops;
 mod page;
 mod page_idle;
 mod page_log;
+mod page_log_site;
 mod pages;
 mod pages_tabs;
 mod popups;
 mod profile;
 mod record;
 mod record_encoder;
+mod record_file;
 mod relay;
 mod resolve;
 mod screencast;
@@ -70,6 +72,7 @@ mod tabs;
 mod top;
 mod typing;
 mod webm_duration;
+mod webrtc;
 mod wheel;
 mod world;
 
@@ -92,8 +95,8 @@ pub use pages::Browser;
 pub use profile::{TEMPORARY_PROFILE_NOTICE, temp_profiles_dir};
 pub use resolve::{Lookup, system_lookup};
 pub use service::{
-    BrowserService, DEFAULT_IDLE, DEFAULT_START_TIMEOUT, EngineConfig, PAGE_IDLE, ProgramChoice,
-    profile_dir, screenshots_dir,
+    BrowserService, DEFAULT_IDLE, DEFAULT_START_TIMEOUT, EngineConfig, PAGE_IDLE, profile_dir,
+    screenshots_dir,
 };
 
 use std::path::PathBuf;

@@ -10,8 +10,9 @@
 //! - the page is the **person's**, or the page of a **conversation of that same workspace**:
 //!   the watch view of an agent's page (decision 7), read-only until the person takes it over
 //!   ([`super::relay::may_relay`]).
-//!   A conversation of another workspace, or of none, is refused: a workspace's Browser tab
-//!   lists its own conversations' pages.
+//!   A conversation of another workspace, or of none, is refused exactly as one that does not
+//!   exist ([`of_workspace`]): a workspace's Browser tab lists its own conversations' pages,
+//!   and learns nothing of the others'.
 //!
 //! The shell is trusted (it holds the per-launch token) and could name any view; what is checked
 //! is that the named view may do this, so a plugin whose tab does not act for the person, or
@@ -19,7 +20,7 @@
 
 use crate::ids::WorkspaceSlug;
 use crate::not_found::NotFoundReason;
-use crate::plugin::browser::PageOwner;
+use crate::plugin::browser::{PageOwner, of_workspace};
 use crate::plugin::view_ref::ViewRef;
 
 /// What [`may_watch`] judges, as the server reads it at the stream's start.
@@ -43,7 +44,8 @@ pub enum WatchRefusal {
     /// A view the manifest does not declare: `-32602`, as `plugin.call` answers.
     #[error("{0}")]
     Invalid(String),
-    /// The plugin is not added, or the conversation does not exist: `-32001`.
+    /// The plugin is not added, or the conversation is not this workspace's (it does not exist,
+    /// or is another workspace's or none's): `-32001`.
     #[error("{1}")]
     NotFound(NotFoundReason, String),
     /// The plugin may not show this page: `-32002`.
@@ -85,18 +87,13 @@ pub fn may_watch(
     let PageOwner::Conversation(id) = page else {
         return Ok(());
     };
-    match &facts.conversation {
-        None => Err(WatchRefusal::NotFound(
+    // Another workspace's conversation, or one outside any, is answered as one that does not
+    // exist: the refusal never tells this workspace's view that it does, nor where.
+    match of_workspace(workspace, facts.conversation.as_ref()) {
+        true => Ok(()),
+        false => Err(WatchRefusal::NotFound(
             NotFoundReason::UnknownConversation,
             format!("conversation {id}"),
         )),
-        Some(Some(home)) if home == workspace => Ok(()),
-        Some(home) => Err(WatchRefusal::Refused(format!(
-            "conversation {id} is {}, so workspace {workspace}'s views do not show its page",
-            match home {
-                Some(other) => format!("in workspace {other}"),
-                None => "outside any workspace".to_owned(),
-            }
-        ))),
     }
 }

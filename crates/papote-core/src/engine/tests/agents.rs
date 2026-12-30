@@ -180,7 +180,9 @@ fn a_conversation_of_an_agent_runs_on_its_file() {
             "papote.ask",
             "papote.confirm",
             "papote.guide",
-            "papote.notify"
+            "papote.notify",
+            // Offered to every list that does not deny it.
+            "papote.request_tool"
         ]
     );
 }
@@ -195,11 +197,12 @@ fn a_tool_not_offered_to_the_agent_cannot_be_called() {
     w.send("Read it.");
     assert!(w.plugins.calls().is_empty(), "never reached the plugin");
     let results = format!("{:?}", w.messages());
-    // Named, with the way to get it (a lent agent with no `request_tool`: the person).
+    // Named, with the way to get it: a lent agent whose list does not name `request_tool` is
+    // offered it all the same.
     assert!(
         results.contains(
-            "files.read exists but is not available to this conversation. Only the person can \
-             add it, in this conversation's tools."
+            "files.read exists but is not available to this conversation. papote__request_tool \
+             asks the person on a card."
         ),
         "{results}"
     );

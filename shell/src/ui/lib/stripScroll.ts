@@ -35,6 +35,12 @@ export function moreAt(strip: HTMLElement): MoreSide {
   return end ? "end" : null;
 }
 
+/** How far from the strip's edges `reveal` keeps `tab`: the fade's width, or half the room a wide tab leaves. */
+export function clearOf(strip: HTMLElement, tab: HTMLElement): number {
+  const room = strip.getBoundingClientRect().width - tab.getBoundingClientRect().width;
+  return Math.min(FADE_PX, Math.max(0, room / 2));
+}
+
 /**
  * Scrolls the strip, and nothing else (not the page), at once, so `tab` is whole in its view and
  * clear of the fades, as far as the room around it allows: a tab that fits is always whole. A tab
@@ -43,7 +49,7 @@ export function moreAt(strip: HTMLElement): MoreSide {
 export function reveal(strip: HTMLElement, tab: HTMLElement): void {
   const s = strip.getBoundingClientRect();
   const t = tab.getBoundingClientRect();
-  const clear = Math.min(FADE_PX, Math.max(0, (s.width - t.width) / 2));
+  const clear = clearOf(strip, tab);
   const toStart = t.left - (s.left + clear);
   const toEnd = t.right - (s.right - clear);
   if (t.width > s.width) strip.scrollLeft += rtlOf(strip) ? toEnd : toStart;

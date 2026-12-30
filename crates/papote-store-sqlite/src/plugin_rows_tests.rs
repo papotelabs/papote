@@ -40,6 +40,24 @@ async fn a_grant_keeps_whether_it_pins_updates() {
 }
 
 #[tokio::test]
+async fn a_grant_keeps_the_copy_it_was_given_to() {
+    use papote_core::plugin::grant_place::GrantPlace;
+    let store = SqliteStore::open_in_memory().unwrap();
+    let dev = slug("dev");
+    // Saved before the field: read as not placed yet, for the load to place it once.
+    let old = grant("files");
+    assert_eq!(old.place, None);
+    let mut new = grant("repos");
+    new.place = Some(GrantPlace::Folder {
+        path: "C:/plugins/repos".into(),
+    });
+    store
+        .set_added_plugins(&dev, vec![old.clone(), new.clone()])
+        .await
+        .unwrap();
+    assert_eq!(store.added_plugins(&dev).await.unwrap(), [old, new]);
+}
+#[tokio::test]
 async fn view_state_round_trips_per_workspace_and_plugin() {
     let store = SqliteStore::open_in_memory().unwrap();
     let (dev, other) = (slug("dev"), slug("other"));

@@ -1,7 +1,9 @@
 // Confirming an install, from a folder or a zip (mockup marketplace-install-file's #ins-confirm) or
 // from a saved source (marketplace-install-source's #is-confirm): one confirmation for both (row
 // 203 D14). A file's says "No publisher vouches for this plugin: it was not signed."; a source's,
-// "Signed by <source>'s key (4f9a…c21e)" and the badge it installs with. Then what the install
+// "Signed by <source>'s key (4f9a…c21e)", the publisher its signed record names (never the
+// package's own claim: "not verified" when it names none), the mark when that record says Papote
+// reviewed it (`PlanSource`), and the badge it installs with. Then what the install
 // does, and for a new install what adding it to the workspace asks for.
 //
 // Install sends `plugin.install` with the plan shown. **Install and add to <workspace>** (D6,
@@ -31,6 +33,7 @@ import { permissionRows } from "../../state/storePage";
 import { Button, Dialog, DialogFooter, Glyph } from "../lib";
 import { BADGE_FILE, IF_SIGNED, IF_UNSIGNED, IS_FP } from "./installLook";
 import { BADGE_ACCENT, BADGE_CUSTOM } from "./marketLook";
+import { ReviewedMark } from "./ReviewedMark";
 import { UpdateDiffLines } from "./UpdateDiffLines";
 import { ins, insAround } from "./installStrings";
 
@@ -124,6 +127,16 @@ export function InstallConfirmDialog(props: {
               <span class={IS_FP} title={s().source.keyFingerprint}>{fingerprintEnds(s().source.keyFingerprint)}</span>
               {signed(s().source.name)[1]}
             </span>
+          </p>
+        )}
+      </Show>
+      <Show when={source}>
+        {(s) => (
+          <p class="m-0 flex flex-wrap items-center gap-2 text-sm" data-part="publisher">
+            <Show when={s().source.publisher?.trim()} fallback={<span>{six("publisher.unverified", { source: s().source.name })}</span>}>
+              {(p) => <span>{ins("view.by", { publisher: p() })}</span>}
+            </Show>
+            <Show when={s().source.reviewed}><ReviewedMark /></Show>
           </p>
         )}
       </Show>

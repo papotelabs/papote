@@ -64,7 +64,8 @@ export function SourceInstallView(props: { result: PluginSourcePlanResult; snaps
         facts={{
           plugin: plan().plugin,
           name: plan().name,
-          publisher: details().publisher?.name ?? null,
+          // The source's signed record, never the package's own plugin.json, which can claim any name.
+          publisher: source().publisher?.trim() || null,
           category: details().category ?? null,
           version: plan().version,
           license: details().license ?? null,
@@ -74,8 +75,10 @@ export function SourceInstallView(props: { result: PluginSourcePlanResult; snaps
           logo: logo(),
           icon: details().icon,
           mark: details().mark,
+          reviewed: source().reviewed,
         }}
         source={source().id}
+        sourceName={source().name}
         checked
         switching={switching()}
       >

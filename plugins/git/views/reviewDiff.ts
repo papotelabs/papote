@@ -234,7 +234,7 @@ export class ReviewSection {
     this.file = read;
     const w = this.host.words();
     const why = failureOf(w, read);
-    if (why !== null) tell(w, "git-review-file", w.t("fileFailed", { path, reason: why }), () => void this.show(path));
+    if (why !== null) tell(w, "git-review-file", w.t("fileFailed", { path, reason: why }), () => { if (this.active && sameTarget(target, this.target()) && this.files().some((f) => f.path === path)) void this.show(path); });
     return reconcileRow(this.ok(), path, read);
   }
 

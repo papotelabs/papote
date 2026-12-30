@@ -322,6 +322,7 @@ impl AddPluginData {
             power: self.power,
             ui: self.ui.clone(),
             component_sha256: None,
+            place: None,
         });
         AddPlan { plugins }
     }

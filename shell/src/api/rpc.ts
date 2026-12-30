@@ -38,6 +38,8 @@ import type { ConversationPromptTextResult } from "@bindings/ConversationPromptT
 import type { ConversationRenameParams } from "@bindings/ConversationRenameParams";
 import type { ConversationRenameResult } from "@bindings/ConversationRenameResult";
 import type { ConversationRestoreResult } from "@bindings/ConversationRestoreResult";
+import type { ConversationSearchAnswer } from "@bindings/ConversationSearchAnswer";
+import type { ConversationSearchParams } from "@bindings/ConversationSearchParams";
 import type { ConversationEndParams } from "@bindings/ConversationEndParams";
 import type { ConversationEndPlanParams } from "@bindings/ConversationEndPlanParams";
 import type { ConversationEndPlanResult } from "@bindings/ConversationEndPlanResult";
@@ -260,6 +262,8 @@ export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMeth
   "conversation.delete": { params: ConversationIdParams; result: ConversationDeleteResult };
   "conversation.restore": { params: ConversationIdParams; result: ConversationRestoreResult };
   "conversation.export": { params: ConversationIdParams; result: ConversationExportResult };
+  /** The header search's conversations, by title and by message text, best first; `total` counts them all. */
+  "conversation.search": { params: ConversationSearchParams; result: ConversationSearchAnswer };
   /** What the agent chip offers: the agents (a workspace's loaded ones, given it; else the Assistant), the configured providers (the default first) and their models. */
   "conversation.choices": { params: ConversationChoicesParams; result: ChoiceOptions };
   /**

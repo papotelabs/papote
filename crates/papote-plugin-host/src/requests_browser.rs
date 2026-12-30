@@ -33,13 +33,13 @@ use papote_core::plugin::browser::{
 use papote_core::plugin::host::HostCapability;
 use papote_core::plugin::names::PluginId;
 use serde_json::Value;
-use std::collections::HashSet;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Weak};
 
 use crate::callers::Callers;
 use crate::host::Inner;
 use crate::requests::Answer;
+use crate::requests_browser_home::listed_here;
 use crate::requests_browser_tabs as tabs;
 use crate::requests_confirm::ConfirmAccess;
 use crate::sandbox::BrowserLink;
@@ -72,9 +72,12 @@ pub(crate) struct BrowserAccess {
     /// The plugin's `tellSites` setting now, read at each request: whether an agent's page
     /// loads carry the transparency header.
     pub tell_sites: TellSites,
-    /// The conversations whose agents' calls this runner served: all of its one workspace.
-    /// `browser.pages` lists only theirs, so a view never learns another workspace's pages.
-    pub served: Served,
+    /// Whether a conversation is of this runner's workspace, as stored now
+    /// ([`crate::requests_browser_home`]). `browser.pages` and the view's tab list name only
+    /// those conversations' pages, and the view's tab requests and `share` treat any other
+    /// conversation as one that does not exist, so a view never learns another workspace's
+    /// pages ([`crate::requests_browser_tabs`]).
+    pub home: crate::requests_browser_home::Home,
     /// The workspace's folder now, where a screenshot's `saveTo` lands.
     pub folder: crate::requests_terminal::FolderNow,
     /// Whether a `browser.check` of this runner (one plugin in one workspace) runs now: a
@@ -83,10 +86,6 @@ pub(crate) struct BrowserAccess {
     /// What puts a card to the person, for an agent's `request_access`; none: it is refused.
     pub confirm: Option<ConfirmAccess>,
 }
-
-/// The conversations a runner served a `browser.*` call for (piece 13). Kept for the runner's
-/// life: a page an agent opened before a restart is listed again at its agent's next call.
-pub(crate) type Served = Arc<Mutex<HashSet<ConversationId>>>;
 
 /// The program the plugin's `browser` setting names, if it holds one.
 pub(crate) type Program = Arc<dyn Fn() -> Option<PathBuf> + Send + Sync>;
@@ -139,7 +138,7 @@ impl Default for BrowserAccess {
             rules: Arc::new(|_| OriginRules::default()),
             program: Arc::new(|| None),
             tell_sites: Arc::new(|| false),
-            served: Served::default(),
+            home: crate::requests_browser_home::nobody(),
             folder: Arc::new(|| None),
             checking: Default::default(),
             confirm: None,
@@ -178,6 +177,7 @@ pub(crate) fn access(
         tell_sites: tell_sites(me.clone(), ws.clone(), plugin.clone()),
         rules: rules(me.clone(), ws.clone(), plugin.clone(), link),
         folder: crate::requests_terminal::folder(me.clone(), ws.clone()),
+        home: crate::requests_browser_home::home(me.clone(), ws.clone()),
         ..Default::default()
     }
 }
@@ -312,18 +312,8 @@ pub(crate) async fn answer(
         .map_err(|why| (REFUSED, format!("{method}: {why}")))?;
     let (tab, mut request) =
         BrowserRequest::parse_tabbed(&method, &relayed.params).map_err(code)?;
-    let served = |s: &Served| {
-        s.lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone()
-    };
     match &owner {
-        PageOwner::Conversation(id) => {
-            access
-                .served
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .insert(id.clone());
+        PageOwner::Conversation(_) => {
             if request == BrowserRequest::Pages {
                 return Err((
                     REFUSED,
@@ -349,21 +339,21 @@ pub(crate) async fn answer(
     }
     let route = tabs::route(&access, &method, &caller, owner, tab.as_deref(), &request).await?;
     let owner = route.owner;
-    let page_access = match route.shared {
-        Some(_) => PageAccess::lent((access.tell_sites)()),
+    let page_access = match &route.shared {
+        Some(shared) => PageAccess::lent(shared.site.clone(), (access.tell_sites)()),
         None => access_for(&access, &plugin, &method, &owner, &request)?,
     };
     let saving = crate::requests_browser_save::plan((access.folder)(), &request)?;
     let recording =
         crate::requests_browser_record::prepare((access.folder)(), &owner, &mut request)?;
-    // The engine is shared: this workspace's setting is what a start caused by this call uses.
-    (access.link.program)((access.program)());
-    // Not logged: a failure names the URL, which may carry a token (the dev shell's).
+    // Not logged: a failure names the URL, which may carry a token (the dev shell's). The
+    // engine is shared: this workspace's setting goes with the call, for a start it causes.
+    let program = (access.program)();
     let call = async {
         access
             .link
             .source
-            .call(owner, page_access, request)
+            .call_for(program, owner, page_access, request)
             .await
             .map_err(|failure| {
                 let failure = code(failure);
@@ -372,8 +362,14 @@ pub(crate) async fn answer(
     };
     let mut answer = tabs::revocable(&access, &method, route.shared.as_ref(), call).await?;
     if let BrowserAnswer::Pages(list) = &mut answer {
-        let mine = served(&access.served);
-        list.pages.retain(|p| mine.contains(&p.conversation));
+        // The engine lists every workspace's agent pages: the view keeps its own.
+        let mut mine = Vec::with_capacity(list.pages.len());
+        for page in std::mem::take(&mut list.pages) {
+            if listed_here(&access, &method, &page.conversation).await {
+                mine.push(page);
+            }
+        }
+        list.pages = mine;
     }
     if let (Some(plan), BrowserAnswer::Screenshot(shot)) = (saving, &mut answer) {
         crate::requests_browser_save::save(plan, shot).await?;
@@ -410,3 +406,11 @@ mod tabs_tests;
 #[cfg(test)]
 #[path = "requests_browser_tabs_card_tests.rs"]
 mod tabs_card_tests;
+
+#[cfg(test)]
+#[path = "requests_browser_workspace_tests.rs"]
+mod workspace_tests;
+
+#[cfg(test)]
+#[path = "requests_browser_home_tests.rs"]
+mod home_tests;

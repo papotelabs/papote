@@ -138,7 +138,8 @@ pub struct ConnectEnd {
     pub missing_scopes: Vec<String>,
     /// Why it was not saved; `null` when it was.
     pub refusal: Option<AccountsRefusal>,
-    /// The words of the refusal, for the person; `null` when it was saved.
+    /// The words of the refusal, for the person. When it was saved: `null`, or the words that
+    /// its tokens were saved but may not survive a power cut (`connected` stays `true`).
     pub words: Option<String>,
 }
 
@@ -187,7 +188,7 @@ impl ConnectEnd {
                 account: Some(outcome.account.id.clone()),
                 missing_scopes: outcome.missing.clone(),
                 refusal: None,
-                words: None,
+                words: outcome.unsure.clone(),
             },
             Err(e) => Self {
                 connected: false,

@@ -1,24 +1,23 @@
-// The top bar's way into the Ctrl K palette (mockup: generic/app-shell-workspace.html): the search
-// icon, the bell's and the gear's size; its name and its key in the tooltip.
+// The top bar's way into the header search: the search icon alone at every width, drawn as its
+// neighbours the robot and the bell are (BELL_BUTTON: the bar's 1.75rem box from regular width,
+// 44px below it, no border nor fill at rest). Its name is "Search or run a command", its tooltip
+// adds the key ("Search or run a command (Ctrl K)").
 
 import { keyLabel, onMac } from "../../plugins/keys";
 import { openPalette, paletteOpen } from "../../state/palette";
+import { ps } from "../../state/paletteStrings";
 import { IconButton } from "../lib";
-import { TB_ICON } from "../frame/topbarLook";
-
-const LABEL = "Search or run a command";
-/** Muted as the bell is; its glyph the bell's size. */
-const OPENER = `text-muted hover:text-text aria-expanded:text-text [&_.ui-icon]:inline-[1.1rem] [&_.ui-icon]:block-[1.1rem] ${TB_ICON}`;
+import { BELL_BUTTON } from "../frame/bellLook";
 
 export function PaletteOpener() {
   const key = keyLabel("Mod+K", onMac());
   return (
     <IconButton
-      class={OPENER}
+      class={BELL_BUTTON}
       icon="search"
       data-action="open-palette"
-      label={LABEL}
-      title={`${LABEL} (${key})`}
+      label={ps("label")}
+      title={ps("opener.title", { key })}
       aria-haspopup="dialog"
       aria-expanded={paletteOpen()}
       onPress={() => { openPalette(); }}

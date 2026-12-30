@@ -440,4 +440,12 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     // 38: the Web Push subscriptions of a remote backend's browsers, and the access key's
     // fingerprint they were saved under.
     crate::push::MIGRATION,
+    // 39: the index `conversation.search` reads. Only its empty tables: the messages already
+    // here are read into it after the start ([`crate::search`]).
+    crate::search::MIGRATION,
+    // 40: a level with no Ask row, edited in 0.1.17 or of the person's own, asks again before
+    // a large grant, deleting a workspace and a large tool: it gets the locked rows first as
+    // rules of its own ([`crate::locked_rows_migration::locked_rows_of_their_own`], run after
+    // this empty script).
+    "-- 40: code only",
 ];

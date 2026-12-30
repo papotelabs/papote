@@ -2,11 +2,11 @@
 // (conversations, worktrees, branches, uncommitted changes, pull requests), what a pick does to the
 // pair, and the source the pair names. A conversation fills both sides: its branch with its worktree's
 // uncommitted work, against the branch it started from. Changing a side by hand afterwards makes the
-// pair plain branches again.
+// pair plain branches again; a pull request stays one, its Base picked by hand kept with it.
 
-import type { ChoiceOption, ListboxGroup } from "@papote/plugin/view";
+import type { ChoiceOption, ListboxGroup, Outcome } from "@papote/plugin/view";
 import type { BranchesOk } from "../shared/branches.ts";
-import type { Pull, ReviewSource } from "../shared/review.ts";
+import type { Pull, Review, ReviewSource } from "../shared/review.ts";
 import type { WorktreeRow, WorktreesOk } from "../shared/worktrees.ts";
 import { branchOptions, defaultBase, shortRef } from "./reviewModel.ts";
 import type { Words } from "./strings.ts";
@@ -15,7 +15,7 @@ import type { Words } from "./strings.ts";
 export type Compare =
   | { kind: "branch"; name: string; folder?: string; uncommitted: boolean }
   | { kind: "dirty"; folder?: string }
-  | { kind: "pr"; number: number };
+  | { kind: "pr"; number: number; /** The Base picked by hand; absent: the pull request's own. */ base?: string };
 
 /** `base ← compare`; an empty base is not picked yet. */
 export interface Pair {
@@ -47,15 +47,15 @@ export interface Picked {
 export function sourceOf(pair: Pair): ReviewSource | null {
   const c = pair.compare;
   if (c === null) return null;
-  if (c.kind === "pr") return { kind: "pr", number: c.number };
+  if (c.kind === "pr") return { kind: "pr", number: c.number, ...(c.base === undefined ? {} : { base: c.base }) };
   if (pair.base === "") return null;
   if (c.kind === "dirty") return { kind: "folder", base: pair.base, ...(c.folder === undefined ? {} : { folder: c.folder }) };
   return { kind: "branches", base: pair.base, head: c.name, ...(c.uncommitted ? { uncommitted: true } : {}), ...(c.folder === undefined ? {} : { folder: c.folder }) };
 }
 
-/** The pair a source names (a pull request has no base here: its own is shown). */
+/** The pair a source names (a pull request on its own base has none here: its own is shown). */
 export function pairOf(source: ReviewSource): Pair {
-  if (source.kind === "pr") return { base: "", compare: { kind: "pr", number: source.number } };
+  if (source.kind === "pr") return source.base === undefined ? { base: "", compare: { kind: "pr", number: source.number } } : { base: source.base, compare: { kind: "pr", number: source.number, base: source.base } };
   const folder = source.folder === undefined ? {} : { folder: source.folder };
   if (source.kind === "folder") return { base: source.base, compare: { kind: "dirty", ...folder } };
   return { base: source.base, compare: { kind: "branch", name: source.head, uncommitted: source.uncommitted === true, ...folder } };
@@ -91,10 +91,11 @@ function compareValue(c: Compare | null, l: Lists): string | undefined {
   return c.folder === undefined ? branchValue(c.name, l) : `conv:${c.folder}`;
 }
 
-/** The value of the pair's choice on `side`; undefined when none. */
+/** The value of the pair's choice on `side` (a pull request's base: the one shown, `pullBase`); undefined when none. */
 export function valueOn(pair: Pair, side: Side, l: Lists): string | undefined {
   if (side === "compare") return compareValue(pair.compare, l);
-  return pair.base === "" ? undefined : branchValue(pair.base, l);
+  const base = pullBase(pair, l.pulls);
+  return base === "" ? undefined : branchValue(base, l);
 }
 
 /** The headings of the groups an option list holds. */
@@ -136,12 +137,15 @@ export function optionsFor(w: Words, l: Lists, side: Side, value: string | undef
   return [...all, { value, label: fallbackLabel }];
 }
 
-/** The plain-branches pair a hand change leaves: the compare side loses its conversation (worktree and uncommitted work). */
-function plain(c: Compare | null, pulls: readonly Pull[]): Compare | null {
+/**
+ * The compare side a Base picked by hand (`base`) leaves: a conversation's branch loses its worktree
+ * and uncommitted work; a pull request stays the pull request, on that base (its own: none named).
+ */
+function plain(c: Compare | null, base: string, pulls: readonly Pull[]): Compare | null {
   if (c === null || c.kind === "dirty") return c;
   if (c.kind === "branch") return { kind: "branch", name: c.name, uncommitted: false };
-  const pull = pulls.find((p) => p.number === c.number);
-  return pull === undefined ? null : { kind: "branch", name: pull.head, uncommitted: false };
+  const own = pulls.find((p) => p.number === c.number)?.base;
+  return own === base ? { kind: "pr", number: c.number } : { kind: "pr", number: c.number, base };
 }
 
 /** What a pick of `value` on `side` does to the pair; null when the value names nothing pickable. */
@@ -155,7 +159,7 @@ export function applyPick(pair: Pair, side: Side, value: string, l: Lists): Pick
     const base = known ? (row.base?.branch ?? row.base?.commit ?? "") : fallbackBase(l.branches);
     return { pair: { base, compare: { kind: "branch", name: row.branch, folder: row.slug, uncommitted: true } }, guessed: !known };
   }
-  if (side === "base") return kind === "wt" || kind === "br" ? { pair: { base: rest, compare: plain(pair.compare, l.pulls) }, guessed: false } : null;
+  if (side === "base") return kind === "wt" || kind === "br" ? { pair: { base: rest, compare: plain(pair.compare, rest, l.pulls) }, guessed: false } : null;
   if (kind === "wt" || kind === "br") return { pair: { ...pair, compare: { kind: "branch", name: rest, uncommitted: false } }, guessed: false };
   if (kind === "dirty") return { pair: { ...pair, compare: { kind: "dirty", ...(rest === "" ? {} : { folder: rest }) } }, guessed: false };
   const number = Number(rest);
@@ -176,10 +180,10 @@ export function withUncommitted(pair: Pair, on: boolean): Pair {
   return c !== null && c.kind === "branch" ? { ...pair, compare: { ...c, uncommitted: on } } : pair;
 }
 
-/** The base a pull request is reviewed against, shown on the base side. */
+/** The base shown on the base side: for a pull request, the one picked by hand, else its own (once listed). */
 export function pullBase(pair: Pair, pulls: readonly Pull[]): string {
   const c = pair.compare;
-  return c !== null && c.kind === "pr" ? (pulls.find((p) => p.number === c.number)?.base ?? "") : pair.base;
+  return c !== null && c.kind === "pr" ? (c.base ?? pulls.find((p) => p.number === c.number)?.base ?? "") : pair.base;
 }
 
 /** A folder's uncommitted changes, in words. */
@@ -192,8 +196,16 @@ export function compareLabel(w: Words, c: Compare | null): string {
   return c.kind === "dirty" ? dirtyLabel(w, c.folder) : shortRef(c.name);
 }
 
-/** The pair in a line: "dev ← chat/refactor-queue"; a commit by its short hash. */
-export function pairLine(w: Words, source: ReviewSource): string {
-  if (source.kind === "pr") return w.t("rv.diff.pull", { number: source.number });
+/**
+ * The pair in a line: "dev ← chat/refactor-queue"; a commit by its short hash. A pull request on a
+ * base picked by hand: "dev ← Pull request #12 (fix)", its branch from the review `read` once read.
+ */
+export function pairLine(w: Words, source: ReviewSource, read: Outcome<Review> | null = null): string {
+  if (source.kind === "pr") {
+    const pull = w.t("rv.diff.pull", { number: source.number });
+    if (source.base === undefined) return pull;
+    const branch = read?.ok === true && read.value.state === "ok" ? read.value.pull?.head : undefined;
+    return w.t("rv.cmp.pair", { base: shortRef(source.base), compare: branch === undefined ? pull : w.t("rv.diff.pullBranch", { number: source.number, branch }) });
+  }
   return w.t("rv.cmp.pair", { base: shortRef(source.base), compare: source.kind === "folder" ? dirtyLabel(w, source.folder) : shortRef(source.head) });
 }
