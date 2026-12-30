@@ -182,6 +182,7 @@ fn msg(n: u8, role: Role, status: MessageStatus, blocks: Vec<Block>) -> Message 
         created_at: Timestamp(0),
         blocks,
         prompt_sources: None,
+        agent: None,
     }
 }
 

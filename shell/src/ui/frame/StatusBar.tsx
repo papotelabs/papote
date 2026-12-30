@@ -24,7 +24,8 @@ import { BackgroundTray } from "./BackgroundTray";
 import { connectionLabel } from "./connectionText";
 import { statusEntries } from "./frameMenus";
 import { DND_ITEM, OWN_ITEM, STATUS_BAR } from "./statusLook";
-import { providerDot } from "../../state/pame";
+import { providerDot, providerLabel, shownModel } from "../../state/pame";
+import { choices } from "../../state/choices";
 import { provDot } from "../dock/look";
 
 export function StatusBar(props: { snapshot: WorkspaceSnapshot }) {
@@ -73,7 +74,7 @@ export function StatusBar(props: { snapshot: WorkspaceSnapshot }) {
       <Show when={open()}>
         {(c) => (
           <span class={OWN_ITEM} data-from="Papote: the open conversation's model" data-status="model">
-            <span class={provDot(providerDot(c().provider))} aria-hidden="true" /> {c().provider} · {c().model}
+            <span class={provDot(providerDot(c().provider))} aria-hidden="true" /> {providerLabel(choices.options, c().provider)} · {shownModel(choices.options, c())}
           </span>
         )}
       </Show>

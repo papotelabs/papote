@@ -139,15 +139,16 @@ fn tool_call_ids_of_other_providers_are_sent_as_nine_letters_and_digits()
     use papote_core::provider::{ModelRequest, Presentation};
     use papote_core::time::Timestamp;
 
-    let message = |n: u8, role, blocks| Message {
-        id: MessageId::parse(&format!("m_{n:026}")).expect("a message id"),
-        conversation_id: ConversationId::parse(&format!("c_{:026}", 0)).expect("a conversation id"),
-        turn_id: RunId::parse(&format!("r_{:026}", 0)).expect("a run id"),
-        role,
-        status: MessageStatus::Complete,
-        created_at: Timestamp(0),
-        blocks,
-        prompt_sources: None,
+    let message = |n: u8, role, blocks| {
+        Message::new(
+            MessageId::parse(&format!("m_{n:026}")).expect("a message id"),
+            ConversationId::parse(&format!("c_{:026}", 0)).expect("a conversation id"),
+            RunId::parse(&format!("r_{:026}", 0)).expect("a run id"),
+            role,
+            MessageStatus::Complete,
+            Timestamp(0),
+            blocks,
+        )
     };
     // Ids a Claude or an OpenAI model made, then carried over to Mistral mid-conversation.
     let foreign = ["toolu_01A09q90qw90lq917835lq9", "call_Xk3_long_openai_id"];

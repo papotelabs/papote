@@ -15,6 +15,8 @@ const EN = {
   "place.why": "The workspace's limit on agent processes running at once is reached. This conversation goes on as soon as a place is free.",
   "place.link": "Change the limit in Settings › Workspace › Limits",
   "done": "{agent} · Done · {elapsed}",
+  /** A reply saved before its author was recorded, when nothing else proves who wrote it. */
+  "author.unknown": "Agent",
   "failed": "The turn stopped on an error.",
   "tool.running": "Running",
   "tool.done": "Done",

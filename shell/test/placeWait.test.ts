@@ -36,7 +36,7 @@ const place = (since: number): TurnWait => ({ kind: "place", turn: "t", at: null
 const thinking: TurnWait = { kind: "thinking", turn: "t", at: null, head: true, since: 1_000_000 };
 
 function turnView(live: () => TurnLive): TurnView {
-  return { agent: () => "Cook", isHead: () => true, live, done: () => undefined, limitHref: () => processLimitHref("dev") };
+  return { agent: () => "Cook", author: () => "Baker", isHead: () => true, live, done: () => undefined, limitHref: () => processLimitHref("dev") };
 }
 
 describe("the line of a turn that waits for a place", () => {

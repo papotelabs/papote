@@ -14,7 +14,7 @@ pub const CUT_OFF: &str = "interrupted, may have partly run";
 /// Result text for a tool call whose turn the person stopped before it had a result.
 pub const STOPPED: &str = "stopped by the person";
 
-/// The messages to send, in order. `links` are the ids of the MCP links of the turn: a result
+/// The messages to send, in order, without their author ([`Message::agent`]). `links` are the ids of the MCP links of the turn: a result
 /// whose tool's first name part is one is marked as an outside server's words, not a plugin's.
 pub fn llm_history(messages: &[Message], links: &[LinkId]) -> Vec<Message> {
     let complete: Vec<&Message> = messages
@@ -31,7 +31,11 @@ pub fn llm_history(messages: &[Message], links: &[LinkId]) -> Vec<Message> {
                 }
             }
             Role::Assistant => {
-                out.push((*msg).clone());
+                // Its author is for the views: a model is never sent it.
+                out.push(Message {
+                    agent: None,
+                    ..(*msg).clone()
+                });
                 let next_is_tool = complete.get(i + 1).is_some_and(|n| n.role == Role::Tool);
                 if !next_is_tool && let Some(filler) = cut_off_results(msg) {
                     out.push(filler);
@@ -100,6 +104,7 @@ fn cut_off_results(msg: &Message) -> Option<Message> {
         created_at: msg.created_at,
         blocks,
         prompt_sources: None,
+        agent: None,
     })
 }
 
@@ -221,6 +226,7 @@ mod tests {
             created_at: Timestamp(0),
             blocks,
             prompt_sources: None,
+            agent: None,
         }
     }
 

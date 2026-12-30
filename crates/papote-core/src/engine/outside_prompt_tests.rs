@@ -40,6 +40,7 @@ impl Record {
             created_at: Timestamp(0),
             blocks,
             prompt_sources: None,
+            agent: None,
         });
         id
     }
