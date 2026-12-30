@@ -75,7 +75,12 @@ RUN set -eu; \
 # its advisory database in ~/.cargo, where a named volume can keep them between runs.
     useradd --create-home --home-dir /home/scanner --shell /usr/sbin/nologin scanner; \
     mkdir -p /home/scanner/.cache/trivy /home/scanner/.cargo /src; \
-    chown -R scanner:scanner /home/scanner
+    chown -R scanner:scanner /home/scanner; \
+# The repository mounted at /src belongs to another user, so git refuses it ("dubious ownership"):
+# Gitleaks reads /src, TruffleHog clones file:///src, which git checks as /src/.git. In the system
+# config, since git clears GIT_CONFIG_* for the upload-pack of a local clone. Never a wildcard.
+    git config --system --add safe.directory /src; \
+    git config --system --add safe.directory /src/.git
 
 ENV HOME=/home/scanner \
     SEMGREP_SEND_METRICS=off \

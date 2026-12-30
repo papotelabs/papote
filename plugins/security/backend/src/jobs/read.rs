@@ -14,12 +14,28 @@ const TRIVY_IMAGE_ARGS: [&str; 11] =
     ["image", "--config", TRIVY_CONFIG_ARG, "--image-src", "docker", "--format", "sarif", "--quiet", "--skip-version-check", "--scanners", "vuln,secret"];
 
 pub(super) fn gitleaks(job: &mut Running, step: &Step, ended: &Ended, stdout: &str, stderr: &str) -> Result<bool, String> {
-    if ended.exit_code != Some(0) {
-        // Not the output: it may hold a secret. Gitleaks's own first error line.
-        return Err(format!("Gitleaks failed reading {}: {}", step.kind.label(), first_line(stderr)));
-    }
+    gitleaks_ran(&step.kind, ended, stderr)?;
     add(job, parsers::gitleaks(stdout, step.kind == Kind::GitleaksGit)?);
     Ok(true)
+}
+
+/// Whether Gitleaks read what it was given, from its exit code and its log, never its output (it
+/// may hold a secret).
+fn gitleaks_ran(kind: &Kind, ended: &Ended, stderr: &str) -> Result<(), String> {
+    if ended.exit_code != Some(0) {
+        return Err(format!("Gitleaks failed reading {}: {}", kind.label(), first_line(stderr)));
+    }
+    // Git refused the repository or died: Gitleaks logs it, scans 0 commits and still exits 0.
+    match git_fatal(stderr) {
+        Some(fatal) => Err(format!("Gitleaks failed reading {}: git said {fatal}", kind.label())),
+        None => Ok(()),
+    }
+}
+
+/// Git's own `fatal:` line, as Gitleaks logs it (`ERR [git] fatal: …`), credentials taken out, cut.
+fn git_fatal(stderr: &str) -> Option<String> {
+    let line = stderr.lines().find_map(|line| line.split_once("[git] fatal:").map(|(_, rest)| rest.trim()))?;
+    Some(crate::paths::redact(&format!("fatal: {line}")).chars().take(ERROR_CHARS).collect())
 }
 
 pub(super) fn audit(job: &mut Running, manager: Manager, lockfile: &str, stdout: &str, stderr: &str) -> Result<bool, String> {
@@ -161,6 +177,19 @@ mod tests {
         let long = format!(r#"{{"level":"fatal","msg":"boom","error":"{}"}}"#, "y".repeat(900));
         assert_eq!(trufflehog_error(&long).map(|text| text.chars().count()), Some(ERROR_CHARS));
         assert_eq!(trufflehog_error("plain text\n{\"level\":\"info\",\"msg\":\"ok\"}\n"), None);
+    }
+
+    #[test]
+    fn a_git_refusal_gitleaks_logs_is_a_failure_not_an_empty_history() {
+        // What gitleaks 8.30.1 printed in the scanners image before /src was a safe.directory.
+        let stderr = "9:37AM ERR [git] fatal: detected dubious ownership in repository at '/src'\n9:37AM ERR [git] To add an exception for this directory, call:\n9:37AM ERR error=\"stderr is not empty\"\n9:37AM INF 0 commits scanned.\n";
+        assert_eq!(git_fatal(stderr).as_deref(), Some("fatal: detected dubious ownership in repository at '/src'"));
+        let ended = Ended { exit_code: Some(0), ..Ended::default() };
+        let error = gitleaks_ran(&Kind::GitleaksGit, &ended, stderr).unwrap_err();
+        assert_eq!(error, "Gitleaks failed reading the history: git said fatal: detected dubious ownership in repository at '/src'");
+        let clean = "9:37AM INF 12 commits scanned.\n9:37AM INF no leaks found\n";
+        assert_eq!(git_fatal(clean), None);
+        assert_eq!(gitleaks_ran(&Kind::GitleaksGit, &ended, clean), Ok(()));
     }
 
     #[test]
