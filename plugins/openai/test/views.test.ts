@@ -4,6 +4,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeShell, type Handler } from "./fakeShell.ts";
+import "./loadViews.ts";
 
 const NOW = Date.now();
 /** Where an OpenAI account makes its API keys. */

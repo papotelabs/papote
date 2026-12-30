@@ -3,6 +3,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeShell, type Handler, type Node } from "./fakeShell.ts";
+import "./loadTab.ts";
 
 let shell: FakeShell;
 

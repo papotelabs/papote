@@ -3,6 +3,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeShell, type Handler } from "./fakeShell.ts";
+import "./loadViews.ts";
 
 const NOW = Date.now();
 const sec = (ms: number) => Math.floor((NOW + ms) / 1000);

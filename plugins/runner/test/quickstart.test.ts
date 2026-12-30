@@ -6,6 +6,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeBackend, type FakeScript } from "./backend.ts";
 import { FakeShell, type Handler, type Node } from "./fakeShell.ts";
+import "./loadQuickstart.ts";
 import type { ConfigHost } from "@papote/plugin-common/testing";
 
 class PanelShell extends FakeShell {

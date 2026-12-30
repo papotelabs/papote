@@ -4,6 +4,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeShell } from "./fakeShell.ts";
+import "./loadCamera.ts";
 
 let shell: FakeShell;
 

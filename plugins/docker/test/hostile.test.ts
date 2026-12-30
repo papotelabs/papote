@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { asConnections, asContainers, asFiles, asAction, asActions, asLogLines, asSettings, asUps, plain } from "../views/answers.ts";
 import { mermaid, type Link } from "../views/model.ts";
 import { FakeShell, type Handler, type Node } from "./fakeShell.ts";
+import "./loadTab.ts";
 
 let shell: FakeShell;
 

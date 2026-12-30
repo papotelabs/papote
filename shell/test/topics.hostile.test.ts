@@ -146,6 +146,67 @@ describe("Topics: ops that do not fit", () => {
   });
 });
 
+describe("Topics: keys the store skips (constructor, prototype, an own __proto__)", () => {
+  // Solid's reconcile and path setter skip these keys without a word: a view kept the old value.
+  const json = (text: string) => JSON.parse(text) as Snap;
+  const raw = (handle: { state: { data: unknown } }) => JSON.parse(JSON.stringify(handle.state.data)) as unknown;
+  const intact = (value: unknown) => {
+    expect(proto.polluted).toBeUndefined();
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    expect(typeof Object.prototype.constructor).toBe("function");
+    for (const node of [value, ...Object.values(value as Record<string, unknown>)]) {
+      if (typeof node === "object" && node !== null && !Array.isArray(node)) expect(Object.getPrototypeOf(node)).toBe(Object.prototype);
+    }
+  };
+
+  it("sets through a path that holds constructor or prototype, as plain keys", async () => {
+    const { transport, frame, handle, topics } = await loaded(1, json('{"text":"a","list":[],"items":{"constructor":{"x":{"v":1}},"prototype":{"y":{"v":1}}}}'));
+    transport.push({ topic: T, seq: 2, ops: [
+      { op: "set", path: ["items", "constructor", "x"], value: { v: 2 } },
+      { op: "set", path: ["items", "prototype", "y"], value: { v: 2 } },
+      { op: "set", path: ["items", "constructor", "prototype"], value: { v: 2 } },
+    ] });
+    frame();
+    expect(raw(handle)).toMatchObject({ items: { constructor: { x: { v: 2 }, prototype: { v: 2 } }, prototype: { y: { v: 2 } } } });
+    expect(topics.resubscribes).toBe(0);
+    intact(handle.state.data?.items);
+  });
+
+  it("keeps those keys, and an own __proto__, of an object set over an object, as data", async () => {
+    const { transport, frame, handle } = await loaded(1, json('{"text":"a","list":[],"items":{"constructor":{"x":1},"a":{"id":"a","v":1}}}'));
+    const value: unknown = JSON.parse('{"constructor":{"x":2},"prototype":{"p":1},"__proto__":{"polluted":1},"a":{"id":"a","v":2,"__proto__":{"polluted":2}}}');
+    transport.push({ topic: T, seq: 2, ops: [{ op: "set", path: ["items"], value }] });
+    frame();
+    expect(raw(handle)).toMatchObject({ items: JSON.parse(JSON.stringify(value)) as object });
+    expect(Object.keys(handle.state.data?.items ?? {})).toEqual(["constructor", "prototype", "__proto__", "a"]);
+    intact(handle.state.data?.items);
+  });
+
+  it("replaces a snapshot whose keys the store skips whole, with nothing of the old one left", async () => {
+    const { transport, handle } = await loaded(1, json('{"text":"a","list":[],"items":{"constructor":{"x":1},"prototype":{"p":1}}}'));
+    transport.becomeReady();
+    transport.of("sub")[1]?.resolve({ topic: T, seq: 5, snapshot: json('{"text":"b","list":[],"items":{"constructor":{"z":1}},"__proto__":{"polluted":1}}') });
+    await settle();
+    expect(raw(handle)).toEqual({ text: "b", list: [], items: { constructor: { z: 1 } }, ["__proto__"]: { polluted: 1 } });
+    // The next snapshot holds none of them: the old own __proto__ key goes too.
+    transport.becomeReady();
+    transport.of("sub")[2]?.resolve({ topic: T, seq: 6, snapshot: snap("c") });
+    await settle();
+    expect(raw(handle)).toEqual(snap("c"));
+    expect(Object.hasOwn(handle.state.data ?? {}, "__proto__")).toBe(false);
+    intact(handle.state.data);
+  });
+
+  it("still reconciles an object with none of them, keeping its identity", async () => {
+    const { transport, frame, handle } = await loaded(1, { text: "a", list: [], items: { a: { id: "a", v: 1 } } });
+    const before = handle.state.data?.items;
+    transport.push({ topic: T, seq: 2, ops: [{ op: "set", path: ["items"], value: { a: { id: "a", v: 2 } } }] });
+    frame();
+    expect(handle.state.data?.items).toBe(before);
+    expect(handle.state.data?.items.a?.v).toBe(2);
+  });
+});
+
 describe("Topics: answers to a sub that no longer counts", () => {
   it("ignores a snapshot that comes after the view released the topic", async () => {
     const { transport, topics } = setup();

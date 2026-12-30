@@ -6,6 +6,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { FakeShell, type Handler, type Node } from "@papote/plugin-common/testing";
+import "./loadDiagnostics.ts";
 import { SHOWN, asAnswer, problemHref, problemKey, stateLook, strings, type PanelAnswer, type Problem, type ServerState } from "@papote/plugin-common/diagnostics";
 
 const SERVER = "rust-analyzer";

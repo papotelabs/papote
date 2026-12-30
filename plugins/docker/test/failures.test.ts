@@ -5,6 +5,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { targetOf, toastId, toastText } from "../views/failures.ts";
 import { FakeShell, type Handler } from "./fakeShell.ts";
+import "./loadTab.ts";
 
 let shell: FakeShell;
 const web = { id: "c1", name: "shop-web-1", state: "running", inProject: true };
