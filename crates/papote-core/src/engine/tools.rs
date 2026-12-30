@@ -161,8 +161,15 @@ impl Engine {
         self.mark_call_started(run, call.id).await?;
         let step = self.call_tool(run, cards, added, call).await;
         let step = self.unattended_step(run, call, step);
+        // Activity: a card the call raises is the agent's request; a finished call is one entry.
+        self.log_request(run, call.name, &step);
+        let link = matches!(step, ToolStep::Link(_));
         let mut r = match self.settle_step(run, stop, call, step).await? {
-            Ok(result) => self.attended_result(run, result),
+            Ok(result) => {
+                let done = (result.is_error, result.content.as_str());
+                self.log_tool_call(run, (call.name, call.input), done, link);
+                self.attended_result(run, result)
+            }
             Err(ended) => return Ok(ended),
         };
         let block = Block::ToolResult {

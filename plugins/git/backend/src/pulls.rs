@@ -2,7 +2,8 @@
 //! open pull requests of the repository's GitHub remote with what a glance needs, each one's checks
 //! and its unresolved review threads. GitHub's REST API says neither in its list, so this asks its
 //! GraphQL API once (`POST https://api.github.com/graphql`, the origin of the plugin's grant), with
-//! the Git token by reference as `github.rs` sends it. Read-only; GitHub's words are cut as
+//! the Git token by reference as `github.rs` sends it. What the list shows new (a pull request
+//! opened, merged or closed, checks ended) is reported to Activity (`observe.rs`). GitHub's words are cut as
 //! `github.rs` cuts them, and a page's address is github.com's.
 //!
 //! `pulls.summary {}` answers `{ state: "ok", repository, pulls: [{ number, title, author, url,
@@ -30,7 +31,7 @@ pub const THREADS: u64 = 100;
 
 /// One request for the open pull requests, newest first, with each one's last commit's checks and
 /// its review threads.
-const QUERY: &str = "query($owner:String!,$name:String!,$first:Int!){repository(owner:$owner,name:$name){pullRequests(states:OPEN,first:$first,orderBy:{field:CREATED_AT,direction:DESC}){totalCount nodes{number title url isDraft author{login} commits(last:1){nodes{commit{statusCheckRollup{state}}}} reviewThreads(first:100){totalCount nodes{isResolved}}}}}}";
+const QUERY: &str = "query($owner:String!,$name:String!,$first:Int!){repository(owner:$owner,name:$name){pullRequests(states:OPEN,first:$first,orderBy:{field:CREATED_AT,direction:DESC}){totalCount nodes{number title url isDraft baseRefName headRefName headRefOid author{login} commits(last:1){nodes{commit{statusCheckRollup{state}}}} reviewThreads(first:100){totalCount nodes{isResolved}}}}}}";
 
 /// `POST /graphql` for the open pull requests of `repository`.
 pub fn request(repository: &Repository) -> HttpRequest {
@@ -162,5 +163,10 @@ pub fn call(git: &mut Git, params: &Value) -> Result<Value, String> {
         }
         Err(error) => return Ok(from_github(&github::unanswered(&error, false))),
     };
-    Ok(summary(&response, &repository))
+    let answer = summary(&response, &repository);
+    // What the list shows new is reported to Activity (`observe.rs`); never fails the panel.
+    if answer["state"] == json!("ok") {
+        crate::observe::observe(git, &repository, &response);
+    }
+    Ok(answer)
 }

@@ -37,6 +37,46 @@ impl Engine {
         id: &CardId,
         answer: &CardAnswer,
     ) -> Result<Option<RunId>, EngineError> {
+        let resumed = self.answer_card_saved(id, answer).await?;
+        self.log_answer(id).await;
+        Ok(resumed)
+    }
+
+    /// One Activity entry for the answer just saved to card `id`: its kind and whether the
+    /// person said yes or no (`declined`), never what they typed or chose. A card read back
+    /// that is not settled, or outside a workspace, logs nothing.
+    async fn log_answer(&self, id: &CardId) {
+        let Ok(Some(card)) = self.ports.store.card(id).await else {
+            return;
+        };
+        let (outcome, decision) = match card.status {
+            Some(CardStatus::Declined) => (
+                crate::plugin::activity::ActivityOutcome::Refused,
+                "declined",
+            ),
+            Some(CardStatus::Answered) => (
+                crate::plugin::activity::ActivityOutcome::Allowed,
+                "answered",
+            ),
+            _ => return,
+        };
+        let Ok(conv) = self.conversation(&card.conversation_id).await else {
+            return;
+        };
+        let data = serde_json::json!({ "card": card.kind(), "decision": decision });
+        self.log_user(
+            &conv,
+            crate::plugin::activity_kinds::USER_ANSWER,
+            outcome,
+            data,
+        );
+    }
+
+    async fn answer_card_saved(
+        &self,
+        id: &CardId,
+        answer: &CardAnswer,
+    ) -> Result<Option<RunId>, EngineError> {
         let not_found =
             || EngineError::not_found(NotFoundReason::UnknownCard, format!("card {id}"));
         let first = self.ports.store.card(id).await?.ok_or_else(not_found)?;

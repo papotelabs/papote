@@ -170,8 +170,9 @@ pub fn delete_branch(git: &mut Git, facts: &Facts, warnings: &mut Vec<String>) {
     if facts.tip.is_none() {
         return;
     }
-    if let Err(message) = git.ok(&["branch", "-D", "--end-of-options", &facts.branch]) {
-        warnings.push(clip(&format!("the branch {} could not be deleted: {message}", facts.branch)));
+    match git.ok(&["branch", "-D", "--end-of-options", &facts.branch]) {
+        Ok(_) => crate::events::branch(git, "branch.deleted", &facts.branch, None),
+        Err(message) => warnings.push(clip(&format!("the branch {} could not be deleted: {message}", facts.branch))),
     }
 }
 
@@ -188,6 +189,10 @@ pub enum Mark {
 /// record that cannot be read now is left as it is (written over, it would lose every other
 /// conversation's entry and the slugs they hold), with a warning.
 pub fn update_record(git: &mut Git, facts: &Facts, mark: Mark, warnings: &mut Vec<String>) {
+    // The folder is gone whatever the record says now.
+    if let Mark::Removed(how) = &mark {
+        crate::events::worktree(git, "worktree.removed", &facts.slug, &facts.branch, Some(how), facts.entry["conversation"].as_str());
+    }
     let Ok(mut record) = worktree::read_checked(git) else {
         warnings.push(format!(
             "Git's record of its worktrees ({}) could not be read, so it was left as it was: it still names {} as there",
@@ -263,6 +268,11 @@ pub fn push_branch(git: &mut Git, facts: &Facts, remote: &str, name: &str, commi
         return Err(after_commit(network::failed("push", &output, remote), facts, committed));
     }
     work.done();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let flag = stdout.lines().find(|l| l.contains('\t')).and_then(|l| l.chars().next());
+    if flag != Some('=') {
+        crate::events::push(git, remote, &facts.branch, &format!("refs/heads/{name}"), flag == Some('*'), &stdout);
+    }
     Ok(())
 }
 

@@ -56,6 +56,7 @@ mod end_card;
 mod end_runs;
 mod explain;
 mod fail_closed;
+mod feed_activity;
 mod feedback;
 mod file_attachments;
 mod find_place;

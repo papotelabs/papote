@@ -24,6 +24,7 @@ pub mod compare;
 pub mod decorations;
 pub mod diff;
 pub mod edit;
+pub mod events;
 pub mod explore;
 pub mod fastforward;
 pub mod fetch;
@@ -48,6 +49,7 @@ pub mod linechanges;
 pub mod merge;
 pub mod nested;
 pub mod network;
+pub mod observe;
 pub mod owners;
 pub mod paths;
 pub mod plugin;
@@ -128,6 +130,14 @@ mod component {
 
         fn remove_links(&self, path: &str, names: &[String]) -> Result<(), crate::sweep::Stuck> {
             crate::sweep::remove_links(std::path::Path::new(path), names)
+        }
+
+        /// The Activity feed's event, through the core; a refusal (a minute's cap, a bad kind) is
+        /// logged, never the action's failure.
+        fn event(&mut self, event: &papote_plugin_sdk::events::Event) {
+            if let Err(why) = event.report() {
+                eprintln!("git: an Activity event was not recorded: {why}");
+            }
         }
 
         /// The runner checks the host against the grant and puts the Git token in place of its

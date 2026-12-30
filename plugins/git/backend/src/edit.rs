@@ -301,11 +301,14 @@ pub fn commit(git: &mut Git, repo: &Repo, limits: &Limits, commit: &CommitArgs) 
     }
     let hash = git.ok(&["rev-parse", "--short=7", "HEAD"]).map_err(|m| not_run(git, m))?;
     let branch = current_branch(git)?;
+    let hash = String::from_utf8_lossy(&hash).trim().to_owned();
+    let summary = clip(message.lines().find(|l| !l.trim().is_empty()).unwrap_or_default().trim());
+    crate::events::commit(git, &hash, branch.as_deref(), &summary, amend, commit.conversation);
     Ok(json!({
         "ok": true,
-        "commit": String::from_utf8_lossy(&hash).trim(),
+        "commit": hash,
         "branch": branch,
-        "summary": clip(message.lines().find(|l| !l.trim().is_empty()).unwrap_or_default().trim()),
+        "summary": summary,
         "amended": amend,
     }))
 }
@@ -448,6 +451,9 @@ pub fn push(git: &mut Git, repo: &Repo, args: &PushArgs) -> Result<Value, Value>
     let flag = stdout.lines().find(|l| l.contains('\t')).and_then(|l| l.chars().next());
     let name = destination.strip_prefix("refs/heads/").unwrap_or(&destination);
     let tracks = was_tracked || args.set_upstream;
+    if flag != Some('=') {
+        crate::events::push(git, &remote, &branch, &destination, flag == Some('*'), &stdout);
+    }
     Ok(json!({
         "ok": true,
         "remote": remote,

@@ -125,6 +125,9 @@ pub trait Host {
     fn http(&mut self, _request: &HttpRequest) -> Result<HttpResponse, String> {
         Err("this host cannot reach the network".to_owned())
     }
+    /// Reports an event to Papote's Activity feed (`events.rs`). A report that fails is logged and
+    /// the git action goes on: nothing here can fail it. A host with no core keeps this.
+    fn event(&mut self, _event: &papote_plugin_sdk::events::Event) {}
     /// The time a call's deadline is measured against (`git.rs`). The clock's own, but for a test
     /// that makes time pass without waiting.
     fn now(&self) -> std::time::Instant {

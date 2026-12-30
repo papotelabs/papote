@@ -48,6 +48,7 @@ mod end;
 mod error;
 mod explain;
 mod export;
+mod feed;
 mod feedback;
 mod file_attachments;
 mod find_place;
@@ -102,6 +103,7 @@ mod presets;
 mod prompt_texts;
 mod propose;
 mod queue;
+mod read_activity;
 mod recover;
 mod refused;
 mod rename_tools;
@@ -311,6 +313,8 @@ pub struct Engine {
     /// What the person's window reported to its console, for `papote.window_console`
     /// ([`Engine::with_window_console`]). In memory; empty by default.
     window_console: Arc<crate::window_console::WindowConsole>,
+    /// Where `papote.read_activity` reads the stored log ([`Engine::with_activity_reader`]).
+    activity_reader: Arc<dyn crate::read_activity::ActivityReader>,
     /// One change of a workspace's record or presets at a time ([`workspace_hold`]).
     workspace_locks: workspace_hold::WorkspaceLocks,
     /// One change of the approval levels or the Risk sizes at a time ([`security_hold`]).
@@ -408,6 +412,7 @@ impl Engine {
             offers: Arc::new(crate::plugin::offers::NoPluginOffers),
             folder_sources: Arc::new(crate::plugin::folder_sources::NoFolderSources),
             window_console,
+            activity_reader: Arc::new(crate::read_activity::NoActivityReader),
             workspace_locks: Mutex::default(),
             security_lock: Default::default(),
             links: Default::default(),

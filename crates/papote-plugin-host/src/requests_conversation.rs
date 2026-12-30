@@ -23,6 +23,9 @@
 //!   `-32001`, logged in Activity (an answered list is not: a dashboard lists at each change).
 //!   `-32602` for bad params. After the workspace's list changes, the plugin's views hear
 //!   `conversations.changed` ([`crate::Host::conversations_changed`]).
+//! - `conversation.event { kind, summary, target?, data?, conversation? }` → `{ recorded }`: the
+//!   plugin reports an event of its own, written in Activity as the interface `event`
+//!   ([`crate::requests_event`]).
 //!
 //! **Which message.** A runner relays the plugin's params with the id of the message it serves
 //! ([`RelayedRequest`]), as for `browser.*`. A native backend serves several messages at once, so
@@ -38,6 +41,7 @@ use crate::requests_secret::LogActivity;
 use crate::rpc_codes::{INVALID_PARAMS, NO_METHOD, REFUSED};
 use papote_core::ids::{ConversationId, WorkspaceSlug};
 use papote_core::plugin::activity::{Activity, ActivityInterface, ActivityOutcome};
+use papote_core::plugin::activity_event::{EVENT, EventLimiter};
 use papote_core::plugin::browser::RelayedRequest;
 use papote_core::plugin::conversation_list::{CHANGED_EVENT, ConversationQuery, LIST};
 use papote_core::plugin::conversation_tags::{
@@ -69,6 +73,9 @@ pub(crate) struct ConversationAccess {
     pub log: LogActivity,
     /// Whether its grant holds `conversations.read` now, for `conversation.list`.
     pub list_granted: crate::requests_browser::Granted,
+    /// How many events each plugin reported lately, for `conversation.event` (the host's, shared
+    /// by all its processes).
+    pub events: Arc<EventLimiter>,
 }
 
 impl ConversationAccess {
@@ -85,6 +92,7 @@ impl ConversationAccess {
             plugin,
             log: Arc::new(|_| {}),
             list_granted: Arc::new(|| false),
+            events: Arc::default(),
         }
     }
 }
@@ -197,6 +205,7 @@ async fn answer(
             Ok(json!({ "conversation": id }))
         }
         LIST => list(&access, port, &params).await,
+        EVENT => crate::requests_event::report(&access, serving, params),
         _ => Err((NO_METHOD, format!("the core answers no {method:?}"))),
     }
 }
@@ -304,6 +313,7 @@ impl Inner {
                 plugin.clone(),
                 HostCapability::ConversationsRead,
             ),
+            events: self.event_limiter.clone(),
         }
     }
 }
