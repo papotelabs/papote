@@ -1,17 +1,16 @@
 //! The built-in checks (wiki: Security plugin › What it does): credential
 //! files committed or lying unignored, text shaped like a known token committed, staged or only
 //! on disk, literal secrets in build and CI files, remotes whose URL holds a password, and git
-//! told to keep passwords in clear. Everything but the build files is asked of git.
+//! told to keep passwords in clear. Everything but the build files is asked of git. What each
+//! step reads is here; `inspection.rs` runs the steps, a few per timer tick or all in a `scan`.
 //!
 //! Git runs in a clean environment with its own home, so a `credential.helper store` in the
 //! person's own `~/.gitconfig` is not seen; the repository's config is.
 
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
 
-use crate::git::{Git, Repo};
-use crate::literals;
-use crate::report::{Acceptance, Issue, IssueKind, Report, fingerprint, marked_on, token_id, value_digest};
+use crate::git::Git;
+use crate::report::{Acceptance, Issue, IssueKind, fingerprint, marked_on, token_id};
 use crate::shapes;
 
 /// Token lines reported at most; a data file of look-alikes should not flood the answer.
@@ -19,72 +18,59 @@ pub const MAX_TOKENS: usize = 100;
 
 /// Where a `git grep` looks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Source {
+pub enum Source {
     Head,
     Index,
     WorkTree,
 }
 
-/// Reads the repository for what could leak a secret now.
-pub fn inspect(git: &mut Git, root: &Path, repo: &Repo) -> Result<Report, String> {
-    let tracked = git.ok(&["ls-files", "-z", "--full-name"])?;
-    let unignored = git.ok(&["ls-files", "-z", "--full-name", "--others", "--exclude-standard"])?;
+/// The tracked files, NUL-separated.
+pub fn tracked(git: &mut Git) -> Result<String, String> {
+    git.ok(&["ls-files", "-z", "--full-name"])
+}
 
-    let mut issues: Vec<Issue> = credential_files(&tracked)
-        .map(|(path, what)| file_issue(IssueKind::Committed, path, what))
-        .chain(credential_files(&unignored).map(|(path, what)| file_issue(IssueKind::Unignored, path, what)))
-        .collect();
+/// The untracked files that are not ignored, NUL-separated.
+pub fn unignored(git: &mut Git) -> Result<String, String> {
+    git.ok(&["ls-files", "-z", "--full-name", "--others", "--exclude-standard"])
+}
 
-    let mut sightings = Vec::new();
-    for source in [Source::Head, Source::Index, Source::WorkTree] {
-        if source == Source::Head && repo.unborn {
-            continue;
-        }
-        sightings.extend(grep(git, source)?.into_iter().map(|sighting| (source, sighting)));
-    }
-    let current: HashSet<String> = sightings.iter().map(|(_, sighting)| value_digest(&sighting.value)).collect();
-    let mut tokens = classify(sightings);
-    let truncated = tokens.len() > MAX_TOKENS;
-    tokens.truncate(MAX_TOKENS);
-    issues.extend(tokens);
+/// The credential files of a `ls-files` listing, as findings of `kind`.
+pub fn file_issues(listed: &str, kind: IssueKind) -> Vec<Issue> {
+    credential_files(listed).map(|(path, what)| file_issue(kind, path, what)).collect()
+}
 
-    let listed = tracked.split('\0').chain(unignored.split('\0')).filter(|path| !path.is_empty());
-    issues.extend(literals::find(root, listed));
-    issues.extend(remote_issues(&git.found(&["config", "--get-regexp", r"^remote\..*\.(push)?url$"])?));
-    issues.extend(credential_store_issues(&git.found(&["config", "--show-origin", "--get-all", "credential.helper"])?));
+/// The remotes whose URL holds a password, from the repository's config.
+pub fn remotes(git: &mut Git) -> Result<Vec<Issue>, String> {
+    Ok(remote_issues(&git.found(&["config", "--get-regexp", r"^remote\..*\.(push)?url$"])?))
+}
 
-    // With no commit yet there is no HEAD to ask about, and nothing has been pushed.
-    if !repo.unborn && issues.iter().any(|issue| in_head(issue.kind)) {
-        let pushed = head_is_pushed(git)?;
-        for issue in issues.iter_mut().filter(|issue| in_head(issue.kind)) {
-            issue.pushed = Some(pushed);
-        }
-    }
-    Ok(Report { findings: issues, truncated, notes: Vec::new(), current })
+/// git told to keep passwords in clear, from the repository's config.
+pub fn credential_stores(git: &mut Git) -> Result<Vec<Issue>, String> {
+    Ok(credential_store_issues(&git.found(&["config", "--show-origin", "--get-all", "credential.helper"])?))
 }
 
 /// The kinds HEAD holds, which leave the machine with a push.
-fn in_head(kind: IssueKind) -> bool {
+pub fn in_head(kind: IssueKind) -> bool {
     matches!(kind, IssueKind::Committed | IssueKind::Token)
 }
 
 /// Whether a remote branch, as last fetched, holds HEAD: then anyone with the repository has it.
-fn head_is_pushed(git: &mut Git) -> Result<bool, String> {
+pub fn head_is_pushed(git: &mut Git) -> Result<bool, String> {
     Ok(!git.found(&["branch", "-r", "--contains", "HEAD"])?.trim().is_empty())
 }
 
 /// A token `git grep` found.
 #[derive(Debug)]
-struct Sighting {
+pub struct Sighting {
     path: String,
     line: u32,
     what: &'static str,
-    value: String,
+    pub value: String,
     accepted: Option<Acceptance>,
 }
 
 /// `git grep` over the text files of `source`, one `-e` per shape, NUL-separated (`-z`).
-fn grep(git: &mut Git, source: Source) -> Result<Vec<Sighting>, String> {
+pub fn grep(git: &mut Git, source: Source) -> Result<Vec<Sighting>, String> {
     let mut arguments = vec!["grep", "-I", "-n", "-z", "-E", "--no-color", "--full-name"];
     match source {
         Source::Head => {}
@@ -125,7 +111,7 @@ fn parse_grep(output: &str, in_head: bool) -> Vec<Sighting> {
 
 /// One finding per token and file, by how far it has gone: committed if HEAD holds it, else staged,
 /// else only on disk. Its line is the one on disk when it is there.
-fn classify(sightings: Vec<(Source, Sighting)>) -> Vec<Issue> {
+pub fn classify(sightings: Vec<(Source, Sighting)>) -> Vec<Issue> {
     let mut issues: Vec<Issue> = Vec::new();
     let mut found: HashMap<(String, String), usize> = HashMap::new();
     for (source, sighting) in sightings {

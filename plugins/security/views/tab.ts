@@ -20,6 +20,7 @@ import { consentDialog, findingRow, headRow, markDialog, sectionBar, settingOf, 
 import { scannerActions, scannerList, scannerSelect } from "./scanners.ts";
 import { scopeStatus } from "./status.ts";
 import { strings, type SecurityWords } from "./strings.ts";
+import { emptyState } from "./unchecked.ts";
 
 const POLL_MS = 10_000;
 
@@ -284,9 +285,10 @@ function findingsPart(u: Ui): Child {
   const off = offAndEmpty(answer, u.scope);
   if (off) return el("ui-empty", { title: w.t("offTitle", { scanner: off.label }), text: w.t("offText"), icon: "shield" }, scannerActions(u, off));
   const findings = answer.findings.filter((f) => inScope(f, u.scope));
-  const items: Child[] = [sectionBar(u, findings)];
+  const items: Child[] = [sectionBar(u, findings, answer)];
   const shown = findings.filter((f) => sectionOf(f.kind) === section && (showSafe || !f.accepted));
-  if (shown.length === 0) items.push(el("ui-empty", { title: w.t("emptyTitle"), text: w.t("emptyText"), icon: "shield" }));
+  // "Nothing found here" only once what could have found something read the repository as it is now.
+  if (shown.length === 0) items.push(emptyState(u, answer));
   else items.push(...shown.flatMap((f, index) => (index > 0 ? [el("ui-divider", {}), findingRow(u, f)] : [findingRow(u, f)])));
   if (answer.truncated) items.push(el("ui-text", { size: "small" }, [w.t("checksTruncated")]));
   return el("ui-stack", { gap: 2 }, items);
@@ -328,8 +330,10 @@ function render(): void {
     ...head.show([w.locale, statesVersion, loading], () => headRow(u, answer?.scans ?? [])),
     // The list (a select when compact) stays while only the selection changes, so it keeps the focus.
     ...left.showDrawn([w.locale, statesVersion, findingsVersion], () => (compact ? scannerSelect(u, list) : scannerList(u, list)), u.scope),
-    ...status.show([w.locale, statesVersion, findingsVersion, u.scope, loading, allNotes], () => scopeStatus(u, answer)),
-    ...found.show([w.locale, findingsVersion, u.scope, section, showSafe, answer === null, readFailed], () => findingsPart(u)),
+    // The section and the safe ones shown too: under All scanners it says what was not read of the findings listed.
+    ...status.show([w.locale, statesVersion, findingsVersion, u.scope, loading, allNotes, section, showSafe], () => scopeStatus(u, answer)),
+    // `loading` too: the empty state's Scan again is disabled while a read the person asked for is pending.
+    ...found.show([w.locale, findingsVersion, u.scope, section, showSafe, answer === null, readFailed, loading], () => findingsPart(u)),
     ...dialogRecords(),
   ];
   if (records.length > 0) send(...records);

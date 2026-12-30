@@ -3,7 +3,7 @@
 //! files, remotes with a password, `credential.helper store`), the history (`history.rs`), the
 //! scanners as background jobs (`jobs.rs`, in Docker through `container.rs`), the allowlists
 //! (`allowlist.rs`), the agent's tools (`tools.rs`), the tab's handlers (`tab.rs`, the checks
-//! run by the timer in `checks.rs`) and the Dashboard panel's (`panel.rs`), answered by running `git` through the runner's
+//! run by the timer in `checks.rs`, a few steps a tick: `inspection.rs`) and the Dashboard panel's (`panel.rs`), answered by running `git` through the runner's
 //! `papote:plugin/process` in the workspace folder (`/workspace`).
 //!
 //! The logic is in plain modules, tested natively against real temporary repositories
@@ -22,6 +22,7 @@ pub mod git;
 pub use papote_plugin_support::hardening;
 pub mod history;
 pub mod host;
+pub mod inspection;
 pub mod jobs;
 pub mod leaks;
 pub mod literals;
