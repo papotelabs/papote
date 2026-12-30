@@ -44,6 +44,8 @@ pub struct UpRun {
     /// What compose printed (its progress goes to stderr), the end of it.
     pub output: String,
     pub message: Option<String>,
+    /// Its failure was told in the bell, whose toast the person saw: the tab does not tell it again.
+    pub noticed: bool,
     #[serde(skip)]
     handle: Option<u64>,
 }
@@ -122,8 +124,16 @@ impl Jobs {
             cwd: dir,
             timeout_ms: UP_TIMEOUT_MS,
         };
-        let mut up =
-            UpRun { file: file.to_owned(), state: State::Running, started_at: now(), ended_at: None, output: String::new(), message: None, handle: None };
+        let mut up = UpRun {
+            file: file.to_owned(),
+            state: State::Running,
+            started_at: now(),
+            ended_at: None,
+            output: String::new(),
+            message: None,
+            noticed: false,
+            handle: None,
+        };
         match host.spawn(&run) {
             Ok(handle) => up.handle = Some(handle),
             Err(error) => {

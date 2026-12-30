@@ -4,6 +4,7 @@ import { expect, vi } from "vitest";
 import type { Finding, Run, Scenario } from "../shared/types.ts";
 import { FakeBackend } from "./backend.ts";
 import { FakeShell, type Handler, type Node } from "./fakeShell.ts";
+import "./loadTab.ts";
 import { bug, hidden, lastRun, oldRun, reset, signIn, signOut, signOutRun, spec, ui } from "./fixtures.ts";
 
 export interface Rig {

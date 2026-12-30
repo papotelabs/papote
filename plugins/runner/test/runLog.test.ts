@@ -7,6 +7,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeBackend, type FakeScript } from "./backend.ts";
 import { FakeShell, type Node } from "./fakeShell.ts";
+import "./loadTab.ts";
 import { RETRY_MS, asEnded, asFeed, asPage, asRecord, asTail, findQuery, linkHref } from "../views/logModel.ts";
 
 let shell: FakeShell;

@@ -54,6 +54,11 @@ async function act(label: string): Promise<void> {
   await send(bar, "press", { key });
 }
 const KEYS = ["s:dev", "s:test", "s:docs"];
+/** The failures told in toasts, in order; none is ever drawn in the layout. */
+function failures(): Record<string, unknown>[] {
+  expect(shell.all("ui-callout", { tone: "danger" })).toEqual([]);
+  return shell.sent("toast").filter((m) => m.tone === "danger");
+}
 
 /** The person selects `selected`, by a click on `key` unless `via` says otherwise. */
 async function select(key: string, selected: string[], more: { via?: string; ctrl?: boolean; shift?: boolean; anchor?: number } = {}): Promise<void> {
@@ -135,7 +140,9 @@ describe("selecting several scripts", () => {
     backend.scripts[1] = { ...test, command: "cargo test --all" };
     await act("Start 2 scripts");
     expect(calls("start")).toEqual([{ name: "dev" }, { name: "test" }]);
-    expect(shell.textOf(shell.one("ui-callout"))).toBe("test did not start: it needs your OK first: choose Allow.");
+    // Allow mends it, not trying again: no Retry.
+    expect(failures()).toEqual([expect.objectContaining({ id: "runner-tab-act-start", text: "test did not start: it needs your OK first: choose Allow." })]);
+    expect(failures()[0]?.action).toBeUndefined();
     expect(heading()).toBe("2 scripts selected");
   });
 
@@ -154,9 +161,11 @@ describe("selecting several scripts", () => {
     backend.scripts[1] = { ...test, command: "cargo test --all" };
     await rightClick("s:test", ["s:dev", "s:test"]);
     await send(item("Start 2 scripts"), "select");
-    expect(shell.textOf(shell.one("ui-callout"))).toBe("dev did not start: it needs your OK first: choose Allow. test did not start: it needs your OK first: choose Allow.");
-    await send(shell.one("ui-callout"), "dismiss");
+    // One toast for the one act: how many failed and the first, the whole list as its cause.
+    const lines = ["dev did not start: it needs your OK first: choose Allow.", "test did not start: it needs your OK first: choose Allow."];
+    expect(failures()).toEqual([expect.objectContaining({ id: "runner-tab-act-start", text: `2 scripts failed. ${lines[0]}`, cause: lines.join("\n") })]);
     expect(shell.all("ui-callout")).toEqual([]);
+    expect(shell.all("ui-list")).toHaveLength(1);
   });
 });
 
@@ -266,6 +275,7 @@ describe("the menu of a selection", () => {
     expect(calls("allow").map((c) => c.name)).toEqual(["test", "docs"]);
     expect(calls("allow").every((c) => typeof c.digest === "string")).toBe(true);
     expect(shell.all("ui-callout")).toEqual([]);
+    expect(failures()).toEqual([]);
     expect(heading()).toBe("3 scripts selected");
     await rightClick("s:test", KEYS);
     expect(entries()).toEqual(["Open (off)", "Start 3 scripts", "Restart (off)", "Stop (off)", "Edit (off)", "Delete 3 scripts…"]);
@@ -287,7 +297,10 @@ describe("the menu of a selection", () => {
     await rightClick("s:test", ["s:test", "s:docs"]);
     await send(item("Allow 2 scripts"), "select");
     expect(calls("allow").map((c) => c.name)).toEqual(["test"]);
-    expect(shell.textOf(shell.one("ui-callout"))).toContain("test was not allowed: the scripts file changed since it was shown.");
+    // An Allow is never repeated by Retry: the line may have changed again.
+    const [told] = failures();
+    expect(told).toMatchObject({ id: "runner-tab-act-allow", text: "test was not allowed: the scripts file changed since it was shown. The list is up to date now: look again." });
+    expect(told?.action).toBeUndefined();
   });
 
   it("deletes each script after one question, from the file's version as it moves", async () => {
@@ -316,7 +329,9 @@ describe("the menu of a selection", () => {
     backend.version = 5;
     await send(shell.one("ui-confirm"), "confirm");
     expect(calls("delete")).toEqual([{ name: "dev", version: "1" }]);
-    expect(shell.textOf(shell.one("ui-callout"))).toContain("dev was not deleted: the scripts file changed since it was shown.");
+    const [told] = failures();
+    expect(told).toMatchObject({ id: "runner-tab-act-delete", text: "dev was not deleted: the scripts file changed since it was shown. The list is up to date now: look again." });
+    expect(told?.action).toBeUndefined();
   });
 
   it("is the row's alone for a right-click outside the selection", async () => {

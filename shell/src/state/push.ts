@@ -32,7 +32,7 @@ export type PushView =
   | { kind: "checking" }
   /** Not a remote Papote: the part is not shown. */
   | { kind: "absent" }
-  /** The status could not be read: Try again. */
+  /** The status could not be read: Retry. */
   | { kind: "error"; message: string }
   /** It cannot work here: why, on this device's side or the server's (`unavailable`: the server gave no reason this shell knows). */
   | { kind: "blocked"; why: DeviceBlock | PushRefusal | "unavailable" }

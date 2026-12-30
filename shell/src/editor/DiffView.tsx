@@ -83,7 +83,7 @@ export const DiffView: Part = (props) => {
   });
   const label = (side: DiffSideName) => sides()[side]?.label || t(side === "a" ? "diff.sideA" : "diff.sideB");
 
-  // A `source` side is read once per spec (and per Try again); a `doc` side follows the document.
+  // A `source` side is read once per spec (and per Retry); a `doc` side follows the document.
   const [retries, setRetries] = createSignal(0);
   const [read, setRead] = createSignal<{ a?: SideState; b?: SideState }>({});
   createEffect(on([sides, retries], ([s]) => {
@@ -102,7 +102,7 @@ export const DiffView: Part = (props) => {
 
   const sideState = (name: DiffSideName, spec: SideSpec): SideState => {
     if (spec.kind === "source") return read()[name] ?? { kind: "loading" };
-    retries(); // Try again looks the document up again.
+    retries(); // Retry looks the document up again.
     return docSide(findDocument(docKey(props.ctx.workspace, props.ctx.plugin, spec.doc)), spec.label);
   };
 

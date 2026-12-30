@@ -19,6 +19,7 @@ pub mod host;
 pub mod image;
 pub mod jobs;
 pub mod logs;
+pub mod notices;
 pub mod plugin;
 pub mod probe;
 pub mod runner;

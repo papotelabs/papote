@@ -4,8 +4,10 @@
 // table of events with Edit and Delete on each row. A day is one light frame (a `ui-panel`) holding
 // a borderless day button: today's number is in the accent colour, the picked day's button is
 // filled; days of the next or last month have no frame. The day buttons of a grid are one Tab stop
-// (`roving`), on the picked day; the arrows move between days. Pure builders: the tab keeps the
-// state and draws again when it changes.
+// (`roving`), on the picked day; the arrows move between days, and Page Up and Page Down tell the
+// tab (`page`), which picks the day a month away (a year with Shift) in the month, a week away (a
+// month with Shift) in the week. Pure builders: the tab keeps the state and draws again when it
+// changes.
 //
 // A cell's rows are fixed (`fixedRows`: a month's day is one row of 6rem, a week's day
 // {@link WEEK_ROWS}), so every week of the month is as tall as the others, and a cell holds no more
@@ -57,6 +59,8 @@ interface DaysInput {
   /** A narrow slot: a month shows dots instead of titles, a week one day a row. */
   compact: boolean;
   pick: (day: Day) => void;
+  /** Page Up (`step` -1) or Page Down (1) on the day `key`'s button, `shift` when Shift was held. */
+  page: (key: string, step: -1 | 1, shift: boolean) => void;
 }
 
 export interface GridInput extends DaysInput {
@@ -133,6 +137,9 @@ function weekLines(s: Strings, events: readonly CalendarEvent[]): ElementNode[] 
   return lines;
 }
 
+/** A grid of days' Page Up and Page Down, handed to the tab. */
+const paging = (i: DaysInput) => ({ page: ({ key, step, shift }: { key: string; step: -1 | 1; shift: boolean }) => i.page(key, step, shift) });
+
 /** The month: the weekdays' names, then a grid of one cell per day, its rows all as tall. */
 export function monthGrid(i: GridInput): ElementNode<"ui-stack"> {
   const heads = i.s.weekdays(i.firstDay).map((name) => small(name, true));
@@ -146,7 +153,7 @@ export function monthGrid(i: GridInput): ElementNode<"ui-stack"> {
   const label = i.s.t("grid", { month: i.s.month(i.month) });
   return el("ui-stack", { gap: 1 }, [
     el("ui-grid", { columns: 7, gap: 1, fold: false }, heads),
-    el("ui-grid", { columns: 7, gap: 1, fold: false, fixedRows: !i.compact, roving: true, rovingKey: i.selected, label }, cells),
+    el("ui-grid", { columns: 7, gap: 1, fold: false, fixedRows: !i.compact, roving: true, rovingKey: i.selected, label }, cells, paging(i)),
   ]);
 }
 
@@ -158,7 +165,7 @@ export function weekGrid(i: DaysInput): ElementNode<"ui-grid"> {
     return dayCell(i, d, { text, name: text, lines: (events) => weekLines(i.s, events), framed: true, ...(i.compact ? {} : { rows: WEEK_ROWS }) });
   });
   const label = i.s.t("weekGrid", { range });
-  return el("ui-grid", { columns: 7, gap: 1, fold: i.compact, fixedRows: !i.compact, roving: true, rovingKey: i.selected, label }, cells);
+  return el("ui-grid", { columns: 7, gap: 1, fold: i.compact, fixedRows: !i.compact, roving: true, rovingKey: i.selected, label }, cells, paging(i));
 }
 
 export interface RowsInput {

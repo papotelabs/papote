@@ -7,6 +7,7 @@
 // or the server's machine when the server is remote (`serverPlace`).
 
 import type { ProviderStatus } from "@bindings/ProviderStatus";
+import type { ProvidersView } from "@bindings/ProvidersView";
 import { For, Match, Show, Switch, createEffect, on, onCleanup, type JSX } from "solid-js";
 import { loadChoices } from "../../state/choices";
 import { connection, messageOf } from "../../state/client";
@@ -23,6 +24,7 @@ import { cx } from "../lib/native";
 import { NMAIN } from "../look";
 import { BADGE_NON } from "../settings/look";
 import * as L from "./noProviderLook";
+import { NpUnlock } from "./NpUnlock";
 
 const LEAD_ID = "np-lead";
 
@@ -81,7 +83,17 @@ export function NoProviderDialog() {
 
         <ul class={detecting() ? L.NP_LIST_BUSY : L.NP_LIST} aria-label={pt("list.label")}>
           <For each={np.state.view === null ? [] : offeredRows(np.state.view)}>
-            {(row) => <Row row={row} id={row.id} ready={ready() !== null} place={place()} />}
+            {(row) => (
+              <Row
+                row={row}
+                id={row.id}
+                ready={ready() !== null}
+                place={place()}
+                view={() => np.state.view}
+                onUnlocked={np.detect}
+                onGone={() => { detectButton?.focus(); }}
+              />
+            )}
           </For>
         </ul>
 
@@ -144,8 +156,19 @@ function statusLook(phase: NpPhase | null): string {
   }
 }
 
-/** One provider: dot, name, kind, "easiest" or "Default", its state and how it was found; before one is ready, how to set it up and its guide. */
-function Row(props: { row: ProviderStatus; id: NpProvider; ready: boolean; place: ServerPlace }) {
+/**
+ * One provider: dot, name, kind, "easiest" or "Default", its state and how it was found; before one
+ * is ready, how to set it up and its guide, and Unlock… when the locked secret store hides its key.
+ */
+function Row(props: {
+  row: ProviderStatus;
+  id: NpProvider;
+  ready: boolean;
+  place: ServerPlace;
+  view: () => ProvidersView | null;
+  onUnlocked: () => void;
+  onGone: () => void;
+}) {
   const guide = () => SETUP_GUIDES[props.id];
   return (
     <li class={props.id === "claude-code" ? L.NP_ROW_REC : L.NP_ROW_PLAIN} data-provider={props.id} data-state={props.row.state}>
@@ -175,6 +198,9 @@ function Row(props: { row: ProviderStatus; id: NpProvider; ready: boolean; place
               }}
             />
           </p>
+          <Show when={props.row.problem === "locked"}>
+            <NpUnlock row={props.row} view={props.view} onUnlocked={props.onUnlocked} onGone={props.onGone} />
+          </Show>
         </Show>
       </div>
       <Show when={!props.ready}>

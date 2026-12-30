@@ -5,6 +5,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeBackend, type FakeScript } from "./backend.ts";
 import { FakeShell, type Node } from "./fakeShell.ts";
+import "./loadTab.ts";
 import { asHistory, endShown, openedRun } from "../views/historyModel.ts";
 import { Splitter, asIs, feedAction } from "../views/logReader.ts";
 import type { LogRecord } from "../views/logModel.ts";

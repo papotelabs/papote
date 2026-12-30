@@ -154,6 +154,7 @@ impl Engine {
                 text: plan.task.clone(),
             }],
             prompt_sources: None,
+            agent: None,
         };
         let label = self
             .agent_label(run.conv.workspace.as_ref(), &plan.agent)

@@ -8,7 +8,8 @@
 //
 // Several scripts can be selected: the right side then says how many, with Start, Restart, Stop
 // and Delete for all of them (summary.ts). A right-click on a row opens the view's own menu
-// (menu.ts), for that script or for the selection it is in.
+// (menu.ts), for that script or for the selection it is in. An action runs through acting.ts, which
+// tells what it failed for in a toast, never in the layout.
 //
 // The logs come from the backend's `run.log` events, which this view hands to the log shown (a
 // view keeps its own place in each stored log, so several windows never show a line twice).
@@ -22,11 +23,12 @@ import {
   ROOT_ID, el, call, insert, navigate, onContext, onDispose, onEnvironmentChange, onInit, onViewEvent, remove, send,
   type ElementNode, type SelectPayload,
 } from "@papote/plugin/view";
+import { actor } from "./acting.ts";
 import { callout, deleteDialog, detail, loggedRun, type DetailActions, type DetailState, type Note, type ScriptView } from "./detail.ts";
 import { ScriptForm } from "./form.ts";
 import { TOAST } from "./failures.ts";
 import { isNoFolder, layoutOf, type Layout } from "./layout.ts";
-import { reasonOf, why } from "./errors.ts";
+import { why } from "./errors.ts";
 import { FEED, HISTORY_CHANGED, RUN_ENDED } from "./logModel.ts";
 import { scriptMenu, type BulkActions, type MenuActions } from "./menu.ts";
 import { find, keyOf, pickOf, queryOf, type Entry, type Listing } from "./model.ts";
@@ -36,7 +38,7 @@ import { nameKey } from "./rows.ts";
 import { RunPane } from "./runPane.ts";
 import type { ListHooks, ScriptList } from "./scriptList.ts";
 import { afterSelect, entriesOf, keysOf, planOf, targetsOf, type Named } from "./selection.ts";
-import { strings, type Key, type Strings } from "./strings.ts";
+import { strings, type Strings } from "./strings.ts";
 import { summary } from "./summary.ts";
 import { scriptColumn, splitTree, type Column } from "./tabTree.ts";
 
@@ -53,8 +55,6 @@ let form: { form: ScriptForm; id: number } | null = null;
 let formCount = 0;
 let scriptView: ScriptView = "run";
 let note: { name: string; note: Note } | null = null;
-/** Why the last action failed, a line a script. */
-let banner: string | null = null;
 /** What the address named that is not there. */
 let addressNote: string | null = null;
 /** The scripts Delete asks about. */
@@ -131,33 +131,8 @@ function keepSelection(): void {
 
 // ---- actions ---------------------------------------------------------------------------------
 
-/** A refusal that is the file's, not the script's: the next script would meet it too. */
-const FILE_REASONS: ReadonlySet<string | null> = new Set(["changed", "unreadable"]);
-
-/**
- * Runs `work` for each script of `items`, one after the other, their buttons disabled meanwhile;
- * a failure shows `failed` with the script's name.
- */
-async function act<T extends { name: string }>(items: readonly T[], failed: Key, work: (item: T) => Promise<void>): Promise<void> {
-  for (const { name } of items) busy.add(keyOf(name));
-  banner = null;
-  render();
-  const problems: string[] = [];
-  for (const item of items) {
-    try {
-      await work(item);
-    } catch (e) {
-      // The list is read again below, so what changed (a new version of the file, a script gone) shows.
-      problems.push(w.t(failed, { name: item.name, reason: why(e, w) }));
-      banner = problems.join("\n");
-      // A script that needs its OK is shown with its Allow, not left in the list.
-      if (items.length === 1 && reasonOf(e) === "needs-ok") select(item.name);
-      if (FILE_REASONS.has(reasonOf(e))) break;
-    }
-  }
-  for (const { name } of items) busy.delete(keyOf(name));
-  await load();
-}
+/** Runs an action on scripts, one after the other (acting.ts); what failed is a toast. */
+const act = actor({ words: () => w, busy, keyOf, render: () => render(), load, needsOk: (name) => select(name) });
 
 function select(name: string | null): void {
   form = null;
@@ -197,10 +172,10 @@ const restartOne = async ({ name }: { name: string }): Promise<void> => {
 const allowOne = async ({ name, digest }: { name: string; digest: string }): Promise<void> => { await call("allow", { name, digest }); };
 
 const actions: DetailActions = {
-  start: (name) => void act([{ name }], "failed.start", startOne),
-  stop: (run, name) => void act([{ name, run }], "failed.stop", stopOne),
-  restart: (name) => void act([{ name }], "failed.restart", restartOne),
-  allow: (script) => void act([script], "failed.allow", async () => {
+  start: (name) => void act([{ name }], "start", startOne),
+  stop: (run, name) => void act([{ name, run }], "stop", stopOne),
+  restart: (name) => void act([{ name }], "restart", restartOne),
+  allow: (script) => void act([script], "allow", async () => {
     await allowOne(script);
     note = { name: script.name, note: { kind: "allowed" } };
   }),
@@ -215,7 +190,7 @@ const actions: DetailActions = {
     deleting = null;
     let version = listing?.version;
     let left = false;
-    void act(gone, "failed.delete", async ({ name }) => {
+    void act(gone, "delete", async ({ name }) => {
       const answer = await call<{ version?: unknown } | null>("delete", version ? { name, version } : { name });
       // The file's new version, which the next script of several is deleted from.
       if (typeof answer?.version === "string") version = answer.version;
@@ -245,10 +220,10 @@ const pane = new RunPane({ words: () => w, compact: () => compact, actions, redr
 
 /** What acts on several scripts: the selection's buttons and the menu's entries. */
 const bulk: BulkActions = {
-  start: (entries) => void act(entries, "failed.start", startOne),
-  stop: (entries) => void act(entries.map((e) => ({ name: e.name, run: e.run.id })), "failed.stop", stopOne),
-  restart: (entries) => void act(entries, "failed.restart", restartOne),
-  allow: (entries) => void act(entries, "failed.allow", allowOne),
+  start: (entries) => void act(entries, "start", startOne),
+  stop: (entries) => void act(entries.map((e) => ({ name: e.name, run: e.run.id })), "stop", stopOne),
+  restart: (entries) => void act(entries, "restart", restartOne),
+  allow: (entries) => void act(entries, "allow", allowOne),
   remove: (entries) => askDelete(entries),
 };
 
@@ -314,7 +289,6 @@ function makeForm(editing: Entry | null, from?: ScriptForm): ScriptForm {
 }
 
 function openForm(editing: Entry | null): void {
-  banner = null;
   form = { form: makeForm(editing), id: ++formCount };
   render();
 }
@@ -355,9 +329,6 @@ function render(): void {
   if (sigOf(layout) !== layoutKey) build(layout);
   scripts?.update(busy, marked);
   updateRight();
-  // The list alone (the compact size) has no right side to say why an action failed: it says it.
-  const lone = right ? null : banner;
-  scripts?.note.set(lone ?? "", () => (lone ? callout(lone, "danger", () => { banner = null; render(); }, w) : null));
   const [l, gone, open] = [listing, deleting, menu];
   if (l && gone) dialog?.set(`delete:${gone.map((e) => e.name).join("\n")}`, () => deleteDialog(gone, l.path, actions, w));
   else if (l && open) dialog?.set(`menu:${open.id}`, () => scriptMenu(entriesOf(l, open.keys), open.at, isBusy, menuActions, w));
@@ -395,13 +366,10 @@ function split(panes: "both" | "list" | "detail" | "form"): ElementNode {
   return tree.body;
 }
 
-/** What the right side says above the script or the selection: a failed action, a bad address. */
+/** What the right side says above the script or the selection: an address that names what is not there. */
 function notes(): ElementNode[] {
-  const boxed = (node: ElementNode) => el("ui-stack", { padInline: 4, padBlock: 2 }, [node]);
-  const parts: ElementNode[] = [];
-  if (banner) parts.push(boxed(callout(banner, "danger", () => { banner = null; render(); }, w)));
-  if (addressNote) parts.push(boxed(callout(addressNote, "warning", () => { addressNote = null; render(); }, w)));
-  return parts;
+  if (!addressNote) return [];
+  return [el("ui-stack", { padInline: 4, padBlock: 2 }, [callout(addressNote, () => { addressNote = null; render(); }, w)])];
 }
 
 function updateRight(): void {
@@ -416,7 +384,7 @@ function updateRight(): void {
   });
   if (!right) return;
   const now = Date.now();
-  const said = [new Date(now).toDateString(), banner, addressNote];
+  const said = [new Date(now).toDateString(), addressNote];
   const several = marked.length > 1 ? entriesOf(l, marked) : [];
   if (several.length > 1) {
     right.set(JSON.stringify(["many", several, [...busy], said]), () => summary(several, isBusy, bulk, w, now, notes()));

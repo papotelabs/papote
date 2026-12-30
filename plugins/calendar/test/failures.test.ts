@@ -10,6 +10,7 @@ import { SLOW_MS } from "@papote/plugin/view";
 import type { CalendarEvent } from "../views/model.ts";
 import { FakeBackend } from "./backend.ts";
 import { FakeShell, type Handler, type Node } from "./fakeShell.ts";
+import "./loadViews.ts";
 
 const EVENTS: CalendarEvent[] = [
   { id: "a", title: "Market", date: "2026-12-19" },

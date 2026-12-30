@@ -26,10 +26,10 @@ impl ClaudeStatusSource for Fixed {
         if refresh {
             self.refreshes.fetch_add(1, Ordering::SeqCst);
         }
-        Ok(ClaudeStatus {
-            cli: ClaudeCli::from_check(&ClaudeCheck::not_found(), Some(Timestamp(7))),
-            plan: self.plan.clone(),
-        })
+        Ok(ClaudeStatus::new(
+            ClaudeCli::from_check(&ClaudeCheck::not_found(), Some(Timestamp(7))),
+            self.plan.clone(),
+        ))
     }
 
     async fn anthropic_status(&self) -> Result<AnthropicStatus, ClaudeStatusUnavailable> {

@@ -60,7 +60,7 @@ export class FakeShell extends CommonFakeShell {
 
   /** The red text in the tree: a failure drawn in the layout, which the view never does. */
   reds(): Node[] {
-    return [...this.all("ui-text", { tone: "danger" }), ...this.all("ui-error-state"), ...this.all("ui-callout", { tone: "danger" })];
+    return [...this.all("ui-text", { tone: "danger" }), ...this.all("ui-callout", { tone: "danger" })];
   }
 
   /** The buttons reading `words`, and the icon buttons whose label starts with them (a panel's head holds icons only). */

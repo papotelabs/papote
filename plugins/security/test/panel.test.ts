@@ -215,7 +215,6 @@ describe("the Security panel", () => {
     });
     const toasts = () => shell.sent("toast").map((t) => [t.id, t.tone, t.text]);
     expect(toasts()).toEqual([["security-panel-findings", "danger", "The findings could not be read: not a Git repository"]]);
-    expect(shell.all("ui-error-state")).toEqual([]);
     expect(shell.text()).toContain("Findings not loaded");
     expect(shell.text()).not.toContain("not a Git repository");
     // Read again by itself, failing the same: not told twice. The person's Retry tells it again.

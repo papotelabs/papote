@@ -33,7 +33,7 @@ const EN = {
   "strip.installing": "Updating {done} of {count}…",
   "strip.withdrawn": "{name} {version} was withdrawn by its source, with nothing newer to update to. It keeps running; remove it if you no longer trust it.",
   "strip.loadFailed": "The plugin updates could not be read: {message}",
-  "strip.retry": "Try again",
+  "strip.retry": "Retry",
   // A card and a store page
   "card.update": "Update",
   "card.updateTo": "Update to {version}",

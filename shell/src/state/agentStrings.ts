@@ -21,7 +21,7 @@ const EN = {
   "cols.default": "Default in {workspace}",
   "loading": "Loading the agents…",
   "error": "The agents could not be listed: {message}.",
-  "retry": "Try again",
+  "retry": "Retry",
   "error.unknown": "unknown error",
   "empty": "No agent is available in this workspace.",
   "group.papote": "Papote",

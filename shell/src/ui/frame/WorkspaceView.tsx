@@ -55,6 +55,7 @@ export function WorkspaceView(props: { slug: string; page?: FramePage }) {
       </Match>
       <Match when={topic().status === "error"}>
         <PageColumn main>
+          <h1 class="sr-only">{et("failed.workspaceHeading", { slug: props.slug })}</h1>
           <div class={VIEW_ERROR} role="alert" data-view-error="workspace">
             {failedLine("failed.workspace", topic().error)}{" "}
             <a href="/" onClick={(e) => { followLink(e, "/"); }}>{et("notFound.home")}</a>

@@ -14,6 +14,8 @@ const EN = {
   "run.label": "Automated run, read only",
   /** The agent's name when the conversation's agent is not known. */
   "agent.fallback": "the Assistant",
+  /** An answered card saved before its asker was recorded, when nothing proves which agent asked. */
+  "agent.unknown": "the agent",
   "card.askedBy": "asked by {agent}",
   "card.reasonPlaceholder": "Reason (optional), told to {agent}",
   "card.declineNote": "Declined, it never runs; {agent} gets an error with your reason.",
@@ -102,7 +104,7 @@ const EN = {
   "review.noEffort": "This model has no effort setting.",
   "review.choicesLoading": "Loading the choices…",
   "review.choicesFailed": "The choices could not be listed: {message}",
-  "review.retry": "Try again",
+  "review.retry": "Retry",
   "review.approval": "Approval",
   "review.worksIn": "Works in",
   /** The Works in select's options (`conversation.setWorkPlace`). */

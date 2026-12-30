@@ -3,6 +3,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { FakeShell, type Handler, type Node } from "./fakeShell.ts";
+import "./loadPane.ts";
 
 let shell: FakeShell;
 

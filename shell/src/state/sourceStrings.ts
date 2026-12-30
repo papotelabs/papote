@@ -31,7 +31,7 @@ const EN = {
   "src.rank": "Priority {rank}",
   "src.loading": "Reading the sources…",
   "src.failed": "The sources could not be read: {message}",
-  "src.retry": "Try again",
+  "src.retry": "Retry",
   "src.offline": "Papote works offline: when every source is unreachable, installed plugins keep running; only new installs and updates wait.",
   // A source's row
   "kind.papote-catalogue": "Papote's own",
@@ -152,7 +152,7 @@ const EN = {
   "add.rootFileNone": "No file chosen yet.",
   "add.rootChoose": "Choose…",
   "add.rootChooseLabel": "Choose a root.json file",
-  "add.rootTooBig": "{name} is too large to be a root.json (over 1 MiB).",
+  "add.rootTooBig": "{name} is too large to be a root.json (over 1 MB).",
   "add.rootUnreadable": "{name} could not be read: {message}",
   "add.fingerprint": "Fingerprint",
   "add.fpIdleUrl": "Give the address: its root is read when you leave the field.",

@@ -37,7 +37,7 @@ beforeAll(() => {
 let dispose: (() => void) | undefined;
 afterEach(() => { dispose?.(); dispose = undefined; document.body.innerHTML = ""; });
 
-const el = (id: string, tag: string, props: Record<string, unknown> = {}, children: unknown[] = []) => ({ id, kind: "element", tag, props, events: tag === "ui-button" ? ["press"] : [], children });
+const el = (id: string, tag: string, props: Record<string, unknown> = {}, children: unknown[] = [], events: string[] = tag === "ui-button" ? ["press"] : []) => ({ id, kind: "element", tag, props, events, children });
 const button = (id: string, disabled = false) => el(id, "ui-button", { label: id, disabled });
 const day = (p: string, key: string, buttons: unknown[]) => el(`${p}c-${key}`, "ui-grid-cell", { key }, [el(`${p}p-${key}`, "ui-panel", {}, buttons)]);
 
@@ -45,7 +45,7 @@ const day = (p: string, key: string, buttons: unknown[]) => el(`${p}c-${key}`, "
  * 3 columns: a row of headings, then d1 (b1), d2 (b2a, b2b), d3 (b3), then d4 (b4, disabled), d5
  * (b5), d6 (b6). `p` prefixes every id, as a view's redraw makes new nodes.
  */
-function grid(p: string, props: Record<string, unknown> = {}) {
+function grid(p: string, props: Record<string, unknown> = {}, events: string[] = []) {
   return el(`${p}g`, "ui-grid", { columns: 3, gap: 1, fold: false, roving: true, label: "December", ...props }, [
     el(`${p}h0`, "ui-divider"), el(`${p}h1`, "ui-divider"), el(`${p}h2`, "ui-divider"),
     day(p, "d1", [button(`${p}b1`)]),
@@ -54,7 +54,7 @@ function grid(p: string, props: Record<string, unknown> = {}) {
     day(p, "d4", [button(`${p}b4`, true)]),
     day(p, "d5", [button(`${p}b5`)]),
     day(p, "d6", [button(`${p}b6`)]),
-  ]);
+  ], events);
 }
 
 const send = (records: unknown[]) => { worker.emit({ t: "mutations", records }); };
@@ -73,7 +73,7 @@ const press = (target: HTMLElement, key: string, init: KeyboardEventInit = {}) =
 const focused = () => (document.activeElement instanceof HTMLElement ? document.activeElement.dataset.node : undefined);
 
 /** Draws the view with the grid under a `ui-stack` "body", as a tab draws its page. */
-async function mount(props: Record<string, unknown> = {}) {
+async function mount(props: Record<string, unknown> = {}, events: string[] = []) {
   worker = new FakeWorker();
   const host = document.createElement("div");
   document.body.append(host);
@@ -81,7 +81,7 @@ async function mount(props: Record<string, unknown> = {}) {
     workspace: "w", plugin: "calendar", pluginName: "Calendar", path: "views/tab.js", viewId: "tab", slot: "shell.tab", context: {},
   }), host);
   await vi.waitFor(() => { expect(worker.onmessage).not.toBeNull(); });
-  send([{ op: "insert", parent: "~", index: 0, node: el("body", "ui-stack", {}, [grid("", props)]) }]);
+  send([{ op: "insert", parent: "~", index: 0, node: el("body", "ui-stack", {}, [grid("", props, events)]) }]);
   await vi.waitFor(() => { btn("b6"); if (props.roving !== false) expect(stops().length).toBe(1); });
 }
 
@@ -235,5 +235,86 @@ describe("a roving grid, drawn", () => {
     btn("w1").focus();
     send([{ op: "remove", parent: "g", index: 3 }, { op: "insert", parent: "g", index: 3, node: button("w2") }]);
     await vi.waitFor(() => { expect(focused()).toBe("b3"); });
+  });
+});
+
+/** The `page` events the view was sent. */
+const pages = () => worker.posted.filter((m) => (m as { t: string; name?: string }).t === "event" && (m as { name: string }).name === "page")
+  .map((m) => (m as { payload: unknown }).payload);
+/** The view's answer: the whole grid redrawn, its ids prefixed `p`, naming `rovingKey`. */
+const answer = (p: string, rovingKey: string) => {
+  send([{ op: "remove", parent: "body", index: 0 }, { op: "insert", parent: "body", index: 0, node: grid(p, { rovingKey }, ["page"]) }]);
+};
+
+describe("a roving grid's Page Up and Page Down", () => {
+  it("sends `page` with the focused button's cell key, Shift too, and takes the key only then", async () => {
+    await mount({ rovingKey: "d3" }, ["page"]);
+    btn("b5").focus();
+    expect(press(btn("b5"), "PageDown").defaultPrevented).toBe(true);
+    expect(press(btn("b5"), "PageUp", { shiftKey: true }).defaultPrevented).toBe(true);
+    for (const mod of ["ctrlKey", "altKey", "metaKey"]) expect(press(btn("b5"), "PageDown", { [mod]: true }).defaultPrevented).toBe(false);
+    const taken = new KeyboardEvent("keydown", { key: "PageDown", bubbles: true, cancelable: true });
+    taken.preventDefault();
+    btn("b5").dispatchEvent(taken);
+    expect(pages()).toEqual([{ key: "d5", step: 1, shift: false }, { key: "d5", step: -1, shift: true }]);
+  });
+
+  it("leaves the keys to the browser when the view does not listen, or the cell has no key", async () => {
+    await mount({ rovingKey: "d3" });
+    btn("b3").focus();
+    expect(press(btn("b3"), "PageDown").defaultPrevented).toBe(false);
+    dispose?.();
+    document.body.innerHTML = "";
+    await mount({ rovingKey: "d3" }, ["page"]);
+    send([{ op: "insert", parent: "g", index: 3, node: button("w1") }]);
+    await vi.waitFor(() => { btn("w1"); });
+    btn("w1").focus();
+    expect(press(btn("w1"), "PageUp").defaultPrevented).toBe(false);
+    expect(pages()).toEqual([]);
+  });
+
+  it("gives the focus to the cell the answer's `rovingKey` names, though the new grid holds the old key", async () => {
+    await mount({ rovingKey: "d3" }, ["page"]);
+    btn("b3").focus();
+    press(btn("b3"), "PageDown");
+    answer("n-", "d6");
+    await vi.waitFor(() => { expect(focused()).toBe("n-b6"); });
+    expect(stops()).toEqual(["n-b6"]);
+    // Answered: the next redraw of the same kind keeps the focused key, as a press does.
+    answer("m-", "d1");
+    expect(focused()).toBe("m-b6");
+  });
+
+  it("waits past a redraw that keeps `rovingKey`, and follows an answer drawn in place", async () => {
+    await mount({ rovingKey: "d3" }, ["page"]);
+    btn("b3").focus();
+    press(btn("b3"), "PageUp");
+    answer("n-", "d3");
+    expect(focused()).toBe("n-b3");
+    send([{ op: "prop", id: "n-g", name: "rovingKey", value: "d5" }]);
+    await vi.waitFor(() => { expect(focused()).toBe("n-b5"); });
+  });
+
+  it("follows each answer of pages sent before the first came", async () => {
+    await mount({ rovingKey: "d3" }, ["page"]);
+    btn("b3").focus();
+    press(btn("b3"), "PageDown");
+    press(btn("b3"), "PageDown");
+    answer("n-", "d6");
+    await vi.waitFor(() => { expect(focused()).toBe("n-b6"); });
+    answer("m-", "d1");
+    await vi.waitFor(() => { expect(focused()).toBe("m-b1"); });
+  });
+
+  it("forgets the page when the person moves the focus first", async () => {
+    await mount({ rovingKey: "d3" }, ["page"]);
+    btn("b3").focus();
+    press(btn("b3"), "PageDown");
+    press(btn("b3"), "ArrowLeft");
+    expect(focused()).toBe("b2b");
+    answer("n-", "d6");
+    expect(focused()).toBe("n-b2b");
+    await Promise.resolve();
+    expect(focused()).toBe("n-b2b");
   });
 });

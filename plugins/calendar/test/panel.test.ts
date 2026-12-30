@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CalendarEvent } from "../views/model.ts";
 import { FakeBackend } from "./backend.ts";
 import { FakeShell, type Handler, type Node } from "./fakeShell.ts";
+import "./loadPanel.ts";
 
 const SLOT = "dashboard.panel";
 const ctx = (columns: unknown = 2) => ({ instance: "p_1", dashboard: "d_1", columns, rows: "fit", config: {} });

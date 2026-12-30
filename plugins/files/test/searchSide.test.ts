@@ -95,7 +95,6 @@ describe("searching as the person types", () => {
     older.reject(new Error("disk on fire"));
     await shell.settle();
     expect(rows()).toEqual(["d.rs"]);
-    expect(shell.all("ui-error-state")).toEqual([]);
   });
 
   it("keeps the rows of the search before, dimmed, while a new one runs", async () => {

@@ -1,10 +1,12 @@
 // How the Docker tab tells failures (plugin authoring guide › Failures and starts go through
 // toasts): a toast naming what failed and its target, with Docker's words, told once; never text in
-// the layout. A fake backend stands in for Docker.
+// the layout; and not a job the backend told in the bell (`noticed`), whose toast the shell showed.
+// A fake backend stands in for Docker.
 
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { targetOf, toastId, toastText } from "../views/failures.ts";
 import { FakeShell, type Handler } from "./fakeShell.ts";
+import "./loadTab.ts";
 
 let shell: FakeShell;
 const web = { id: "c1", name: "shop-web-1", state: "running", inProject: true };
@@ -45,6 +47,14 @@ function told(): string[] {
 }
 const toast = (i: number) => shell.sent("toast")[i] as Record<string, unknown>;
 
+// Disposes each test's tab: its poller stops. Left running, a tab following a scan (a read every 2 s)
+// redrew into a later test's shell, over that test's tree.
+afterEach(async () => {
+  if (!shell) return;
+  shell.post({ t: "dispose" });
+  await shell.settle();
+});
+
 describe("a job that fails in the background", () => {
   it("is told once, by what it was and Docker's words, and a later read does not tell it again", async () => {
     let up = { file: "docker/compose.sonar.yml", state: "running", startedAt: 100, endedAt: null as number | null, output: "", message: null as string | null };
@@ -73,6 +83,20 @@ describe("a job that fails in the background", () => {
     expect(shell.text()).toContain("failed Stopping shop-web-1");
   });
 
+  it("is not told again when the backend told it in the bell, whose toast the person saw", async () => {
+    const running = { file: "compose.yaml", state: "running", startedAt: 5, endedAt: null as number | null, output: "", message: null as string | null };
+    let up: typeof running & { noticed?: boolean } = running;
+    const start = { kind: "start", ids: ["c1"], state: "running", startedAt: 6, endedAt: null as number | null, message: null as string | null };
+    let action: typeof start & { noticed?: boolean } = start;
+    await open({ upRuns: () => [up], actions: () => [action] });
+    up = { ...running, state: "failed", endedAt: 6, message: "Error: no space left", noticed: true };
+    action = { ...start, state: "failed", endedAt: Date.now() / 1000, message: "Error: no such container", noticed: true };
+    await tool("refresh");
+    expect(told()).toEqual([]);
+    // Its row still says it failed.
+    expect(shell.text()).toContain("failed Starting shop-web-1");
+  });
+
   it("is not told when it had failed before the tab's first read, and a long cause is clipped", async () => {
     const message = "docker is not among the programs granted to the Docker plugin: if it was blocked, press Unblock under What it may touch in Docker's settings (Settings › Plugins › Docker), then try again.";
     const old = { file: "compose.yaml", state: "failed", startedAt: 1, endedAt: 2, output: "", message: "told by the bell" };
@@ -83,6 +107,39 @@ describe("a job that fails in the background", () => {
     expect(told()).toHaveLength(1);
     expect(toast(0).cause).toBe(message);
     expect(told()[0]).toMatch(/^Bringing up docker\/compose\.sonar\.yml failed: docker is not among .* \(Settings ›…$/);
+  });
+});
+
+describe("an action answered failed at once", () => {
+  it("is told by the tab, once, for the backend tells it in no bell entry", async () => {
+    const failed = { kind: "start", ids: ["c1"], state: "failed", startedAt: 9, endedAt: 9, message: "docker could not be started: access denied" };
+    let jobs: unknown[] = [];
+    await open({
+      containers: () => ({ state: "available", containers: [{ ...web, state: "exited" }] }),
+      start: () => { jobs = [failed]; return failed; },
+      actions: () => jobs,
+    });
+    shell.event(shell.byText("ui-button", "Start"), "press", null);
+    await shell.settle();
+    await tool("refresh");
+    expect(told()).toEqual(["Starting shop-web-1 failed: docker could not be started: access denied"]);
+  });
+
+  it("is told for an Up, once, the next reads of the jobs not telling it again", async () => {
+    const failed = { file: "compose.yaml", output: "", state: "failed", startedAt: 9, endedAt: 9, message: "docker was not found on your PATH" };
+    let runs: unknown[] = [];
+    await open({
+      files: () => ({ dockerfiles: [], composeFiles: [{ path: "compose.yaml", services: [] }], problems: [] }),
+      up: () => { runs = [failed]; return failed; },
+      upRuns: () => runs,
+    });
+    await goTab("files");
+    shell.event(shell.byText("ui-button", "Up"), "press", null);
+    await shell.settle();
+    shell.event(shell.one("ui-confirm", { open: true }), "confirm", null);
+    await shell.settle();
+    await tool("refresh");
+    expect(told()).toEqual(["Bringing up compose.yaml failed: docker was not found on your PATH"]);
   });
 });
 

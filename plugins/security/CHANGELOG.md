@@ -17,6 +17,12 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 - The Security tab claims a zero ("0 findings", "Secrets 0", "Nothing found here", a done state in the success colour) only once what could have found something has read the repository as it is now: the leak checks done, and each scanner concerned done at the current commit. Otherwise it shows no count (a count above zero is always shown), and the findings' place says the repository was not checked and why (cut short, failed, being read for the first time, not read yet), with Scan again for the leak checks or Run for the selected scanner, or a spinner while they read. A section under All scanners with no scanner on for it says so, with the way to turn them on. While the leak checks read again, or after they failed, the findings shown are said to be those of the earlier read, with its time. An unknown state of the checks is read as not read, never as done.
 - The **Security** panel says "No open findings" only once the leak checks and every scanner that is on have read the repository as it is now; with a scanner that is on interrupted, failed or not finished, it says "Nothing open so far", keeping its list of the scanners that have not looked.
 
+## [0.1.6] - 2026-12-30
+
+### Changed
+
+- Rebuilt for Papote 0.2.1.
+
 ## [0.1.5] - 2026-12-29
 
 ### Added
