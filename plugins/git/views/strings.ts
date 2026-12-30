@@ -29,6 +29,7 @@ const EN = {
   "missing.compare": "Comparison not loaded",
   "missing.pulls": "Pull requests not loaded",
   "missing.review": "Review not loaded",
+  "missing.branches": "Branches not loaded",
   "group.conflict": "Conflicts",
   "group.staged": "Staged",
   "group.unstaged": "Changes",

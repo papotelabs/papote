@@ -5,7 +5,7 @@
 // too large), and the `ui-diff` itself, whose layout follows the view's width until the person
 // picks one. Each page reads its file and names the two sides.
 
-import { el, send, setProp, type DiffLayout, type DiffSide, type ElementNode, type ViewSize } from "@papote/plugin/view";
+import { command, el, send, setProp, type DiffLayout, type DiffSide, type ElementNode, type ViewSize } from "@papote/plugin/view";
 import { WHITESPACE, defaultLayout, isWhitespace } from "./model.ts";
 import type { Words } from "./strings.ts";
 
@@ -101,9 +101,19 @@ export class FileDiff {
     return [el("ui-text", {}, [w.t("tooLarge", { path, limit: f.maxDiffKB })]), el("ui-row", {}, [el("ui-button", { size: "small" }, [w.t("loadDiff")], { press: load })])];
   }
 
-  /** The diff of `f` between the sides `a` and `b`, kept so that its layout can follow. */
-  draw(f: DiffFacts, a: DiffSide, b: DiffSide): ElementNode[] {
-    this.diff = el("ui-diff", { path: f.path, layout: this.layout ?? defaultLayout(this.host.size()), a, b, mode: "view", whitespace: isWhitespace(f.whitespace) ? f.whitespace : "all" });
+  /**
+   * The diff of `f` between the sides `a` and `b`, kept so that its layout can follow. `own`: the
+   * page draws the legend and the change bar itself (the Review screen): the diff fills its column
+   * with no box, and tells where the person is among its changes.
+   */
+  draw(f: DiffFacts, a: DiffSide, b: DiffSide, own?: { current: (at: { index: number; count: number }) => void }): ElementNode[] {
+    const props = { path: f.path, layout: this.layout ?? defaultLayout(this.host.size()), a, b, mode: "view" as const, whitespace: isWhitespace(f.whitespace) ? f.whitespace : "all" };
+    this.diff = own === undefined ? el("ui-diff", props) : el("ui-diff", { ...props, controls: false, fill: true }, [], { current: (at) => own.current(at) });
     return [this.diff];
+  }
+
+  /** Moves to the next (1) or previous (-1) change of the diff drawn. */
+  hunk(delta: 1 | -1): void {
+    if (this.diff) command(this.diff, delta === 1 ? "next-hunk" : "previous-hunk", {});
   }
 }

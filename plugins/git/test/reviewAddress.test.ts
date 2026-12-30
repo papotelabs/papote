@@ -9,7 +9,7 @@ import routes from "./fixtures/reviewRoutes.json" with { type: "json" };
 import type { FakeBackend } from "./fakeBackend.ts";
 import { FakeShell, preload, type Node } from "./fakeShell.ts";
 import { BRANCHES, PR_12, backend, review } from "./reviewPaneFixtures.ts";
-import { QUERY, act as actOn, fileCalls, range, rowOf, shown, startScreen, texts as screenTexts } from "./reviewScreenFixtures.ts";
+import { QUERY, act as actOn, fileCalls, paneOpens, range, rowOf, shown, startScreen, texts as screenTexts } from "./reviewScreenFixtures.ts";
 import { readRoute } from "../views/changesCardModel.ts";
 import { pathSegments, readTarget, reviewHref, reviewQuery, shortRef } from "../views/reviewModel.ts";
 import { compareLabel, pairLine } from "../views/reviewPair.ts";
@@ -84,6 +84,13 @@ async function moved(path: string[], query: Record<string, string>): Promise<voi
   expect(shell.refused).toEqual([]);
 }
 
+/** The pane shows the list of a review the address names: Review something else brings the pickers back over it. */
+async function choose(): Promise<void> {
+  shell.event(shell.byText("ui-button", "Review something else"), "press");
+  await shell.settle();
+  expect(shell.refused).toEqual([]);
+}
+
 const picker = (label: "Base" | "Compare"): Node => shell.one("ui-picker", { label });
 const chosen = (label: "Base" | "Compare"): string | undefined => (picker(label).props.options as { value: string; label: string }[]).find((o) => o.value === picker(label).props.value)?.label;
 const texts = (): string[] => shell.all("ui-text").map((n) => shell.textOf(n));
@@ -94,9 +101,10 @@ describe("the Review pane opened by an address", () => {
     const b = backend();
     await startPane(b, { source: PR_12, folder: null }, BRANCHES_QUERY);
     expect(sources(b)).toEqual([BRANCHES]);
-    expect([picker("Base").props.value, picker("Compare").props.value]).toEqual(["br:main", "br:feature/x"]);
     expect(shell.state.get("review.source")).toEqual({ source: BRANCHES, folder: null });
-    expect(texts()).toContain("1 of 3 viewed");
+    expect(texts()).toEqual(expect.arrayContaining(["main ← feature/x", "1 of 3 files viewed"]));
+    await choose();
+    expect([picker("Base").props.value, picker("Compare").props.value]).toEqual(["br:main", "br:feature/x"]);
   });
 
   it("shows a commit the History opened without keeping it as the person's pick", async () => {
@@ -115,6 +123,7 @@ describe("the Review pane opened by an address", () => {
     expect(sources(b)).toEqual([PR_12]);
     await moved([], BRANCHES_QUERY);
     expect(sources(b)).toEqual([PR_12, BRANCHES]);
+    await choose();
     expect(picker("Compare").props.value).toBe("br:feature/x");
     expect(shell.state.get("review.source")).toEqual({ source: BRANCHES, folder: null });
     // The same link again, and the screen following a file: the pair is the pane's already.
@@ -137,6 +146,8 @@ describe("the Review pane opened by an address", () => {
     await moved([], { view: "review", kind: "folder", base: "main" });
     await moved(["src", "a.rs"], { view: "review", kind: "folder", base: "main" });
     expect(sources(b)).toEqual([BRANCHES, folder]);
+    // The pick opened the review: the pane is its list now.
+    await choose();
     expect(picker("Compare").props.value).toBe("dirty:");
   });
 
@@ -145,6 +156,8 @@ describe("the Review pane opened by an address", () => {
     b.reviews.set(JSON.stringify(COMMIT), review(COMMIT));
     await startPane(b, undefined, COMMIT_QUERY);
     expect(sources(b)).toEqual([COMMIT]);
+    expect(texts()).toContain("aaaaaaa ← bbbbbbb");
+    await choose();
     expect([chosen("Base"), chosen("Compare")]).toEqual(["aaaaaaa", "bbbbbbb"]);
     const drawn = JSON.stringify(shell.all("ui-picker").map((p) => (p.props.options as { label: string }[]).map((o) => o.label)));
     expect(drawn.includes(A) || drawn.includes(B)).toBe(false);
@@ -161,12 +174,13 @@ describe("the Review pane opened by an address", () => {
     b.reviews.set(JSON.stringify(BRANCHES), review(BRANCHES, { files: [], counts: { unreviewed: 0, reviewed: 0, modified: 0 }, total: 0 }));
     await moved([], BRANCHES_QUERY);
     expect(texts()).toContain(NONE_TEXT);
-    expect(shell.all("ui-button")).toEqual([]);
+    expect([shell.all("ui-tree"), shell.all("ui-progress")]).toEqual([[], []]);
   });
 });
 
 const FLAT = [rowOf("a.ts"), rowOf("b.ts"), rowOf("c.ts")];
-const keyOf = (path: string): string => `file:unstaged:${path}`;
+/** The person opens `path` in the pane's list, which writes the window's address. */
+const pick = (s: FakeShell, path: string): Promise<void> => paneOpens(s, path);
 const opens = (b: FakeBackend): number => b.reviewCalls.filter((c) => c.handler === "review.open").length;
 /** The file each `review.open` asked the list to hold. */
 const asked = (b: FakeBackend): unknown[] => b.reviewCalls.filter((c) => c.handler === "review.open").map((c) => c.path);
@@ -189,9 +203,9 @@ describe("the Review screen opened by an address", () => {
     const read = [opens(b), fileCalls(b).length];
     await at(s, ["a.ts"]);
     expect([opens(b), fileCalls(b).length]).toEqual(read);
-    await actOn(s, s.one("ui-tree"), "select", { key: keyOf("b.ts"), via: "click" });
-    expect(written(s)).toMatchObject({ path: ["b.ts"], query: QUERY, replace: true });
-    await at(s, ["b.ts"]);
+    // The pane opens b.ts by writing the address: the screen shows it, writes nothing and reads no review.
+    await pick(s, "b.ts");
+    expect(s.sent("navigate")).toHaveLength(1);
     expect([opens(b), fileCalls(b).map((c) => c.path)]).toEqual([read[0], ["a.ts", "b.ts"]]);
     expect(shown(s)).toBe("b.ts");
   });
@@ -199,17 +213,16 @@ describe("the Review screen opened by an address", () => {
   it("selects the file a link names, on another file of the review and for the same link again", async () => {
     const { shell: s } = await startScreen(FLAT, { route: ["c.ts"] });
     expect(shown(s)).toBe("c.ts");
-    expect(s.one("ui-tree").props.selected).toEqual([keyOf("c.ts")]);
     // The address already names the file shown: nothing is written.
     expect(s.sent("navigate")).toEqual([]);
     // The person moves to another file; the same link is then another address, and selects its file again.
-    await actOn(s, s.one("ui-tree"), "select", { key: keyOf("b.ts"), via: "click" });
+    await pick(s, "b.ts");
     await at(s, ["b.ts"]);
     await at(s, ["c.ts"]);
     expect(shown(s)).toBe("c.ts");
     // A link to another file while the review is open on one.
     await at(s, ["a.ts"]);
-    expect([shown(s), s.one("ui-tree").props.selected]).toEqual(["a.ts", [keyOf("a.ts")]]);
+    expect(shown(s)).toBe("a.ts");
     // A link to the review's list keeps the file shown, and the address follows.
     await at(s, []);
     expect([shown(s), written(s)]).toEqual(["a.ts", expect.objectContaining({ path: ["a.ts"], replace: true })]);
@@ -217,25 +230,25 @@ describe("the Review screen opened by an address", () => {
 
   it("says a file the review lacks instead of opening another, until the person picks one", async () => {
     const { shell: s, backend: b } = await startScreen(FLAT, { route: ["b.ts"] });
-    const said = (): unknown[] => [shown(s), screenTexts(s).includes("ghost.ts is not in this review."), s.one("ui-tree").props.selected, s.sent("navigate")];
+    const said = (): unknown[] => [shown(s), screenTexts(s).includes("ghost.ts is not in this review."), s.sent("navigate")];
     // A card named a file committed or reverted since: no other file opens in its place, and the address stays the card's.
     await at(s, ["ghost.ts"]);
-    expect(said()).toEqual([undefined, true, [], []]);
+    expect(said()).toEqual([undefined, true, []]);
     expect(fileCalls(b).map((c) => c.path)).toEqual(["b.ts"]);
     // Reading again (Refresh, a notice) keeps saying it, and asks for that file in case it is back.
     await actOn(s, s.one("ui-page-toolbar"), "press", { key: "refresh" });
-    expect(said()).toEqual([undefined, true, [], []]);
+    expect(said()).toEqual([undefined, true, []]);
     expect(asked(b)).toEqual(["b.ts", "ghost.ts", "ghost.ts"]);
-    // The list is there to pick from.
-    await actOn(s, s.one("ui-tree"), "select", { key: keyOf("c.ts"), via: "click" });
-    expect([shown(s), written(s)]).toEqual(["c.ts", expect.objectContaining({ path: ["c.ts"], replace: true })]);
+    // The pane's list is there to pick from.
+    await pick(s, "c.ts");
+    expect([shown(s), s.sent("navigate")]).toEqual(["c.ts", []]);
   });
 
   it("asks the review for the file it opens on, which a list cut at its limit then still holds", async () => {
     const { shell: s, backend: b } = await startScreen(FLAT, { route: ["c.ts"] });
     expect(asked(b)).toEqual(["c.ts"]);
     // Refresh asks for the file shown, and stays on it.
-    await actOn(s, s.one("ui-tree"), "select", { key: keyOf("b.ts"), via: "click" });
+    await pick(s, "b.ts");
     await actOn(s, s.one("ui-page-toolbar"), "press", { key: "refresh" });
     expect([asked(b), shown(s)]).toEqual([["c.ts", "b.ts"], "b.ts"]);
     // An address that names no file asks for none.
@@ -248,16 +261,15 @@ describe("the Review screen opened by an address", () => {
     b.reviews.set(JSON.stringify(COMMIT), { ...review(COMMIT), files: [rowOf("a.ts"), rowOf("c.ts")], counts: { unreviewed: 2, reviewed: 0, modified: 0 }, total: 2 });
     await at(s, ["c.ts"], COMMIT_QUERY);
     expect(shown(s)).toBe("c.ts");
-    // The pair and the head side are shown by their short hashes.
-    expect(s.all("ui-chip").map((n) => n.props.label)).toContain("aaaaaaa ← bbbbbbb");
+    // The head side is shown by its short hash.
     expect((s.one("ui-diff").props.b as { label: string }).label).toBe("bbbbbbb");
-    expect(JSON.stringify(s.all("ui-chip").map((n) => n.props.label)).includes(A)).toBe(false);
+    expect(s.text().includes(A)).toBe(false);
   });
 
   it("says a worktree that is gone and a change with no file, in place of the files", async () => {
     const gone = await startScreen(FLAT, { source: GONE, query: GONE_QUERY, handlers: { "review.open": () => GONE_ANSWER } });
     expect(screenTexts(gone.shell)).toEqual(expect.arrayContaining([GONE_TEXT, GONE_ANSWER.message]));
-    expect(gone.shell.all("ui-tree")).toEqual([]);
+    expect(gone.shell.all("ui-diff")).toEqual([]);
     expect(gone.shell.toasts()).toEqual([]);
     expect(gone.shell.sent("navigate")).toEqual([]);
     const none = await startScreen([]);

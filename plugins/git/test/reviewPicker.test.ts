@@ -188,8 +188,11 @@ describe("the uncommitted changes and a hand change", () => {
     expect(lastSource(b)).toEqual({ kind: "folder", base: "main", folder: "fix-runner" });
     await act(picker("Compare"), "change", { value: "dirty:" });
     expect(lastSource(b)).toEqual({ kind: "folder", base: "main" });
+    // The review opened: the pane is its list. Review something else brings the pickers back, and keeps them.
+    await act(shell.byText("ui-button", "Review something else"), "press");
     // Changing the base keeps the folder pick.
     await act(picker("Base"), "change", { value: "br:origin/dev" });
+    expect(shell.all("ui-picker")).toHaveLength(2);
     expect(lastSource(b)).toEqual({ kind: "folder", base: "origin/dev" });
   });
 
@@ -235,6 +238,9 @@ describe("the pull requests in the compare picker", () => {
     await act(picker("Compare"), "change", { value: "pr:12" });
     expect(lastSource(b)).toEqual(PR_12);
     expect(shell.state.get("review.source")).toEqual({ source: PR_12, folder: null });
+    // The pane is the review's list, named by the pull request (the stand-in's review has no title of it).
+    expect(texts()).toEqual(expect.arrayContaining(["Pull request #12", "1 of 3 files viewed"]));
+    await act(shell.byText("ui-button", "Review something else"), "press");
     // The pull request has its own base, shown and not chosen.
     expect(picker("Base").props.value).toBe("br:main");
     expect(JSON.stringify(shell.sent("navigate"))).toContain("number=12");
@@ -268,7 +274,7 @@ describe("the pull requests in the compare picker", () => {
     expect(texts()).toContain("This repository's remote is not on GitHub, so this pull request cannot be read.");
   });
 
-  it("says pull requests that could not be listed in a toast, and Pull requests not loaded with Retry in the pane", async () => {
+  it("says pull requests that could not be listed in the picker's group, and in a toast only once the person asked for them", async () => {
     const b = withWorktrees(backend());
     let fail = true;
     const pulls = b.handlers()["review.pulls"]!;
@@ -278,12 +284,15 @@ describe("the pull requests in the compare picker", () => {
     await import("../views/review.ts");
     shell.initReview();
     await shell.settle();
-    const why = "Could not list the pull requests: plugin timed out: review.pulls got no answer within 15 s";
-    expect(shell.toasts()).toEqual([expect.objectContaining({ id: "git-review-pulls", tone: "danger", text: why, action: { label: "Retry" } })]);
-    // Not a Retry in the pane (no pull request is the source): a disabled item in the group, and the toast's Retry.
+    // The pane's own read at start: no toast; not a Retry in the pane either (no pull request is the source), a disabled item in the group.
+    expect(shell.toasts()).toEqual([]);
     expect(texts()).not.toContain("Pull requests not loaded");
     expect((picker("Compare").props.options as { group?: string }[]).filter((o) => o.group === "pulls")).toEqual([expect.objectContaining({ label: "Pull requests: not loaded, use Refresh", disabled: true })]);
     expect(shell.text()).not.toContain("timed out");
+    // Refresh is the person's: its failure is told, with Retry.
+    await act(shell.one("ui-icon-button", { label: "Read the review again" }), "press");
+    const why = "Could not list the pull requests: plugin timed out: review.pulls got no answer within 15 s";
+    expect(shell.toasts()).toEqual([expect.objectContaining({ id: "git-review-pulls", tone: "danger", text: why, action: { label: "Retry" } })]);
     fail = false;
     shell.pressToast("git-review-pulls");
     await shell.settle();
@@ -325,7 +334,7 @@ describe("the pair's address and header", () => {
     expect(sourceOf({ base: "main", compare: null })).toBeNull();
   });
 
-  it("shows the pair in the tab's header, and brings the Review pane back when pressed", async () => {
+  it("brings the Review pane back from the tab's header, a review that cannot be read included", async () => {
     const b = backend();
     shell = new FakeShell(b.handlers());
     shell.install();
@@ -333,12 +342,12 @@ describe("the pair's address and header", () => {
     await import("../views/tab.ts");
     shell.init([], "wide", { view: "review", kind: "branches", base: "dev", head: "chat/refactor-queue" });
     await shell.settle();
-    const chip = shell.all("ui-chip").find((n) => n.props.label === "dev ← chat/refactor-queue");
-    expect(chip).toBeDefined();
-    // The label alone draws the text: no child text, or the shell would draw it twice.
-    expect(shell.textOf(chip!)).toBe("");
-    shell.event(chip!, "press", null);
+    const bar = shell.one("ui-page-toolbar");
+    expect((bar.props.items as { key: string; label: string }[]).find((i) => i.key === "files")).toMatchObject({ label: "Show the list of files", icon: "list-tree" });
+    shell.event(bar, "press", { key: "files" });
     await shell.settle();
-    expect(JSON.stringify(shell.sent("navigate"))).toContain("pane=git%3Areview");
+    const to = JSON.stringify(shell.sent("navigate"));
+    expect(to).toContain("pane=git%3Areview");
+    expect(to).toContain("head=chat%2Frefactor-queue");
   });
 });

@@ -4,13 +4,17 @@
 // with a fingerprint it has not seen) or a branch moved (`branch`). It does not watch the files
 // itself (the branch chip does, `branch.ts`), so a change made elsewhere shows on Refresh or the
 // next visit. It reads the folder the address looks at (`wt`, `folder.ts`): the main checkout, or
-// a conversation's worktree, named in a banner with Back to the main checkout.
+// a conversation's worktree, named in a banner with Back to the main checkout. The Review screen
+// also hears the Review pane (`review.shared`), the marks kept (`review.marked`) and the review's
+// keys (the manifest's commands).
 
-import { onContext, onEnvironmentChange, onInit } from "@papote/plugin/view";
+import { onContext, onEnvironmentChange, onInit, onViewEvent } from "@papote/plugin/view";
 import { setViewedFolder, worktreeOf } from "./folder.ts";
 import { GitTab } from "./gitTab.ts";
 import { readPlace } from "./model.ts";
 import { readOnNotices } from "./parts.ts";
+import { KEY_EVENTS, type ReviewKey } from "./reviewKeys.ts";
+import { MARKED, SHARED, readMarked, readShared } from "./reviewShare.ts";
 
 let tab: GitTab | null = null;
 
@@ -36,3 +40,9 @@ onEnvironmentChange((env, changed) => {
 });
 
 readOnNotices(() => tab);
+
+onViewEvent(SHARED, (data) => { tab?.reviewHeard(readShared(data)); });
+onViewEvent(MARKED, (data) => { tab?.reviewMarked(readMarked(data)); });
+for (const key of ["viewed", "skip", "next", "previous"] as const satisfies readonly ReviewKey[]) {
+  onViewEvent(KEY_EVENTS[key], () => { tab?.reviewKey(key); });
+}

@@ -103,6 +103,12 @@ export class FakeBackend {
     main: { branch: "feature/x", head: "bbbbbbb" },
     worktrees: [{ slug: "fix-runner", path: "C:/w/fix-runner", conversation: "c1", title: "Fix the runner", branch: "papote/fix-runner", base: { branch: "main", commit: "c".repeat(40) }, ahead: 1, changed: 2 }],
   };
+  /**
+   * Where the backend's notices to the views go (`out.event`, backend/src/plugin.rs): what a view
+   * shares (`review.share`, told as `review.shared`) and each mark kept (`review.marked`). A test
+   * sends them to its shell's view; nowhere by default.
+   */
+  relay: (name: string, data: unknown) => void = () => undefined;
   /** The answers to give the next calls of a write (`stage`, `unstage`, `commit`, `push`), in order. */
   queued: Record<string, unknown[]> = {};
 
@@ -171,7 +177,16 @@ export class FakeBackend {
         // The next `review.file` tells the state the mark left.
         const read = this.reviewFiles.get(String(args.path));
         if (read !== undefined) this.reviewFiles.set(String(args.path), { ...(read as Record<string, unknown>), review: next });
-        return { state: "ok", key: "k", path: args.path, review: next, id: "blob" };
+        const answer = { state: "ok", key: "k", path: args.path, review: next, id: "blob" };
+        this.relay("review.marked", answer);
+        return answer;
+      },
+      "review.share": (args) => {
+        this.reviewCalls.push({ handler: "review.share", ...args });
+        const told = { ...args };
+        delete told.folder;
+        this.relay("review.shared", told);
+        return { state: "ok" };
       },
       changes: (args) => {
         this.filters.push(typeof args.filter === "string" ? args.filter : "");

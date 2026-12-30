@@ -19,8 +19,10 @@
 //! refuses a slug that names none, never a path.
 //!
 //! **Handlers**: `review.pulls { remote? }`, `review.open { source }`, `review.file { source, path,
-//! from?, whitespace? }` and `review.mark { source, path, reviewed }`. The branches and worktrees to
-//! pick from are the existing `branches` and `worktrees` handlers.
+//! from?, whitespace? }` and `review.mark { source, path, reviewed }`, whose kept mark is told to
+//! the views as `review.marked`; `review.share { … }` relays what the Review pane and the screen in
+//! the tab tell each other (`plugin.rs`). The branches and worktrees to pick from are the existing
+//! `branches` and `worktrees` handlers.
 //!
 //! **Marks.** A review is identified by its key: `pr:<n>`, `branches:<base>...<head>` or
 //! `folder:<worktree slug, empty for the main checkout>:<base>`. Marking a file keeps its content
@@ -61,6 +63,29 @@ pub const FILE: &str = "review.file";
 pub const MARK: &str = "review.mark";
 /// The handlers of this module.
 pub const NAMES: [&str; 5] = [PULLS, OPEN, FILE, MARK, FOLD_TEST];
+/// `review.share`: what the Review pane tells the Review screen in the tab, or the screen the pane
+/// (the list's filter and options, a read again, an ask for the list), relayed to the plugin's views
+/// in every window as the notice [`SHARED`]: two views have no other way to each other. The views
+/// tag each message with the review it is about and drop the others; a file is opened through the
+/// window's own address, not here. Nothing is read nor kept.
+pub const SHARE: &str = "review.share";
+/// The notice of [`SHARE`].
+pub const SHARED: &str = "review.shared";
+/// The notice of a mark kept: [`mark`]'s answer, so that the pane and the screen both follow it.
+pub const MARKED: &str = "review.marked";
+/// The most a [`SHARE`] carries, in bytes of its JSON: far under a notice's 64 KiB.
+pub const SHARE_MAX: usize = 4 * 1024;
+
+/// What [`SHARE`] relays: its params but the call's `folder`, an object of at most [`SHARE_MAX`].
+pub fn share(params: &Value) -> Result<Value, String> {
+    let mut data = params.as_object().cloned().ok_or("review.share takes an object")?;
+    data.remove("folder");
+    let size = serde_json::to_string(&data).map_err(|e| e.to_string())?.len();
+    if size > SHARE_MAX {
+        return Err(format!("review.share carries at most {SHARE_MAX} bytes, not {size}"));
+    }
+    Ok(Value::Object(data))
+}
 /// The marks' file, inside the repository's `.git` folder.
 pub const RECORD: &str = ".git/papote-review.json";
 /// Where a pull request's fetched refs live.
