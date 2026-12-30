@@ -12,7 +12,7 @@ import { applyPick, pairLine, pairOf, pullBase, sourceOf, valueOn, type Lists, t
 import { words } from "../views/strings.ts";
 import type { FakeBackend } from "./fakeBackend.ts";
 import { FakeShell, preload, type Node } from "./fakeShell.ts";
-import { PR_12, backend, review } from "./reviewPaneFixtures.ts";
+import { PR_12, backend, compare, review } from "./reviewPaneFixtures.ts";
 import { rowOf, startRail, startScreen, texts } from "./reviewScreenFixtures.ts";
 
 await preload(() => Promise.all([import("../views/review.ts"), import("../views/tab.ts")]));
@@ -85,6 +85,7 @@ describe("the Base picked for a pull request", () => {
 
 let shell: FakeShell;
 
+/** The pane with no review in its address, Compare two branches… pressed: the picker, the kept source read. */
 async function startPane(b: FakeBackend, kept?: unknown): Promise<void> {
   shell = new FakeShell(b.handlers());
   if (kept !== undefined) shell.state.set("review.source", kept);
@@ -93,6 +94,7 @@ async function startPane(b: FakeBackend, kept?: unknown): Promise<void> {
   await import("../views/review.ts");
   shell.initReview();
   await shell.settle();
+  await compare(shell);
   expect(shell.refused).toEqual([]);
 }
 
@@ -114,8 +116,9 @@ describe("the Review pane on a pull request whose Base is changed", () => {
       await startPane(b, { source: PR_12, folder: null });
       await act(picker("Base"), "change", { value: "br:origin/dev" });
       expect(lastOpen(b)).toEqual(ON_DEV);
-      // The review opened: the pane is its list. Review something else brings the pickers back.
+      // The review opened: the pane is its list. Review something else, then Compare two branches…, bring the pickers back.
       await act(shell.byText("ui-button", "Review something else"), "press");
+      await compare(shell);
       expect(picker("Base").props.value).toBe("br:origin/dev");
       expect(picker("Compare").props.value).toBe("pr:12");
       expect(shell.state.get("review.source")).toEqual({ source: ON_DEV, folder: null });

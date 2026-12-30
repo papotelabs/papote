@@ -34,7 +34,6 @@ export const REVIEW_EN = {
   "rv.diff.pull": "Pull request #{number}",
   // A pull request on a base picked by hand, with its branch as GitHub names it (reviewPair.ts `pairLine`).
   "rv.diff.pullBranch": "Pull request #{number} ({branch})",
-  "rv.diff.needSource": "Pick what to review in the Review panel.",
   "rv.diff.notInList": "{path} is not in this review.",
   "rv.diff.label.base": "Merge base {short}",
   "rv.diff.label.parent": "Parent {short}",

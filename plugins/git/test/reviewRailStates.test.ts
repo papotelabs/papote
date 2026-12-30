@@ -49,7 +49,7 @@ describe("the Review pane's rows", () => {
 });
 
 describe("the Review pane's failed reads", () => {
-  it("says a linked worktree it cannot read in the pickers' place, as the tab does, with no spinner and no toast", async () => {
+  it("says a linked worktree it cannot read in the list's place, as the tab does, with no spinner and no toast", async () => {
     const refused = { state: "linked-worktree", message: "C:/w/git-review is a linked worktree of C:/elsewhere" };
     const { shell } = await startRail([], {
       query: {},
@@ -73,6 +73,7 @@ describe("the Review pane's failed reads", () => {
     fail = false;
     await act(shell, shell.byText("ui-button", "Retry"), "press");
     expect(shell.text()).not.toContain("Branches not loaded");
-    expect(shell.all("ui-picker", { label: "Compare" })).toHaveLength(1);
+    // The list for choosing is there, its branches read.
+    expect(shell.all("ui-item-list", { label: "Anything else" })).toHaveLength(1);
   });
 });

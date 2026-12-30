@@ -13,6 +13,7 @@ import type { Backend } from "./data.ts";
 import { editorHref, overviewHref } from "./model.ts";
 import { listNotes, progressLines } from "./reviewHeader.ts";
 import { markAnswered } from "./reviewMarking.ts";
+import { staleNote } from "./reviewPaneParts.ts";
 import { recount, type ReviewTarget } from "./reviewModel.ts";
 import { sameReview, share, tagOf, type MarkedFile, type Shared } from "./reviewShare.ts";
 import { ReviewList } from "./reviewTree.ts";
@@ -225,9 +226,6 @@ export class RailReview {
 
   /** The last read failed: the list is the one read before, said so, with Retry. */
   private staleNodes(): ElementNode[] {
-    if (!this.host.stale()) return [];
-    const w = this.host.words();
-    const retry = el("ui-button", { size: "small", emphasis: "low", icon: "refresh-cw" }, [w.t("retry")], { press: () => this.host.reread() });
-    return [el("ui-row", { gap: 1, align: "center", wrap: true }, [el("ui-text", { size: "small", emphasis: "low" }, [w.t("rv.stale")]), retry])];
+    return this.host.stale() ? [staleNote(this.host.words(), () => this.host.reread())] : [];
   }
 }

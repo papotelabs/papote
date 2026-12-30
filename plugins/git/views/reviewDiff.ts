@@ -16,7 +16,7 @@ import type { Backend } from "./data.ts";
 import { failureOf, tell } from "./failures.ts";
 import { FileDiff } from "./fileDiff.ts";
 import { editorHref, overviewHref, type Place } from "./model.ts";
-import { pageHead, type Page } from "./parts.ts";
+import type { Page } from "./parts.ts";
 import { FollowedAddress } from "./reviewAddress.ts";
 import { FileColumn } from "./reviewColumn.ts";
 import { DiffChoices } from "./reviewDiffChoices.ts";
@@ -26,6 +26,7 @@ import { type ReviewKey } from "./reviewKeys.ts";
 import { markAnswered } from "./reviewMarking.ts";
 import { reconcileRow, recount, reviewHref, sameTarget, type ReviewTarget } from "./reviewModel.ts";
 import { PaneList } from "./reviewPaneList.ts";
+import { PickPage } from "./reviewPick.ts";
 import { sameReview, share, tagOf, type MarkedFile, type Shared } from "./reviewShare.ts";
 import { shownCommit } from "./reviewTitle.ts";
 import { allViewed, firstShown, isViewed, neighbour, nextUnviewed } from "./reviewTreeModel.ts";
@@ -69,11 +70,14 @@ export class ReviewSection {
   private active = false;
   /** The header's Viewed switch, as last drawn. */
   private viewedSwitch: ElementNode<"ui-switch"> | null = null;
+  /** The page while the address names no review (reviewPick.ts). */
+  private readonly pickPage: PickPage;
 
   constructor(host: ReviewHost) {
     this.host = host;
     this.diff = new FileDiff({ size: () => host.size(), redraw: () => this.paintFile(), reread: () => void this.show(this.current), showAll: () => this.hideWhitespace(false) });
     this.choices = new DiffChoices(this.diff);
+    this.pickPage = new PickPage({ words: () => host.words(), backend: () => host.backend(), redraw: () => { if (this.active && this.target() === null) host.redraw(); } });
     this.column = new FileColumn({
       words: () => host.words(),
       file: () => this.file,
@@ -104,6 +108,7 @@ export class ReviewSection {
     this.current = null;
     this.loaded = null;
     this.marking.clear();
+    this.pickPage.reset();
   }
 
   private target(): ReviewTarget | null {
@@ -136,6 +141,7 @@ export class ReviewSection {
     const target = this.target();
     if (target === null) {
       this.review = null;
+      await this.pickPage.load();
       return;
     }
     if (!sameTarget(target, before.review ?? null)) {
@@ -202,8 +208,9 @@ export class ReviewSection {
 
   // What the pane tells, and the keys --------------------------------------------------------
 
-  /** A pane of this review told its list, or its Refresh; a message about another review (another window's) is dropped. */
+  /** A pane told the started reviews' counts (for the page for choosing), or this review's list or Refresh; a message about another review (another window's) is dropped. */
   heard(told: Shared): void {
+    if (told.kind === "started") this.pickPage.heard(told.filled);
     if (!sameReview(told.review, this.target())) return;
     if (told.kind === "list") {
       const before = this.order().join("\n");
@@ -401,7 +408,7 @@ export class ReviewSection {
     const w = this.host.words();
     this.forget();
     const target = this.target();
-    if (target === null) return { head: pageHead({ title: w.t("rv.diff.title") }), body: [el("ui-text", {}, [w.t("rv.diff.needSource")])] };
+    if (target === null) return this.pickPage.draw();
     const commit = shownCommit(this.review, target);
     const row = this.row(this.current) ?? null;
     const { head, viewed } = fileHead(w, {

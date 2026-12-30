@@ -249,6 +249,33 @@ export function asMarked(v: unknown): Marked | null {
   return { state: "ok", path: v.path, review: v.review };
 }
 
+/** A review the person began (`review.started`): its key, its source, the files marked and the newest mark (`at` in Unix seconds, null when not kept). */
+export interface StartedReview {
+  key: string;
+  source: ReviewSource;
+  viewed: number;
+  last: { path: string; at: number | null };
+}
+
+export interface StartedOk {
+  state: "ok";
+  reviews: StartedReview[];
+  more: boolean;
+}
+
+function asStartedRow(v: unknown): StartedReview | null {
+  if (!isRec(v) || !isStr(v.key) || !isNum(v.viewed) || !isRec(v.last) || !isStr(v.last.path)) return null;
+  const source = asSource(v.source);
+  if (source === null) return null;
+  return { key: v.key, source, viewed: v.viewed, last: { path: v.last.path, at: isNum(v.last.at) ? v.last.at : null } };
+}
+
+/** `review.started`; a row this view cannot read is left out, never the whole list. */
+export function asStarted(v: unknown): StartedOk | null {
+  if (!isRec(v) || v.state !== "ok" || !Array.isArray(v.reviews)) return null;
+  return { state: "ok", reviews: v.reviews.map(asStartedRow).filter((r): r is StartedReview => r !== null), more: v.more === true };
+}
+
 /** A source as the address and the kept choice spell it: a plain record of strings. */
 export function asSource(v: unknown): ReviewSource | null {
   if (!isRec(v)) return null;
