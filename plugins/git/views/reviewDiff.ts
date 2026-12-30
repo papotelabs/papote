@@ -16,7 +16,7 @@ import type { Backend } from "./data.ts";
 import { failureOf, tell } from "./failures.ts";
 import { FileDiff } from "./fileDiff.ts";
 import { editorHref, overviewHref, type Place } from "./model.ts";
-import { pageHead, type Page } from "./parts.ts";
+import type { Page } from "./parts.ts";
 import { FollowedAddress } from "./reviewAddress.ts";
 import { FileColumn } from "./reviewColumn.ts";
 import { DiffChoices } from "./reviewDiffChoices.ts";
