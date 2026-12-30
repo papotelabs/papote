@@ -9,8 +9,8 @@
 
 import { ROOT_ID, ReadTeller, ask as askBackend, call, el, errorMessage, insert, notLoaded, notLoadedPage, onDispose, onEnvironmentChange, onInit, poller, remove, send, visible, type Child, type ElementNode, type RetryAction, type ToolbarItem } from "@papote/plugin/view";
 import { strings, type Strings } from "./strings.ts";
-import { asAction, asActions, asConnections, asContainers, asFiles, asLogLines, asScans, asSettings, asUps, plain } from "./answers.ts";
-import { JobTeller, actionFailure, actionWhat, scanFailure, targetOf, tellFailure, toastText, upFailure, type Failure } from "./failures.ts";
+import { asAction, asActions, asConnections, asContainers, asFiles, asLogLines, asScans, asSettings, asUp, asUps, plain } from "./answers.ts";
+import { JobTeller, actionFailure, actionKey, actionWhat, scanFailure, targetOf, tellFailure, toastText, upFailure, upKey, type Failure } from "./failures.ts";
 import { confirmStopDialog, confirmUpDialog } from "./prompts.ts";
 import { graphView, mermaidDialog, nodeMenuOf, tableView, type GraphOptions } from "./connections.ts";
 import { actionRow, composeRows, containersTable, dockerfileRow, scanBadge, upRunRow } from "./rows.ts";
@@ -83,7 +83,7 @@ async function working<T>(work: () => Promise<T>): Promise<T> {
 }
 
 /** Starts a job (Up, Start, Stop, the engine's, a scan, its Stop); refused, it is told now as `failure`.
- * Answers whether it started: one that fails later is told by the reads of the jobs. */
+ * Answers whether it started: one that fails later is told by the bell, or the reads of the jobs (`failures.ts`). */
 async function launch(failure: Failure, work: () => Promise<unknown>): Promise<boolean> {
   return working(async () => {
     try {
@@ -190,17 +190,17 @@ function filesView(): Child[] {
 
 /** Up: the first time for a file, asks first; a cloned repository's compose file runs as the person. */
 function askUp(file: string): void {
-  if (upConfirmed.has(file)) {
-    void up(file);
-    return;
-  }
+  if (upConfirmed.has(file)) return void up(file);
   confirmUp = file;
   render();
 }
 
 async function up(file: string): Promise<void> {
   tab = "containers";
-  await launch(upFailure(file), () => call("up", { file }));
+  await launch(upFailure(file), async () => {
+    const run = asUp(await call("up", { file }));
+    if (run) jobs.answered(upKey(run), run, upFailure(file));
+  });
   await refresh();
 }
 
@@ -209,6 +209,7 @@ async function act(handler: "start" | "stop", ids: string[]): Promise<void> {
   const started = await launch(actionFailure(handler, actionTarget({ ids })), async () => {
     const action = await ask(handler, { ids }, asAction);
     actions = [...actions.filter((a) => a.kind === "engineStart" || a.kind === "engineStop"), action];
+    jobs.answered(actionKey(action), action, actionFailure(handler, actionTarget(action)));
   });
   if (started) await refresh();
 }
@@ -224,6 +225,7 @@ async function power(on: boolean): Promise<void> {
   const started = await launch(actionFailure(kind, ""), async () => {
     const action = await ask(kind, {}, asAction);
     actions = [action, ...actions.filter((a) => a.kind === "start" || a.kind === "stop")];
+    jobs.answered(actionKey(action), action, actionFailure(kind, ""));
   });
   if (!started) return;
   engineUntil = Date.now() + 90_000;
@@ -441,9 +443,7 @@ function header(): ElementNode {
 }
 
 function render(): void {
-  const tabs = TABS.map((key) =>
-    el("ui-tab", { key, label: w.t(`tab.${key}`), current: tab === key }),
-  );
+  const tabs = TABS.map((key) => el("ui-tab", { key, label: w.t(`tab.${key}`), current: tab === key }));
   const strip = el("ui-stack", { padInline: 3, padBlock: 1 }, [
     el("ui-tabs", { label: w.t("title"), collapse: true }, tabs, {
       select: ({ key }) => {
@@ -473,8 +473,7 @@ function render(): void {
       ])
     : el("ui-scroll", { label: w.t("title") }, [el("ui-stack", { gap: 2, pad: 3 }, main)]);
   const next = el("ui-stack", { gap: 0 }, [header(), strip, ...(bar ? [el("ui-stack", { padInline: 3, padBlock: 2 }, [bar])] : []), content]);
-  if (rootNode) send(remove(ROOT_ID, 0), insert(ROOT_ID, 0, next));
-  else send(insert(ROOT_ID, 0, next));
+  send(...(rootNode ? [remove(ROOT_ID, 0)] : []), insert(ROOT_ID, 0, next));
   rootNode = next;
 }
 

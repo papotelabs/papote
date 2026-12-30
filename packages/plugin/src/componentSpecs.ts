@@ -130,7 +130,7 @@ export const COMPONENTS = {
   "ui-code-block": { props: ["text", "language", "label", "wrap", "copyLabel", "copiedLabel"], events: ["copied", "error"], children: false },
   "ui-browser": { props: ["page", "label", "quality", "takeOver"], events: ["live", "held", "error"], children: false },
   "ui-frame": { props: ["src", "title", "height", "allow", "sandbox"], events: [], children: false },
-  "ui-grid": { props: ["columns", "gap", "fixedRows", "fold", "editable", "maxRows", "label", "roving", "rovingKey"], events: ["move", "resize"], children: true },
+  "ui-grid": { props: ["columns", "gap", "fixedRows", "fold", "editable", "maxRows", "label", "roving", "rovingKey"], events: ["move", "resize", "page"], children: true },
   "ui-grid-cell": { props: ["column", "row", "columns", "rows", "key", "label"], events: [], children: true, within: ["ui-grid"] },
   "ui-grid-handle": { props: [], events: [], children: true },
   "ui-panel": { props: ["label", "lent", "missing", "tone"], events: [], children: true },

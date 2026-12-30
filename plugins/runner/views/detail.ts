@@ -314,11 +314,9 @@ function worktreeRunsView(e: Entry, s: DetailState, a: DetailActions, w: Strings
   return el("ui-stack", { gap: 2 }, [el("ui-text", { size: "small", emphasis: "high" }, [w.t("worktree.title")]), ...e.worktreeRuns.map(one)]);
 }
 
-/** A message with a button that closes it, a line of `text` a line of its own. */
-export function callout(text: string, tone: "danger" | "warning", close: () => void, w: Strings): ElementNode {
-  const lines = text.split("\n");
-  const said = lines.length === 1 ? [text] : [el("ui-stack", { gap: 1 }, lines.map((line) => el("ui-text", {}, [line])))];
-  return el("ui-callout", { tone, dismissible: true, dismissLabel: w.t("dismiss") }, said, { dismiss: close });
+/** A warning about a state (an address that names what is not there), with a button that closes it. */
+export function callout(text: string, close: () => void, w: Strings): ElementNode {
+  return el("ui-callout", { tone: "warning", dismissible: true, dismissLabel: w.t("dismiss") }, [text], { dismiss: close });
 }
 
 /** The note of Delete's confirmation for one script, `running` being 1 when it runs. */

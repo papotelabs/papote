@@ -140,7 +140,8 @@ describe("the answers' checks", () => {
       composeFiles: [{ path: "c.yml", services: [{ name: "__proto__", line: 0, image: null, build: null, dockerfile: null }] }],
       problems: ["p"],
     });
-    expect(asUps([{ file: "a", endedAt: 5 }, { file: 2 }, null])).toEqual([{ file: "a", state: "", startedAt: 0, endedAt: 5, output: "", message: null }]);
+    // `noticed` is true only when the backend says so.
+    expect(asUps([{ file: "a", endedAt: 5, noticed: "yes" }, { file: 2 }, null])).toEqual([{ file: "a", state: "", startedAt: 0, endedAt: 5, output: "", message: null, noticed: false }]);
     const connections = asConnections({
       state: "available", projects: ["a", 1], project: 3, services: [{ name: "web" }, {}],
       links: [{ from: "a", to: "b", source: "__proto__", port: 1.5, keys: ["K"] }, { from: "a" }], notes: [], scan: { state: "running", passes: Number.NaN },

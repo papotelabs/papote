@@ -3,7 +3,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  addDays, addMonths, daysInMonth, firstOf, isDay, isTime, lastOf, monthGrid, monthOf, sameDayIn, today, weekStart, weekday,
+  addDays, addMonths, daysInMonth, firstOf, isDay, isTime, lastOf, monthGrid, monthOf, pageDay, sameDayIn, today, weekStart, weekday,
 } from "../views/dates.ts";
 
 describe("days", () => {
@@ -29,6 +29,21 @@ describe("days", () => {
     expect(lastOf("2024-02")).toBe("2024-02-29");
     expect(sameDayIn("2026-01-31", "2026-02")).toBe("2026-02-28");
     expect(sameDayIn("2026-01-15", "2026-02")).toBe("2026-02-15");
+  });
+
+  it("pages by a month or a year, by a week or a month, a day the month lacks becoming its last", () => {
+    // The month: Page by a month, Shift+Page by a year.
+    expect(pageDay("2026-01-31", 1, false, false)).toBe("2026-02-28");
+    expect(pageDay("2024-01-31", 1, false, false)).toBe("2024-02-29");
+    expect(pageDay("2026-03-31", -1, false, false)).toBe("2026-02-28");
+    expect(pageDay("2026-12-19", 1, false, false)).toBe("2027-01-19");
+    expect(pageDay("2024-02-29", 1, true, false)).toBe("2025-02-28");
+    expect(pageDay("2026-12-19", -1, true, false)).toBe("2025-12-19");
+    // The week: Page by a week, the same weekday; Shift+Page by a month.
+    expect(pageDay("2026-12-30", 1, false, true)).toBe("2027-01-06");
+    expect(pageDay("2026-12-03", -1, false, true)).toBe("2026-11-26");
+    expect(pageDay("2026-10-31", 1, true, true)).toBe("2026-11-30");
+    expect(pageDay("2026-01-15", -1, true, true)).toBe("2025-12-15");
   });
 
   it("takes today from the local clock", () => {
