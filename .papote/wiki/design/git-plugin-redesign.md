@@ -17,23 +17,38 @@ The Review tool is for **manual review**: the person reads the diff and marks fi
 - **The file tree is in the Review pane, beside the tab; the tab shows one file's diff at a time** (decided 2026-12-30). The stacked, GitHub-style list was drawn and dropped: the person found it confusing.
 - **Long lines wrap in every file** (decided 2026-12-30).
 - **Ask opens a conversation each time**, with the question prepared and not sent, so there are no collected notes (decided 2026-12-30).
-- **Built in steps** (decided 2026-12-30): step 1 is the pane and the tab below; steps 2 and 3 are under Still to do.
-- **Conversations are a third kind of item in the base and compare selectors**, next to branches and worktrees. Picking one fills both sides: its worktree branch against the branch it started from. No mode switch.
+- **Built in steps** (decided 2026-12-30): step 1 is the pane and the tab, step 2 the list for choosing what to review, both below; step 3 is under Still to do.
+- **Choosing is one list, not two selectors** (built 2026-12-30): a row opens its review at once. The two-sided picker stays behind **Compare two branches…**, where conversations are a third kind of item next to branches and worktrees; picking one fills both sides, its worktree branch against the branch it started from.
 - **Remembered for the whole plugin:** Unified / Split, Hide whitespace, and the file list's options (tree or flat, sort, where viewed files go). The diff's two are kept apart from the list's options.
 - **Folded files** follow a rule list editable in the Git plugin's settings.
 
 ### The screen
 
-**Built 2026-12-30 (step 1)**, in [review.ts](file:plugins/git/views/review.ts) and [reviewRail.ts](file:plugins/git/views/reviewRail.ts) (the pane), [reviewDiff.ts](file:plugins/git/views/reviewDiff.ts), [reviewColumn.ts](file:plugins/git/views/reviewColumn.ts) and [reviewFile.ts](file:plugins/git/views/reviewFile.ts) (the tab).
+**Built 2026-12-30**: step 1 in [review.ts](file:plugins/git/views/review.ts) and [reviewRail.ts](file:plugins/git/views/reviewRail.ts) (the pane), [reviewDiff.ts](file:plugins/git/views/reviewDiff.ts), [reviewColumn.ts](file:plugins/git/views/reviewColumn.ts) and [reviewFile.ts](file:plugins/git/views/reviewFile.ts) (the tab); step 2 in [reviewChoose.ts](file:plugins/git/views/reviewChoose.ts) and [reviewChooser.ts](file:plugins/git/views/reviewChooser.ts) (the list), [reviewPick.ts](file:plugins/git/views/reviewPick.ts) (the tab's page) and [review_started.rs](file:plugins/git/backend/src/review_started.rs).
 
-**The Review pane.** Before a review is open, the compare picker: `base ← compare`. Each side lists conversations, worktrees (with their conversation's title), branches, and **Uncommitted changes** (the main checkout's or a worktree's), filtered by kind. Conversations come first and say "fills both sides"; one with no worktree is greyed ("no changes of its own"). Once a review is open the pane shows, top to bottom:
+**Choosing what to review.** Before a review is open, the pane shows a list: the filter ("Filter conversations, branches…") and Refresh, the chips All, Conversations, Pull requests, Branches (Conversations and Pull requests with their count), then the groups:
 
-1. **Review something else**, which opens the picker again with **Back to the review**.
+| Group | Rows |
+|---|---|
+| Started | Reviews with a mark, newest first, at most 20 (`review.started`, from `.git/papote-review.json` alone; one whose worktree or refs are gone is left out). "6 of 14 files viewed" and "3 edited since" for the 3 newest, never a pull request's (`review.open` each, after the rest); else "5 files viewed". A review with every file viewed goes back to its own group. |
+| Conversations with changes | A conversation's worktree against the branch it started from: commits and uncommitted files, or the base it guessed. |
+| Pull requests | Open pull requests of the GitHub remote, `base ← head`, by whom, Draft. |
+| Uncommitted changes | The main checkout's, and each worktree with no conversation; opens only the uncommitted files. |
+| Branches | Each branch against the default one; under All only while a filter is typed. |
+| Anything else | **Compare two branches…**: the two-sided picker (`base ← compare`, [reviewPicker.ts](file:plugins/git/views/reviewPicker.ts)), with **Back to the list**. |
+
+A row shown under Started is not repeated in its group. A click, Space or Enter opens the row at once. Worktrees with nothing to review are left out and counted ("2 worktrees with nothing to review are not listed."), with **Show them**, which lists them greyed with the reason. Each part (started reviews, worktrees, pull requests, the main checkout) loads and fails alone, said in its group with Retry; a part that arrives redraws its group only, so the filter keeps its focus. Rows give progress as text ("6 of 14 files viewed"), with no bar: a `ui-list-item` cannot hold a `ui-progress`.
+
+While no review is open the tab shows **Pick what to review**: what Review is for, the newest started review with files left in a card with **Continue** (opens on its first file not viewed), and the keys. Keys: ↑ ↓ move in the list, Enter opens, `/` the filter.
+
+**The open review.** The pane shows, top to bottom:
+
+1. **Review something else**, which opens the list again with **Back to the review**.
 2. The source's title and `base ← compare`, Refresh, and **Include uncommitted changes** for a conversation's pair.
 3. The progress: "6 of 14 files viewed" with its bar, the total +/−, the files edited since viewed.
 4. The filter ("Filter by path"), the chips All, Unviewed, Edited, the list's options, and the tree.
 
-A read of the same review that fails keeps the list read before, its scroll and its folders, with "Not refreshed: this list is from the last read." and **Retry**. A folder Git cannot read says what it is in the pickers' place.
+A read of the same review that fails keeps the list read before, its scroll and its folders, with "Not refreshed: this list is from the last read." and **Retry**. A folder Git cannot read says what it is in the list's place.
 
 **The tab** holds the file alone:
 
@@ -50,9 +65,21 @@ Keys, over the pane and the tab (scope `git.review`, never while typing, listed 
 
 ### Still to do
 
-- Step 2: the new list for choosing what to review, in place of the compare picker.
-- Step 3: Ask on each change, and the end screen with the way on to the pull request or to ending the worktree.
-- Two windows on the same review share the list order and Refresh, until the shell gives a view a window id.
+**Step 3: Ask on each change, and the end screen.** Not built.
+
+- **Ask.** From a change of the tab's diff, **Ask** opens a new conversation each time, with the question prepared in the composer and not sent: it names the file, the change's lines and the two sides of the review (`base ← compare`). The SDK's `proposeConversation` does this from a press in the view (the task unsent, "Proposed by" the plugin, the person presses Send). Decided by the person 2026-12-30: no collected notes, no note counts, no "With notes" filter, no **Add the note** button. Not decided: whether every change gets a caption row in the diff to hold Ask.
+- **The pane and the tab.** Ask is drawn in the tab. The `ask` message of `review.share` ([reviewShare.ts](file:plugins/git/views/reviewShare.ts)) is not this Ask: today it is the screen asking the pane for its list (on start, on another file, back in front), the screen walking all files when no pane answers. Ask on a change needs no message to the pane.
+- **The end screen**, once every file is viewed, in place of today's "All files viewed" in the bottom bar: what was viewed (the files and their +/−), and the way on: to the pull request, or to ending a conversation's worktree (the End-worktree card below).
+- **Mockups**, HTML, in the main checkout's `.papote/mockups/git/review-redo/` (git-ignored: on the person's computer only; in the Mockups tab, folder `git/review-redo`): `4 Ask box open` and `5 Everything viewed` are step 3's, though they still draw collected notes, which the decision drops. `1` is step 2's, `2` and `3` are mid-review (unified, split), `6` the alternative not chosen (a review queue with no file tree).
+
+**Left out of step 2.**
+
+- `j` / `k` in the choosing list: the SDK's `ui-item-list` takes no keys of a view's and keeps no focused row, so it needs a change in `packages/plugin` and `shell/`.
+- "N of M" and "edited since" are counted only for the 3 newest started reviews, never for a pull request's (it would fetch from GitHub); the others say "N files viewed".
+- With many worktrees, the counts of the `worktrees` answer run out of time (`COUNTS_MS`, 3 s, in `backend/src/viewed.rs`; on 2026-12-30 about ten of 40 were counted): the others say "not counted in time" and stay under Conversations with changes even with nothing to review.
+- No relative time nor avatar on conversations: nothing gives them.
+
+**Other.** Two windows on the same review share the list order and Refresh, until the shell gives a view a window id.
 
 ### Design rationale: the file list
 
@@ -80,9 +107,9 @@ Marking happens from the tab's **Viewed** or **Viewed, next**, the key `v`, or t
 
 | Piece | Today | New |
 |---|---|---|
-| Sources | `review.rs` takes `pr` (an open pull request from the GitHub remote), `branches` (`base`, `head`) and `folder` (the main checkout or a worktree, working tree included, against the merge base). | One picker that builds these sources. Uncommitted changes of **any** worktree as a side (`folder` exists, but only for the folder the Git tab looks at). |
+| Sources | `review.rs` takes `pr` (an open pull request from the GitHub remote), `branches` (`base`, `head`, optionally with a worktree's uncommitted changes) and `folder` (the main checkout or any worktree by its slug, working tree included, against the merge base). | — |
 | Comparison | `compare.rs` resolves two refs, computes the merge base, lists files with letters and counts, reads one file's two sides. | Reused as is. |
-| Picker items | `branches` and `worktrees` handlers; a worktree row has `slug`, `conversation`, `title`, `branch`, `ahead`, `changed`, `gone`. | One filterable list with kinds, conversations inside it. |
+| Choosing list | **Built 2026-12-30**: `review.started` lists the reviews with marks; the pane adds the `worktrees`, `branches` and pull request answers and the main checkout's changes, one list in groups with a filter and chips (above). | `j` / `k`, counts for more started reviews (Still to do). |
 | A conversation's base | `viewed.rs` keeps a `base` commit hash in the worktree's record. | The `worktrees` answer must say what the conversation started from (name when known, else the hash). |
 | File tree | **Built 2026-12-30**, in the Review pane ([reviewTree.ts](file:plugins/git/views/reviewTree.ts), [reviewTreeModel.ts](file:plugins/git/views/reviewTreeModel.ts)): a virtual `ui-tree`, compact folders, file icons, the letter at the row's end, filter box and chips, options menu, flat list and sort, `j k v n /`, row context menu. | Per-folder counts and self-folding. |
 | Viewed marks | `review.mark` stores a file's blob id; a listing says `reviewed`, or `modified` when the content moved on. A mark is sent only for a diff that was shown. | Drawn as above. |

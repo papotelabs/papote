@@ -76,7 +76,7 @@ describe("the Review screen's contents", () => {
 
   it("asks to pick a source when the address names none", async () => {
     const { shell } = await startScreen([rowOf("a.ts")], { query: { view: "review" } });
-    expect(texts(shell)).toContain("Pick what to review in the Review panel.");
+    expect(shell.all("ui-empty", { title: "Pick what to review" })).toHaveLength(1);
   });
 
   it("says a review that cannot be read in a toast, and reads it again on Retry", async () => {
@@ -180,7 +180,7 @@ describe("the Viewed switch", () => {
     release();
     await shell.settle();
     expect(shell.refused).toEqual([]);
-    expect(texts(shell)).toContain("Pick what to review in the Review panel.");
+    expect(shell.all("ui-empty", { title: "Pick what to review" })).toHaveLength(1);
   });
 });
 

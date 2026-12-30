@@ -1,11 +1,12 @@
 // The Review panel (views/review.ts) and its screen in the Git tab (views/reviewDiff.ts) against a
 // stand-in shell and backend: the "n of m viewed" line, a review that cannot be read, the file's
-// diff and its Viewed toggle. The compare picker has its own file (reviewPicker.test.ts).
+// diff and its Viewed toggle. The compare picker has its own file (reviewPicker.test.ts), the list
+// for choosing what to review its own (reviewChooser.test.ts).
 
 import { describe, expect, it, vi } from "vitest";
 import { FakeBackend } from "./fakeBackend.ts";
 import { FakeShell, preload, type Node } from "./fakeShell.ts";
-import { BRANCHES, PR_12, backend, review } from "./reviewPaneFixtures.ts";
+import { BRANCHES, PR_12, backend, compare, review } from "./reviewPaneFixtures.ts";
 
 await preload(() => Promise.all([import("../views/review.ts"), import("../views/tab.ts")]));
 
@@ -14,6 +15,7 @@ let shell: FakeShell;
 /** views/review.ts debounces focus by this much (not imported: importing it would run the view). */
 const FOCUS_DEBOUNCE_MS = 300;
 
+/** The pane, with no review in its address; with a `kept` source, Compare two branches… pressed, which reads it. */
 async function startPane(b: FakeBackend, kept?: unknown, route: { path: string[]; query: Record<string, string> } = { path: [], query: {} }): Promise<void> {
   shell = new FakeShell(b.handlers());
   if (kept !== undefined) shell.state.set("review.source", kept);
@@ -22,6 +24,7 @@ async function startPane(b: FakeBackend, kept?: unknown, route: { path: string[]
   await import("../views/review.ts");
   shell.initReview(route.path, route.query);
   await shell.settle();
+  if (kept !== undefined) await compare(shell);
   expect(shell.refused).toEqual([]);
 }
 
@@ -49,7 +52,8 @@ describe("the Review panel's source", () => {
     await import("../views/review.ts");
     shell.initReview();
     await shell.settle();
-    // The kept source read at start is the pane's own read: said in its place, not in a toast.
+    await compare(shell);
+    // The kept source read for the picker is the pane's own read: said in its place, not in a toast.
     expect(shell.told("danger")).toEqual([]);
     expect(texts()).toContain("Review not loaded");
     expect(shell.all("ui-tree")).toEqual([]);

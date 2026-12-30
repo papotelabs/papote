@@ -71,9 +71,28 @@ fn record_path() -> String {
 }
 
 /// The marks' file, as far as it is well formed: `{ version, reviews: { key: { files: { path:
-/// { id, at } } } } }`.
+/// { id, at } } } } }`. A file that cannot be read reads as no mark: for showing a review only.
 pub(crate) fn read_record(git: &Git) -> Value {
-    let raw: Value = git.host().read(&record_path()).and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or(Value::Null);
+    read_checked(git).unwrap_or_else(|_| kept(&Value::Null))
+}
+
+/// [`read_record`], but Err when the file is there and cannot be read, is not JSON, or is not an
+/// object with an object of `reviews`: listing it as "nothing started" would be false, and a mark
+/// written over it would lose every mark it holds. Only a file that is not there at all is empty.
+pub(crate) fn read_checked(git: &Git) -> Result<Value, String> {
+    let path = record_path();
+    let Some(bytes) = git.host().read(&path) else {
+        // `read` is None for any error: only a missing file is a first one.
+        return if git.host().exists(&path) { Err(format!("{RECORD} could not be read")) } else { Ok(kept(&Value::Null)) };
+    };
+    match serde_json::from_slice::<Value>(&bytes) {
+        Ok(raw) if raw.is_object() && (raw.get("reviews").is_none() || raw["reviews"].is_object()) => Ok(kept(&raw)),
+        _ => Err(format!("{RECORD} is not the marks' JSON object")),
+    }
+}
+
+/// The well formed part of the marks' file `raw`.
+fn kept(raw: &Value) -> Value {
     let mut reviews = serde_json::Map::new();
     for (key, review) in raw["reviews"].as_object().into_iter().flatten() {
         if let Some(files) = review["files"].as_object() {
