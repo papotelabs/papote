@@ -263,7 +263,6 @@ describe("the Quick start panel", () => {
       if (fail) throw new Error(fail);
       return (b.scripts as Handler)(args);
     } }, { scripts: ["dev"] });
-    expect(shell.all("ui-error-state")).toEqual([]);
     expect(shell.text()).toContain("Scripts not loaded");
     expect(toasts()).toEqual([expect.objectContaining({ text: "The scripts could not be read: this workspace has no folder", action: { label: "Retry" } })]);
     // A read of the panel's own that fails the same way raises no second toast.

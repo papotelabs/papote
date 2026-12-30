@@ -48,7 +48,7 @@ function sentence(start: string): string[] {
 }
 
 /** The titles of the error states drawn, one per line. */
-const errors = (): string => [...shell.all("ui-error-state").map((n) => String(n.props.title)), ...shell.sent("toast").filter((m) => m.tone === "danger").map((m) => String(m.text))].join("\n");
+const errors = (): string => [...shell.sent("toast").filter((m) => m.tone === "danger").map((m) => String(m.text))].join("\n");
 const failing =(message: string): Handler => () => { throw new Error(message); };
 
 afterEach(() => vi.clearAllTimers());
@@ -289,7 +289,6 @@ describe("the Claude panel", () => {
   it("says the services not loaded, muted with Retry, when the status page is not read", async () => {
     await start("panel", backend({ "status.read": failing("timed out") }), { columns: 2 });
     expect(shell.byText("ui-text", "Service status not loaded").props).toEqual({ emphasis: "low", size: "small" });
-    expect(shell.all("ui-error-state")).toEqual([]);
     expect(shell.byText("ui-button", "Retry")).toBeTruthy();
   });
 
@@ -321,7 +320,6 @@ describe("the Claude panel", () => {
     expect(shell.text()).toContain("All systems operational");
     expect(errors()).toContain("Could not read the plan quota: stopping");
     expect(shell.byText("ui-text", "Plan quota not loaded").props).toEqual({ emphasis: "low", size: "small" });
-    expect(shell.all("ui-error-state")).toEqual([]);
   });
 
   it("says when no turn ran yet, and what to do when not signed in", async () => {

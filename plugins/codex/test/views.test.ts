@@ -41,7 +41,7 @@ const plain = (n: Parameters<FakeShell["textOf"]>[0]): string => shell.textOf(n)
 /** The `ui-text` whose text starts with `start`, as it reads. */
 const sentence = (start: string): string => plain(shell.find("ui-text", (n) => shell.textOf(n).startsWith(start)));
 
-const errors = (): string => [...shell.all("ui-error-state").map((n) => String(n.props.title)), ...shell.sent("toast").filter((m) => m.tone === "danger").map((m) => String(m.text))].join("\n");
+const errors = (): string => [...shell.sent("toast").filter((m) => m.tone === "danger").map((m) => String(m.text))].join("\n");
 const failing = (message: string): Handler => () => { throw new Error(message); };
 const facts = () => shell.all("ui-kv-item").map((n) => `${String(n.props.label)}: ${shell.textOf(n)}`);
 /** The plugin's page at What it may touch, where Grant again, Detect again and Unblock are. */
@@ -248,7 +248,6 @@ describe("the Codex panel", () => {
     expect(errors()).toContain("Could not read the Codex CLI's state: stopping.");
     // In its place, muted, what is missing and Retry: never the error state.
     expect(shell.byText("ui-text", "Codex CLI state not loaded").props).toEqual({ emphasis: "low", size: "small" });
-    expect(shell.all("ui-error-state")).toEqual([]);
     expect(shell.byText("ui-button", "Retry")).toBeTruthy();
   });
 

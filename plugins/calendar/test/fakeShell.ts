@@ -65,7 +65,7 @@ export class FakeShell extends CommonFakeShell {
 
   /** A failure drawn in the layout, which the views never do: red text, an error state, a danger banner (a form's errors are its fields' and its own). */
   reds(): Node[] {
-    return [...this.all("ui-text", { tone: "danger" }), ...this.all("ui-error-state"), ...this.all("ui-callout", { tone: "danger" })];
+    return [...this.all("ui-text", { tone: "danger" }), ...this.all("ui-callout", { tone: "danger" })];
   }
 
   /** The errors shown under the form's fields, by label. */

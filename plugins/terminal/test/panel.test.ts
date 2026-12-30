@@ -226,17 +226,20 @@ describe("the Terminals panel", () => {
       const handlers = b.handlers.bind(b);
       b.handlers = () => ({ ...handlers(), list_sessions: () => { if (fail) throw new Error("refused"); return { sessions: b.sessions }; } });
     });
-    const error = shell.one("ui-error-state");
-    expect(error.props.title).toContain("refused");
+    // A toast with the reason and a muted "not loaded" with Retry, never a failure drawn in the layout.
+    expect(shell.sent("toast").filter((m) => m.tone === "danger").map((m) => String(m.text)).join("\n")).toContain("refused");
+    expect(shell.one("ui-empty").props.title).toBe("Sessions not loaded");
+    const retry = shell.one("ui-button");
     fail = false;
-    await post({ t: "event", node: error.id, name: "retry", payload: null });
-    expect(shell.all("ui-error-state")).toHaveLength(0);
+    await post({ t: "event", node: retry.id, name: "press", payload: null });
+    expect(shell.all("ui-empty")).toHaveLength(0);
     expect(rows()).toHaveLength(1);
     await start((b) => {
       const handlers = b.handlers.bind(b);
       b.handlers = () => ({ ...handlers(), list_sessions: () => ({ nothing: true }) as unknown as { sessions: Row[] } });
     });
-    expect(shell.one("ui-error-state").props.title).toContain("could not be read");
+    expect(shell.sent("toast").map((m) => String(m.text)).join("\n")).toContain("could not be read");
+    expect(shell.one("ui-empty").props.title).toBe("Sessions not loaded");
   });
 
   it("leaves out when it last printed in a one-column compact panel, and follows the context and the environment", async () => {

@@ -20,7 +20,7 @@ import type { ChoiceOption, ListboxProps, PathPicking, SelectOption } from "./ch
 import type { Tone } from "./contract.js";
 import type { AvatarProps, ChipProps, EmptyProps, GridCellProps, GridHandleProps, GridProps, PanelProps, ProgressProps, ScrollProps, TableProps } from "./display.js";
 import type { CardProps, FileIconProps, FindingsProps, ItemListProps, KvItemProps, KvProps, StatProps, TableRowProps } from "./data.js";
-import type { CalloutProps, ConfirmProps, DisclosureProps, ErrorStateProps, FormDialogProps } from "./feedback.js";
+import type { CalloutProps, ConfirmProps, DisclosureProps, FormDialogProps } from "./feedback.js";
 import type { DiffProps } from "./diff.js";
 import type { BlameProps, CommitListProps, ConflictProps } from "./git.js";
 import type { ComboboxProps, FieldNotes, IconPickerProps, KvEditorProps, MultiPickerProps, NumberFieldProps, RangeSliderProps, SliderProps, TagInputProps } from "./forms.js";
@@ -421,8 +421,6 @@ export interface ComponentProps {
   "ui-empty": EmptyProps;
   /** A banner with an optional dismiss button and Details toggle; children are the message, then actions; see {@link CalloutProps}. */
   "ui-callout": CalloutProps;
-  /** An error state with Retry; children are further actions; see {@link ErrorStateProps}. */
-  "ui-error-state": ErrorStateProps;
   /** A modal question with a confirm button and Cancel; see {@link ConfirmProps}. */
   "ui-confirm": ConfirmProps;
   /** A modal form: the children are its fields; with an error line, Submit and Cancel; see {@link FormDialogProps}. */

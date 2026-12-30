@@ -33,7 +33,7 @@ import { CodeBlock, CopyButton } from "./RemoteCopy";
 import { Browser } from "./RemoteBrowser";
 import { RemoteFrame } from "./RemoteFrame";
 import { Avatar, Empty, Panel, Progress, Scroll, Table } from "./RemoteDisplay";
-import { Callout, Confirm, Disclosure, ErrorState, FormDialog } from "./RemoteFeedback";
+import { Callout, Confirm, Disclosure, FormDialog } from "./RemoteFeedback";
 import { Grid, GridHandle } from "./RemoteGrid";
 import { Chart, Legend } from "./RemoteChart";
 import { Gauge, Meter, Status, StatusDot, Time } from "./RemoteMeters";
@@ -282,7 +282,6 @@ function partFor(tag: string): Part {
     "ui-empty": Empty,
     "ui-avatar": Avatar,
     "ui-callout": Callout,
-    "ui-error-state": ErrorState,
     "ui-confirm": Confirm,
     "ui-form-dialog": FormDialog,
     "ui-disclosure": Disclosure,

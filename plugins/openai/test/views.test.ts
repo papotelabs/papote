@@ -59,7 +59,7 @@ function sentence(start: string): string[] {
   return text.children.map((id) => shell.nodes.get(id)!).map((n) => (n.kind === "text" ? n.data : n.tag));
 }
 
-const errors = (): string => [...shell.all("ui-error-state").map((n) => String(n.props.title)), ...shell.sent("toast").filter((m) => m.tone === "danger").map((m) => String(m.text))].join("\n");
+const errors = (): string => [...shell.sent("toast").filter((m) => m.tone === "danger").map((m) => String(m.text))].join("\n");
 const hrefs = (): string[] => shell.all("ui-link").map((l) => String(l.props.href));
 const rowsOf = (label: string): string[] => shell.one("ui-table", { label }).children.map((id) => shell.textOf(shell.nodes.get(id)!));
 

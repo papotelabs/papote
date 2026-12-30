@@ -10,6 +10,12 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 - **A failed action shows one toast, not two.** An Up, a Start, a Stop or an engine start or stop refused at once, or that could not even start, is told by the tab alone, with no notification in the bell. One that fails in the background is told by a notification in the bell, with its toast, even when the tab is closed; the open tab no longer tells it again, unless Papote would not show that notification (the same failure again within ten minutes, or another one a few seconds before), and then the tab tells it. A scan that fails is still told by the tab; "The Docker engine is not answering" stays.
 
+## [0.0.22] - 2026-12-30
+
+### Changed
+
+- Rebuilt for Papote 0.2.1.
+
 ## [0.0.21] - 2026-12-29
 
 ### Changed
