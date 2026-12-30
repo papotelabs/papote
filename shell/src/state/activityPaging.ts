@@ -13,7 +13,7 @@ import type { ActivityListParams } from "@bindings/ActivityListParams";
 import type { ActivityListResult } from "@bindings/ActivityListResult";
 import { createMemo, createSignal, on, createComputed, untrack, type Accessor } from "solid-js";
 import { unwrap } from "solid-js/store";
-import type { ActivityFilter } from "./activity";
+import { typeInterface, type ActivityFilter } from "./activity";
 
 /** How many entries one "Load older" asks for. */
 export const OLDER_PAGE = 200;
@@ -23,6 +23,8 @@ export function olderParams(workspace: string, filter: ActivityFilter, before: n
   const params: ActivityListParams = { workspace, before, limit };
   if (filter.plugin !== null) params.plugin = filter.plugin;
   if (filter.outcome !== "all") params.outcome = filter.outcome;
+  const interfaceOf = typeInterface(filter.type);
+  if (interfaceOf !== null) params.interface = interfaceOf;
   return params;
 }
 
@@ -78,7 +80,7 @@ export function createOlderActivity(options: OlderOptions): OlderActivity {
 
   const filterKey = () => {
     const f = options.filter();
-    return `${options.slug()}\u0000${f.plugin ?? ""}\u0000${f.outcome}`;
+    return `${options.slug()}\u0000${f.plugin ?? ""}\u0000${f.outcome}\u0000${f.type}`;
   };
   createComputed(on(filterKey, () => {
     generation += 1;

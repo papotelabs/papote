@@ -12,12 +12,12 @@ import type { ActivityEntry } from "@bindings/ActivityEntry";
 import type { ActivityOutcome } from "@bindings/ActivityOutcome";
 import type { WorkspaceSettings } from "@bindings/WorkspaceSettings";
 import { For, Match, Show, Switch, createEffect, createMemo, createSignal } from "solid-js";
-import { OUTCOME_LABEL, countOutcome, grantText, isGrant, matches, mergeRuns, newestFirst, pluginsSeen, rowMeta, type OutcomeFilter } from "../../state/activity";
+import { INTERFACE_ICON, OUTCOME_LABEL, countOutcome, isGrant, isPlainText, matches, mergeRuns, newestFirst, pluginsSeen, rowMeta, rowText, type ActivityFilter, type OutcomeFilter, type TypeFilter } from "../../state/activity";
 import { formatTimeSeconds } from "../../state/format";
 import { fmt } from "../../state/frameMenuStrings";
 import { createOlderActivity, mergeNewestFirst } from "../../state/activityPaging";
 import { listActivity, messageOf, useActivity } from "../../state/client";
-import { activityPluginParam, followLink, navigate, withActivityPlugin } from "../../state/router";
+import { activityPluginParam, conversationHref, followLink, navigate, withActivityPlugin } from "../../state/router";
 import { activityRetentionHref } from "../settings/ActivityRetention";
 import { usePlugins } from "../../state/plugins";
 import { Button, IconButton, Segmented, Select } from "../lib";
@@ -58,6 +58,16 @@ const OUTCOME_CHOICES: readonly { value: OutcomeFilter; label: string }[] = [
   { value: "revoked", label: "Revoked" },
 ];
 
+const TYPE_CHOICES: readonly { value: TypeFilter; label: string }[] = [
+  { value: "all", label: "All types" },
+  { value: "plugin", label: "Plugin use" },
+  { value: "model", label: "Model" },
+  { value: "tool", label: "Tool calls" },
+  { value: "request", label: "Requests" },
+  { value: "user", label: "Your actions" },
+  { value: "event", label: "Events" },
+];
+
 export function ActivityPane(props: { slug: string; settings: WorkspaceSettings; onCollapse: () => void }) {
   const topic = useActivity(() => props.slug);
   const plugins = usePlugins(() => props.slug);
@@ -66,10 +76,11 @@ export function ActivityPane(props: { slug: string; settings: WorkspaceSettings;
   const plugin = activityPluginParam;
   const setPlugin = (id: string | null) => { navigate(withActivityPlugin(id), { replace: true }); };
   const [outcome, setOutcome] = createSignal<OutcomeFilter>("all");
+  const [type, setType] = createSignal<TypeFilter>("all");
 
   const entries = createMemo((): readonly ActivityEntry[] => topic().data?.entries ?? []);
-  const filter = createMemo(() => ({ plugin: plugin(), outcome: outcome() }), undefined, {
-    equals: (a, b) => a.plugin === b.plugin && a.outcome === b.outcome,
+  const filter = createMemo((): ActivityFilter => ({ plugin: plugin(), outcome: outcome(), type: type() }), undefined, {
+    equals: (a, b) => a.plugin === b.plugin && a.outcome === b.outcome && a.type === b.type,
   });
   const older = createOlderActivity({
     slug: () => props.slug,
@@ -98,7 +109,7 @@ export function ActivityPane(props: { slug: string; settings: WorkspaceSettings;
   const refused = createMemo(() => countOutcome(sorted(), "refused"));
   const failed = createMemo(() => countOutcome(sorted(), "failed"));
   /** Older entries, not loaded, may add to a count of `value`: the pages loaded did not reach the log's end for it. */
-  const moreOf = (value: OutcomeFilter) => windowFull() && !(older.done() && plugin() === null && (outcome() === "all" || outcome() === value));
+  const moreOf = (value: OutcomeFilter) => windowFull() && !(older.done() && plugin() === null && type() === "all" && (outcome() === "all" || outcome() === value));
   const counted = (n: number, more: boolean) => (more ? fmt("activity.count.more", { count: n }) : String(n));
   /** The count after an outcome's label in the filter: refusals and failures, when any. */
   const countFor = (value: OutcomeFilter) => {
@@ -115,7 +126,7 @@ export function ActivityPane(props: { slug: string; settings: WorkspaceSettings;
     return pluginsSeen(sorted(), [...Object.keys(plugins().data?.plugins ?? {}), ...(chosen === null ? [] : [chosen])]);
   });
   const nameOf = (id: string): string => plugins().data?.plugins[id]?.name ?? id;
-  const filtered = () => plugin() !== null || outcome() !== "all";
+  const filtered = () => plugin() !== null || outcome() !== "all" || type() !== "all";
   // A filter covers the whole log, not the live window alone: its first older page is asked for
   // as it is chosen (the server filters). A failure stays told, with Try again: it is not retried here.
   createEffect(() => {
@@ -131,6 +142,7 @@ export function ActivityPane(props: { slug: string; settings: WorkspaceSettings;
   const clearFilters = () => {
     setPlugin(null);
     setOutcome("all");
+    setType("all");
   };
 
   return (
@@ -145,8 +157,8 @@ export function ActivityPane(props: { slug: string; settings: WorkspaceSettings;
         <IconButton icon="arrow-right-to-line" label="Collapse to the bar" class="max-regular:hidden" data-action="collapse-activity" onPress={() => { props.onCollapse(); }} />
       </div>
       <p class="flex-none border-be border-border bg-bg px-4 py-[0.3rem] text-xs text-muted">
-        What this workspace's plugins reached: network, programs, secrets, files · the last {props.settings.activityKeepDays}{" "}
-        days
+        What happened in this workspace: plugins, models, agents' tool calls and requests, your actions and plugin events · the last{" "}
+        {props.settings.activityKeepDays} days
       </p>
 
       <fieldset class="flex flex-none flex-wrap items-center gap-2 border-be border-border px-3 py-2 m-0 min-inline-0" aria-label="Filter the activity">
@@ -157,6 +169,15 @@ export function ActivityPane(props: { slug: string; settings: WorkspaceSettings;
             value={plugin() ?? ""}
             options={[{ value: "", label: "All plugins" }, ...pluginChoices().map((id) => ({ value: id, label: nameOf(id) }))]}
             onChange={(v) => { setPlugin(v === "" ? null : v); }}
+          />
+        </label>
+        <label class="flex min-inline-0 flex-[1_1_8rem] [&_.ui-select]:min-inline-0 [&_.ui-select]:inline-full">
+          <span class="sr-only">Type</span>
+          <Select
+            data-filter="type"
+            value={type()}
+            options={TYPE_CHOICES.map((c) => ({ value: c.value, label: c.label }))}
+            onChange={(v) => { const c = TYPE_CHOICES.find((x) => x.value === v); if (c) setType(c.value); }}
           />
         </label>
         <Segmented
@@ -273,11 +294,16 @@ function loadOlderLabel(loading: boolean, error: string | null): string {
 }
 
 /** ✓, ⊘ or ! for a use; a key for a grant change, neutral whether given or revoked. */
-function OutcomeMark(props: { outcome: ActivityOutcome; grant: boolean }) {
+function OutcomeMark(props: { outcome: ActivityOutcome; grant: boolean; icon?: string }) {
   return (
     <span class={MARK} data-outcome={props.outcome} aria-hidden="true">
-      <Show when={!props.grant} fallback={<Icon name="key-round" class="inline-[0.75rem] block-[0.75rem]" />}>
-        {outcomeGlyph(props.outcome)}
+      <Show when={props.icon !== undefined && props.outcome === "allowed"}>
+        <Icon name={props.icon ?? "zap"} class="inline-[0.75rem] block-[0.75rem]" />
+      </Show>
+      <Show when={props.icon === undefined || props.outcome !== "allowed"}>
+        <Show when={!props.grant} fallback={<Icon name="key-round" class="inline-[0.75rem] block-[0.75rem]" />}>
+          {outcomeGlyph(props.outcome)}
+        </Show>
       </Show>
     </span>
   );
@@ -286,18 +312,35 @@ function OutcomeMark(props: { outcome: ActivityOutcome; grant: boolean }) {
 function ActivityRow(props: { entry: ActivityEntry; pluginName: string; menu: (entry: ActivityEntry) => MenuEntry[] }) {
   const at = () => new Date(props.entry.at);
   const meta = () => rowMeta(props.entry, props.pluginName);
-  const text = () => (isGrant(props.entry) ? grantText(props.entry) : props.entry.target);
+  const text = () => rowText(props.entry);
+  // Plain text, not mono, for a summary written for the person; the target stays mono.
+  const summarised = () => isPlainText(props.entry);
+  const conversation = () => props.entry.conversation;
+  const href = (id: string) => conversationHref(props.entry.workspace, id, props.entry.workspace);
   const prefix = () => [meta().plugin, ...meta().parts].filter((p): p is string => p !== null).join(" · ");
   return (
     <li ref={(el) => { contextMenu(el, () => props.menu(props.entry)); }} class={ROW} data-activity-entry={props.entry.number} data-outcome={props.entry.outcome}>
-      <OutcomeMark outcome={props.entry.outcome} grant={isGrant(props.entry)} />
-      <span class="min-inline-0 flex-[1_1_0] truncate font-mono text-xs text-text" title={text()}>{text()}</span>
+      <OutcomeMark outcome={props.entry.outcome} grant={isGrant(props.entry)} icon={INTERFACE_ICON[props.entry.interface]} />
+      <span class={cx("min-inline-0 flex-[1_1_0] truncate text-xs text-text", !summarised() && "font-mono")} title={text()}>{text()}</span>
       <span class="min-inline-0 max-inline-[55%] flex-[0_1_auto] truncate text-[0.7rem] text-muted" data-activity-meta="" title={[prefix(), meta().detail].filter((p) => p !== "").join(" · ")}>
         {prefix()}
         <Show when={meta().detail !== "" && !meta().warn}>
           <span data-activity-detail="info"> · {meta().detail}</span>
         </Show>
       </span>
+      <Show when={conversation()}>
+        {(id) => (
+          <a
+            class="flex-none text-[0.7rem] text-muted no-underline hover:underline"
+            href={href(id())}
+            data-action="activity-open-conversation"
+            title="Open the conversation"
+            onClick={(e) => { followLink(e, href(id())); }}
+          >
+            Conversation
+          </a>
+        )}
+      </Show>
       <time class="flex-none text-[0.7rem] whitespace-nowrap text-muted tabular-nums" datetime={at().toISOString()} title={at().toLocaleString()}>
         {formatTimeSeconds(props.entry.at)}
       </time>

@@ -120,6 +120,23 @@ pub struct Activity {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub purpose: Option<ModelPurpose>,
+    /// For the core's own records of agents, the person and plugins' events (interfaces `tool`,
+    /// `request`, `user`, `event`): a stable, dotted, machine-matchable name (`tool.call`,
+    /// `request.ask`, `user.answer`, `git.pull-request.merged`), matched by prefix.
+    /// [`super::activity_kinds`], [`super::activity_event`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub kind: Option<String>,
+    /// For a plugin's event: its short summary, for the person.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub summary: Option<String>,
+    /// Small structured facts about the entry, for whoever matches on its `kind` (never a
+    /// secret, an argument or a result). At most [`super::activity_event::MAX_EVENT_DATA`]
+    /// bytes once written.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(type = "unknown", optional)]
+    pub data: Option<Value>,
 }
 
 fn one() -> u64 {
@@ -183,6 +200,29 @@ pub enum ActivityInterface {
     /// side call), logged by the core under `papote` for usage and cost
     /// ([`super::activity_model`]). `target` is the model id, `reason` why it failed.
     Model,
+    /// Not a use of the machine: an agent called a tool (Papote's or a plugin's), logged by the
+    /// core ([`super::activity_kinds`]). `target` is the dotted tool name, `kind` `tool.call`,
+    /// `reason` why it was refused or failed; never the arguments or the result.
+    Tool,
+    /// Not a use of the machine: an agent asked the person for something (a card) or called
+    /// another agent. `kind` is `request.<what>`, `target` the tool or the agent called.
+    Request,
+    /// Not a use of the machine: something the person did (answered a card, sent a message,
+    /// stopped a turn, closed or reopened a conversation, changed a setting). `kind` is
+    /// `user.<what>`.
+    User,
+    /// Not a use of the machine: an event a plugin reports about its own world (a pull request
+    /// merged), through the SDK's `event` call ([`super::activity_event`]). The `kind` always
+    /// starts with the plugin's id; the plugin never writes any other interface.
+    Event,
+}
+
+impl ActivityInterface {
+    /// The interfaces only the core writes, never a runner's report: a sandbox use cannot be
+    /// confused with these, and a plugin cannot forge one.
+    pub fn is_core_record(self) -> bool {
+        matches!(self, Self::Tool | Self::Request | Self::User | Self::Event)
+    }
 }
 
 /// How a use ended.
@@ -230,6 +270,9 @@ impl Activity {
             in_tool_call: bool,
         }
         let p: Params = serde_json::from_value(params).map_err(|e| e.to_string())?;
+        if p.interface.is_core_record() {
+            return Err("that interface is written by the core alone".to_owned());
+        }
         // A runner reports no model request: those fields stay absent.
         let mut activity = Self::one(
             workspace.clone(),
@@ -279,6 +322,9 @@ impl Activity {
             cost_micros: None,
             conversation: None,
             purpose: None,
+            kind: None,
+            summary: None,
+            data: None,
         }
     }
 
@@ -325,7 +371,8 @@ impl std::fmt::Display for Activity {
     }
 }
 
-fn cut(text: String) -> String {
+/// `text` cut to [`MAX_ACTIVITY_TEXT`] characters.
+pub(super) fn cut(text: String) -> String {
     match text.char_indices().nth(MAX_ACTIVITY_TEXT) {
         Some((at, _)) => text[..at].to_owned(),
         None => text,

@@ -57,6 +57,9 @@ impl Host for Api {
     fn remove_links(&self, path: &str, names: &[String]) -> Result<(), crate::sweep::Stuck> {
         self.inner.remove_links(path, names)
     }
+    fn event(&mut self, event: &papote_plugin_sdk::events::Event) {
+        self.inner.event(event);
+    }
     fn http(&mut self, request: &HttpRequest) -> Result<HttpResponse, String> {
         self.seen.borrow_mut().push(request.clone());
         self.answers.borrow_mut().pop_front().unwrap_or_else(|| Err("no answer scripted".to_owned()))

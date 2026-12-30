@@ -99,13 +99,7 @@ impl ActivityStore for MemoryActivityStore {
             .iter()
             .rev()
             .filter(|((w, n), e)| {
-                w == workspace
-                    && filter.before.is_none_or(|b| *n < b)
-                    && filter
-                        .plugin
-                        .as_deref()
-                        .is_none_or(|p| e.activity.plugin.as_str() == p)
-                    && filter.outcome.is_none_or(|o| e.activity.outcome == o)
+                w == workspace && filter.before.is_none_or(|b| *n < b) && filter.matches(e)
             })
             .take(filter.capped_limit())
             .map(|(_, e)| e.clone())

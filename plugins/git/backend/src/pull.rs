@@ -163,5 +163,6 @@ pub fn pull(git: &mut Git, repo: &Repo, limits: &Limits, mode: Mode) -> Result<V
         _ => "merge",
     };
     work.done();
+    crate::events::pull(git, &remote, &branch, behind, mode.name(), Some(made));
     Ok(done(behind, Some(made)))
 }

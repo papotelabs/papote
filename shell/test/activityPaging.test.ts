@@ -41,7 +41,7 @@ function pager() {
 function setup(liveInit: ActivityEntry[], limit = 3) {
   const p = pager();
   const [live, setLive] = createSignal<readonly ActivityEntry[]>(liveInit);
-  const [filter, setFilter] = createSignal<ActivityFilter>({ plugin: null, outcome: "all" });
+  const [filter, setFilter] = createSignal<ActivityFilter>({ plugin: null, outcome: "all", type: "all" });
   const [slug, setSlug] = createSignal("dev");
   let dispose = () => {};
   const older = createRoot((d) => {
@@ -54,10 +54,13 @@ function setup(liveInit: ActivityEntry[], limit = 3) {
 
 describe("activity paging helpers", () => {
   it("sends only the filters that are set", () => {
-    expect(olderParams("dev", { plugin: null, outcome: "all" }, 50, 200)).toEqual({ workspace: "dev", before: 50, limit: 200 });
-    expect(olderParams("dev", { plugin: "demo", outcome: "refused" }, 9, 10)).toEqual({
+    expect(olderParams("dev", { plugin: null, outcome: "all", type: "all" }, 50, 200)).toEqual({ workspace: "dev", before: 50, limit: 200 });
+    expect(olderParams("dev", { plugin: "demo", outcome: "refused", type: "all" }, 9, 10)).toEqual({
       workspace: "dev", before: 9, limit: 10, plugin: "demo", outcome: "refused",
     });
+    // A type with its own interface is the server's `interface`; "plugin use" has none (the pane filters it).
+    expect(olderParams("dev", { plugin: null, outcome: "all", type: "tool" }, 9, 10)).toEqual({ workspace: "dev", before: 9, limit: 10, interface: "tool" });
+    expect(olderParams("dev", { plugin: null, outcome: "all", type: "plugin" }, 9, 10)).toEqual({ workspace: "dev", before: 9, limit: 10 });
   });
 
   it("merges by number, the first list's object winning, newest first", () => {
@@ -112,7 +115,7 @@ describe("createOlderActivity", () => {
     let dispose = () => {};
     const older = createRoot((d) => {
       dispose = d;
-      return createOlderActivity({ slug: () => "dev", filter: () => ({ plugin: null, outcome: "all" }), live: () => store.entries, request: p.request, messageOf: String, limit: 3 });
+      return createOlderActivity({ slug: () => "dev", filter: () => ({ plugin: null, outcome: "all", type: "all" }), live: () => store.entries, request: p.request, messageOf: String, limit: 3 });
     });
     older.load();
     p.calls[0]?.resolve({ entries: [entry(10)] });
@@ -137,7 +140,7 @@ describe("createOlderActivity", () => {
 
   it("sends the filters, and drops the pages when a filter or the workspace changes", async () => {
     const t = setup(range(11, 15));
-    t.setFilter({ plugin: "demo", outcome: "refused" });
+    t.setFilter({ plugin: "demo", outcome: "refused", type: "all" });
     t.older.load();
     expect(t.calls[0]?.params).toEqual({ workspace: "dev", before: 11, limit: 3, plugin: "demo", outcome: "refused" });
     t.calls[0]?.resolve({ entries: [entry(4, { outcome: "refused" })] });
@@ -145,7 +148,7 @@ describe("createOlderActivity", () => {
     expect(t.older.extra().map((e) => e.number)).toContain(4);
     expect(t.older.done()).toBe(true);
 
-    t.setFilter({ plugin: null, outcome: "all" });
+    t.setFilter({ plugin: null, outcome: "all", type: "all" });
     expect(t.older.extra()).toEqual([]);
     expect(t.older.done()).toBe(false);
 
