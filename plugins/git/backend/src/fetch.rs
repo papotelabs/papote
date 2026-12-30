@@ -122,5 +122,10 @@ pub fn fetch(git: &mut Git, asked: Option<&str>) -> Result<Value, Value> {
         .filter(|(name, n)| before.behind.get(*name) != Some(*n))
         .map(|(name, n)| json!({ "branch": name, "behind": n, "was": before.behind.get(name) }))
         .collect();
-    Ok(json!({ "ok": true, "remote": remote, "new": new, "updated": moved, "gone": gone, "behind": behind }))
+    let answer = json!({ "ok": true, "remote": remote, "new": new, "updated": moved, "gone": gone, "behind": behind });
+    // A fetch that moved nothing is no news.
+    if new.len() + moved.len() + gone.len() > 0 {
+        crate::events::fetch(git, &remote, new.len(), moved.len(), gone.len());
+    }
+    Ok(answer)
 }

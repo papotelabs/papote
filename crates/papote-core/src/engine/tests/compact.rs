@@ -381,6 +381,7 @@ fn said(w: &World, role: Role, blocks: Vec<Block>) -> Message {
         created_at: last.created_at,
         blocks,
         prompt_sources: None,
+        agent: None,
     }
 }
 

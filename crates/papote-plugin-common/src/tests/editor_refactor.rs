@@ -4,8 +4,8 @@ use std::collections::HashMap;
 
 use serde_json::{Value, json};
 
+use super::editor_slots::live_params;
 use super::*;
-use super::editor_slots::{editor_params, live_params};
 
 fn edit_at(line: u64, from: u64, to: u64, text: &str) -> Value {
     json!({ "range": { "start": { "line": line, "character": from }, "end": { "line": line, "character": to } }, "newText": text })

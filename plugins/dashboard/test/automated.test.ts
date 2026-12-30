@@ -8,6 +8,7 @@ import type { DashboardData, PanelData } from "../shared/types.ts";
 import { words } from "../views/strings.ts";
 import { FakeBackend, hashOf, type FakeState } from "./fakeBackend.ts";
 import { FakeShell, type Message, type Node } from "./fakeShell.ts";
+import "./loadDashboard.ts";
 
 const w = words("en");
 /** A local time of December 2026: the tests hold in any time zone. */

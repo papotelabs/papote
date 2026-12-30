@@ -14,7 +14,7 @@ const EN = {
   invalid: "Enter a whole number from {min} to {max}. It stays {current} until then.",
   loading: "Reading the settings…",
   loadFailed: "Could not read these settings: {message}",
-  retry: "Try again",
+  retry: "Retry",
 } as const;
 
 export type AutomationLimitsKey = keyof typeof EN;

@@ -32,7 +32,7 @@ const EN = {
   "err.untrusted": "{name} cannot be downloaded: {source} could not be verified.",
   "err.nothing": "Nothing was installed.",
   "err.sourceProblem": "Plugins already installed from it keep running; installs and updates from it wait until it answers again.",
-  "err.retry": "Try again",
+  "err.retry": "Retry",
   // The header, once read
   "from.line": "From {source}",
   "from.checked": "· package downloaded; its size and SHA-256 match the signed metadata",

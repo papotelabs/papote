@@ -6,6 +6,9 @@
 
 use crate::plugin_asks_methods::check_folder;
 use async_trait::async_trait;
+use papote_core::conversation_meta::{
+    ListParams as MetaListParams, ListedItem, MetaChange, MetaItem, MetaRefusal,
+};
 use papote_core::engine::Engine;
 use papote_core::ids::{ConversationId, WorkspaceSlug};
 use papote_core::plugin::conversation_list::{ConversationList, ConversationQuery};
@@ -79,6 +82,40 @@ impl PluginConversations for LateConversations {
         match self.engine() {
             Some(engine) => engine.list_conversations(ws, query).await,
             None => NoConversations.list_conversations(ws, query).await,
+        }
+    }
+
+    async fn change_meta(
+        &self,
+        ws: &WorkspaceSlug,
+        conversation: &ConversationId,
+        plugin: &PluginId,
+        change: &MetaChange,
+        owned: bool,
+    ) -> Result<Vec<MetaItem>, MetaRefusal> {
+        match self.engine() {
+            Some(engine) => {
+                engine
+                    .change_meta(ws, conversation, plugin, change, owned)
+                    .await
+            }
+            None => {
+                NoConversations
+                    .change_meta(ws, conversation, plugin, change, owned)
+                    .await
+            }
+        }
+    }
+
+    async fn list_meta(
+        &self,
+        ws: &WorkspaceSlug,
+        plugin: &PluginId,
+        query: &MetaListParams,
+    ) -> Result<Vec<ListedItem>, MetaRefusal> {
+        match self.engine() {
+            Some(engine) => engine.list_meta(ws, plugin, query).await,
+            None => NoConversations.list_meta(ws, plugin, query).await,
         }
     }
 

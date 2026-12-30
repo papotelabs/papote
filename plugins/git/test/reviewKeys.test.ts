@@ -43,6 +43,7 @@ describe("the review's commands", () => {
     for (const [what, event] of Object.entries(KEY_EVENTS)) {
       expect(byEvent[event]).toMatchObject({ id: event, keys: [keys[what as keyof typeof keys]], scope: "git.review", group: "Review" });
     }
-    expect(commands).toHaveLength(Object.keys(KEY_EVENTS).length);
+    // The pull request pill's command (`show-pr-changes`) has a handler, no key and no event.
+    expect(commands.filter((c) => c.scope === "git.review")).toHaveLength(Object.keys(KEY_EVENTS).length);
   });
 });

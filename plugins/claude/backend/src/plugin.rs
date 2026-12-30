@@ -2,8 +2,12 @@
 //! (the protocol, MCP's handshake and the settings are `papote-plugin-sdk`'s). The plugin lends no
 //! tool.
 //! - `cli.inspect { refresh? }`: the core's `claude.status` (`refresh: true` runs the provider's
-//!   Detect first, about 10 s), answering `{ cli }`. Nothing else slow is done in the same call.
-//! - `quota.read`: the core's `claude.status`, answering `{ plan }` (`null` before any turn).
+//!   Detect first, about 10 s), answering `{ cli, planPending? }`. Nothing else slow is done in
+//!   the same call.
+//! - `quota.read`: the core's `claude.status`, answering `{ plan, planPending? }` (`plan` `null`
+//!   before any turn). `planPending: true`, the core's, while its reading of the plan still runs
+//!   past what the answer could wait (within 11 s): `plan` is then the last known one, and asking
+//!   again joins the reading. Left out otherwise.
 //! - `status.read { fresh? }`: the status page, answering `{ status, readAt }`; an answer read
 //!   less than a minute ago is shared, unless `fresh`.
 //! - `settings.read`: `{ refreshMinutes }`, also sent as the event `settings` when it changes.
@@ -42,14 +46,16 @@ impl Claude {
         let args = Args::new(params);
         args.only(&["refresh"]).map_err(RpcError::invalid_params)?;
         let refresh = args.flag("refresh").map_err(RpcError::invalid_params)?;
-        Ok(json!({ "cli": self.core_status(refresh)?["cli"] }))
+        let status = self.core_status(refresh)?;
+        Ok(with_pending(json!({ "cli": status["cli"] }), &status))
     }
 
     fn quota(&mut self, params: &Value) -> Result<Value, RpcError> {
         Args::new(params)
             .only(&[])
             .map_err(RpcError::invalid_params)?;
-        Ok(json!({ "plan": self.core_status(false)?["plan"] }))
+        let status = self.core_status(false)?;
+        Ok(with_pending(json!({ "plan": status["plan"] }), &status))
     }
 
     /// The core's `claude.status`, parsed; its refusal as the core's words.
@@ -71,6 +77,15 @@ impl Claude {
         }
         Ok(status)
     }
+}
+
+/// `answer` with the core's `planPending: true` when a reading of the plan still runs; left out
+/// otherwise, as the core leaves it out (a value that is not `true` included).
+fn with_pending(mut answer: Value, status: &Value) -> Value {
+    if status.get("planPending") == Some(&Value::Bool(true)) {
+        answer["planPending"] = Value::Bool(true);
+    }
+    answer
 }
 
 impl papote_plugin_sdk::Plugin for Claude {

@@ -22,7 +22,7 @@ import { ProviderGroup } from "./ProviderGroup";
 
 /** Takes no props: the page is the same in every workspace's frame. */
 export function ConnectedAccounts() {
-  // Try again drops the subscription and takes a new one.
+  // Retry drops the subscription and takes a new one.
   const [active, setActive] = createSignal(true);
   const topic = useAccounts(active);
   const retry = () => { setActive(false); setActive(true); };

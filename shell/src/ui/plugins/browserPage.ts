@@ -2,6 +2,7 @@
 // without a page.
 
 import type { BrowserPageOwner } from "@bindings/BrowserPageOwner";
+import type { PictureFill } from "../../state/screencastLayout";
 
 /** The `page` prop as a page owner: the person's active tab unless it names a tab or a conversation. */
 export function pageOf(value: unknown): BrowserPageOwner {
@@ -21,6 +22,14 @@ export function pageOf(value: unknown): BrowserPageOwner {
 /** Whether the page is an agent's (watched, taken over on request): the person's own tabs take their input. */
 export function isAgentPage(page: BrowserPageOwner): boolean {
   return typeof page === "object" && "conversation" in page;
+}
+
+/**
+ * How the page's picture takes the box: an agent's page keeps the size its agent set, so it is
+ * drawn to the box's width and scrolls down; the person's tabs follow the box and fit it whole.
+ */
+export function fillOf(page: BrowserPageOwner): PictureFill {
+  return isAgentPage(page) ? "width" : "fit";
 }
 
 /** The `quality` prop, 1 to 100; `undefined` (the server's 70) for anything else. */

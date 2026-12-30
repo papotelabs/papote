@@ -6,7 +6,16 @@
 //! reports among the store's conversations; when `/usage` gives nothing, those reports alone.
 //! The host asks it for a wasm plugin's runner ([`papote_plugin_host::ClaudeSource`]), and
 //! for `anthropic.status` too: where the Anthropic API key is, from the same provider admin.
+//!
+//! The reading and a refresh's Detect each run in a task of their own ([`crate::joined_task`]),
+//! one at a time, joined by whoever asks meanwhile. A request waits for them at most until
+//! [`STATUS_BUDGET`] after the work it waits for started (for a reading a refresh brought, the
+//! refresh's start), not after it arrived, then answers what is known with `planPending`: the
+//! plugin host ends a handler call 15 s after it was sent, a plugin's handler calls queue one
+//! after another (the Claude tab's `cli.inspect`, then its `quota.read`), and a late result would
+//! be lost with the call.
 
+use crate::claude_reading::{Inner, Refreshed};
 use crate::provider_admin::{AdminError, ProviderAdmin};
 use async_trait::async_trait;
 use papote_core::outside::PlanUsage;
@@ -15,11 +24,10 @@ use papote_core::plugin::claude_status::{
     ClaudeCli, ClaudeStatus, ClaudeStatusSource, ClaudeStatusUnavailable, latest_plan,
 };
 use papote_core::store::Store;
-use papote_core::time::Timestamp;
 use std::path::Path;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
-use tokio::sync::Mutex;
+use std::time::Duration;
+use tokio::time::Instant;
 
 /// How long a `/usage` reading is reused before `status` runs the command again.
 pub const USAGE_EVERY: Duration = Duration::from_secs(120);
@@ -28,6 +36,21 @@ pub const USAGE_EVERY: Duration = Duration::from_secs(120);
 /// the last one answers what that one found. A plugin holding `claude.status` could otherwise
 /// have the server run `claude` in a loop, the other callers waiting behind it.
 pub const REFRESH_EVERY: Duration = Duration::from_secs(10);
+
+/// The longest one `claude.status` waits, a refresh's Detect and `/usage` together, before it
+/// answers what is known with `planPending`. A plugin asks it from a handler call (the Claude
+/// plugin's `quota.read`, `cli.inspect`), which the plugin host ends after 15 s
+/// ([`papote_plugin_host::Timeouts::handler`]; the runner's own limit is
+/// [`HANDLER_CALL_MS`](papote_core::plugin::sandbox::HANDLER_CALL_MS) plus 1 s for a host wait):
+/// 4 s are left for the relay between the runner and the core, the store's reads and the
+/// plugin's own work. A Detect takes about 10 s at most, so a refresh still fits.
+///
+/// It counts from when the work waited for started, not from each request: a wasm plugin runs
+/// one handler call at a time, so a call queued behind the one that started a reading has
+/// waited since then, and two calls each waiting a whole budget would end the second past the
+/// host's limit.
+pub const STATUS_BUDGET: Duration =
+    Duration::from_millis(papote_core::plugin::sandbox::HANDLER_CALL_MS - 4_000);
 
 /// Reads the plan with `claude -p /usage`; faked in tests.
 #[async_trait]
@@ -50,26 +73,10 @@ impl UsageReader for RunClaude {
     }
 }
 
-/// The last `/usage` reading. Held locked while the command runs, so two never run at once.
-#[derive(Default)]
-struct Reading {
-    /// When it was last tried, successful or not.
-    tried: Option<Instant>,
-    /// The last plan read, `reported_at` set.
-    plan: Option<PlanUsage>,
-    /// A failure was logged and no success since: not logged again.
-    failure_logged: bool,
-}
-
 /// Reads `claude.status` from the store and the provider admin.
 pub struct ServerClaudeStatus {
-    store: Arc<dyn Store>,
-    providers: Arc<ProviderAdmin>,
-    reader: Arc<dyn UsageReader>,
-    reading: Mutex<Reading>,
-    /// When a refresh last ran. Held while it runs, so refreshes asked meanwhile wait for it
-    /// and then answer what it found rather than run again.
-    refreshed: Mutex<Option<Instant>>,
+    /// Shared with the reading's and the refresh's tasks, which outlive a request.
+    inner: Arc<Inner>,
 }
 
 impl ServerClaudeStatus {
@@ -85,86 +92,32 @@ impl ServerClaudeStatus {
         reader: Arc<dyn UsageReader>,
     ) -> Self {
         Self {
-            store,
-            providers,
-            reader,
-            reading: Mutex::default(),
-            refreshed: Mutex::default(),
+            inner: Arc::new(Inner::new(store, providers, reader)),
         }
     }
-
-    /// Runs the provider Detect for a `refresh`, unless one ran less than [`REFRESH_EVERY`]
-    /// ago (or while this one waited its turn). Answers when it started, if it ran: only then
-    /// is `/usage` read again too.
-    async fn refresh(&self) -> Result<Option<Instant>, ClaudeStatusUnavailable> {
-        let mut refreshed = self.refreshed.lock().await;
-        if refreshed.is_some_and(|t| t.elapsed() < REFRESH_EVERY) {
-            return Ok(None);
-        }
-        let started = Instant::now();
-        *refreshed = Some(started);
-        self.providers.detect().await.map_err(detect_failed)?;
-        Ok(Some(started))
-    }
-
-    /// The plan `/usage` last gave: read again when the reading is older than [`USAGE_EVERY`],
-    /// or than the refresh that started at `refreshed`, and never without a signed-in `claude`.
-    /// A reading another caller took after the refresh started answers it: callers asking at
-    /// once run `/usage` once, whichever reaches it first. A failure keeps the previous plan
-    /// and is logged once.
-    async fn usage_plan(
-        &self,
-        program: Option<&Path>,
-        refreshed: Option<Instant>,
-    ) -> Option<PlanUsage> {
-        let program = program?;
-        let mut reading = self.reading.lock().await;
-        let due = reading.tried.is_none_or(|t| match refreshed {
-            Some(started) => t < started,
-            None => t.elapsed() >= USAGE_EVERY,
-        });
-        if due {
-            reading.tried = Some(Instant::now());
-            match self.reader.read(program).await {
-                Some(mut plan) => {
-                    plan.reported_at = Some(now());
-                    reading.plan = Some(plan);
-                    reading.failure_logged = false;
-                }
-                None if !reading.failure_logged => {
-                    reading.failure_logged = true;
-                    eprintln!(
-                        "papote-server: claude -p /usage gave no plan ({}); the plan comes from the conversations' reports",
-                        program.display()
-                    );
-                }
-                None => {}
-            }
-        }
-        reading.plan.clone()
-    }
-}
-
-fn now() -> Timestamp {
-    let ms = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis());
-    Timestamp(i64::try_from(ms).unwrap_or(i64::MAX))
 }
 
 #[async_trait]
 impl ClaudeStatusSource for ServerClaudeStatus {
     async fn status(&self, refresh: bool) -> Result<ClaudeStatus, ClaudeStatusUnavailable> {
-        let refreshed = if refresh { self.refresh().await? } else { None };
-        let (check, detected_at) = self.providers.claude().await;
+        let deadline = Instant::now() + STATUS_BUDGET;
+        let refreshed = if refresh {
+            self.inner.refresh(deadline).await?
+        } else {
+            Refreshed::Skipped
+        };
+        let (check, detected_at) = self.inner.providers.claude().await;
         // Headers only, never messages; those pending deletion are left out by the store.
-        let conversations = self.store.all_conversations().await.map_err(|e| {
+        let conversations = self.inner.store.all_conversations().await.map_err(|e| {
             ClaudeStatusUnavailable(format!("the conversations could not be read: {e}"))
         })?;
-        let usable = check.sign_in.is_some() && check.problem.is_none();
-        let program = check.path.as_deref().filter(|_| usable);
         let reported = latest_plan(&conversations);
-        let plan = match self.usage_plan(program, refreshed).await {
+        let program = crate::claude_reading::program_of(&check);
+        let (plan, reading) = self
+            .inner
+            .usage_plan(program.as_deref(), refreshed.started(), deadline)
+            .await;
+        let plan = match plan {
             Some(mut plan) => {
                 if let Some(older) = &reported {
                     plan.fill_from(older);
@@ -173,16 +126,19 @@ impl ClaudeStatusSource for ServerClaudeStatus {
             }
             None => reported,
         };
-        Ok(ClaudeStatus {
-            cli: ClaudeCli::from_check(&check, detected_at),
-            plan,
-        })
+        // A Detect still running reads the plan again once it ends.
+        let pending = reading || matches!(refreshed, Refreshed::Late);
+        Ok(
+            ClaudeStatus::new(ClaudeCli::from_check(&check, detected_at), plan)
+                .with_plan_pending(pending),
+        )
     }
 
     /// Checks the key's place now (cheap: the store's names and the environment), applying a
     /// move as a secret change does.
     async fn anthropic_status(&self) -> Result<AnthropicStatus, ClaudeStatusUnavailable> {
         let (api_key, _) = self
+            .inner
             .providers
             .refresh_anthropic_key()
             .await
@@ -191,7 +147,7 @@ impl ClaudeStatusSource for ServerClaudeStatus {
     }
 }
 
-fn detect_failed(e: AdminError) -> ClaudeStatusUnavailable {
+pub(crate) fn detect_failed(e: AdminError) -> ClaudeStatusUnavailable {
     ClaudeStatusUnavailable(format!("the detection could not be applied: {e}"))
 }
 

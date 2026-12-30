@@ -206,7 +206,7 @@ fn ended_while_starting(windows: bool, code: Option<i32>, how: &str) -> BootFail
             format!(
                 "a Windows component its server needs is missing{how}. Install Microsoft's \
                  Visual C++ Redistributable (x64) from \
-                 https://aka.ms/vs/17/release/vc_redist.x64.exe, then press Try again."
+                 https://aka.ms/vs/17/release/vc_redist.x64.exe, then press Retry."
             ),
         );
     }
@@ -287,7 +287,7 @@ mod tests {
             "a Windows component its server needs is missing (exit code: 0xc0000135). Install"
         ));
         assert!(failure.reason.contains("vc_redist.x64.exe"));
-        assert!(failure.reason.ends_with("then press Try again."));
+        assert!(failure.reason.ends_with("then press Retry."));
     }
 
     #[test]

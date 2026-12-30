@@ -30,6 +30,11 @@ pub(crate) enum Caller {
     Person,
     /// A `plugin.call` from a view that does not act for the person, or one that named no view.
     View(Option<ViewRef>),
+    /// The core's `<handler>.end` call of a working-folder end action, made because the person
+    /// pressed End on this conversation (the id is the core's, never the plugin's). It lets the
+    /// plugin attach conversation meta items to that one conversation ([`crate::requests_conversation_meta`])
+    /// and nothing else: it acts for no browser page, run or terminal.
+    Ending(ConversationId),
 }
 
 impl Caller {
@@ -58,6 +63,9 @@ impl Caller {
             )),
             Self::View(None) => {
                 Err("the view's call names no view, so it does not act for the person".to_owned())
+            }
+            Self::Ending(_) => {
+                Err("an end action acts for no page, run or terminal of the person's".to_owned())
             }
         }
     }

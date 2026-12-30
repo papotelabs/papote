@@ -25,7 +25,7 @@ The words the wiki and the code use, as they mean in Papote. Where a page detail
 | **Compaction** | The core replaces the earlier part of the model's view with a summary when the context nears its window ([compact.rs](file:crates/papote-core/src/engine/compact.rs)). |
 | **Conversation state** | `your-turn`, `working`, `needs-you`, `done` or `ended` ([conversation.rs](file:crates/papote-core/src/conversation.rs)). A `working` one may be waiting for a place: its start waits for a process slot ([[Conversations]]). |
 | **Core** | The core backend, or the `papote-core` crate inside it: the rules, with no IO, and traits implemented by adapter crates ([[Backend › Crates and responsibilities]]). |
-| **Core tools** | Tools Papote serves itself under `papote.`: `ask`, `confirm`, `notify`, `show_secret`, `call_agent`, `guide`, `tag`, `rename`, `close`, `request_tool`, `propose_plugin` and others. |
+| **Core tools** | Tools Papote serves itself under `papote.`: `ask`, `confirm`, `notify`, `show_secret`, `call_agent`, `guide`, `tag`, `rename`, `close`, `request_tool`, `propose_plugin`, `read_activity` and others. |
 | **Effort** | `low`, `medium`, `high` or `max`: how many tokens an agent may spend, mapped per provider ([choice.rs](file:crates/papote-core/src/choice.rs)). |
 | **Engine** | The core's agent loop, a struct in `papote-core` ([[Backend › A turn and an agent run]]). |
 | **Fallback** | Plain text a plugin card carries, shown when the plugin that draws its kind is gone. |

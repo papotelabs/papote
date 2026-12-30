@@ -43,7 +43,7 @@ export type AddOutcome =
 /**
  * The plan for adding `plugin`, just installed, to `workspace`, when it asks nothing beyond
  * `shown`; `ask` when it asks more, or could not be read (the Add dialog reads it again and
- * says why, with Try again). Install and add, and an add-plugin card's Add, both start here.
+ * says why, with Retry). Install and add, and an add-plugin card's Add, both start here.
  */
 export async function planAfterInstall(
   workspace: string,

@@ -46,6 +46,8 @@ pub(super) struct GatedStore {
     pub inner: Arc<MemoryStore>,
     /// The queued message whose reading is held or failed.
     watched: Mutex<Option<MessageId>>,
+    /// Watch the saves of plugins' items on conversations instead ([`GatedStore::watch_meta`]).
+    meta: AtomicBool,
     /// Hold the next save that reads it: before the inner commit, then after it.
     hold: AtomicBool,
     /// Fail the next save that reads it, saving nothing.
@@ -93,7 +95,18 @@ impl GatedStore {
         self.hold_messages.store(true, Ordering::SeqCst);
     }
 
+    /// Watches the next save of a plugin's items on a conversation instead of a reading: held
+    /// (`detach` false) or kept for [`GatedStore::land`] (`detach` true), as above.
+    pub fn watch_meta(&self, detach: bool) {
+        self.meta.store(true, Ordering::SeqCst);
+        let armed = if detach { &self.detach } else { &self.hold };
+        armed.store(true, Ordering::SeqCst);
+    }
+
     fn reads_watched(&self, changes: &ChangeSet) -> bool {
+        if self.meta.load(Ordering::SeqCst) && !changes.conversation_meta.is_empty() {
+            return true;
+        }
         let watched = self.watched.lock().unwrap().clone();
         watched.is_some_and(|m| changes.messages_removed.iter().any(|(_, r)| r == &m))
     }

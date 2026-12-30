@@ -239,7 +239,8 @@ pub async fn end(
     options: &Map<String, Value>,
 ) -> Result<EndDone, EndRefusal> {
     let answer = host
-        .call_handler_within(
+        .call_end_handler(
+            conversation,
             workspace,
             filler.plugin.as_str(),
             &filler.method("end"),

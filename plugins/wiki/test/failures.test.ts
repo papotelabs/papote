@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SLOW_MS } from "@papote/plugin/view";
 import { FakeBackend } from "./fakeBackend.ts";
 import { FakeShell, type Handler, type Node } from "./fakeShell.ts";
+import "./loadViews.ts";
 
 let shell: FakeShell;
 let backend: FakeBackend;

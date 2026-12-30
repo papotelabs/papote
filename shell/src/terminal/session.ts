@@ -55,7 +55,7 @@ export interface SessionState {
   exitCode: number | null;
 }
 
-/** What the widget asked to show, kept for a resume and for Try again. */
+/** What the widget asked to show, kept for a resume and for Retry. */
 interface Wanted {
   session: string;
   readOnly: boolean;

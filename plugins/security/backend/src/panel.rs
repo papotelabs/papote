@@ -60,7 +60,7 @@ pub fn summary(cx: &mut Cx) -> Result<Value, String> {
     let mut answer = json!({
         "sections": sections,
         "scans": scans,
-        "checks": { "state": cx.checks.status(cx.root, &repo, &store)["state"] },
+        "checks": { "state": cx.checks.status(cx.root, &repo, &store, &head)["state"] },
         "truncated": report.truncated,
     });
     if let Some(image) = cx.jobs.image_status() {

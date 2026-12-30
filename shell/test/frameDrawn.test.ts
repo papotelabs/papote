@@ -25,8 +25,10 @@ vi.mock("../src/state/notifications", async (importOriginal) => ({
   openEntry: (n: { id: string }, href: string | null) => { opened.entries.push(`${n.id} ${String(href)}`); },
 }));
 
+import type { ChoiceOptions } from "@bindings/ChoiceOptions";
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
 import type { Boot } from "../src/state/bootController";
+import { setChoices } from "../src/state/choices";
 import { StatusBar } from "../src/ui/frame/StatusBar";
 import { lendTabMove } from "../src/state/tabStripKeys";
 import { toasts } from "../src/state/toasts";
@@ -102,6 +104,11 @@ describe("the header tabs' moves", () => {
     const e = key(tab, { key: "ArrowLeft", code: "ArrowLeft", altKey: true, shiftKey: true });
     expect(move).toHaveBeenCalledWith("files", -1);
     expect(e.defaultPrevented).toBe(true);
+    // Down the tabs rail, Alt+Shift+↑ and ↓ move it too, toward the start and the end.
+    move.mockClear();
+    key(tab, { key: "ArrowUp", code: "ArrowUp", altKey: true, shiftKey: true });
+    key(tab, { key: "ArrowDown", code: "ArrowDown", altKey: true, shiftKey: true });
+    expect(move.mock.calls).toEqual([["files", -1], ["files", 1]]);
     // Outside the strip the same key is not a tab move.
     move.mockClear();
     tab.blur();
@@ -263,10 +270,15 @@ describe("the status bar's model chip", () => {
     address.conversation = null;
   });
 
-  it("shows the open conversation's provider and model", () => {
+  it("shows the open conversation's provider and model by name, never their ids", () => {
     address.conversation = "c1";
-    const host = mount(() => createComponent(StatusBar, { snapshot: snapshot({ c1: { provider: "claude", model: "opus" } }) }));
-    expect(host.querySelector('[data-status="model"]')?.textContent).toContain("claude · opus");
+    const host = mount(() => createComponent(StatusBar, { snapshot: snapshot({ c1: { provider: "demo", model: "demo" } }) }));
+    // No options yet: the provider's known name, the model's id as the last resort.
+    expect(host.querySelector('[data-status="model"]')?.textContent).toContain("Demo · demo");
+    const options = { agents: [], providers: [{ id: "demo", label: "Demo provider", models: [{ id: "demo", label: "Demo model" }] }] };
+    setChoices({ status: "ready", error: null, options: options as unknown as ChoiceOptions });
+    expect(host.querySelector('[data-status="model"]')?.textContent).toContain("Demo provider · Demo model");
+    setChoices({ status: "loading", error: null, options: null });
     address.conversation = null;
   });
 });

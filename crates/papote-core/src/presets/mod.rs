@@ -18,8 +18,9 @@ pub mod merge;
 use crate::choice::ChoicePatch;
 use crate::plugin::names::{PluginId, check_entry_id};
 use crate::plugin::prepared::{
-    check_preset_place, check_setup, check_template, core_place_facts, placeholders,
+    check_preset_place, check_setup, check_template, core_place_facts, template_info,
 };
+use crate::prepared_template::TemplateSyntax;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use ts_rs::TS;
@@ -142,10 +143,15 @@ pub struct PresetChange {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub icon: Option<String>,
-    /// The template, with `{fact}` placeholders.
+    /// The template, with `{fact}` placeholders (MiniJinja when `syntax` says `"jinja"`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub prompt: Option<String>,
+    /// Which language `prompt` is in; absent: the `{fact}` one, converted on read. It goes with
+    /// `prompt`: a change with no `prompt` has none.
+    #[serde(default, skip_serializing_if = "TemplateSyntax::is_legacy")]
+    #[ts(optional, as = "Option<TemplateSyntax>")]
+    pub syntax: TemplateSyntax,
     /// The setup (`agent`, `provider`, `model`, `effort`). On a plugin's preset it replaces
     /// the shipped setup whole: `{}` means the workspace's defaults.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -240,9 +246,10 @@ pub fn check_own(change: &PresetChange) -> Result<(), String> {
         .ok_or("a preset of your own needs a `prompt`")?;
     check_fields(change)?;
     if let Some(facts) = core_place_facts(place)
-        && let Some(unknown) = placeholders(prompt)?
-            .into_iter()
-            .find(|name| !facts.contains(name))
+        && let Some(unknown) = template_info(prompt, change.syntax)?
+            .fact
+            .iter()
+            .find(|name| !facts.contains(name.as_str()))
     {
         let known: Vec<&str> = facts.into_iter().collect();
         return Err(format!(
@@ -298,7 +305,9 @@ fn check_fields(change: &PresetChange) -> Result<(), String> {
         }
     }
     if let Some(prompt) = &change.prompt {
-        check_template("", prompt, None)?;
+        check_template("", prompt, change.syntax, None)?;
+    } else if !change.syntax.is_legacy() {
+        return Err("`syntax` goes with a `prompt`".into());
     }
     change
         .choice
@@ -306,5 +315,7 @@ fn check_fields(change: &PresetChange) -> Result<(), String> {
         .map_or(Ok(()), |c| check_setup("", c))
 }
 
+#[cfg(test)]
+mod syntax_tests;
 #[cfg(test)]
 pub(crate) mod tests;

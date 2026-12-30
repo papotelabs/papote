@@ -26,6 +26,7 @@ All notable changes to the QA plugin are listed here. The format follows [Keep a
 
 ### Fixed
 
+- Run retention no longer loses results when several batches run at once: pruning past `keepRuns` spares a run that first found a finding still open (new, fixing) and the newest begun run of each scenario (what `last_run` answers). Before, three parallel batches began more than 20 runs within an hour, and each `begin_run` deleted the batches' own runs with their open findings and the older fixed ones.
 - **New scenario** and **Edit**: the fields scroll and **Cancel** and **Save** stay in sight under them, with the backend's refusal just above the buttons; the form takes the whole pane instead of a short scroll box. Alone (the compact size, or before the first scenario) the form is the tab's body, with **Back** above it when there is a list to go back to.
 - **Name** and **Runner script** say they are required and take at most 120 and 60 characters, as the backend does. Save with one of them empty sends nothing and says what to enter under that field, until it is typed in, instead of "script must be 1 to 60 characters".
 

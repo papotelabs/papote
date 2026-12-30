@@ -22,6 +22,7 @@ use crate::global_settings_tool::SET_GLOBAL_SETTINGS;
 use crate::link_mcp::LINK_MCP;
 use crate::permission_tools::REQUEST_PERMISSION;
 use crate::propose::PROPOSE_PLUGIN;
+use crate::read_activity::READ_ACTIVITY;
 use crate::request_tool::REQUEST_TOOL;
 use crate::restart_plugin::RESTART_PLUGIN;
 use crate::security_settings_tool::SET_SECURITY_SETTINGS;
@@ -78,6 +79,7 @@ pub fn is_judged_core_tool(name: &str) -> bool {
             | SET_CONVERSATION_STATE
             | CREATE_WORKSPACE
             | RELOAD_PLUGIN_SOURCE
+            | READ_ACTIVITY
     )
 }
 
@@ -128,6 +130,7 @@ mod tests {
             SET_CONVERSATION_STATE,
             RELOAD_PLUGIN_SOURCE,
             CREATE_WORKSPACE,
+            READ_ACTIVITY,
         ] {
             assert_eq!(call_gate(name), CallGate::Tool, "{name}");
         }
@@ -148,6 +151,8 @@ mod tests {
             size(RELOAD_PLUGIN_SOURCE),
             crate::permission_items::Size::Small
         );
+        // Reading the feed is a permission of its own, medium, like reading a conversation.
+        assert_eq!(size(READ_ACTIVITY), crate::permission_items::Size::Medium);
         assert_eq!(call_gate(SET_SETTINGS), CallGate::Act("settings.change:*"));
         assert_eq!(
             call_gate(SET_AGENT_DEFAULTS),

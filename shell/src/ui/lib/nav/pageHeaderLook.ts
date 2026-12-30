@@ -10,6 +10,8 @@ import { cx } from "../native";
 
 /** The space between the header's items, in px: `gap-x-3` (--space-3, 0.75rem). */
 export const HEADER_GAP_PX = 12;
+/** The same in a header led by its tabs: `gap-x-2` (--space-2, 0.5rem). */
+export const TABS_GAP_PX = 8;
 
 export const PAGE_HEADER = {
   root: "ui-page-header relative flex min-inline-0 flex-col border-be border-border px-3 py-2",
@@ -67,9 +69,60 @@ const TABS_ROW = cx(
   "[&_.ui-tab[data-current]_:is(.ui-tab-x,.ui-tab-more)]:text-on-accent",
 );
 
+/**
+ * A header led by its tabs (`lead: "tabs"`, the Dashboard mockup "A Tabs as the header"): one
+ * 48 px row that never folds. Its divider is an inset shadow, not a border, so the current tab's
+ * underline (an inset shadow at its own foot, the tabs reaching the row's foot) is drawn over it.
+ * Its items by `order`: the toolbar's controls (1), a spacer taking the free room (2), the meta (3),
+ * the actions (4), the wand (5). The title stays a heading, visually hidden.
+ */
+export const PAGE_HEADER_TABS = {
+  root: "ui-page-header @container/ph relative flex min-inline-0 flex-col ps-[2px] pe-3 shadow-[inset_0_-1px_0_var(--border)]",
+  row: "ui-page-header-row flex min-inline-0 block-[3rem] flex-nowrap items-stretch gap-x-2",
+  titleBox: "ui-page-header-title sr-only",
+  /** Between the tabs and the meta: the room left over, which tells when the meta fits again. */
+  spacer: "ui-page-header-spacer order-2 -me-2 min-inline-0 flex-[1_1_0%]",
+  meta: "ui-page-meta order-3 me-1 flex flex-none items-center gap-x-2 self-center whitespace-nowrap text-xs text-muted [&_.ui-text]:text-xs",
+  /** The meta given way: out of the row, unseen, still measured. */
+  metaGone: "pointer-events-none invisible absolute",
+  end: "ui-page-header-end order-5 flex flex-none items-center empty:hidden",
+} as const;
+
+/**
+ * The tab strip that leads a header: no box, no line, no separators, at the row's whole height,
+ * from its start edge. Each tab at its own width (the strip scrolls rather than cut them), muted,
+ * lit on hover; the current one in the text colour, semibold, its icon in the accent, a 2 px accent
+ * underline at its foot. The strip's "+" a quiet 32 px button (44 px on a phone), centred.
+ */
+const LEAD_TABS = cx(
+  "[&_.ui-tabs]:min-inline-0 [&_.ui-tabs]:border-0 [&_.ui-tabs]:bg-transparent",
+  "[&_.ui-tab[data-key]]:flex-none [&_.ui-tab]:border-e-0 [&_.ui-tab]:text-sm [&_.ui-tab:not([data-current])]:font-medium [&_.ui-tab:hover]:text-text",
+  "[&_.ui-tab[data-current]]:bg-transparent [&_.ui-tab[data-current]]:shadow-[inset_0_-2px_0_var(--accent)] [&_.ui-tab[data-current]_.ui-tab-btn>.ui-icon]:text-accent",
+  "[&_.ui-tab-btn]:self-stretch [&_.ui-tab-btn]:gap-[0.375rem] [&_.ui-tab-btn]:px-[0.625rem] [&_.ui-tab-btn]:py-0 [&_.ui-tab-btn>.ui-icon]:inline-[1rem] [&_.ui-tab-btn>.ui-icon]:block-[1rem]",
+  "[&_.ui-tab-add]:self-center [&_.ui-tab-add]:inline-[2rem] [&_.ui-tab-add]:block-[2rem] [&_.ui-tab-add]:rounded-sm [&_.ui-tab-add]:px-0 [&_.ui-tab-add:hover]:bg-surface-2",
+  "[&_.ui-tab-add_.ui-icon]:inline-[1rem] [&_.ui-tab-add_.ui-icon]:block-[1rem] max-regular:[&_.ui-tab-add]:inline-[44px] max-regular:[&_.ui-tab-add]:block-[44px]",
+);
+
+/**
+ * Narrow (the header under 24rem, `@container/ph`), the actions keep their icon and their name,
+ * not their text: square buttons (the toolbar's `foldLabels`). Written whole: Tailwind reads the
+ * class names from the source.
+ */
+const LABELS_FOLD = cx(
+  "@max-[24rem]/ph:[&_.ui-toolbar-label]:sr-only",
+  "@max-[24rem]/ph:[&_.ui-button:has(>.ui-toolbar-label)]:inline-[2rem] @max-[24rem]/ph:[&_.ui-button:has(>.ui-toolbar-label)]:justify-center @max-[24rem]/ph:[&_.ui-button:has(>.ui-toolbar-label)]:px-0",
+  "@max-[24rem]/ph:max-regular:[&_.ui-button:has(>.ui-toolbar-label)]:inline-[44px]",
+);
+
 export const PAGE_TOOLBAR = {
   /** In a header: its parts are the header row's items. */
   inHeader: cx("ui-page-toolbar contents", ONE_ROW, TABS_ROW),
+  /** In a header led by its tabs: the strip drawn as the header's, the actions' text folded when narrow. */
+  inTabsHeader: cx("ui-page-toolbar contents", ONE_ROW, LEAD_TABS, LABELS_FOLD),
+  /** Its controls there: they give way (the strip scrolls) rather than wrap, at the row's height. */
+  controlsTabs: "ui-page-toolbar-controls order-1 flex min-inline-0 flex-[0_1_auto] flex-nowrap items-stretch gap-2",
+  /** Its actions there: after the meta, the spacer before them. */
+  actionsTabs: "ui-page-toolbar-actions order-4 justify-end",
   /** Alone: a row of its own, controls at the start, actions at the end. */
   alone: cx("ui-page-toolbar flex min-inline-0 flex-wrap items-center gap-x-3 gap-y-2", ONE_ROW, TABS_ROW),
   /** The controls: at their own width, wrapping only when wider than the row. */

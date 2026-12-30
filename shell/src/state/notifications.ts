@@ -1,20 +1,24 @@
 // The bell wired to the connection (row 190): its first page when the connection is ready (and
 // after each reconnect), each `notification` into the bell and then, per the person's settings
 // (state/notificationPrefs.ts, rules in notificationRules.ts), a toast, a sound and a desktop
-// notification; `notifications.read` from any window; `notifications.settled` when a needs-you's card
-// settles anywhere: its toast leaves and the entry is marked read (the person dealt with it). Views read `bell.state` and call the
-// actions here; none of them sees the socket.
+// notification; `notifications.read` and `notifications.dismissed` from any window;
+// `notifications.settled` when a needs-you's card settles anywhere: its toast leaves and the entry
+// is marked read (the person dealt with it). An entry opened (the bell, a toast, a desktop or pushed
+// notification) leaves the bell, and so does every entry of a conversation once it is on screen.
+// Views read `bell.state` and call the actions here; none of them sees the socket.
 
 import type { NotificationParams } from "@bindings/NotificationParams";
+import type { NotificationsDismissedParams } from "@bindings/NotificationsDismissedParams";
 import type { NotificationsSettledParams } from "@bindings/NotificationsSettledParams";
 import { createEffect, createRoot, createSignal, on, untrack } from "solid-js";
 import { appInFront, checkAppFront, followAppFront, onPersonInput } from "./appFront";
 import { createBell } from "./bell";
 import { desktopText, entryHref } from "./bellLinks";
+import { clearable, inClearScope, type ClearScope } from "./bellScope";
 import { connection, messageOf, workspaces } from "./client";
 import { checkDesktopPermission, onDesktopClick, requestAttention, showDesktop, withdrawDesktop } from "./desktopNotify";
 import { dndEnd, followPrefsAcrossWindows, notificationPrefs } from "./notificationPrefs";
-import { reactionTo, seenToMark, toastAfterDesktop } from "./notificationRules";
+import { reactionTo, seenToDismiss, toastAfterDesktop } from "./notificationRules";
 import { onPushClick, pushCovers, withdrawPushed } from "./pushBridge";
 import type { PushClick } from "../push/message";
 import { conversationParam, framedWorkspace, navigate } from "./router";
@@ -29,6 +33,7 @@ export const bell = createBell(
     list: (params) => connection.request("notifications.list", params),
     markRead: (ids) => connection.request("notifications.markRead", { ids }),
     markAllRead: (scope) => connection.request("notifications.markAllRead", scope),
+    dismiss: (params) => connection.request("notifications.dismiss", params),
   },
   messageOf,
 );
@@ -93,16 +98,32 @@ function workspaceName(slug: string | undefined): string | null {
 }
 
 /**
- * Opens what the entry is about, marks it read, and takes its toast away. In the workspace whose
- * panel the page holds (a tab, or a Settings page framed on it), in place: its bare address
- * would show the first tab. A plugin's notification follows its link as its button does: its route
- * (`navigate` keeps the open conversation within the workspace), or its `show:` link, whose anchor
- * is rung.
+ * Opens what the entry is about, removes it from the bell, and takes its toast away. In the
+ * workspace whose panel the page holds (a tab, or a Settings page framed on it), in place: its bare
+ * address would show the first tab. A plugin's notification follows its link as its button does:
+ * its route (`navigate` keeps the open conversation within the workspace), or its `show:` link,
+ * whose anchor is rung.
  */
 export function openEntry(n: NotificationParams, href: string | null = entryHref(n)): void {
   openPlace(href);
-  void bell.markRead([n.id]);
+  void bell.dismiss([n.id]);
   toasts.dismissEntry(n.id);
+}
+
+/** The x on a bell entry: removes it alone, its toast too, and opens nothing. */
+export function dismissEntry(n: Pick<NotificationParams, "id">): void {
+  void bell.dismiss([n.id]);
+  toasts.dismissEntry(n.id);
+}
+
+/**
+ * Delete all, as the bell's workspace picker says: its entries leave the bell at once, their toasts
+ * too; the server's `notifications.dismissed` takes the rest out of the system's centre.
+ */
+export function deleteAll(scope: ClearScope): void {
+  if (!clearable(bell.state, scope)) return;
+  for (const e of bell.state.entries) if (inClearScope(scope, e)) toasts.dismissEntry(e.id);
+  void bell.dismissAll(scope);
 }
 
 /** Goes where an entry leads: its `show:` link, whose anchor is rung, or its route, kept in the workspace's panel. */
@@ -112,14 +133,14 @@ function openPlace(href: string | null): void {
   else if (href !== null) navigate(keepTab(href, window.location, framedWorkspace()));
 }
 
-/** Entries opened from a pushed notification before the connection was ready: marked read once it is. */
-let readWhenReady: string[] = [];
+/** Entries opened from a pushed notification before the connection was ready: removed once it is. */
+let dismissWhenReady: string[] = [];
 
 /**
  * A click on a pushed notification, told by the service worker (pushBridge.ts): as a desktop
  * notification's click, the conversation open is held while the window comes in front, then the
- * entry opens as from the bell (its place, marked read, its toast gone). A page still connecting
- * marks it read once ready. A test's click (no entry) only goes to its place.
+ * entry opens as from the bell (its place, removed from the bell, its toast gone). A page still
+ * connecting removes it once ready. A test's click (no entry) only goes to its place.
  */
 function openPushed(click: PushClick): void {
   notificationClicked();
@@ -129,17 +150,18 @@ function openPushed(click: PushClick): void {
   if (held !== null && new URLSearchParams(click.href.split("?")[1] ?? "").get("c") === held) setActivation(null);
   if (click.id === null) return;
   toasts.dismissEntry(click.id);
-  if (connection.isReady()) void bell.markRead([click.id]);
-  else readWhenReady.push(click.id);
+  if (connection.isReady()) void bell.dismiss([click.id]);
+  else dismissWhenReady.push(click.id);
 }
 
 /** What one new entry does beyond the bell; `front`: Papote is in front, as asked when it came. */
 function raise(n: NotificationParams, front: boolean): void {
   const prefs = notificationPrefs;
   // Not on screen (Papote behind, or only just in front), an entry about the open conversation
-  // reacts as any other and stays unread.
+  // reacts as any other and stays. On screen, it leaves the bell at once (the bell skips one the
+  // effect below already removed).
   const r = untrack(() => reactionTo(n, prefs, { now: Date.now(), front, onScreen: onScreen() }));
-  if (r.markRead) void bell.markRead([n.id]);
+  if (r.dismiss) void bell.dismiss([n.id]);
   // Behind another program and the entry reacts: the taskbar button stays lit until the window opens.
   if (!front && (r.toast || r.sound !== null || r.desktop)) requestAttention();
   if (r.sound) sounds.play(r.sound, prefs.volume);
@@ -190,9 +212,9 @@ export function startNotifications(): void {
   void checkDesktopPermission();
   connection.onReady(() => {
     void bell.load();
-    const ids = readWhenReady;
-    readWhenReady = [];
-    if (ids.length > 0) void bell.markRead(ids);
+    const ids = dismissWhenReady;
+    dismissWhenReady = [];
+    if (ids.length > 0) void bell.dismiss(ids);
   });
   connection.onNotification((n) => {
     // Asked now, not as last heard: with the focus in a frame the window hears no blur
@@ -209,6 +231,8 @@ export function startNotifications(): void {
     withdrawDesktop(read.ids);
     withdrawPushed(read.ids);
   });
+  // And its removals, whoever removed: their toasts, desktop and pushed notifications go with them.
+  connection.onNotificationsDismissed(applyDismissed);
   connection.onNotificationsSettled(settle);
   setInterval(() => setClock(Date.now()), 30_000);
   createRoot(() => {
@@ -229,16 +253,16 @@ export function startNotifications(): void {
     // Another conversation open: the click that was bringing the person in front is resolved.
     createEffect(on(conversationParam, () => { setActivation(null); }, { defer: true }));
     // The conversation seen, by whatever route it came on screen (the bell, the list, a toast, a
-    // link, Papote coming in front again): its toasts go and its entries are read. On arrival (and again
-    // after a reconnect) one conversation-wide mark reads them all on the server, the entries the
-    // bell has not loaded (past its newest page) too; the entries the bell's list brings in later
-    // (the first page after a reload, an older page) are marked by id.
+    // link, Papote coming in front again): its toasts go and its entries leave the bell, read or
+    // not. On arrival (and again after a reconnect) one conversation-wide removal takes them all on
+    // the server, the entries the bell has not loaded (past its newest page) too; the entries the
+    // bell brings in later (a page on its way, one arriving) are removed by id.
     let seen: string | null = null;
     let wholeSent = false;
     let asked = new Set<string>();
     createEffect(() => {
       // Asked now, not as last heard (appFront.ts), each time this decides: what comes while the
-      // person is away (a pushed entry, a page of the list, a reconnect) stays unread. Asked before
+      // person is away (a pushed entry, a page of the list, a reconnect) stays. Asked before
       // `onScreen` is read, so the answer is the one this run follows.
       untrack(checkAppFront);
       const id = onScreen();
@@ -249,7 +273,7 @@ export function startNotifications(): void {
         asked = new Set();
       }
       if (!ready) wholeSent = false;
-      const ids = seenToMark(bell.state.entries, id, asked);
+      const ids = seenToDismiss(bell.state.entries, id, asked);
       const whole = id !== null && ready && !wholeSent;
       if (ids.length === 0 && !whole) return;
       untrack(() => {
@@ -259,9 +283,17 @@ export function startNotifications(): void {
         }
         if (whole) {
           wholeSent = true;
-          void bell.markConversationRead(id);
-        } else void bell.markRead(ids);
+          void bell.dismissConversation(id);
+        } else void bell.dismiss(ids);
       });
     });
   });
+}
+
+/** `notifications.dismissed`, from this window or another: out of the bell, the toasts and the system's centre. */
+function applyDismissed(dismissed: NotificationsDismissedParams): void {
+  bell.applyDismissed(dismissed);
+  for (const id of dismissed.ids) toasts.dismissEntry(id);
+  withdrawDesktop(dismissed.ids);
+  withdrawPushed(dismissed.ids);
 }

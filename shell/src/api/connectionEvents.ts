@@ -6,6 +6,7 @@ import type { GeneralSettingsView } from "@bindings/GeneralSettingsView";
 import type { LinkChangedParams } from "@bindings/LinkChangedParams";
 import type { NoticeParams } from "@bindings/NoticeParams";
 import type { NotificationParams } from "@bindings/NotificationParams";
+import type { NotificationsDismissedParams } from "@bindings/NotificationsDismissedParams";
 import type { NotificationsReadParams } from "@bindings/NotificationsReadParams";
 import type { NotificationsSettledParams } from "@bindings/NotificationsSettledParams";
 import type { PatchNotice } from "@bindings/PatchNotice";
@@ -38,6 +39,7 @@ export class PushedEvents {
     "turn-ended": new Set(),
     notification: new Set(),
     "notifications-read": new Set(),
+    "notifications-dismissed": new Set(),
     "notifications-settled": new Set(),
     "screencast-frame": new Set(),
     "screencast-live": new Set(),
@@ -159,6 +161,13 @@ export class PushedEvents {
   onNotificationsRead(handler: (read: NotificationsReadParams) => void): () => void {
     return this.listen("notifications-read", (message) => {
       handler(message.read);
+    });
+  }
+
+  /** Bell entries removed, in this window or another (`notifications.dismissed`). */
+  onNotificationsDismissed(handler: (dismissed: NotificationsDismissedParams) => void): () => void {
+    return this.listen("notifications-dismissed", (message) => {
+      handler(message.dismissed);
     });
   }
 

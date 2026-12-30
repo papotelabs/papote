@@ -380,8 +380,10 @@ fn pruning_keeps_the_newest_and_every_active_run_and_drops_the_findings_of_the_r
     let mut ended = Vec::new();
     for title in ["B finding", "C finding"] {
         let id = f.begin();
-        f.report(&id, title);
+        let finding = f.report(&id, title)["id"].clone();
         f.tool("end_run", json!({ "runId": id, "state": "done" }));
+        // An open finding would keep its run: these are fixed.
+        f.result("markFixed", json!({ "id": finding }));
         ended.push(id);
     }
     let newest = f.begin();

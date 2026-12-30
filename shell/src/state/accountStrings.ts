@@ -10,7 +10,7 @@ const EN = {
   "page.scopeTitle": "One list for this Papote; each plugin is allowed an account per workspace",
   "page.loading": "Loading the accounts…",
   "page.failed": "The accounts could not be listed: {error}",
-  "page.retry": "Try again",
+  "page.retry": "Retry",
   "page.noProviders": "No provider is offered.",
 
   // The banner while the store is locked

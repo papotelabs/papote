@@ -19,9 +19,13 @@
 import { apply } from "./bootNative";
 import { pluginCodeRan } from "../state/pageViews";
 
-/** Where the person's presses answer for them: Settings, dialogs, cards, menus, the palette, toasts, the bell, the agent panel. */
+/**
+ * Where the person's presses answer for them: Settings, dialogs, cards, menus, the palette, toasts,
+ * the bell, the agent panel, and the consent layer's host (ui/consent/ConsentLayer.tsx): the window
+ * sees a press inside its closed root as one on the host, so the host itself is the zone.
+ */
 export const PRESS_ZONES =
-  '#settings, [data-dialog], [data-card], [data-palette], [role="menu"], [data-toasts], [data-review-setup], [data-press-zone]';
+  '#settings, [data-dialog], [data-card], [data-palette], [role="menu"], [data-toasts], [data-review-setup], [data-press-zone], [data-papote-consent]';
 /** A plugin's page view in the window: what is pressed there is the plugin's, not the shell's. */
 export const PLUGIN_VIEW = '[data-view-runtime="page"]';
 /** How long a gesture stands for what follows it: an `input`, a `change`, a request it leads to. */

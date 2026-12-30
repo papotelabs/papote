@@ -38,7 +38,7 @@
       "default": 10000,
       "unit": "lines",
       "title": "Scrollback lines",
-      "description": "Lines each terminal keeps to scroll back through. Papote holds them for every running session, shown or not: about 30 MiB a session at 10,000 lines."
+      "description": "Lines each terminal keeps to scroll back through. Papote holds them for every running session, shown or not: about 30 MB a session at 10,000 lines."
     },
     "fontSize": { "type": "integer", "minimum": 8, "maximum": 32, "default": 13, "unit": "px", "title": "Font size" },
     "fontFamily": {
@@ -163,7 +163,7 @@
       "minimum": 256,
       "maximum": 32768,
       "default": 2048,
-      "unit": "KiB",
+      "unit": "KB",
       "title": "Replay buffer",
       "advanced": true,
       "description": "Raw output each session keeps to resume a terminal whose connection dropped."

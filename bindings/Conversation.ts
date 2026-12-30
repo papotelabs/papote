@@ -6,6 +6,7 @@ import type { Compaction } from "./Compaction";
 import type { ConversationId } from "./ConversationId";
 import type { ConversationState } from "./ConversationState";
 import type { Effort } from "./Effort";
+import type { MetaItem } from "./MetaItem";
 import type { OutsideSession } from "./OutsideSession";
 import type { PluginId } from "./PluginId";
 import type { PreparedBy } from "./PreparedBy";
@@ -38,6 +39,13 @@ title: string,
  * Rows written before tags existed load with none.
  */
 tags: Array<string>, 
+/**
+ * What plugins attached to it ([`crate::conversation_meta`]): a pull request's pill, in
+ * the order set. Kept by the store apart from the header's other fields: a header saved
+ * with other items does not change them, only [`crate::store::ChangeSet::conversation_meta`]
+ * does. Rows written before it existed load none.
+ */
+meta?: Array<MetaItem>, 
 /**
  * What it waits for.
  */

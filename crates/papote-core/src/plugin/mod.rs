@@ -8,6 +8,8 @@
 
 pub mod accounts;
 pub mod activity;
+pub mod activity_event;
+pub mod activity_kinds;
 pub mod activity_log;
 pub mod activity_model;
 pub mod activity_store;

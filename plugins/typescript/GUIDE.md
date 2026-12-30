@@ -9,7 +9,7 @@ The TypeScript plugin runs **typescript-language-server** (over the TypeScript i
 - `typescript.references`: every use of the symbol in its project, grouped by file, each with its line's text. `includeDeclaration` is false by default.
 - `typescript.hover`: its type, signature and JSDoc, as Markdown.
 - `typescript.symbols`: with `path`, the file's outline (classes, interfaces, functions, methods, properties, nested); with `query`, a search for a name across the project.
-- `typescript.diagnostics`: the type checker's errors and warnings, codes as `tsc` prints them (`TS2322`), for one file (`path`) or for every file the server has open. **It only checks files it has opened**: for the whole project, run `tsc --noEmit`. An answer lists 200 diagnostics at most, errors first (`truncated` says so): give `path` for one file's whole list. A file over 4 MiB (a bundle) is not given to the server.
+- `typescript.diagnostics`: the type checker's errors and warnings, codes as `tsc` prints them (`TS2322`), for one file (`path`) or for every file the server has open. **It only checks files it has opened**: for the whole project, run `tsc --noEmit`. An answer lists 200 diagnostics at most, errors first (`truncated` says so): give `path` for one file's whole list. A file over 4 MB (a bundle) is not given to the server.
 
 **Projects.** tsserver works per `tsconfig.json` (or `jsconfig.json`): a file belongs to the nearest one above it, and references and searches stay within that project and the ones it references. A file in no project is checked alone, with default options, which may report errors the build does not.
 

@@ -6,8 +6,14 @@
 //
 // A view that redraws the grid on a press removes the focused button: a keyed cell that goes with
 // focus in it leaves a note, and the cell of the same key drawn by the same message takes it.
+//
+// Page Up and Page Down (Shift too) on a button send the view `page` with the cell's key, when it
+// listens. Its answer, a redraw with a new `rovingKey` (maybe after a read), gets the focus on the
+// cell that key names, not on the same key (the next month still shows the 28th of this one). A
+// redraw that keeps `rovingKey` first is not the answer; a focus the person moves ends the wait.
 
 import { gridMoveIndex } from "../lib/roving";
+import { focusForRedraw, pageAnswered, waitForPage } from "./gridRovingPage";
 
 const BUTTONS = "button[data-node]:is(.ui-button, .ui-icon-button)";
 /** A menu or a dialog drawn inside a cell moves focus its own way. */
@@ -57,6 +63,15 @@ export interface GridRovingOptions {
   columns: () => number;
   /** The key of the cell that holds the stop until a button is focused; "" for none. */
   key: () => string;
+  /** Page Up or Down on a button of the cell `key`: sends `page` if the view listens, and answers whether it did. */
+  page?: (p: GridPage) => boolean;
+}
+
+/** The `page` event's payload: the focused button's cell, back (-1) or on (1), and whether Shift was held. */
+export interface GridPage {
+  key: string;
+  step: -1 | 1;
+  shift: boolean;
 }
 
 export interface GridRoving {
@@ -87,7 +102,20 @@ export function watchGridRoving(grid: HTMLElement, opts: GridRovingOptions): Gri
     last = e.target;
     sync();
   };
+  /** Page Up or Down on a button of a keyed cell: `page`, when the view listens; its answer is waited on. */
+  const onPage = (e: KeyboardEvent) => {
+    if (e.defaultPrevented || e.altKey || e.metaKey || e.ctrlKey || !opts.page) return;
+    const target = e.target;
+    if (!(target instanceof HTMLButtonElement) || !rovingButtons(grid).includes(target)) return;
+    const key = cellsOf(grid).find((c) => c.contains(target))?.getAttribute("data-grid-key") ?? "";
+    if (key === "") return;
+    const from = opts.key();
+    if (!opts.page({ key, step: e.key === "PageUp" ? -1 : 1, shift: e.shiftKey })) return;
+    e.preventDefault();
+    waitForPage(opts.view, from);
+  };
   const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === "PageUp" || e.key === "PageDown") { onPage(e); return; }
     if (e.defaultPrevented || e.altKey || e.metaKey || e.shiftKey) return;
     if (e.ctrlKey && e.key !== "Home" && e.key !== "End") return;
     const list = rovingButtons(grid);
@@ -100,6 +128,15 @@ export function watchGridRoving(grid: HTMLElement, opts: GridRovingOptions): Gri
     e.preventDefault();
     list[to]?.focus();
   };
+  /** Drawn naming a new `rovingKey` while a page is waited on: the answer, its cell takes the focus. */
+  const land = () => {
+    if (!grid.isConnected || !pageAnswered(opts.view, opts.key())) return;
+    const to = rovingStop(grid, null, opts.key());
+    if (!to) return;
+    focusForRedraw(to);
+    last = to;
+    sync();
+  };
   // Buttons come and go, and are disabled, and cells change keys, as the view redraws.
   const observer = new MutationObserver(sync);
   observer.observe(grid, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled", "data-grid-key"] });
@@ -109,16 +146,18 @@ export function watchGridRoving(grid: HTMLElement, opts: GridRovingOptions): Gri
   // A focus a redraw lost and no cell of its key took comes to the stop (`noteFocusLeaving`).
   const refocus = (): boolean => {
     const to = grid.isConnected ? rovingStop(grid, last, opts.key()) : null;
-    to?.focus();
+    if (to) focusForRedraw(to);
     return to !== null;
   };
   const mine = grids.get(opts.view) ?? new Map<HTMLElement, () => boolean>();
   grids.set(opts.view, mine);
   mine.set(grid, refocus);
+  land();
   return {
     rekey: () => {
       last = focusedButton();
       sync();
+      land();
     },
     stop: () => {
       if (mine.get(grid) === refocus) mine.delete(grid);
@@ -176,5 +215,5 @@ export function takeFocusLeft(view: object, cell: HTMLElement, key: string): voi
   const to = buttons[note.rank] ?? buttons[0];
   if (!to) return;
   left.delete(view);
-  to.focus();
+  focusForRedraw(to);
 }

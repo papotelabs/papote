@@ -283,6 +283,7 @@ fn make(git: &mut Git, workspace: &str, conversation: &str, title: &str) -> Resu
         let left = rollback(git, workspace, &slug, &base);
         return Err(Failure::new("failed", format!("the worktree was made but its record could not be written ({why}), so it was removed again{left}")));
     }
+    crate::events::worktree(git, "worktree.created", &slug, &branch(&slug), None, Some(conversation));
     Ok(answer(&slug, Some(&format!("refs/heads/{}", branch(&slug))), &entry))
 }
 

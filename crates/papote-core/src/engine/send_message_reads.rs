@@ -200,6 +200,7 @@ mod tests {
             created_at: Timestamp(0),
             blocks: Vec::new(),
             prompt_sources: None,
+            agent: None,
         }
     }
 

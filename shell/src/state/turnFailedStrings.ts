@@ -14,7 +14,7 @@ const EN = {
   "resumed": "✓ You resumed · the turn went on from its last saved step",
   "retried": "✓ You tried again · the turn went on",
   "expired": "■ This card expired",
-  "retry": "Try again",
+  "retry": "Retry",
   "switch": "Switch model",
   "switch.label": "Model to switch to",
   "switch.loading": "Loading the models…",
@@ -77,7 +77,7 @@ function isKey(key: string): key is TurnFailedKey {
 export function offered(reason: TurnFailedRecord["data"]["reason"]): { resume: boolean; retry: boolean; switchModel: boolean; compact: boolean } {
   return {
     resume: reason === "interrupted",
-    // Try again would meet the same missing tier: the core refuses it for `no-tier-mapped`.
+    // Retry would meet the same missing tier: the core refuses it for `no-tier-mapped`.
     retry: reason !== "interrupted" && reason !== "context-full" && reason !== "no-tier-mapped",
     switchModel: reason !== "interrupted",
     compact: reason === "context-full",

@@ -9,7 +9,7 @@ const port: Port = { postMessage: () => undefined, addEventListener: () => undef
 
 describe("the page header components", () => {
   it("lists a header that holds one meta line, the meta line only in a header, and a toolbar with children", () => {
-    expect(COMPONENTS["ui-page-header"]).toEqual({ props: ["title", "icon", "badge", "meta", "truncate", "menu", "menuContext", "wandSlot"], events: [], children: true, most: { "ui-page-meta": 1 } });
+    expect(COMPONENTS["ui-page-header"]).toEqual({ props: ["title", "icon", "badge", "meta", "truncate", "lead", "menu", "menuContext", "wandSlot"], events: [], children: true, most: { "ui-page-meta": 1 } });
     expect(COMPONENTS["ui-page-meta"]).toEqual({ props: [], events: [], children: true, within: ["ui-page-header"] });
     expect(COMPONENTS["ui-page-toolbar"]).toEqual({ props: ["label", "items", "overflowLabel", "nowrap"], events: ["press"], children: true });
   });
@@ -37,6 +37,16 @@ describe("the page header components", () => {
     expect(header.props).toMatchObject({ menu: "files.editor", menuContext: { path: "src/main.rs" } });
     expectTypeOf<ComponentProps["ui-page-header"]["menu"]>().toEqualTypeOf<string | undefined>();
     expectTypeOf<ComponentProps["ui-page-header"]["menuContext"]>().toEqualTypeOf<Record<string, unknown> | undefined>();
+  });
+
+  it("builds a header led by its tabs: the title kept for its name, the strip and a primary action in its toolbar", () => {
+    const v = createView(port);
+    const strip = v.el("ui-tabs", { label: "Dashboards", addLabel: "New dashboard" }, [v.el("ui-tab", { key: "a", label: "Home", icon: "layout-dashboard", current: true })], { add: () => undefined });
+    const header = v.el("ui-page-header", { title: "Dashboard", lead: "tabs", meta: "10 panels" }, [
+      v.el("ui-page-toolbar", { label: "Dashboard actions", items: [{ key: "add-panel", label: "Add panel", icon: "plus", tone: "primary" }, { key: "delete", label: "Delete", show: "menu" }] }, [strip], { press: () => undefined }),
+    ]);
+    expect(header.props).toMatchObject({ title: "Dashboard", lead: "tabs", meta: "10 panels" });
+    expectTypeOf<ComponentProps["ui-page-header"]["lead"]>().toEqualTypeOf<"title" | "tabs" | undefined>();
   });
 
   it("types their props and events", () => {

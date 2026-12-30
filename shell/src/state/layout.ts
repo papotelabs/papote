@@ -1,8 +1,9 @@
 // How the window is laid out, beside what the address holds: the conversations panel collapsed
-// to the pane bar, widened or dragged to a width, and on a phone which of the page or the conversations is on screen.
+// to the pane bar, widened or dragged to a width, the tabs rail collapsed to its icons, and on a
+// phone which of the page or the conversations is on screen.
 // Not in the URL: the wiki lists `pane`/`rpane` for toolbar panes (router.ts), not the panel's width.
-// The panel's collapsed, wide and width are kept per machine in localStorage (`papote.layout`), so
-// Papote opens again as it was left, a restart included.
+// The panel's collapsed, wide and width and the rail's collapse are kept per machine in
+// localStorage (`papote.layout`), so Papote opens again as it was left, a restart included.
 
 import { createSignal } from "solid-js";
 import { createStore, unwrap } from "solid-js/store";
@@ -23,6 +24,8 @@ export interface KeptLayout {
   paneWidth: number | null;
   /** Each top-bar view item's width once drawn, by `plugin.item`: reserved while it loads again. */
   barItems: Record<string, number>;
+  /** The tabs rail collapsed to its icons by the person (ui/frame/TabsRail.tsx). */
+  tabsCollapsed: boolean;
 }
 
 /** The widest a top-bar item's kept width may be, in CSS pixels. */
@@ -53,6 +56,7 @@ export function parseLayout(value: unknown): KeptLayout {
     composerHeight: pixels(v.composerHeight),
     paneWidth: pixels(v.paneWidth),
     barItems: barItemWidths(v.barItems),
+    tabsCollapsed: v.tabsCollapsed === true,
   };
 }
 
@@ -63,6 +67,7 @@ const [wideSignal, setWideSignal] = createSignal(kept.wide);
 const [dockWidthSignal, setDockWidthSignal] = createSignal<number | null>(kept.dockWidth);
 const [composerHeightSignal, setComposerHeightSignal] = createSignal<number | null>(kept.composerHeight);
 const [paneWidthSignal, setPaneWidthSignal] = createSignal<number | null>(kept.paneWidth);
+const [tabsCollapsedSignal, setTabsCollapsedSignal] = createSignal(kept.tabsCollapsed);
 // A store, so a box's reserved width follows each new measurement of its own key only.
 const [barItems, setBarItems] = createStore<Record<string, number>>(kept.barItems);
 
@@ -76,8 +81,16 @@ function save(): void {
       composerHeight: composerHeightSignal(),
       paneWidth: paneWidthSignal(),
       barItems: unwrap(barItems),
+      tabsCollapsed: tabsCollapsedSignal(),
     }),
   );
+}
+
+/** The tabs rail shows its icons alone, as the person chose; kept across reloads. */
+export const tabsCollapsed = tabsCollapsedSignal;
+export function setTabsCollapsed(value: boolean): void {
+  setTabsCollapsedSignal(value);
+  save();
 }
 
 /** The width a top-bar view item had once drawn on this machine, in CSS pixels; null: none kept. Reactive, per key. */

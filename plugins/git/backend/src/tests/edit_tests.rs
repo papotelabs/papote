@@ -400,6 +400,7 @@ fn the_manifest_lists_the_tools_confirms_the_writes_and_declares_the_token_and_s
     }
     // `pulls.summary`, the Dashboard's Pull requests panel's, is the 31st, `review.foldTest` the 32nd,
     // `conversation.diff` (See diff in a conversation's menu) the 33rd, `review.share` (the Review
-    // pane and screen telling each other) the 34th.
-    assert_eq!(crate::handlers::NAMES.len(), 34);
+    // pane and screen telling each other) the 34th, `review.started` (the reviews begun) the 35th,
+    // `pull.show_changes` (a pull request's pill) the 36th.
+    assert_eq!(crate::handlers::NAMES.len(), 36);
 }

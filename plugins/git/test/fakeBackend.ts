@@ -87,6 +87,8 @@ export class FakeBackend {
   reviews = new Map<string, unknown>();
   reviewFiles = new Map<string, unknown>();
   reviewCalls: Record<string, unknown>[] = [];
+  /** What `review.started` answers: the reviews begun (none by default). */
+  started: unknown = { state: "ok", reviews: [], more: false };
   branchList: unknown = {
     state: "ok",
     branch: "feature/x",
@@ -150,6 +152,8 @@ export class FakeBackend {
       },
       branches: () => this.branchList,
       worktrees: () => this.worktreeList,
+      // Not in `reviewCalls`: the chooser and the tab's pick page ask for it whenever they are shown.
+      "review.started": () => this.started,
       "review.pulls": (args) => {
         this.reviewCalls.push({ handler: "review.pulls", ...args });
         return this.pulls;

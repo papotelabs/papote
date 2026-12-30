@@ -5,11 +5,12 @@
 // states never draws them again.
 
 import { el, type Child, type ElementNode } from "@papote/plugin/view";
-import { ALL, BUILTIN, groupNotes, isActive, offAndEmpty, openCounts, splitNotes, summaryOf, type Answer, type ChecksState, type ImageState, type NoteLine, type ScanState } from "./model.ts";
+import { ALL, BUILTIN, coverage, groupNotes, isActive, offAndEmpty, openCounts, sectionOf, splitNotes, summaryOf, type Answer, type ChecksState, type ImageState, type NoteLine, type ScanState } from "./model.ts";
 import { FAILURE_MENU, failureFacts } from "./failure.ts";
 import type { Ui } from "./parts.ts";
 import { checksBadge, runButton, scannerActions, stateBadge, stopButton } from "./scanners.ts";
 import { timeOf, type SecurityWords } from "./strings.ts";
+import { unreadList } from "./unchecked.ts";
 
 /** How many notes not a scanner's show before "Show N more". */
 const NOTES_VISIBLE = 2;
@@ -45,15 +46,33 @@ function head(ui: Ui, answer: Answer | null): Child[] {
   return out;
 }
 
-/** The built-in checks' progress: running, when they were read, the history's progress. Their failures are callouts. */
+/**
+ * The built-in checks' progress: running (the repository, or the history once it was read), when
+ * they were read, the history's progress; and, while they read again or after they failed, that
+ * the findings shown are those of the earlier read. Their failures are callouts.
+ */
 function checksLines(w: SecurityWords, checks: ChecksState): Child[] {
   const out: Child[] = [];
+  const small = (text: string): ElementNode => el("ui-text", { size: "small" }, [text]);
+  const at = checks.finishedAt === undefined ? undefined : timeOf(checks.finishedAt, w.locale);
+  const history = checks.state === "running" && checks.reading === "history";
   // A spinner draws its label: it is the line, never followed by the same words.
-  if (checks.state === "running") out.push(el("ui-spinner", { label: w.t("checksRunning") }));
-  else if (checks.state === "notRun") out.push(el("ui-text", { size: "small" }, [w.t("checksNotRun")]));
-  else if (checks.state === "done" && checks.finishedAt !== undefined) out.push(el("ui-text", { size: "small" }, [w.t("checksDone", { time: timeOf(checks.finishedAt, w.locale) })]));
-  if (checks.history) out.push(el("ui-text", { size: "small" }, [w.t("historyProgress", { read: checks.history.read, total: checks.history.total })]));
+  if (history && at !== undefined) out.push(el("ui-spinner", { label: w.t("checksReadingHistory", { time: at }) }));
+  else if (checks.state === "running") out.push(el("ui-spinner", { label: w.t("checksRunning") }));
+  else if (checks.state === "notRun") out.push(small(w.t("checksNotRun")));
+  else if (checks.state === "done" && at !== undefined) out.push(small(w.t("checksDone", { time: at })));
+  const earlier = checks.state === "running" || checks.state === "failed" || checks.state === "outOfDate";
+  if (at !== undefined && !history && earlier) out.push(small(w.t("earlierRead", { time: at })));
+  if (checks.history) out.push(small(w.t("historyProgress", { read: checks.history.read, total: checks.history.total })));
   return out;
+}
+
+/** Under All scanners, with findings listed in the section: what has not read the repository as it is now, so the list is not taken for all. */
+function notReadLine(ui: Ui, answer: Answer): Child[] {
+  const listed = answer.findings.some((f) => sectionOf(f.kind) === ui.section && (ui.showSafe || !f.accepted));
+  const got = coverage(answer, ALL, ui.section);
+  if (!listed || got.read || got.unread.length === 0) return [];
+  return [el("ui-text", { size: "small" }, [ui.w.t("notReadList", { list: unreadList(ui.w, answer, got.unread) })])];
 }
 
 /**
@@ -70,12 +89,13 @@ function rerunLine(name: string, badge: ElementNode, button: ElementNode): Probl
   return { kind: "line", node: el("ui-row", { gap: 2, align: "center", wrap: true }, [el("ui-text", { size: "small" }, [name]), badge, button]) };
 }
 
-/** The leak checks' failure as a callout; cut short, a callout too, but a line with Scan again under All scanners. */
+/** The leak checks' failure as a callout; cut short or of an older commit, a callout too, but a line with Scan again under All scanners. */
 function checksProblems(ui: Ui, checks: ChecksState): Problem[] {
   const { w } = ui;
   if (checks.state === "failed") return [{ kind: "callout", node: callout(w, "danger", undefined, w.t("checksFailed", { message: checks.message ?? "" })) }];
-  if (checks.state !== "interrupted") return [];
-  if (ui.scope !== ALL) return [{ kind: "callout", node: callout(w, "warning", undefined, w.t("checksInterrupted")) }];
+  if (checks.state !== "interrupted" && checks.state !== "outOfDate") return [];
+  const says = checks.state === "interrupted" ? w.t("checksInterrupted") : w.t("checksOutOfDate");
+  if (ui.scope !== ALL) return [{ kind: "callout", node: callout(w, "warning", undefined, says) }];
   const again = el("ui-button", { size: "small", emphasis: "low", disabled: ui.loading }, [w.t("scanAgain")], { press: () => ui.scanAgain() });
   return [rerunLine(w.t("leakChecks"), checksBadge(w, checks), again)];
 }
@@ -171,6 +191,7 @@ export function scopeStatus(ui: Ui, answer: Answer | null): ElementNode {
     const withChecks = scope === ALL || scope === BUILTIN;
     if (scope === ALL) items.push(...scans.filter(isActive).map((s) => activity(ui, s)));
     if (withChecks) items.push(...checksLines(w, answer.checks));
+    if (scope === ALL) items.push(...notReadLine(ui, answer));
     if (answer.image && scope !== BUILTIN) items.push(...imageLines(w, answer.image));
     // The callouts first, then the lines that need only a new run, together.
     const problems = [...(withChecks ? checksProblems(ui, answer.checks) : []), ...scans.map((s) => scanProblem(ui, s)).filter((p) => p !== null)];

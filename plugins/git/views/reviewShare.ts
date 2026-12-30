@@ -15,6 +15,7 @@
 
 import { call } from "@papote/plugin/view";
 import type { ReviewMark } from "../shared/review.ts";
+import type { Filled } from "./reviewChoose.ts";
 import { reviewQuery, type ReviewTarget } from "./reviewModel.ts";
 import { CHIPS, readOptions, type ListFilter, type ReviewOptions } from "./reviewTreeModel.ts";
 
@@ -32,7 +33,16 @@ export type ReviewTag = Record<string, string>;
 export type Shared =
   | { kind: "list"; review: ReviewTag; filter: ListFilter; options: ReviewOptions }
   | { kind: "reload"; review: ReviewTag }
-  | { kind: "ask"; review: ReviewTag };
+  | { kind: "ask"; review: ReviewTag }
+  | StartedShared;
+
+/**
+ * About no review (`review` is `{}`): `started`, what the pane's chooser read of the started reviews
+ * (`review.open`'s counts, by their key in the marks' file), so that the tab's page for choosing
+ * offers to continue one with files left without opening them again; `askStarted`, that page asks
+ * for them (it started, or another folder is looked at).
+ */
+export type StartedShared = { kind: "started"; review: ReviewTag; filled: Record<string, Filled> } | { kind: "askStarted"; review: ReviewTag };
 
 /** A mark the backend kept: `review.mark`'s answer. */
 export interface MarkedFile {
@@ -75,7 +85,24 @@ export function readShared(data: unknown): Shared | null {
     const filter = readFilter(data.filter);
     return filter === null ? null : { kind: "list", review, filter, options: readOptions(data.options) };
   }
-  return data.kind === "reload" || data.kind === "ask" ? { kind: data.kind, review } : null;
+  if (data.kind === "started") {
+    const filled = readFilled(data.filled);
+    return filled === null ? null : { kind: "started", review, filled };
+  }
+  return data.kind === "reload" || data.kind === "ask" || data.kind === "askStarted" ? { kind: data.kind, review } : null;
+}
+
+const count = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0;
+
+/** The counts a `started` message carries; null when one is not counts. */
+function readFilled(v: unknown): Record<string, Filled> | null {
+  if (!isRec(v)) return null;
+  const out: Record<string, Filled> = {};
+  for (const [key, f] of Object.entries(v)) {
+    if (!isRec(f) || !count(f.total) || !count(f.viewed) || !count(f.edited)) return null;
+    out[key] = { total: f.total, viewed: f.viewed, edited: f.edited, editedPath: typeof f.editedPath === "string" ? f.editedPath : null };
+  }
+  return out;
 }
 
 /** A `review.marked` notice read back; null when it is not one. */

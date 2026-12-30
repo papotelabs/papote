@@ -277,9 +277,43 @@ pub struct Message {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub prompt_sources: Option<crate::prompt_sources::PromptSources>,
+    /// On an assistant message: the internal name of the agent whose step wrote it
+    /// (`reviewer`, `mockups.designer`), so a view names each reply's own author after a
+    /// handoff or a change of agent. Set once, when the message is created, to the agent of
+    /// the run that makes it: Papote's loop, an outside agent's step, a nested run's (the called
+    /// agent), the new agent after a handoff. An update or a resume keeps it. Absent on any
+    /// other role and on messages saved before it was recorded (never filled in later). Never
+    /// sent to a provider.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub agent: Option<String>,
 }
 
 impl Message {
+    /// A message with no instruction record and no author: what code outside papote-core
+    /// builds, so a field added here breaks none of it. Set the others on the value.
+    pub fn new(
+        id: MessageId,
+        conversation_id: ConversationId,
+        turn_id: RunId,
+        role: Role,
+        status: MessageStatus,
+        created_at: Timestamp,
+        blocks: Vec<Block>,
+    ) -> Self {
+        Self {
+            id,
+            conversation_id,
+            turn_id,
+            role,
+            status,
+            created_at,
+            blocks,
+            prompt_sources: None,
+            agent: None,
+        }
+    }
+
     /// The tool calls in this message, in order.
     pub fn tool_calls(&self) -> impl Iterator<Item = (&ToolCallId, &str, &serde_json::Value)> {
         self.blocks.iter().filter_map(|b| match b {
@@ -319,6 +353,39 @@ mod tests {
         assert_eq!((content.as_str(), images.len()), ("Rolled 8.", 0));
         // No images: the row is written as it was.
         assert_eq!(serde_json::to_value(&block).unwrap(), old);
+    }
+
+    /// A row saved before the author was recorded loads with none and is written back byte for
+    /// byte: no key appears, nothing is filled in.
+    #[test]
+    fn a_message_saved_before_its_author_round_trips_unchanged() {
+        let old = json!({
+            "id": format!("m_{:026}", 1), "conversationId": format!("c_{:026}", 1),
+            "turnId": format!("r_{:026}", 1), "role": "assistant", "status": "complete",
+            "createdAt": 1, "blocks": [{ "type": "text", "text": "Hi" }],
+        });
+        let message: Message = serde_json::from_str(&old.to_string()).unwrap();
+        assert_eq!(message.agent, None);
+        let saved = serde_json::to_string(&message).unwrap();
+        assert!(!saved.contains("agent"), "{saved}");
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&saved).unwrap(),
+            old
+        );
+    }
+
+    #[test]
+    fn an_author_is_saved_as_agent() {
+        let mut message: Message = serde_json::from_value(json!({
+            "id": format!("m_{:026}", 1), "conversationId": format!("c_{:026}", 1),
+            "turnId": format!("r_{:026}", 1), "role": "assistant", "status": "complete",
+            "createdAt": 1, "blocks": [],
+        }))
+        .unwrap();
+        message.agent = Some("mockups.designer".into());
+        let value = serde_json::to_value(&message).unwrap();
+        assert_eq!(value["agent"], "mockups.designer");
+        assert_eq!(serde_json::from_value::<Message>(value).unwrap(), message);
     }
 
     #[test]

@@ -1,5 +1,5 @@
 // The Search side's states (wiki: Files search redesign › States) in the tab view: a refused
-// regex, no result, too many files, a search cut at its time, a failure and Try again, Collapse
+// regex, no result, too many files, a search cut at its time, a failure and Retry, Collapse
 // all, the option toggles and their keys, and a file whose lines could not be listed.
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";

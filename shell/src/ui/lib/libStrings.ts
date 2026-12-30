@@ -17,6 +17,8 @@ const EN = {
   "spinner.loading": "Loading",
   /** A select whose value is none of its options. */
   "select.choose": "Choose…",
+  /** A filter field's clear button. */
+  "field.clearSearch": "Clear search",
   /** A select's label drawn inline before its value, in a page toolbar (`Whitespace: All`). */
   "select.inlineLabel": "{label}:",
 } as const;

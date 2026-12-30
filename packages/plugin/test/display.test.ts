@@ -43,7 +43,7 @@ describe("the display components", () => {
 
 describe("the editable grid", () => {
   it("takes fixed rows, an editable mode and keyed cells, and sends move and resize", () => {
-    expect(COMPONENTS["ui-grid"]).toEqual({ props: ["columns", "gap", "fixedRows", "fold", "editable", "maxRows", "label", "roving", "rovingKey"], events: ["move", "resize"], children: true });
+    expect(COMPONENTS["ui-grid"]).toEqual({ props: ["columns", "gap", "fixedRows", "fold", "editable", "maxRows", "label", "roving", "rovingKey"], events: ["move", "resize", "page"], children: true });
     expect(COMPONENTS["ui-grid-handle"]).toEqual({ props: [], events: [], children: true });
     expect(MAX_GRID_ROWS).toBe(12);
     const moves: unknown[] = [];
@@ -64,15 +64,17 @@ describe("the editable grid", () => {
 });
 
 describe("the roving grid", () => {
-  it("takes `roving` and the key of the cell that holds the tab stop", () => {
+  it("takes `roving` and the key of the cell that holds the tab stop, and sends `page`", () => {
     const v = createView(port);
     const day = (key: string) => v.el("ui-grid-cell", { key }, [v.el("ui-panel", {}, [v.el("ui-button", { emphasis: "low" }, [key.slice(-2)])])]);
     const grid = v.el("ui-grid", { columns: 7, gap: 1, fold: false, roving: true, rovingKey: "2026-12-28", label: "December 2026" }, [
       v.el("ui-text", {}, ["Mon"]),
       day("2026-12-28"),
       day("2026-12-29"),
-    ]);
+    ], { page: (p) => { expectTypeOf(p).toEqualTypeOf<{ key: string; step: -1 | 1; shift: boolean }>(); } });
     expect(grid.tag).toBe("ui-grid");
+    expect(grid.events).toEqual(["page"]);
+    expectTypeOf<ComponentEvents["ui-grid"]["page"]>().toEqualTypeOf<{ key: string; step: -1 | 1; shift: boolean }>();
     expectTypeOf<ComponentProps["ui-grid"]["roving"]>().toEqualTypeOf<boolean | undefined>();
     expectTypeOf<ComponentProps["ui-grid"]["rovingKey"]>().toEqualTypeOf<string | undefined>();
   });

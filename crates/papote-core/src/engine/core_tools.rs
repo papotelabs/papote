@@ -35,6 +35,7 @@ use crate::permission_tools::{LIST_PERMISSIONS, REQUEST_PERMISSION};
 use crate::plugin::PluginError;
 use crate::plugin::added::PluginGrant;
 use crate::plugin::secrets::{SecretReadError, SecretSource};
+use crate::read_activity::READ_ACTIVITY;
 use crate::request_restart::{self, REQUEST_RESTART, parse_request_restart};
 use crate::request_tool::REQUEST_TOOL;
 use crate::restart_plugin::RESTART_PLUGIN;
@@ -144,6 +145,7 @@ impl Engine {
             | RELOAD_PLUGIN_SOURCE
             | RESTART_PLUGIN
             | LIST_CONVERSATIONS
+            | READ_ACTIVITY
             | EDIT_CONVERSATION
             | SET_CONVERSATION_STATE
             | DELETE_CONVERSATION
@@ -221,6 +223,8 @@ impl Engine {
             SEND_MESSAGE => self.send_message_tool(run, ws, id, input).await,
             // Read-only: titles, tags and dates of this workspace's conversations.
             LIST_CONVERSATIONS => self.list_conversations_tool(run, ws, input).await,
+            // Judged as `tool:papote.read_activity` (medium) before it gets here; read-only.
+            READ_ACTIVITY => self.read_activity_tool(ws, input).await,
             // Offered by name only: the permission to change conversations the caller did not
             // start.
             EDIT_CONVERSATION => self.edit_conversation_tool(run, ws, input).await,

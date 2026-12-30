@@ -313,7 +313,7 @@ fn owner(caller: callers::Caller) -> Result<Owner, String> {
     match caller {
         callers::Caller::Tool(conversation, _) => Ok(Owner::Agent { conversation }),
         callers::Caller::Person => Ok(Owner::Person),
-        view @ callers::Caller::View(_) => Err(view
+        view @ (callers::Caller::View(_) | callers::Caller::Ending(_)) => Err(view
             .page_owner()
             .err()
             .unwrap_or_else(|| "this view does not act for the person".to_owned())),

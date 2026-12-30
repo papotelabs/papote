@@ -7,7 +7,8 @@
 //
 // Three layers apply it:
 // - a guard on the document for every press zone (Settings, dialogs, cards, menus, the palette,
-//   toasts, the agent panel): a script's event there is dropped before any handler hears it;
+//   toasts, the agent panel, the consent layer's host): a script's event there is dropped before any
+//   handler hears it;
 // - the library's buttons and menu items in a zone, and the palette's rows: a handler called
 //   directly with something the browser did not dispatch does nothing;
 // - the connection: what widens approval is not sent without the person's press (api/approvalSends.ts),

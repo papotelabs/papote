@@ -5,6 +5,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { overviewOf, statusLook } from "../views/model.ts";
 import { FakeShell, type Handler } from "./fakeShell.ts";
+import "./loadEmail.ts";
 
 const OVERVIEW = {
   accounts: [

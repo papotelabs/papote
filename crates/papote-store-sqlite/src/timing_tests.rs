@@ -16,16 +16,15 @@ fn id(n: u32) -> String {
 }
 
 fn message(conv: &ConversationId, run: &RunId, n: u32) -> Message {
-    Message {
-        id: MessageId::parse(&format!("m_{}", id(n))).unwrap(),
-        conversation_id: conv.clone(),
-        turn_id: run.clone(),
-        role: Role::Assistant,
-        status: MessageStatus::Streaming,
-        created_at: Timestamp(n.into()),
-        blocks: Vec::new(),
-        prompt_sources: None,
-    }
+    Message::new(
+        MessageId::parse(&format!("m_{}", id(n))).unwrap(),
+        conv.clone(),
+        run.clone(),
+        Role::Assistant,
+        MessageStatus::Streaming,
+        Timestamp(n.into()),
+        Vec::new(),
+    )
 }
 
 #[tokio::test]

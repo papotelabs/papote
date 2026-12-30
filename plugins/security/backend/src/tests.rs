@@ -16,7 +16,9 @@ mod fixture;
 mod hardening;
 mod hostile;
 mod ignored;
+mod inspection;
 mod limits;
+mod moved;
 mod paging;
 mod panel;
 mod tab;
@@ -615,7 +617,9 @@ fn gitleaks_runs_in_the_background_and_its_secret_joins_the_plugins_own_finding(
     tick(&mut p);
     let after = call(&mut p, "scan", json!({})).unwrap();
 
-    assert_eq!(started["notes"][0], "Gitleaks started: it runs in the background, for minutes. Call scan later to read what it found.");
+    // First, that Gitleaks has not read the commit yet; then that it started.
+    assert!(started["notes"][0].as_str().unwrap().contains("Gitleaks (running)"), "{}", started["notes"]);
+    assert_eq!(started["notes"][1], "Gitleaks started: it runs in the background, for minutes. Call scan later to read what it found.");
     assert_eq!(scan_state(&started, "gitleaks")["state"], "running");
     assert!(!timers.is_empty(), "the jobs timer is set");
     let calls = spawned.borrow();
@@ -666,7 +670,8 @@ fn gitleaks_missing_with_docker_off_is_unavailable_and_says_why() {
     let started = call(&mut p, "scan", json!({ "start": ["gitleaks"] })).unwrap();
     let after = call(&mut p, "scan", json!({})).unwrap();
 
-    assert!(started["notes"][0].as_str().unwrap().starts_with("Gitleaks was not started: neither gitleaks"), "{}", started["notes"]);
+    assert!(started["notes"][0].as_str().unwrap().contains("Gitleaks (unavailable)"), "{}", started["notes"]);
+    assert!(started["notes"][1].as_str().unwrap().starts_with("Gitleaks was not started: neither gitleaks"), "{}", started["notes"]);
     assert!(spawned.borrow().is_empty());
     assert!(fake.borrow().calls.is_empty(), "Docker is not asked when the setting says never");
     let state = scan_state(&after, "gitleaks");

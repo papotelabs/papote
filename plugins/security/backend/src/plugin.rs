@@ -19,8 +19,14 @@ use crate::{panel, tab};
 /// A tick starts queued scanners, or begins a slice of checks, only this long after it began: the
 /// polls before may have taken a while, and a tick has the handler's 15 s.
 const TICK_WORK: Duration = Duration::from_secs(3);
-/// A tick reads the history until this long after it began.
+/// A tick runs steps of the checks, or reads the history, until this long after it began.
 const TICK_READ: Duration = Duration::from_secs(8);
+/// Every git command of a tick, or of a handler, ends by this long after it began, its own time
+/// limit lowered to what is left: well before the runner's 15 s, past which the component is
+/// restarted (killing the scanners) and the work is lost.
+const CALL_LIMIT: Duration = Duration::from_secs(12);
+/// Every git command of a tool call ends by this long after it began: a tool call has 120 s.
+const TOOL_LIMIT: Duration = Duration::from_secs(110);
 
 pub struct SecurityPlugin {
     host: Box<dyn Host>,
@@ -32,34 +38,39 @@ pub struct SecurityPlugin {
     pub checks: Checks,
     /// The scanners running (`jobs.rs`).
     pub jobs: Jobs,
+    /// The last tick's opening of the repository ran out of time: the next tick tries once more.
+    open_ran_out: bool,
 }
 
 impl SecurityPlugin {
     pub fn new(host: Box<dyn Host>) -> Self {
-        Self { host, settings: json!({}), workspace: None, checks: Checks::default(), jobs: Jobs::default() }
+        Self { host, settings: json!({}), workspace: None, checks: Checks::default(), jobs: Jobs::default(), open_ran_out: false }
     }
 
-    /// Runs `work` on a [`Cx`] over the workspace, learning its host path the first time.
-    fn with_cx<T>(&mut self, work: impl FnOnce(&mut Cx) -> Result<T, String>) -> Result<T, String> {
+    /// Runs `work` on a [`Cx`] over the workspace, learning its host path the first time; its git
+    /// commands end by `deadline`.
+    fn with_cx<T>(&mut self, deadline: Instant, work: impl FnOnce(&mut Cx) -> Result<T, String>) -> Result<T, String> {
         let workspace = match &self.workspace {
             Some(path) => path.clone(),
             None => {
-                let path = workspace_host_path(self.host.as_mut())?;
+                let path = workspace_host_path(self.host.as_mut(), deadline)?;
                 self.workspace = Some(path.clone());
                 path
             }
         };
         let root = self.host.root();
-        let git = Git::new(self.host.as_mut(), Some(workspace.clone()));
+        let mut git = Git::new(self.host.as_mut(), Some(workspace.clone()));
+        git.set_deadline(Some(deadline));
         let mut cx = Cx { git, root: &root, workspace: &workspace, settings: &self.settings, checks: &mut self.checks, jobs: &mut self.jobs };
         work(&mut cx)
     }
 
-    fn run_tool(&mut self, name: &str, arguments: &Value) -> Result<Value, String> {
+    /// A tool, as an agent calls it (`limit`: [`TOOL_LIMIT`]) or a handler (`CALL_LIMIT`).
+    fn run_tool(&mut self, name: &str, arguments: &Value, limit: Duration) -> Result<Value, String> {
         if !tools::NAMES.contains(&name) {
             return Err(format!("Unknown tool {name}."));
         }
-        self.with_cx(|cx| tools::call(cx, name, arguments))
+        self.with_cx(Instant::now() + limit, |cx| tools::call(cx, name, arguments))
     }
 
     /// A mark made, or taken back, from the tab: the person's.
@@ -111,11 +122,16 @@ impl SecurityPlugin {
     }
 
     /// A tick's work past the polls: starts the queued scanners, then a slice of the checks, while
-    /// the tick's time allows. A repository that cannot be read drops the work, saying why.
+    /// the tick's time allows; every git command ends by [`CALL_LIMIT`] after `began`. A repository
+    /// that cannot be read drops the work, saying why; opening it running out of time is tried
+    /// once more at the next tick first.
     fn work(&mut self, began: Instant) {
-        let outcome = self.with_cx(|cx| {
-            let repo = open_repo(&mut cx.git, cx.workspace)?;
-            cx.git.check_config()?;
+        let outcome = self.with_cx(began + CALL_LIMIT, |cx| {
+            let opened = open_repo(&mut cx.git, cx.workspace).and_then(|repo| cx.git.check_config().map(|()| repo));
+            let repo = match opened {
+                Ok(repo) => repo,
+                Err(why) => return Ok(Some((why, cx.git.take_timeout()))),
+            };
             let store = jobs::store_dir(cx.root, &repo);
             cx.jobs.sweep(&store);
             let scope = Scope { repo: &repo, root: cx.root, workspace: cx.workspace, store: &store, settings: cx.settings };
@@ -124,12 +140,23 @@ impl SecurityPlugin {
             if Instant::now() < began + TICK_WORK {
                 cx.checks.tick(&mut cx.git, cx.root, &repo, &store, began + TICK_READ);
             }
-            Ok(())
+            Ok(None)
         });
-        if let Err(why) = outcome {
-            self.jobs.fail_queued(&why);
-            self.checks.fail(&why);
+        let (why, ran_out) = match outcome {
+            Ok(None) => {
+                self.open_ran_out = false;
+                return;
+            }
+            Ok(Some(failure)) => failure,
+            Err(why) => (why, None),
+        };
+        if ran_out.is_some() && !std::mem::replace(&mut self.open_ran_out, true) {
+            return;
         }
+        self.open_ran_out = false;
+        let why = if ran_out.is_some() { format!("{why}, twice in a row: the repository was not checked") } else { why };
+        self.jobs.fail_queued(&why);
+        self.checks.fail(&why);
     }
 }
 
@@ -145,7 +172,7 @@ impl Plugin for SecurityPlugin {
     /// A tool's failure is a result with `isError`.
     fn call_tool(&mut self, call: ToolCall<'_>, out: &mut Outbox) -> Result<ToolResult, String> {
         let before = self.activity();
-        let answer = self.run_tool(call.name, call.arguments);
+        let answer = self.run_tool(call.name, call.arguments, TOOL_LIMIT);
         if matches!(call.name, "scan" | "run_all" | "stop" | "prepare") {
             self.timer_for_jobs(out);
         }
@@ -164,16 +191,17 @@ impl Plugin for SecurityPlugin {
     /// (`panel.rs`), which starts nothing.
     fn handle(&mut self, method: &str, params: &Value, out: &mut Outbox) -> Result<Value, RpcError> {
         let before = self.activity();
+        let deadline = Instant::now() + CALL_LIMIT;
         let answer = match method {
-            "findings" => self.with_cx(|cx| tab::findings(cx, params)),
+            "findings" => self.with_cx(deadline, |cx| tab::findings(cx, params)),
             "runAll" => {
                 let mut params = if params.is_object() { params.clone() } else { json!({}) };
                 params["all"] = json!(true);
-                self.with_cx(|cx| tab::findings(cx, &params))
+                self.with_cx(deadline, |cx| tab::findings(cx, &params))
             }
-            "scans" => self.with_cx(tab::scans),
-            "summary" => self.with_cx(panel::summary),
-            "stop" => self.run_tool("stop", params),
+            "scans" => self.with_cx(deadline, tab::scans),
+            "summary" => self.with_cx(deadline, panel::summary),
+            "stop" => self.run_tool("stop", params, CALL_LIMIT),
             "allow" => self.as_person(params, true),
             "revoke" => self.as_person(params, false),
             _ => return Err(RpcError::no_method(method)),

@@ -24,6 +24,8 @@ async-trait.workspace = true
 futures-util.workspace = true
 # A workspace avatar image arrives as base64 and is checked (decoded, magic bytes). Pure.
 base64.workspace = true
+# The prepared-conversation template renderer (`prepared_template`). Pure, no IO.
+minijinja.workspace = true
 # A plugin setting's `pattern` and the hash of an approved value. Pure, no IO.
 regex.workspace = true
 serde.workspace = true

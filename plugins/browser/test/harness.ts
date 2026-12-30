@@ -3,6 +3,7 @@
 
 import { afterEach, beforeEach, expect, vi } from "vitest";
 import { FakeShell, type Handler, type Node } from "./fakeShell.ts";
+import "./loadTab.ts";
 
 export interface WireTab {
   id: string;

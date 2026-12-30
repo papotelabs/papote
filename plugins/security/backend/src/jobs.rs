@@ -34,6 +34,7 @@ mod steps;
 
 pub use kept::{COLLECT_MAX, Kept, KeptState, group_notes};
 pub use run::{cannot_start, docker_failure, first_line};
+pub use state::unread_note;
 pub use steps::TRIVY_CONFIG_FILE;
 
 use kept::{Gathered, JobFile, result_of};

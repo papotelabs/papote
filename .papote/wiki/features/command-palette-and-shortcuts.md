@@ -1,6 +1,6 @@
 # Command palette and shortcuts
 
-The palette is the header search, one box opened with Ctrl+K (Cmd+K on a Mac) or the top bar's **Search** button (its tooltip names the key), that finds and runs commands of Papote and of the workspace's plugins, and opens workspaces, conversations, plugins' results and Settings pages. Shortcuts are the keys those commands run on, which the person can change. Part of [[Features]].
+The palette is the header search, one box opened with Ctrl+K (Cmd+K on a Mac) or the top bar's search field ("Search or run a command" and the key, centred from regular width; a search icon under it), that finds and runs commands of Papote and of the workspace's plugins, and opens workspaces, conversations, plugins' results and Settings pages. Shortcuts are the keys those commands run on, which the person can change. Part of [[Features]].
 
 ## Kinds and keys
 

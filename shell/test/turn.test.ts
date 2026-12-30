@@ -14,8 +14,8 @@ const text = (t: string): Block => ({ type: "text", text: t });
 const call = (id: string): Block => ({ type: "toolCall", id, name: "files.read", input: {} });
 const thinking: Block = { type: "thinking", text: "hmm" };
 const none = () => false;
-const live = (turn: TurnMessage[], o: Partial<{ working: boolean; failed: boolean; hasResult: (c: string) => boolean; startedAt: number }> = {}) =>
-  liveTurn(turn, { working: o.working ?? true, failed: o.failed ?? false, hasResult: o.hasResult ?? none, startedAt: o.startedAt ?? null });
+const live = (turn: TurnMessage[], o: Partial<{ working: boolean; failed: boolean; hasResult: (c: string) => boolean; startedAt: number; heads: Set<string>; completed: boolean }> = {}) =>
+  liveTurn(turn, { working: o.working ?? true, failed: o.failed ?? false, hasResult: o.hasResult ?? none, startedAt: o.startedAt ?? null, completed: o.completed ?? false, ...(o.heads ? { heads: o.heads } : {}) });
 
 describe("turns", () => {
   const history = [
@@ -98,6 +98,23 @@ describe("the live turn", () => {
     expect(live([user, reply], { failed: true, working: false })).toEqual({ kind: "error", turn: "t", head: "a" });
     expect(live([user, msg("a", "t", "assistant", "interrupted")])).toEqual({ kind: "error", turn: "t", head: "a" });
     expect(live([user], { failed: true })).toEqual({ kind: "error", turn: "t", head: null });
+  });
+
+  it("marks no error on a turn that went on after its failure and completed", () => {
+    const turn = [user, msg("a", "t", "assistant", "interrupted"), msg("b", "t", "assistant")];
+    expect(live(turn, { failed: true, working: false }).kind).toBe("error");
+    expect(live(turn, { failed: true, working: false, completed: true })).toBe(IDLE);
+  });
+
+  it("writes and fails on the latest name line after a handoff, beside the agent writing now", () => {
+    const first = msg("a1", "t", "assistant", "complete", [call("c1")]);
+    const second = msg("a2", "t", "assistant", "streaming", [text("Here")]);
+    const turn = [user, first, msg("r", "t", "tool"), second];
+    const handed = new Set(["a1", "a2"]);
+    expect(live(turn, { hasResult: () => true, heads: handed })).toEqual({ kind: "writing", turn: "t", head: "a2" });
+    expect(live(turn, { failed: true, heads: handed })).toEqual({ kind: "error", turn: "t", head: "a2" });
+    // One author all along: the turn's one name line keeps the mark.
+    expect(live(turn, { hasResult: () => true, heads: new Set(["a1"]) })).toEqual({ kind: "writing", turn: "t", head: "a1" });
   });
 });
 

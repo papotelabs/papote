@@ -229,6 +229,7 @@ impl Engine {
                 created_at: self.ports.clock.now(),
                 blocks: Vec::new(),
                 prompt_sources: None,
+                agent: None,
             },
         };
         let missing: Vec<_> = saved[a]

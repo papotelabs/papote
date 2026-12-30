@@ -27,16 +27,6 @@ pub enum Kind {
 }
 
 impl Kind {
-    pub fn of(method: &str) -> Option<Kind> {
-        match method {
-            "engineStart" => Some(Kind::EngineStart),
-            "engineStop" => Some(Kind::EngineStop),
-            "start" => Some(Kind::Start),
-            "stop" => Some(Kind::Stop),
-            _ => None,
-        }
-    }
-
     fn is_engine(self) -> bool {
         matches!(self, Kind::EngineStart | Kind::EngineStop)
     }
@@ -70,6 +60,8 @@ pub struct Action {
     pub ended_at: Option<u64>,
     /// What to tell the person: what it does while it runs, how it ended after.
     pub message: Option<String>,
+    /// Its failure was told in the bell, whose toast the person saw: the tab does not tell it again.
+    pub noticed: bool,
     #[serde(skip)]
     handle: Option<u64>,
     #[serde(skip)]
@@ -156,6 +148,11 @@ impl Actions {
         self.list().iter().any(|action| action.state == State::Running)
     }
 
+    /// The last action of `kind`'s slot (the engine's, or the containers').
+    pub fn last_mut(&mut self, kind: Kind) -> Option<&mut Action> {
+        if kind.is_engine() { self.engine.as_mut() } else { self.containers.as_mut() }
+    }
+
     /// Starts `kind` (of the containers `ids`, already checked to be the workspace's) in the
     /// background. An engine action while one runs answers that one; a containers action while
     /// one runs is refused.
@@ -173,8 +170,18 @@ impl Actions {
             Kind::Start | Kind::Stop => (std::iter::once(kind.verb().to_owned()).chain(ids.iter().cloned()).collect(), CONTAINERS_TIMEOUT_MS),
         };
         let run = Run { program: program.to_owned(), args, cwd: WORKSPACE.to_owned(), timeout_ms };
-        let mut action =
-            Action { kind, ids, state: State::Running, started_at: now(), ended_at: None, message: None, handle: None, run: Some(run.clone()), retried: false };
+        let mut action = Action {
+            kind,
+            ids,
+            state: State::Running,
+            started_at: now(),
+            ended_at: None,
+            message: None,
+            noticed: false,
+            handle: None,
+            run: Some(run.clone()),
+            retried: false,
+        };
         match host.spawn(&run) {
             Ok(handle) => {
                 action.handle = Some(handle);

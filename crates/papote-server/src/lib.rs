@@ -27,6 +27,7 @@ pub mod boot_out;
 pub mod builtin_source;
 pub mod catalogue;
 pub(crate) mod catalogue_mirrors;
+mod claude_reading;
 mod claude_status;
 mod command_methods;
 pub mod commands;
@@ -63,6 +64,7 @@ mod install_methods;
 mod install_pending;
 mod install_rpc;
 pub mod installed_methods;
+mod joined_task;
 mod keys_methods;
 mod late_app;
 mod learn_methods;
@@ -387,6 +389,8 @@ pub fn app(
     .with_run_desk(run_desk)
     .with_settings(settings.clone())
     .with_activity_sink(grant_sink)
+    // `papote.read_activity` reads the stored log, flushed first.
+    .with_activity_reader(activity_writer.clone())
     .with_notifications(bell.clone())
     .with_secret_source(secrets.clone())
     // The security settings tools list the secrets' names and remove a value as

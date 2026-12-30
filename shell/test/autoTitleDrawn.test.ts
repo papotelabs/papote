@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Settings › General › Auto title, drawn: a failed read and its Try again; the switch and the
+// Settings › General › Auto title, drawn: a failed read and its Retry; the switch and the
 // model select as saved; the select off with the switch; a change sent at once, its own field
 // alone; a refused model said under the rows, the select back on what is saved; a saved model no
 // provider offers kept in the list.
@@ -94,7 +94,7 @@ async function mount(saved: GeneralSettingsView = DEFAULTS, options: ChoiceOptio
 
 describe("Auto title", () => {
   // First: the settings were never read, so a failed read is all there is to show.
-  it("says a failed read and reads again from Try again", async () => {
+  it("says a failed read and reads again from Retry", async () => {
     handlers.set("general.get", () => { throw new Error("the server is away"); });
     const host = document.createElement("div");
     document.body.append(host);

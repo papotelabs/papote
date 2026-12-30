@@ -7,6 +7,7 @@ import type { InstalledChange } from "@bindings/InstalledChange";
 import type { LinkChangedParams } from "@bindings/LinkChangedParams";
 import type { NoticeParams } from "@bindings/NoticeParams";
 import type { NotificationParams } from "@bindings/NotificationParams";
+import type { NotificationsDismissedParams } from "@bindings/NotificationsDismissedParams";
 import type { NotificationsReadParams } from "@bindings/NotificationsReadParams";
 import type { NotificationsSettledParams } from "@bindings/NotificationsSettledParams";
 import type { PatchNotice } from "@bindings/PatchNotice";
@@ -19,7 +20,7 @@ import { experimentalFlagsOf } from "./experimentalWire";
 import { generalChangedOf, type GeneralIncoming } from "./generalWire";
 import { nativeParse } from "./bootNative";
 import { isRecord, membersOf } from "./json";
-import { linkChangedOf, missingProgramOf, notificationOf, notificationsReadOf, notificationsSettledOf, refusalOf } from "./notificationWire";
+import { linkChangedOf, missingProgramOf, notificationOf, notificationsDismissedOf, notificationsReadOf, notificationsSettledOf, refusalOf } from "./notificationWire";
 import { turnEndedOf, type PluginAsksIncoming } from "./pluginAsksWire";
 import { isPatchNotice } from "./patch";
 import { ptyIncomingOf, type PtyIncoming } from "./ptyWire";
@@ -51,6 +52,8 @@ export type Incoming =
   | { kind: "notification"; notification: NotificationParams }
   /** Entries that became read in any window (`notifications.read`). */
   | { kind: "notifications-read"; read: NotificationsReadParams }
+  /** Entries removed in any window (`notifications.dismissed`). */
+  | { kind: "notifications-dismissed"; dismissed: NotificationsDismissedParams }
   /** Needs-you entries whose card settled, in any window (`notifications.settled`). */
   | { kind: "notifications-settled"; settled: NotificationsSettledParams }
   /** A progress report of a `plugin.call` this connection made with `progress: true` (`plugin.callProgress`), before its answer. */
@@ -166,6 +169,7 @@ const NOTIFICATIONS: ReadonlyMap<string, (params: unknown) => Incoming | null> =
   ["notice", reading(noticeOf, (notice) => ({ kind: "notice", notice }))],
   ["notification", reading(notificationOf, (notification) => ({ kind: "notification", notification }))],
   ["notifications.read", reading(notificationsReadOf, (read) => ({ kind: "notifications-read", read }))],
+  ["notifications.dismissed", reading(notificationsDismissedOf, (dismissed) => ({ kind: "notifications-dismissed", dismissed }))],
   ["notifications.settled", reading(notificationsSettledOf, (settled) => ({ kind: "notifications-settled", settled }))],
   ["turn.ended", reading(turnEndedOf, (ended) => ({ kind: "turn-ended", ended }))],
 ]);

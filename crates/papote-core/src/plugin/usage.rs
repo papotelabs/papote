@@ -105,7 +105,8 @@ pub fn tally<'a>(entries: impl IntoIterator<Item = &'a ActivityEntry>) -> Vec<Pl
     for e in entries {
         let a = &e.activity;
         // A change of the grant is not a use: it counts nowhere, and gives its plugin no row.
-        if a.interface == ActivityInterface::Grant {
+        // Nor is the core's record of what agents, the person and plugins' events did.
+        if a.interface == ActivityInterface::Grant || a.interface.is_core_record() {
             continue;
         }
         let usage = out
@@ -132,6 +133,11 @@ pub fn tally<'a>(entries: impl IntoIterator<Item = &'a ActivityEntry>) -> Vec<Pl
                 ActivityInterface::Automation => {}
                 // A request to a model has its cost in the entry itself: no plugin total.
                 ActivityInterface::Model => {}
+                // Skipped above.
+                ActivityInterface::Tool
+                | ActivityInterface::Request
+                | ActivityInterface::User
+                | ActivityInterface::Event => {}
                 ActivityInterface::Http | ActivityInterface::Sockets => {
                     usage.network.add(a.count, a.bytes)
                 }

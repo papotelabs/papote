@@ -4,9 +4,10 @@
 // does not take the selection and the focus; and what the caller's callbacks read is not followed
 // by the list's effects.
 
-import { createComponent, createSignal } from "solid-js";
+import { createComponent, createSignal, type ComponentProps } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { contextMenu } from "../src/ui/lib/contextMenu";
 import { VirtualList, type RowInfo } from "../src/ui/lib/VirtualList";
 
 beforeAll(() => {
@@ -18,7 +19,7 @@ afterEach(() => { dispose?.(); dispose = undefined; document.body.innerHTML = ""
 const COUNT = 10;
 const info = (index: number): RowInfo => ({ key: `k${String(index)}`, label: `row ${String(index)}`, depth: 0, expanded: null, dim: false, icon: undefined });
 
-function mount(onRange: (from: number, to: number) => void = () => undefined) {
+function mount(onRange: (from: number, to: number) => void = () => undefined, extra: Partial<ComponentProps<typeof VirtualList>> = {}) {
   const [held, setHeld] = createSignal<readonly number[]>([0, 1, 2]);
   const selected: string[][] = [];
   const focused: string[] = [];
@@ -40,6 +41,7 @@ function mount(onRange: (from: number, to: number) => void = () => undefined) {
     onToggle: () => undefined,
     onMenu: () => undefined,
     onTypeaheadMiss: () => undefined,
+    ...extra,
   }), host);
   const list = host.querySelector<HTMLElement>("[role=listbox]");
   if (!list) throw new Error("no list");
@@ -98,6 +100,33 @@ describe("its rows", () => {
     const sizer = host.querySelector<HTMLElement>('[data-index="0"]')?.parentElement;
     expect(sizer?.parentElement).toBe(list);
     expect(sizer?.classList.contains("relative")).toBe(true);
+  });
+});
+
+describe("a right-click", () => {
+  const rightClick = (el: Element | null) => {
+    const e = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    el?.dispatchEvent(e);
+    return e;
+  };
+
+  it("in a row's element that declares its own menu is left to that menu, by the row and by the list", () => {
+    const menus: (string | null)[] = [];
+    const { host, list } = mount(undefined, {
+      content: (index) => {
+        const own = document.createElement("span");
+        own.dataset.own = String(index);
+        contextMenu(own, () => []);
+        return own;
+      },
+      onMenu: (row) => { menus.push(row?.key ?? null); },
+    });
+    expect(rightClick(host.querySelector('[data-own="1"]')).defaultPrevented).toBe(false);
+    expect(menus).toEqual([]);
+    // The row elsewhere, and the list off the rows, still open theirs.
+    expect(rightClick(host.querySelector('[data-index="1"]')).defaultPrevented).toBe(true);
+    expect(rightClick(list).defaultPrevented).toBe(true);
+    expect(menus).toEqual(["k1", null]);
   });
 });
 
