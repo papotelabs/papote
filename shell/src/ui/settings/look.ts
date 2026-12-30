@@ -47,9 +47,11 @@ export const LAYOUT_SIDE = cx(
 /**
  * The search, then the categories with the open one's sub-pages under it. It scrolls on its own,
  * no taller than the page's visible area (the window less the bar and the status bar), with room
- * for the entries' focus ring. At compact width it is a column of rows above the page.
+ * for the entries' focus ring. At compact width it is a column of rows above the page, scrolled
+ * away with it: `--toast-nav` tells the toasts to keep clear of it no more (toastAnchor.ts).
  */
 export const SIDENAV = cx(
+  "@max-regular/page:[--toast-nav:none]",
   "sticky inset-bs-4 -m-1 flex max-block-[calc(100dvh-6.5rem)] flex-col gap-[2px] overflow-y-auto p-1",
   "@max-regular/page:static @max-regular/page:m-0 @max-regular/page:max-block-none @max-regular/page:gap-2 @max-regular/page:overflow-visible @max-regular/page:p-0",
 );

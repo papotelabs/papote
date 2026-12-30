@@ -34,10 +34,11 @@ import { DOCK, DOCK_HEAD } from "../dock/look";
 
 /**
  * The rail of a tab's panes: a column beside the page; a row above it while the page is narrow
- * (its own width, container `page`), without the pressed mark and tips.
+ * (its own width, container `page`), without the pressed mark and tips. `--toast-nav` tells the
+ * toasts so (toastAnchor.ts).
  */
 const PANE_RAIL = cx(
-  "inline-[3rem] flex-none",
+  "inline-[3rem] flex-none @max-regular:[--toast-nav:above]",
   "@max-regular:inline-auto @max-regular:flex-row @max-regular:overflow-x-auto @max-regular:border-e-0 @max-regular:border-be",
   "@max-regular:border-border @max-regular:px-2 @max-regular:py-1",
   "@max-regular:[&_.ui-rail-item[aria-pressed=true]]:before:hidden @max-regular:[&_.ui-rail-item_.ui-rail-tip]:hidden",

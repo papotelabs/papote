@@ -226,7 +226,8 @@ export interface View {
    */
   suggest(node: ElementNode<"ui-text-field">, seq: number, items: readonly SuggestItem[]): void;
   /**
-   * Shows a toast in the window's corner the person chose for toasts; answers its id. With `action`, the shell shows
+   * Shows a toast in the window's corner the person chose for toasts (on a phone always at the
+   * bottom, full width); answers its id. With `action`, the shell shows
    * one button and `action.run` runs when the person presses it (once; not after the toast is
    * gone). Giving the `id` of a toast still shown replaces it.
    */

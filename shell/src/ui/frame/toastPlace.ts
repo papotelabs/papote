@@ -45,11 +45,11 @@ export interface PlaceInput {
   side: Side;
   /** The shown pane's head; null: no pane is shown. */
   head: Edges | null;
-  /** The bars above the page that are shown. */
+  /** The bars above the page that are shown, a tab's pane rail laid as a row included. */
   bars: readonly Edges[];
   /** The pane bar, when shown. */
   rail: Edges | null;
-  /** The navigation columns standing on the page's edges. */
+  /** The navigation columns standing on the page's edges, however short; none laid as a row. */
   navs: readonly Edges[];
   /** The window's width. */
   width: number;
@@ -75,8 +75,7 @@ export function placeOf(o: PlaceInput): ToastPlace | null {
   const here = (b: Edges | null): b is Edges => b !== null && sideOfBox(b, o.width) === o.side;
   const head = here(o.head) ? o.head : null;
   const rail = here(o.rail) ? reach(o.rail, o.side, o.width) : 0;
-  // A navigation laid as a row above the page (a narrow page's) stands on no side.
-  const navs = o.navs.filter((n) => here(n) && n.bottom - n.top > n.right - n.left).map((n) => reach(n, o.side, o.width));
+  const navs = o.navs.filter(here).map((n) => reach(n, o.side, o.width));
   if (head !== null) {
     const outer = o.side === "left" ? head.left : o.width - head.right;
     const x = Math.max(outer, rail) + END_GAP;

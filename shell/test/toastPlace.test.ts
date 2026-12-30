@@ -47,8 +47,10 @@ describe("the other side", () => {
     expect(at({ side: "left", bars: BARS, navs: [nav], head: HEAD, rail: RAIL })).toEqual({ top: 78, x: 252, room: 600 });
     // The panel collapsed: only the pane bar stands across.
     expect(at({ side: "left", bars: BARS, navs: [nav], rail: RAIL })).toEqual({ top: 78, x: 252, room: 964 });
-    // A navigation on the other edge, or laid as a row above a narrow page, is none of its side's.
-    expect(at({ side: "left", bars: BARS, navs: [box(1000, 90, 200, 600), box(0, 70, 800, 60)] })).toEqual({ top: 78, x: 12, room: 1256 });
+    // A column shorter than it is wide (Settings' list, a search finding nothing) is kept clear of too.
+    expect(at({ side: "left", bars: BARS, navs: [box(16, 90, 224, 130)] })?.x).toBe(252);
+    // A navigation on the other edge is none of its side's.
+    expect(at({ side: "left", bars: BARS, navs: [box(1000, 90, 200, 600)] })).toEqual({ top: 78, x: 12, room: 1256 });
     // Right to left, Settings' list stands on the right: a right corner keeps clear of it.
     expect(at({ bars: BARS, navs: [box(1040, 90, 224, 600)] })?.x).toBe(252);
   });

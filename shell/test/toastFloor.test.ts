@@ -134,6 +134,14 @@ describe("the toast stack's place from regular width", () => {
     rect(list, () => box(16, 70, 224, 600));
     const disposeList = createRoot((d) => { toastsBeside(list); return d; });
     await vi.waitFor(() => { expect(vars()[1]).toBe("252px"); });
+    // Laid as a row above a narrow page (its look says so): one that stays counts as a bar, one that scrolls away not at all.
+    rect(list, () => box(0, 70, 600, 48));
+    list.style.setProperty("--toast-nav", "above");
+    window.dispatchEvent(new Event("resize"));
+    expect(vars().slice(0, 2)).toEqual(["126px", "12px"]);
+    list.style.setProperty("--toast-nav", "none");
+    window.dispatchEvent(new Event("resize"));
+    expect(vars().slice(0, 2)).toEqual(["78px", "12px"]);
     // Back to the right: the head's place again, nothing kept from the left.
     updatePrefs((p) => { p.toastPosition = "top-right"; });
     expect(vars()).toEqual(["148px", "64px", "392px"]);

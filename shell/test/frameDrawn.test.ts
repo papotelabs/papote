@@ -175,7 +175,14 @@ describe("the toast stack", () => {
     const close = host.querySelector<HTMLElement>(`[data-toast="${String(first)}"] button`);
     close?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
     expect(order()).toEqual([first, second]);
-    // Another corner moves the stack at once: at the top the newest is first.
+    // Another corner moves the stack at once: at the top the newest is first. The focus stays on its control.
+    const kept = [first, second].map((id) => host.querySelector<HTMLElement>(`[data-toast="${String(id)}"] button`));
+    for (const [i, position] of (["top-right", "bottom-right", "top-right", "bottom-right"] as const).entries()) {
+      const control = kept[i < 2 ? 0 : 1];
+      control?.focus();
+      updatePrefs((p) => { p.toastPosition = position; });
+      expect(document.activeElement).toBe(control);
+    }
     updatePrefs((p) => { p.toastPosition = "top-right"; });
     expect([stack?.dataset.side, stack?.dataset.edge]).toEqual(["right", "top"]);
     expect(order()).toEqual([second, first]);

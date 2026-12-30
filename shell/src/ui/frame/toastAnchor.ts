@@ -4,7 +4,8 @@
 // new-conversation form, Activity, a plugin's pane), 12 px inside that pane's outer edge and never
 // past the pane bar, no wider than the pane leaves room for; with no pane shown (the panel
 // collapsed, Settings), under the top bar and any strip below it, clear of the pane bar. The other
-// side: under the bars, clear of the navigation on that edge (Settings' list, a tab's pane rail).
+// side: under the bars, clear of the navigation on that edge (Settings' list, a tab's pane rail; a
+// rail laid as a row above a narrow page counts as a bar).
 //
 // Each pane head (`anchorToasts`), each bar above the page (`toastsBelow`: the top bar, the
 // connection and safe-mode strips) and each navigation column (`toastsBeside`) is registered by
@@ -35,7 +36,16 @@ function edgesOf(el: Element | null): Edges | null {
   return r.width > 0 && r.height > 0 ? r : null;
 }
 
-const drawn = (set: Set<HTMLElement>): Edges[] => [...set].map(edgesOf).filter((b): b is Edges => b !== null);
+const drawn = (els: Iterable<HTMLElement>): Edges[] => [...els].map(edgesOf).filter((b): b is Edges => b !== null);
+
+/**
+ * How a navigation is laid, as its own look says with `--toast-nav` at the width that changes it
+ * (its shape does not tell: a search leaves Settings' column shorter than it is wide): `beside` the
+ * page, a column, when unset; `above` it, a row that stays; `none`, a row that scrolls away.
+ */
+function navsLaid(lay: "beside" | "above"): Edges[] {
+  return drawn([...navs].filter((el) => (getComputedStyle(el).getPropertyValue("--toast-nav").trim() || "beside") === lay));
+}
 
 /** The head of the right pane shown: one in a pane of the frame's grid (never a page's own head), drawn, the panel open. */
 function shownHead(): Edges | null {
@@ -66,9 +76,9 @@ export function applyToastPlace(): void {
   const place = placeOf({
     side: sideOf(notificationPrefs.toastPosition),
     head: shownHead(),
-    bars: drawn(bars),
+    bars: [...drawn(bars), ...navsLaid("above")],
     rail: edgesOf(document.querySelector('[data-frame-shell] > [data-rail="right"]')),
-    navs: drawn(navs),
+    navs: navsLaid("beside"),
     width: document.documentElement.clientWidth || window.innerWidth,
   });
   const style = stack.style;

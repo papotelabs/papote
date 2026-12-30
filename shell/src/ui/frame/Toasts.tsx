@@ -17,7 +17,7 @@
 // that is no refusal) offers Investigate; a plain message does not. A refusal notice raises no
 // toast at all (notificationRules.ts, quietNotice): the bell and Activity keep it.
 
-import { For, Match, Show, Switch, createEffect, on, onCleanup } from "solid-js";
+import { For, Match, Show, Switch, createComputed, createEffect, on, onCleanup } from "solid-js";
 import { externalTitle } from "../../state/external";
 import { cutText } from "../../state/notificationRules";
 import { hostOf } from "../../state/storePage";
@@ -208,9 +208,20 @@ export function Toasts() {
   const newestFirst = () => [...toasts.list].reverse();
   /** In the page's order, top first: the newest first at a top corner, last at the bottom. */
   const shown = () => (fromBottom() ? toasts.list : newestFirst());
-  const justMoved = createSettleGuard(() => newestFirst().map((t) => t.id));
+  const justMoved = createSettleGuard(() => newestFirst().map((t) => t.id), () => (layout() === "regular" ? position() : "phone"));
   const stack = (el: HTMLElement) => {
     placeToasts(el);
+    // Turning the order over (another window's choice of corner) moves the nodes, and a moved node
+    // loses the focus: noted before the page changes, given back after.
+    let focused: HTMLElement | null = null;
+    createComputed(on(fromBottom, () => {
+      const active = document.activeElement;
+      focused = active instanceof HTMLElement && el.contains(active) ? active : null;
+    }, { defer: true }));
+    createEffect(on(fromBottom, () => {
+      if (focused?.isConnected === true && document.activeElement !== focused) focused.focus({ preventScroll: true });
+      focused = null;
+    }, { defer: true }));
     // At the bottom the newest is last: a stack taller than its room scrolls to show it as it comes.
     createEffect(on(() => [fromBottom(), toasts.list.at(-1)?.id] as const, ([bottom]) => {
       if (bottom) el.scrollTop = el.scrollHeight;

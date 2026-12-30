@@ -262,7 +262,8 @@ export function announce(text: string, options?: AnnounceOptions): void {
 }
 
 /**
- * Shows a toast in the window's corner the person chose for toasts, with at most one action (`{ label: "Undo", run }`);
+ * Shows a toast in the window's corner the person chose for toasts (on a phone always at the
+ * bottom, full width), with at most one action (`{ label: "Undo", run }`);
  * answers its id, which a later `toast` may pass to replace it.
  */
 export function toast(text: string, options?: ToastOptions): string {
