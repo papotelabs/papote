@@ -1,6 +1,6 @@
 # Git plugin redesign
 
-*Decisions as of 2026-12-21 (four mockup rounds). Mockups are in the Mockups tab, folder `git-redesign`; the Review ones are HTML. Code read: `plugins/git/shared/compare.ts`, `shared/worktrees.ts`, `views/compare.ts`, `views/review.ts`, `views/changeTree.ts`, `backend/src/compare.rs`, `backend/src/review.rs`, `backend/src/viewed.rs`.*
+*Decisions as of 2026-12-21 (four mockup rounds), the Review's revised 2026-12-30. Mockups are in the Mockups tab, folder `git-redesign`; the Review ones are HTML. Code read: `plugins/git/shared/compare.ts`, `shared/worktrees.ts`, `views/compare.ts`, `views/review.ts`, `views/changeTree.ts`, `backend/src/compare.rs`, `backend/src/review.rs`, `backend/src/viewed.rs`.*
 
 ## Problem and users
 
@@ -14,21 +14,45 @@ The Review tool is for **manual review**: the person reads the diff and marks fi
 
 - **Manual only.** No risk grouping, no heuristics, no comments.
 - **The file list is a file tree, not a list of checkboxes** (rationale below).
-- **One file's diff at a time** in the right pane, with Previous / Next and `n` for the next unviewed file. The stacked, GitHub-style list was drawn and dropped: the person found it confusing.
+- **The file tree is in the Review pane, beside the tab; the tab shows one file's diff at a time** (decided 2026-12-30). The stacked, GitHub-style list was drawn and dropped: the person found it confusing.
+- **Long lines wrap in every file** (decided 2026-12-30).
+- **Ask opens a conversation each time**, with the question prepared and not sent, so there are no collected notes (decided 2026-12-30).
+- **Built in steps** (decided 2026-12-30): step 1 is the pane and the tab below; steps 2 and 3 are under Still to do.
 - **Conversations are a third kind of item in the base and compare selectors**, next to branches and worktrees. Picking one fills both sides: its worktree branch against the branch it started from. No mode switch.
-- **Remembered for the whole plugin:** Unified / Split, Hide whitespace, and the file list's options (tree or flat, sort, where viewed files go).
+- **Remembered for the whole plugin:** Unified / Split, Hide whitespace, and the file list's options (tree or flat, sort, where viewed files go). The diff's two are kept apart from the list's options.
 - **Folded files** follow a rule list editable in the Git plugin's settings.
 
 ### The screen
 
-1. **Header, the compare picker**: `base ← compare`. Each side lists conversations, worktrees (with their conversation's title), branches, and **Uncommitted changes** (the main checkout's or a worktree's), filtered by kind. Conversations come first and say "fills both sides"; one with no worktree is greyed ("no changes of its own"); a branch checked out by a conversation's worktree is listed under the conversation only. After a conversation is picked, a "Conversation: …" chip and an **Include uncommitted changes** switch appear; changing either side afterwards makes the pair plain branches again.
-2. **Summary bar**: "12 files changed +406 −63", a "3 / 12 viewed" progress bar, **Unified | Split**, **Hide whitespace**.
-3. **Left, the file tree** (below).
-4. **Right, the current file's diff**: a header with the path, the +/− counts, **Viewed**, **Open in editor**, Previous / Next; hunk headers and **Expand context** rows. A file edited after it was viewed comes back unviewed with **Changed since viewed**.
-5. **Folded files** (lockfiles, generated files, renames with no edits, files over the size limit) open with **Load diff** and a note that the rules come from Settings. They count in the totals and can be marked viewed.
-6. **All viewed**: the end state, with the way on to the pull request or to ending the worktree.
+**Built 2026-12-30 (step 1)**, in [review.ts](file:plugins/git/views/review.ts) and [reviewRail.ts](file:plugins/git/views/reviewRail.ts) (the pane), [reviewDiff.ts](file:plugins/git/views/reviewDiff.ts), [reviewColumn.ts](file:plugins/git/views/reviewColumn.ts) and [reviewFile.ts](file:plugins/git/views/reviewFile.ts) (the tab).
 
-Keys: `j`/`k` or arrows move in the tree, Enter opens, `v` marks viewed, `n` jumps to the next unviewed file, `/` focuses the filter.
+**The Review pane.** Before a review is open, the compare picker: `base ← compare`. Each side lists conversations, worktrees (with their conversation's title), branches, and **Uncommitted changes** (the main checkout's or a worktree's), filtered by kind. Conversations come first and say "fills both sides"; one with no worktree is greyed ("no changes of its own"). Once a review is open the pane shows, top to bottom:
+
+1. **Review something else**, which opens the picker again with **Back to the review**.
+2. The source's title and `base ← compare`, Refresh, and **Include uncommitted changes** for a conversation's pair.
+3. The progress: "6 of 14 files viewed" with its bar, the total +/−, the files edited since viewed.
+4. The filter ("Filter by path"), the chips All, Unviewed, Edited, the list's options, and the tree.
+
+A read of the same review that fails keeps the list read before, its scroll and its folders, with "Not refreshed: this list is from the last read." and **Retry**. A folder Git cannot read says what it is in the pickers' place.
+
+**The tab** holds the file alone:
+
+1. A header: the file's letter and path, **Viewed**, Unified | Split, **Show the list of files** (opens the pane again), and ⋯ with Hide whitespace, Open in editor and Refresh.
+2. A line: ‹ "File 9 of 14" ›, the file's +/−, the two sides, and "Change 2 of 2" with ↑ ↓. A diff opens on its first change.
+3. The diff, filling the height, with no box.
+4. A bar at the bottom, also in place of a diff (a binary file, a submodule, a diff too large, no change, a failure): "8 files left to view", **Skip** while there is a file to skip to, and **Viewed, next: …**, which marks the file and shows the next one not viewed; after the last file, the end message.
+
+A mark is only ever of a diff that was shown: while the diff is read, **Viewed** and `v` do nothing, and a mark refused because the file changed since it was shown reads the review again, the file staying not viewed. A path the review lacks says "… is not in this review." and offers **Open the first file not viewed**. Folded files (lockfiles, generated files, renames with no edits, files over the size limit) open with **Load diff** and count in the totals.
+
+The tab walks the files in the pane's filter and order while the pane answers, all the files when it is closed. At compact width the pane stands above the file.
+
+Keys, over the pane and the tab (scope `git.review`, never while typing, listed in the command palette): `v` viewed and next, `n` skip to the next file not viewed, `j` next file, `k` previous file, `/` the filter. In the tree itself, `j`/`k` and the arrows move its cursor and Enter opens ([reviewKeys.ts](file:plugins/git/views/reviewKeys.ts)).
+
+### Still to do
+
+- Step 2: the new list for choosing what to review, in place of the compare picker.
+- Step 3: Ask on each change, and the end screen with the way on to the pull request or to ending the worktree.
+- Two windows on the same review share the list order and Refresh, until the shell gives a view a window id.
 
 ### Design rationale: the file list
 
@@ -41,16 +65,14 @@ Keys: `j`/`k` or arrows move in the tree, Enter opens, `v` marks viewed, `n` jum
 - *File tree like Files' Explorer and the Git tab.* Chosen: rows, icons, letters and compact folders the person already knows.
 - *A "Viewed" button in each row.* Dropped: the checkbox under another name.
 
-**Rows.** Compacted folders (`backend/src`), type icons, a status letter, +/− counts in two right-aligned columns. Viewed is shown by the row, not by a control:
+**Rows.** Compacted folders (`backend/src`), type icons, and the status letter at the row's end, so the name gets the room; its tooltip names the status, the whole path and a renamed file's old one, which the row's menu also starts with. The +/− counts show in a wider pane only. Viewed is shown by the row, not by a control:
 
-- Unviewed: bold name, like unread mail.
-- Viewed: dimmed name and a quiet ✓.
+- Viewed: the text keeps its contrast, with a green dot named "Viewed" for screen readers.
 - Current: selection highlight.
-- Changed since viewed: an amber "edited" badge, name bold again.
-- Folded: a "folded" badge. Deleted: letter D, name in the danger tone. Renamed: letter R, the old name under the new one.
-- A folder shows its viewed count (2/3) and folds itself once every file in it is viewed.
+- Changed since viewed: an "edited" badge.
+- Folded: a "folded" badge. Deleted: letter D. Renamed: letter R.
 
-Marking happens from the diff's header (**Viewed**), the key `v`, or the row's context menu. Filter chips: All, Unviewed, Edited. Letters and colours follow the Git tab (A green, D red, R blue, M neutral); M is not amber, since amber means "edited since viewed".
+Marking happens from the tab's **Viewed** or **Viewed, next**, the key `v`, or the row's context menu. Filter chips: All, Unviewed, Edited. Letters and colours follow the Git tab (A green, D red, R blue, M neutral); M is not amber, since amber means "edited since viewed".
 
 **List options** (sliders button): Tree or Flat list; Sort by Path, Most changed lines or Status; viewed files kept in place, moved to the end, or hidden; Compact folders; Expand all, Collapse all.
 
@@ -62,17 +84,17 @@ Marking happens from the diff's header (**Viewed**), the key `v`, or the row's c
 | Comparison | `compare.rs` resolves two refs, computes the merge base, lists files with letters and counts, reads one file's two sides. | Reused as is. |
 | Picker items | `branches` and `worktrees` handlers; a worktree row has `slug`, `conversation`, `title`, `branch`, `ahead`, `changed`, `gone`. | One filterable list with kinds, conversations inside it. |
 | A conversation's base | `viewed.rs` keeps a `base` commit hash in the worktree's record. | The `worktrees` answer must say what the conversation started from (name when known, else the hash). |
-| File tree | `review.ts` and `changeTree.ts`: a virtual `ui-tree` of `ui-list-item` rows, compact folders, file icon, letter badge, reviewed and modified badges, typeahead. | Dim/bold instead of an icon button, per-folder counts and self-folding, right-aligned +/− columns, type icons, renamed rows, filter box and chips, options menu, flat list and sort, `j k v n /`, row context menu. |
-| Viewed marks | `review.mark` stores a file's blob id; a listing says `reviewed`, or `modified` when the content moved on. | Drawn as above. |
-| Diff | `FileDiff` has unified and split; `Whitespace` is read by `compare.file` and `review.file`. | One choice for the whole plugin; Previous / Next in the header. |
+| File tree | **Built 2026-12-30**, in the Review pane ([reviewTree.ts](file:plugins/git/views/reviewTree.ts), [reviewTreeModel.ts](file:plugins/git/views/reviewTreeModel.ts)): a virtual `ui-tree`, compact folders, file icons, the letter at the row's end, filter box and chips, options menu, flat list and sort, `j k v n /`, row context menu. | Per-folder counts and self-folding. |
+| Viewed marks | `review.mark` stores a file's blob id; a listing says `reviewed`, or `modified` when the content moved on. A mark is sent only for a diff that was shown. | Drawn as above. |
+| Diff | **Built 2026-12-30**: `FileDiff` ([fileDiff.ts](file:plugins/git/views/fileDiff.ts)) draws the tab's `ui-diff` with `controls: false` and `fill: true`, the tab drawing "Change n of m" from its `current` event; long lines wrap. Unified or Split and Hide whitespace are one choice for the whole plugin. | — |
 | Expand context | None. | Rows between and around hunks, from the file's full text. |
-| Folded files | None. | A rule list in Settings, matched in the backend so the list can say `folded` and why. |
+| Folded files | Open with **Load diff** ([reviewFolded.ts](file:plugins/git/views/reviewFolded.ts)). | A rule list in Settings, matched in the backend so the list can say `folded` and why. |
 | Remembered options | None. | Layout, whitespace and list options as plugin settings. |
 | Opening Review from elsewhere | **Built 2026-12-26**: the address names the comparison (a source's worktree included, in `folder`) and the file shown; the agent's `git.show_changes` card and See diff in a conversation's menu open it, and the pane adopts what the address names ([[Git plugin › Worktrees#See diff]]). | The End-worktree card's **Review the changes first**. |
 
 ### Mockups
 
-The diff pane in these mockups still stacks files; the build shows one file at a time.
+These mockups draw the tree and a stack of files in the tab; the build has the tree in the Review pane and one file at a time in the tab.
 
 - [Files changed](mockup:git-redesign/Review%20-%20Files%20changed) (unified)
 - [Split view](mockup:git-redesign/Review%20-%20Split%20view)
