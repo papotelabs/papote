@@ -49,6 +49,7 @@ mod answer;
 mod capture;
 pub mod check;
 mod desk;
+mod home;
 mod input;
 mod layout;
 pub mod origin;
@@ -62,11 +63,12 @@ mod untrusted;
 pub use access::{AccessRefusal, Revoked, TabAccess};
 pub use check::{CHECK_TIMEOUT_MS, CheckParams, Checked, THUMBNAIL_MAX_SIDE, Thumbnail, check_url};
 pub use desk::{Held, HoldTicket, OriginDesk, OriginHold};
+pub use home::of_workspace;
 pub use origin::{OriginRules, PageAccess, Verdict, is_local_address};
 pub use tabs::{
     AccessGranted, AccessLevel, GrantScope, MAX_TABS, ReleaseParams, Released, RequestAccessParams,
     ShareDuration, ShareParams, TabId, TabInfo, TabList, TabNewParams, TabParams, TabRef, TabShare,
-    UnshareParams, site_of,
+    UnshareParams, nothing_to_duplicate, site_of,
 };
 pub use untrusted::{UNTRUSTED_CLOSE, UNTRUSTED_OPEN, mark_untrusted};
 
@@ -102,6 +104,7 @@ pub use request::{
 use crate::ids::ConversationId;
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
 use ts_rs::TS;
 
 /// The family's version this core speaks. A request whose `"v"` is another is refused.
@@ -268,6 +271,22 @@ pub trait BrowserSource: Send + Sync {
         request: BrowserRequest,
     ) -> Result<BrowserAnswer, BrowserFailure>;
 
+    /// [`BrowserSource::call`] for a workspace whose Browser plugin's `browser` setting is
+    /// `program` (`None`: unset): when this call starts the engine, the engine runs that
+    /// program. The engine is every workspace's but the setting is each one's, so the program
+    /// travels with the call that may start it, never through a value shared by every call.
+    /// By default the program is ignored, for sources that run none.
+    async fn call_for(
+        &self,
+        program: Option<PathBuf>,
+        owner: PageOwner,
+        access: PageAccess,
+        request: BrowserRequest,
+    ) -> Result<BrowserAnswer, BrowserFailure> {
+        let _ = program;
+        self.call(owner, access, request).await
+    }
+
     /// Closes `owner`'s page and forgets what was kept for it: the engine calls it when a
     /// conversation ends or is purged, so its page does not live on until the browser's idle
     /// stop. Nothing when the owner has no page or no browser runs; it never starts one.
@@ -295,6 +314,18 @@ pub trait BrowserSource: Send + Sync {
         Err(BrowserFailure::Failed(
             "this Papote has no browser service".into(),
         ))
+    }
+
+    /// [`BrowserSource::check`] for a workspace whose `browser` setting is `program`, as
+    /// [`BrowserSource::call_for`]. By default the program is ignored.
+    async fn check_for(
+        &self,
+        program: Option<PathBuf>,
+        rules: OriginRules,
+        params: CheckParams,
+    ) -> Result<Checked, BrowserFailure> {
+        let _ = program;
+        self.check(rules, params).await
     }
 }
 

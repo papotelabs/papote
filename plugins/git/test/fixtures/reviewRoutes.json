@@ -50,5 +50,11 @@
     "source": { "kind": "pr", "number": 12 },
     "path": "",
     "route": { "tab": "git", "path": [], "query": { "view": "review", "kind": "pr", "number": "12" }, "pane": "review" }
+  },
+  {
+    "name": "a pull request against a base the person chose",
+    "source": { "kind": "pr", "number": 12, "base": "origin/dev" },
+    "path": "src/a.rs",
+    "route": { "tab": "git", "path": ["src", "a.rs"], "query": { "view": "review", "kind": "pr", "number": "12", "base": "origin/dev" }, "pane": "review" }
   }
 ]

@@ -122,7 +122,7 @@ export function MarketplaceCard(props: {
       <CardHead
         plugin={props.item.id}
         name={props.item.name}
-        publisher={props.item.publisher}
+        publisher={props.item.remote?.signedPublisher ?? props.item.publisher}
         href={pageHref()}
         action="open-store-page"
         logo={props.item.logo}

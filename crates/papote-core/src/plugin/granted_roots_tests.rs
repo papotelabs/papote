@@ -57,6 +57,7 @@ fn grant(read: &[&str], write: &[&str], cache: &[&str]) -> PluginGrant {
         allowed_tools: Default::default(),
         items: Default::default(),
         power: false,
+        place: None,
     }
 }
 

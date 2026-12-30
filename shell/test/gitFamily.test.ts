@@ -4,7 +4,7 @@
 import { Chunk } from "@codemirror/merge";
 import { Text } from "@codemirror/state";
 import { describe, expect, it } from "vitest";
-import { normalizeLine, whitespaceChanges, whitespaceOverride } from "../src/editor/diffWhitespace";
+import { normalizeLine, whitespaceChanges, whitespaceOverride, WORDS_BUDGET_MS } from "../src/editor/diffWhitespace";
 import { contextOf } from "../src/ui/lib/git/Conflict";
 import {
   blameLines,
@@ -181,10 +181,34 @@ describe("ui-diff's whitespace option", () => {
     expect(whitespaceChanges("a b\n", "ab\n", "ignore-all")).toEqual([]);
   });
 
-  it("gives the changes that remain as whole lines of the real texts", () => {
+  it("gives the changes that remain in the real texts' positions, narrowed to what differs inside the lines", () => {
     const changes = whitespaceChanges("a\nb  c\nd\ne\n", "a\nb c\nD\ne\n", "ignore-change");
-    expect(changes.map((c) => [c.fromA, c.toA, c.fromB, c.toB])).toEqual([[7, 9, 6, 8]]);
-    expect(chunksOf("a\nb  c\nd\ne\n", "a\nb c\nD\ne\n", "ignore-change")).toHaveLength(1);
+    expect(changes.map((c) => [c.fromA, c.toA, c.fromB, c.toB])).toEqual([[7, 8, 6, 7]]);
+    // The hunk is still the whole line, as when whitespace counts.
+    expect(chunksOf("a\nb  c\nd\ne\n", "a\nb c\nD\ne\n", "ignore-change")).toEqual([[7, 9, 6, 8]]);
+  });
+
+  it("marks the changed words of a changed line, not the whole line", () => {
+    const a = "keep\nconst total = price * count;\nkeep\n";
+    const b = "keep\nconst total = price * quantity;\nkeep\n";
+    const changes = whitespaceChanges(a, b, "ignore-all");
+    expect(changes.length).toBeGreaterThan(0);
+    for (const c of changes) {
+      expect(c.fromA).toBeGreaterThanOrEqual(a.indexOf("count"));
+      expect(c.toA).toBeLessThanOrEqual(a.indexOf(";"));
+      expect(c.fromB).toBeGreaterThanOrEqual(b.indexOf("quantity"));
+      expect(c.toB).toBeLessThanOrEqual(b.indexOf(";"));
+    }
+    expect(chunksOf(a, b, "ignore-all")).toHaveLength(1);
+  });
+
+  it("leaves the runs as whole lines once marking the words has taken its time", () => {
+    const a = "one\nx\ntwo\ny\n";
+    const b = "ONE\nx\nTWO\ny\n";
+    // A clock that jumps past the budget after the first run.
+    let reads = 0;
+    const clock = () => (reads++ < 2 ? 0 : WORDS_BUDGET_MS + 1);
+    expect(whitespaceChanges(a, b, "ignore-all", clock).map((c) => [c.fromA, c.toA, c.fromB, c.toB])).toEqual([[0, 3, 0, 3], [6, 10, 6, 10]]);
   });
 
   it("finds an inserted and a removed line", () => {

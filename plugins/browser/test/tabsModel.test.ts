@@ -141,10 +141,18 @@ describe("sharing", () => {
     expect(shareParams(tab(), { conversation: "", level: "read", duration: "turn" })).toBeNull();
   });
 
-  it("offers the listed conversations, then those the tabs know", () => {
-    const tabs = [tab({ shares: [{ conversation: "c_s", level: "read", site: "", duration: "turn" }] }), tab({ id: "c_a", agent: "c_a" })];
+  it("offers the listed conversations, then the agent pages the list lacks", () => {
+    const tabs = [tab({ id: "c_s", agent: "c_s" }), tab({ id: "c_a", agent: "c_a" })];
     const out = candidates([{ id: "c_a", title: "Listed" }], tabs, new Map(), (id) => `Agent ${id}`);
     expect(out).toEqual([{ id: "c_a", title: "Listed" }, { id: "c_s", title: "Agent c_s" }]);
+  });
+
+  it("never offers a conversation known only from a share label, as it may be another workspace's", () => {
+    const foreign = { conversation: "c_other_ws", level: "read" as const, site: "example.com", duration: "untilStopped" as const };
+    const tabs = [tab({ shares: [foreign] }), tab({ id: "c_b", agent: "c_b" })];
+    const out = candidates([{ id: "c_a", title: "Listed" }], tabs, new Map(), (id) => `Agent ${id}`);
+    expect(out.map((c) => c.id)).toEqual(["c_a", "c_b"]);
+    expect(tabs[0]?.shares).toEqual([foreign]);
   });
 
   it("reads the listed conversations, leaving out rows of another shape", () => {

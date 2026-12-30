@@ -105,7 +105,8 @@ impl Engine {
             None => (Vec::new(), Vec::new()),
         };
         let mut plugins = BTreeMap::new();
-        for grant in self.ports.store.added_plugins(slug).await? {
+        // A plugin held back (given to another copy) lends no agent.
+        for grant in self.added_in_force(slug).await? {
             let id = grant.plugin.as_str();
             let files = self.ports.plugins.agent_files(id).await;
             if !files.is_empty() {

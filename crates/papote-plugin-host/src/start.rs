@@ -51,14 +51,14 @@ pub(crate) struct Process {
 impl Inner {
     /// The process of `slot`, from its grant recorded in this workspace, run from `dir` (its
     /// dev copy, or its own folder without one). Refused when the manifest's backend kind is not
-    /// the one the grant allows.
+    /// the one the grant allows, or the grant is held back (given to another copy).
     pub(crate) fn process(&self, slot: &Slot, dir: &Path) -> Result<Process, String> {
         let backend = slot.manifest.backend.as_ref().ok_or("it has no backend")?;
         let callers = Callers::default();
         // The recorded grant, widened by what an **Allow once** lends while its turn runs.
-        let grant: PluginGrant = self
-            .widened_grant(&slot.ws, slot.manifest.id.as_str())
-            .ok_or("it is not added to this workspace")?;
+        let id = slot.manifest.id.as_str();
+        let grant: PluginGrant = (self.widened_grant(&slot.ws, id))
+            .ok_or_else(|| self.why_not_in_force(&slot.ws, id))?;
         grant.allows(backend.kind()).map_err(|e| e.to_string())?;
         if backend.kind() == BackendKind::Native {
             check_native(slot, dir, &grant)?;

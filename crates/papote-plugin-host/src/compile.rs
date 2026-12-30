@@ -240,7 +240,7 @@ impl Host {
             let Some(component) = component_of(&entry.dir, m) else {
                 continue;
             };
-            if grant.allows(BackendKind::Wasm).is_err() {
+            if grant.allows(BackendKind::Wasm).is_err() || self.inner.held_back(grant).is_some() {
                 continue;
             }
             let (inner, id, runner) = (

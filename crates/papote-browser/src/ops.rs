@@ -92,13 +92,14 @@ impl Page {
         }
         let loader = loaded?;
         let place = self.place().await?;
+        let site = self.shared_site();
         let log = lock(&self.log);
         Ok(Opened {
             url: place.url,
             status: loader.as_deref().and_then(|l| log.document_status(l)),
             title: place.title,
             size: self.size,
-            problems: log.problems(),
+            problems: log.problems_in(site.as_deref()),
             // The engine's, not the page's: [`crate::Browser`] adds it.
             notice: None,
         })

@@ -1,5 +1,10 @@
 use super::*;
 
+/// The task of a batch these tests always list whole (it is an error only past the limit).
+fn batch_task(settings: &Settings, runs: &[(&str, &Scenario)]) -> String {
+    super::batch_task(settings, "b1a", runs).unwrap()
+}
+
 fn scenario(id: &str, script: &str) -> Scenario {
     Scenario {
         id: id.into(),
@@ -96,6 +101,34 @@ fn more_than_three_scenarios_may_go_to_child_conversations() {
     ] {
         assert!(text.contains(part), "{part:?} is missing in\n{text}");
     }
+    for part in LEFTOVERS {
+        assert!(text.contains(part), "{part:?} is missing in\n{text}");
+    }
+    assert!(text.contains("qa.read_batch { batch: \"b1a\" }"), "{text}");
+}
+
+/// What a batch task that hands scenarios to children says of waiting long and of the runs a
+/// child left unfinished.
+pub(crate) const LEFTOVERS: [&str; 8] = [
+    "timeoutSeconds",
+    "600",
+    "only when every child left is needs-you",
+    "Runner tab",
+    "only pending or running ones are left",
+    "Begin a pending one first",
+    "failed with the reason when its child finished without ending it",
+    "stopped when a cap or a stop on purpose ended the child",
+];
+
+#[test]
+fn a_batch_named_for_read_batch_still_fits_with_the_whole_waiting_text() {
+    let n = 2000;
+    let text = named(&Settings::default(), "b1767000000000zz", n);
+    assert!(text.chars().count() <= MAX_TASK, "{}", text.chars().count());
+    for part in LEFTOVERS {
+        assert!(text.contains(part), "{part:?} is missing in\n{text}");
+    }
+    assert!(text.contains("qa.read_batch { batch: \"b1767000000000zz\" }"));
 }
 
 #[test]

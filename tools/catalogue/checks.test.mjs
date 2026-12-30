@@ -28,6 +28,43 @@ test("one permission more fails, one less and an optional made required too", ()
   assert.deepEqual(manifestProblems({ ...entry, permissions: [] }, { id: "notes", version: "1" }), []);
 });
 
+const mail = (/** @type {unknown} */ scopes) => ({ item: "account:google", scopes });
+const withMail = (/** @type {unknown} */ scopes) => ({ ...manifest, permissions: [...manifest.permissions, mail(scopes)] });
+const mailEntry = { ...entry, permissions: [...entry.permissions, mail(["gmail.readonly", "contacts.readonly"])] };
+
+test("account scopes are reviewed: one added, one removed, one changed fail", () => {
+  assert.match(manifestProblems(mailEntry, withMail(["gmail.readonly", "contacts.readonly", "gmail.send"])).join(), /account:google \[scopes: "contacts\.readonly", "gmail\.readonly", "gmail\.send"\] was not reviewed/);
+  assert.match(manifestProblems(mailEntry, withMail(["gmail.readonly"])).join(), /reviewed permission account:google \[scopes: "contacts\.readonly", "gmail\.readonly"\] is not in the manifest/);
+  assert.notDeepEqual(manifestProblems(mailEntry, withMail(["gmail.send", "contacts.readonly"])), []);
+});
+
+test("account scopes in another order, repeated, or none against an empty list are the same", () => {
+  assert.deepEqual(manifestProblems(mailEntry, withMail(["contacts.readonly", "gmail.readonly"])), []);
+  assert.deepEqual(manifestProblems(mailEntry, withMail(["contacts.readonly", "gmail.readonly", "gmail.readonly"])), []);
+  assert.deepEqual(manifestProblems({ ...entry, permissions: [...entry.permissions, "account:google"] }, withMail([])), []);
+});
+
+test("two scope lists never share a key, whatever their characters", () => {
+  assert.notEqual(permissionKey(mail(["a, b"])), permissionKey(mail(["a", "b"])));
+  assert.notEqual(permissionKey(mail(['a"', "b"])), permissionKey(mail(['a", "b'])));
+  assert.notEqual(permissionKey({ item: "x (optional)" }), permissionKey({ item: "x", optional: true }));
+});
+
+test("scopes that are not a list of strings are a problem", () => {
+  assert.match(manifestProblems(mailEntry, withMail("gmail.send")).join(), /scopes/);
+  assert.match(manifestProblems(mailEntry, withMail([3])).join(), /scopes/);
+});
+
+test("acceptManifest returns the whole manifest, which buildOutside packs", () => {
+  const dir = mkdtempSync(join(tmpdir(), "papote-accept-"));
+  try {
+    writeFileSync(join(dir, "plugin.json"), JSON.stringify({ ...manifest, guide: "GUIDE.md" }));
+    assert.deepEqual(acceptManifest(entry, dir), { ...manifest, guide: "GUIDE.md" });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("power is refused for an outside plugin", () => {
   assert.match(manifestProblems(entry, { ...manifest, power: true }).join(), /"power" is set/);
 });

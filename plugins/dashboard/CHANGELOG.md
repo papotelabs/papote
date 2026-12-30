@@ -6,6 +6,8 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-29
+
 ### Changed
 
 - What fails is told in a toast, never drawn in the page: a file, a list of lent panels, conversations, an automated note's state or output that could not be read says "… not loaded" in its place, with **Retry** (on the toast too); a change that was not saved says why in a toast, and the editor, the form or the dialog stays open. A read that keeps failing behind the conversation panels also raises a bell entry, once.
@@ -24,6 +26,7 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 - A Spend panel one row tall shows its two totals as two lines of text, whole in a panel one column wide, instead of tiles cut in half.
 - Closing a Note's editor (Escape, Cancel, Save) gives the focus back to its pencil. The text editor says the note's size only from 80% of the limit, counted as Save counts it; otherwise "Esc cancels".
 - The automation form says what is wrong under each field (the prompt, the hours, the time), several at once, gone once that field is edited; no toast for them.
+- Rebuilt for Papote 0.2.0.
 
 ### Fixed
 

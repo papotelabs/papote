@@ -2,6 +2,7 @@
 //! [`super`], which re-exports it.
 
 use crate::permission_items::RiskSizes;
+use crate::plugin::grant_place::GrantPlace;
 use crate::plugin::host::{HostFlag, host_flags};
 use crate::plugin::large::{ProgramFlag, program_flags};
 use crate::plugin::manifest::{BackendKind, Manifest};
@@ -107,6 +108,14 @@ pub struct PlannedPlugin {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub component_sha256: Option<String>,
+    /// Where the copy `plugin.addPlan` read lives ([`GrantPlace`]): the copy the person
+    /// confirms. The add is refused when the copy found then lives elsewhere, and records this
+    /// place in the grant. `None` in a plan that was not pinned (a card's): that add records the
+    /// place of the copy it finds. [`AddPlan::same_grants`] ignores it: the gateway compares it
+    /// apart.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub place: Option<GrantPlace>,
 }
 
 impl PlannedPlugin {
@@ -128,6 +137,7 @@ impl PlannedPlugin {
             power: m.power,
             ui: m.ui_claims(),
             component_sha256: None,
+            place: None,
         }
     }
 }
@@ -171,6 +181,7 @@ impl AddPlan {
                     planned.declined.clear();
                     planned.ui = None;
                     planned.component_sha256 = None;
+                    planned.place = None;
                     // An account's scopes are part of what it asks.
                     std::mem::take(&mut planned.requests)
                         .into_iter()

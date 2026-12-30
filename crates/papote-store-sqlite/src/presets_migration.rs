@@ -3,7 +3,8 @@
 //! and each workspace made since), so a built-in level it never edited still holds the old
 //! rows: each stored level, the template's and every workspace's, that is a former preset
 //! ([`papote_core::permission_items::former::upgraded`]) is replaced with today's. An edited
-//! copy is the person's and is kept as it is.
+//! copy is the person's and is kept as it is (step 40 then gives one that has no Ask row the
+//! locked rows, [`crate::locked_rows_migration`]).
 //!
 //! 34 ran when only a copy equal word for word counted, so a level with a row **Always
 //! allow** had put on top was kept and *Never ask* went on asking about hosts. 35 runs the
@@ -16,37 +17,43 @@ use rusqlite::{Connection, params};
 
 /// A value this step cannot read or write, as SQLite's error: the step fails and the database
 /// stays at the version before it.
-fn failed(e: impl Into<Box<dyn std::error::Error + Send + Sync>>) -> rusqlite::Error {
+pub(crate) fn failed(e: impl Into<Box<dyn std::error::Error + Send + Sync>>) -> rusqlite::Error {
     rusqlite::Error::ToSqlConversionFailure(e.into())
 }
 
-/// Every `(workspace, id, body)` row `sql` returns: the levels of Papote's that changed.
-fn built_in_rows(conn: &Connection, sql: &str) -> rusqlite::Result<Vec<(String, String, String)>> {
+/// Every `(workspace, id, body)` row `sql` returns.
+fn level_rows(conn: &Connection, sql: &str) -> rusqlite::Result<Vec<(String, String, String)>> {
     let mut stmt = conn.prepare(sql)?;
     let rows = stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
     rows.collect()
 }
 
-/// The step: see the module's documentation.
-pub(crate) fn current_presets(conn: &Connection) -> rusqlite::Result<()> {
-    let template = built_in_rows(
+/// Writes, in the template and in every workspace, the new body `change` gives a stored level
+/// that `filter` (an SQL `WHERE`, written in code, or empty) selects. A level it gives `None`
+/// for is not written, so its stored text stays byte for byte.
+pub(crate) fn rewrite_levels(
+    conn: &Connection,
+    filter: &str,
+    change: fn(&str) -> rusqlite::Result<Option<String>>,
+) -> rusqlite::Result<()> {
+    let template = level_rows(
         conn,
-        "SELECT '', id, body FROM approval_levels WHERE id IN ('never', 'important-only')",
+        &format!("SELECT '', id, body FROM approval_levels {filter}"),
     )?;
     for (_, id, body) in template {
-        if let Some(body) = replaced(&body)? {
+        if let Some(body) = change(&body)? {
             conn.execute(
                 "UPDATE approval_levels SET body = ?1 WHERE id = ?2",
                 params![body, id],
             )?;
         }
     }
-    let workspaces = built_in_rows(
+    let workspaces = level_rows(
         conn,
-        "SELECT workspace, id, body FROM workspace_levels WHERE id IN ('never', 'important-only')",
+        &format!("SELECT workspace, id, body FROM workspace_levels {filter}"),
     )?;
     for (ws, id, body) in workspaces {
-        if let Some(body) = replaced(&body)? {
+        if let Some(body) = change(&body)? {
             conn.execute(
                 "UPDATE workspace_levels SET body = ?1 WHERE workspace = ?2 AND id = ?3",
                 params![body, ws, id],
@@ -54,6 +61,11 @@ pub(crate) fn current_presets(conn: &Connection) -> rusqlite::Result<()> {
         }
     }
     Ok(())
+}
+
+/// The step: see the module's documentation.
+pub(crate) fn current_presets(conn: &Connection) -> rusqlite::Result<()> {
+    rewrite_levels(conn, "WHERE id IN ('never', 'important-only')", replaced)
 }
 
 /// Today's preset as a body, when `body` is a former preset; `None` to keep it. A body that is

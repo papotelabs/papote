@@ -81,7 +81,8 @@ export class CompareSection {
     if (seq !== this.loads) return;
     this.file = read;
     const w = this.host.words();
-    if (!read.ok) tell(w, "git-compare-file", w.t("fileFailed", { path: row.path, reason: read.reason }), () => void this.rereadFile());
+    // The toast outlives the folder and the page: its Retry reads everything again, as Refresh does.
+    if (!read.ok) tell(w, "git-compare-file", w.t("fileFailed", { path: row.path, reason: read.reason }), () => this.host.reload());
   }
 
   private compared(): CompareOk | null {
@@ -197,7 +198,12 @@ export class CompareSection {
     return { head, body: [this.range(w, c), ...this.body(w, c)] };
   }
 
+  /** Reads the file again (a whitespace option, Retry in its place); with no comparison read, the comparison too, or the read under way would be dropped and none replace it. */
   private async rereadFile(): Promise<void> {
+    if (this.list === null) {
+      this.host.reload();
+      return;
+    }
     const seq = ++this.loads;
     this.file = null;
     this.host.redraw();

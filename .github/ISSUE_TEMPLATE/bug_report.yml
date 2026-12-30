@@ -27,8 +27,8 @@ body:
     id: version
     attributes:
       label: Papote version
-      description: Settings › General shows it.
-      placeholder: "0.1.11"
+      description: Settings › Papote › Updates shows it.
+      placeholder: "0.1.16"
     validations:
       required: true
   - type: input
@@ -52,4 +52,4 @@ body:
     id: logs
     attributes:
       label: Logs or screenshots
-      description: Remove any keys, tokens or personal data first.
+      description: "The log is papote.log in %LOCALAPPDATA%\\app.papote\\logs. This issue is public: remove any keys, tokens or personal data first, folder names included."

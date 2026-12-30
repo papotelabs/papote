@@ -206,6 +206,7 @@ means the pubkey did not reach the build.
 | `serve.mjs` | The HTTPS static server (no dependencies) |
 | `cert.mjs` | The local CA and `localhost` certificate; trusts and removes the CA |
 | `release.mjs` | `versions`, `init`, `build [--version V\|next]`, `publish --version V\|next [--channel stable]`, `plugins <zip\|id>... [--channel C]` |
+| `clean-install.ps1`, `clean-install-window.ps1` | Not part of this test: a released installer on a throwaway GitHub runner ([CLEAN-INSTALL.md](CLEAN-INSTALL.md)) |
 | `bundle.mjs` | `check [folder...]`: the bundle holds exactly the bundled plugins `tools/catalogue/catalogue.json` lists (`bundle.test.mjs`: `node --test`) |
 
 `release.mjs` shares its key checks, papote-publish runner and Tauri build with the production

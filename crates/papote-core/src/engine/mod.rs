@@ -56,6 +56,7 @@ mod grant_hold_account;
 mod hold;
 mod home;
 mod images;
+mod in_force;
 mod instruction_watch;
 mod instructions;
 mod last_reply;

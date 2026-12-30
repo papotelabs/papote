@@ -35,9 +35,11 @@
   --glue-ico-bg: var(--custom-bg);
   --veil: rgb(255 255 255 / 0.07);
   --pop-shadow: 0 8px 28px rgb(0 0 0 / 0.5);
+  --raised: #2e2b27; --raised-2: #36332f;
   --backdrop: rgb(0 0 0 / 0.55);
   --tip-bg: #3d3a35; --tip-text: #f1ede6;
   --code-bg: #0f0e0d; --code-text: #ece6dc;
+  --diff-word: 25%;
   --tint-blue: #252b45; --tint-blue-text: #aab6ef; --tint-warm: #3a2a1c; --tint-warm-text: #e8b07a; --tint-green: #1f3321;
   --logo-ink: #fff8f1; --logo-acc: #ff7043;
   --av-fig-tile: #3a2434; --av-fig-pair: #f3c6de; --av-fig-pieces: #f59e5b;
@@ -93,9 +95,11 @@
   --glue-ico-bg: var(--custom-bg);
   --veil: rgb(255 255 255 / 0.07);
   --pop-shadow: 0 8px 28px rgb(0 0 0 / 0.5);
+  --raised: #2e2b27; --raised-2: #36332f;
   --backdrop: rgb(0 0 0 / 0.55);
   --tip-bg: #3d3a35; --tip-text: #f1ede6;
   --code-bg: #0f0e0d; --code-text: #ece6dc;
+  --diff-word: 25%;
   --tint-blue: #252b45; --tint-blue-text: #aab6ef; --tint-warm: #3a2a1c; --tint-warm-text: #e8b07a; --tint-green: #1f3321;
   --logo-ink: #fff8f1; --logo-acc: #ff7043;
   --av-fig-tile: #3a2434; --av-fig-pair: #f3c6de; --av-fig-pieces: #f59e5b;

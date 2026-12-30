@@ -6,6 +6,8 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.6.4] - 2026-12-29
+
 ### Added
 
 - `git.show_changes`, a read-only tool for the agent to **show** the person a change: it leaves a card in the conversation saying what is compared (a folder's uncommitted changes, what it has checked out against a base, or one commit against its parent), in which folder (`folder`: `.` for the main checkout, `.papote/work/<name>` or `<name>` for a conversation's worktree; by default the folder the conversation works in), and how many files and lines changed, with a **See diff** button that opens the Review screen on it, on `path` when one is named. Nothing opens until the person clicks. When nothing changed it says so and shows no card; an unknown or removed worktree, an unknown base or revision, an argument that does not go with `show` and a file that is not in the change are refused with what to give instead.
@@ -30,6 +32,7 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 - The manifest names the Papote it needs (`"papote": ">=0.2.0-beta.1"`): an older Papote, which knows neither the `conversation/item` menu place nor a route's `pane`, refuses to install or load this version instead of failing on them.
 - A full commit hash is shown by its first 7 characters in the Review's pair line, its pickers and the diff's head label.
 - The blame marks in the Files editor's gutter say what they are: a commit's tooltip and its card's title start with "Last change: ", before the commit's hash and summary.
+- Rebuilt for Papote 0.2.0.
 
 ### Fixed
 
@@ -47,6 +50,9 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 - The Git tab draws the page it moves to at once, its header over a spinner line, while it is read: a review picked in the Review pane (such as Uncommitted changes), a commit of the History, another file, a comparison. Before, the page left stayed for the seconds a review takes to read, as if nothing had happened. Refresh on the same page keeps what it shows until the answer comes.
 - A commit's diff in the Review screen names its left side "Parent 26d5e03" ("Nothing" for the first commit's files), not "Merge base".
 - The Review pane says "Pick what to review." once, in the Compare picker; the Base picker says "Pick a base".
+- Retry after a failed Mark as resolved never stages the file of another worktree: once you moved to another page or folder, it does nothing.
+- Retry on a diff that could not be read no longer leaves the page loading for ever after a change of worktree.
+- Changing Base on a pull request keeps reviewing that pull request (its header reads "dev ← Pull request #12 (fix)"), also when its branch comes from a fork or shares its name with a local branch.
 
 ### Changed
 
@@ -71,6 +77,10 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 ### Removed
 
 - The agent's tool `git.finish` and the card it left in the conversation. A conversation's own worktree is ended from the conversation's End menu, which offers the same four endings.
+
+### Security
+
+- Staging, switching a branch and amending a commit no longer run programs configured by a repository nested in the workspace's (a submodule, listed in `.gitmodules` or not). A nested repository's new commit is staged with `git update-index`; the refusal of an amend that would leave an empty commit, and the warning of commits left behind a detached HEAD, are now worded by the plugin.
 
 ## [0.6.0] - 2026-12-18
 

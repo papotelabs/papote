@@ -18,9 +18,9 @@ use crate::tabs::Tabs;
 use async_trait::async_trait;
 use papote_core::plugin::browser::screencast::{PAGE_IN_USE, Screencasts};
 use papote_core::plugin::browser::{
-    AgentPage, AgentPages, BROWSER_API, BrowserAnswer, BrowserFailure, BrowserRequest,
-    BrowserSource, BrowserStatus, CheckParams, Checked, EngineState, OpenParams, OriginRules,
-    PageAccess, PageOwner, Resized, Size, TabId, Verdict,
+    BROWSER_API, BrowserAnswer, BrowserFailure, BrowserRequest, BrowserSource, BrowserStatus,
+    CheckParams, Checked, EngineState, OpenParams, OriginRules, PageAccess, PageOwner, Resized,
+    Size, TabId, Verdict,
 };
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -192,45 +192,6 @@ impl Browser {
         lock(&self.slots).entry(owner.clone()).or_default().clone()
     }
 
-    /// Every conversation's open page, by conversation id (piece 13). A page busy with its
-    /// agent's call is listed without waiting for it, its address unknown (empty) meanwhile;
-    /// the address is read from the browser's history, which answers while a page loads.
-    /// Every conversation's: the host keeps those of the asking workspace.
-    async fn agent_pages(&self) -> AgentPages {
-        let slots: Vec<_> = lock(&self.slots)
-            .iter()
-            .filter_map(|(owner, slot)| match owner {
-                PageOwner::Conversation(id) => Some((id.clone(), slot.clone())),
-                PageOwner::Person | PageOwner::Tab(_) => None,
-            })
-            .collect();
-        let mut pages = Vec::new();
-        for (conversation, slot) in slots {
-            let Ok(mut slot) = slot.try_lock() else {
-                pages.push(AgentPage {
-                    conversation,
-                    url: String::new(),
-                    title: String::new(),
-                });
-                continue;
-            };
-            let Some(page) = slot.open_page() else {
-                continue;
-            };
-            let (url, title) = match page.history().await {
-                Ok(h) => (h.url, h.title),
-                Err(_) => (String::new(), String::new()),
-            };
-            pages.push(AgentPage {
-                conversation,
-                url,
-                title,
-            });
-        }
-        pages.sort_by(|a, b| a.conversation.to_string().cmp(&b.conversation.to_string()));
-        AgentPages { pages }
-    }
-
     async fn status(&self, owner: &PageOwner) -> Result<BrowserAnswer, BrowserFailure> {
         let engine = self.service.running().await.map(|info| EngineState {
             browser: info.browser.name,
@@ -350,6 +311,29 @@ impl BrowserSource for Browser {
         }
     }
 
+    /// The call with `program` as what a start of the engine during it runs
+    /// ([`BrowserService::with_program`]).
+    async fn call_for(
+        &self,
+        program: Option<PathBuf>,
+        owner: PageOwner,
+        access: PageAccess,
+        request: BrowserRequest,
+    ) -> Result<BrowserAnswer, BrowserFailure> {
+        let call = self.call(owner, access, request);
+        self.service.with_program(program, call).await
+    }
+
+    async fn check_for(
+        &self,
+        program: Option<PathBuf>,
+        rules: OriginRules,
+        params: CheckParams,
+    ) -> Result<Checked, BrowserFailure> {
+        let check = self.check(rules, params);
+        self.service.with_program(program, check).await
+    }
+
     async fn adopt(&self, owner: &PageOwner) -> Option<TabId> {
         self.adopt_page(owner).await
     }
@@ -419,7 +403,8 @@ impl Browser {
             }
             OnPage::Logs => {
                 let page = slot.page()?;
-                let logs = lock(&page.log).logs();
+                // A shared tab: the entries of the site shared alone.
+                let logs = lock(&page.log).logs_in(access.shared_site());
                 Ok(BrowserAnswer::Logs(marked_if(marks, logs, marked_logs)))
             }
             OnPage::WaitFor(params) => slot

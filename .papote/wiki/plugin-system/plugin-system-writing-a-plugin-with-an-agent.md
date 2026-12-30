@@ -30,7 +30,7 @@ A new workspace gets a power plugin at once: the Assistant on Home creates the w
 | A new permission item the manifest now asks for | `papote.request_permission`, one call per item the reload listed | The approval level: added at once, or a card. A file item applies after `papote.restart_plugin` ([[Plugin grants]]) |
 | Check | One of the plugin's own tools, or the person opens the tab | The first call of a plugin's tool in a workspace asks the person once |
 
-The reload grants nothing: until an item is granted the plugin runs without it. The reload and add tools take a local folder of the workspace only, never a URL or a repository.
+The reload grants nothing: until an item is granted the plugin runs without it. The grant was given to the plugin in this folder, with the backend it had: a backend gained since, or a copy of the same id from another folder, never runs under it and is listed as failed with the reason until the person removes the plugin and it is added again ([[Plugin grants#When a change applies]]). The reload and add tools take a local folder of the workspace only, never a URL or a repository.
 
 ## What only the person can do
 

@@ -5,15 +5,24 @@ import { join } from "node:path";
 import { fail } from "../release-common/common.mjs";
 
 /**
- * A manifest permission as one comparable string: `item`, or `item (optional)`.
- * @param {unknown} p A string, or `{ item, optional? }`.
+ * A manifest permission as one comparable, readable string: `item`, then ` (optional)`, then
+ * an account's scopes as ` [scopes: "a", "b"]`, sorted and each once (Papote grants exactly that
+ * set; an empty list is none). Two different permissions never give one key: an item holding a
+ * space is written as a JSON string, and each scope is one.
+ * Throws when `p` is neither a string nor `{ item }`, or its `scopes` is not a list of strings.
+ * @param {unknown} p A string, or `{ item, optional?, scopes? }`.
  * @returns {string}
  */
 export function permissionKey(p) {
-  if (typeof p === "string") return p;
+  const shown = (/** @type {string} */ item) => (item.includes(" ") ? JSON.stringify(item) : item);
+  if (typeof p === "string") return shown(p);
   if (typeof p === "object" && p !== null && typeof (/** @type {{ item?: unknown }} */ (p).item) === "string") {
-    const { item, optional } = /** @type {{ item: string, optional?: unknown }} */ (p);
-    return optional === true ? `${item} (optional)` : item;
+    const { item, optional, scopes = [] } = /** @type {{ item: string, optional?: unknown, scopes?: unknown }} */ (p);
+    if (!Array.isArray(scopes) || !scopes.every((s) => typeof s === "string")) {
+      throw new Error(`${item}: "scopes" is not a list of strings: ${JSON.stringify(scopes)}`);
+    }
+    const set = [...new Set(scopes)].sort();
+    return `${shown(item)}${optional === true ? " (optional)" : ""}${set.length > 0 ? ` [scopes: ${set.map((s) => JSON.stringify(s)).join(", ")}]` : ""}`;
   }
   throw new Error(`a permission that is neither a string nor { item }: ${JSON.stringify(p)}`);
 }

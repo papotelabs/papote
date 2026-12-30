@@ -4,7 +4,7 @@
 // replaces.
 
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
-import { Match, Switch, createEffect, createSignal, lazy, on, onCleanup } from "solid-js";
+import { Match, Show, Switch, createEffect, createSignal, on, onCleanup, type JSX } from "solid-js";
 import { useWorkspace, workspaceOf, workspaces } from "../state/client";
 import { dockWidth } from "../state/layout";
 import { entryTarget, followLink, fragment, navigate, route, workspaceParam } from "../state/router";
@@ -16,6 +16,8 @@ import { ConnectionBanner } from "./frame/ConnectionBanner";
 import { SafeModeBanner } from "./frame/SafeModeBanner";
 import { APP_FRAME, PageColumn } from "./frame/Layout";
 import { DevRestartHost } from "./frame/DevRestartHost";
+import { PageBoundary, lazyPage } from "./frame/PageBoundary";
+import { GearIcon } from "./icons";
 import { Toasts } from "./frame/Toasts";
 import { InstallGrantsHost } from "./settings/InstallGrantsHost";
 import { LearnDialog } from "./dock/LearnDialog";
@@ -39,7 +41,18 @@ import { LOADING_LINE, VIEW_ERROR } from "./look";
 
 // Settings is a large area: loaded when first opened, not with the first screen. Its anchor
 // ring (SettingsView's own effect) runs once it mounts, so a link to an anchor still works.
-const SettingsView = lazy(() => import("./settings/SettingsView").then((m) => ({ default: m.SettingsView })));
+// SettingsView draws the workspace's frame itself (the conversations panel beside the page), so a
+// failed load would take the conversation with it: the boundary draws that frame around the error.
+const SettingsView = lazyPage(() => import("./settings/SettingsView").then((m) => m.SettingsView));
+
+/** The frame Settings draws, around its failure: the workspace's, with its conversations; none without a workspace. */
+export function settingsFrame(slug: () => string | null) {
+  return (failed: () => JSX.Element) => (
+    <Show when={slug()} fallback={<PageColumn main>{failed()}</PageColumn>}>
+      {(s) => <WorkspaceView slug={s()} page={{ label: et("page.settings"), icon: () => <GearIcon />, render: () => <main class="flex flex-1 flex-col" data-page-failed="settings">{failed()}</main> }} />}
+    </Show>
+  );
+}
 
 export function App() {
   const slug = () => {
@@ -95,7 +108,9 @@ export function App() {
         <Match when={settings()}>
           {(r) => (
             <Replaceable id="shell.settings">
-              <SettingsView category={r().category} page={r().page} plugin={r().plugin} install={r().install === true} installFrom={r().from ?? null} mcp={r().mcp ?? null} workspace={slug()} />
+              <PageBoundary page={et("page.settings")} frame={settingsFrame(slug)}>
+                <SettingsView category={r().category} page={r().page} plugin={r().plugin} install={r().install === true} installFrom={r().from ?? null} mcp={r().mcp ?? null} workspace={slug()} />
+              </PageBoundary>
             </Replaceable>
           )}
         </Match>

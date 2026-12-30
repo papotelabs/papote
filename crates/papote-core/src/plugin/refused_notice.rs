@@ -306,6 +306,7 @@ mod tests {
             added_at: crate::time::Timestamp(0),
             allowed_tools: Default::default(),
             power: false,
+            place: None,
         };
         let item = |t: &str| Item::parse(t).unwrap();
         grant.grant_item(item("program:git"));

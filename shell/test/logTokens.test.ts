@@ -3,37 +3,12 @@
 // the dark one (theme.css); and colours a program asks for by value made readable (contrast.ts).
 
 import { describe, expect, it } from "vitest";
-import base from "../src/styles/base.css?raw";
-import theme from "../src/styles/theme.css?raw";
-import { contrast, MIN_CONTRAST, parseColor, readableOn, type Rgb } from "../src/log/contrast";
-
-/** The value of `--name` in `css`'s first block that defines it, `var(--x)` followed in `vars`. */
-function tokens(css: string): Map<string, string> {
-  const out = new Map<string, string>();
-  for (const m of css.matchAll(/--([\w-]+):\s*([^;]+);/g)) {
-    const [, name, value] = m;
-    if (name && value && !out.has(name)) out.set(name, value.trim());
-  }
-  return out;
-}
-
-function color(vars: Map<string, string>, name: string, fallback?: Map<string, string>): Rgb {
-  let v = vars.get(name) ?? fallback?.get(name);
-  for (let n = 0; n < 4 && v?.startsWith("var(--"); n += 1) {
-    const ref = v.slice(6, -1);
-    v = vars.get(ref) ?? fallback?.get(ref);
-  }
-  const rgb = v === undefined ? null : parseColor(v);
-  if (!rgb) throw new Error(`--${name} is not a colour: ${v ?? "absent"}`);
-  return rgb;
-}
+import { contrast, MIN_CONTRAST, readableOn, type Rgb } from "../src/log/contrast";
+import { color, PALETTES } from "./cssTokens";
 
 const TEXTS = ["log-text", "log-muted", "log-num", ...Array.from({ length: 16 }, (_, i) => `log-ansi-${i}`)];
 
-describe.each([
-  ["light", tokens(base), undefined],
-  ["dark", tokens(theme.slice(theme.indexOf(':root[data-theme="dark"]'))), tokens(base)],
-] as const)("the %s palette", (_name, vars, fallback) => {
+describe.each(PALETTES)("the %s palette", (_name, vars, fallback) => {
   const ground = color(vars, "log-ground", fallback);
   it.each(TEXTS)("--%s is readable on the ground", (name) => {
     expect(contrast(color(vars, name, fallback), ground)).toBeGreaterThanOrEqual(MIN_CONTRAST);

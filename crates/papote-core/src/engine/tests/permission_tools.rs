@@ -51,6 +51,7 @@ fn world_with(mode: ApprovalMode, grant: impl FnOnce(&mut PluginGrant)) -> World
         allowed_tools: Default::default(),
         items: Default::default(),
         power: false,
+        place: None,
     };
     grant(&mut demo);
     block_on(w.store.set_added_plugins(&w.slug, vec![demo])).unwrap();

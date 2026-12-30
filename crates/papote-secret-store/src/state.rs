@@ -5,7 +5,7 @@ use crate::envelope::{
     CryptoError, Envelope, FORMAT, KdfParams, Key, Values, key_from, new_account, new_key,
     open_values, seal_values, unwrap_key, wrap_key,
 };
-use crate::file;
+use crate::file::{self, SyncFn, Written};
 use crate::throttle::Throttle;
 use crate::vault::KeyVault;
 use papote_core::secret_store::{KeyMode, SecretStoreError, StoreProblem};
@@ -57,6 +57,17 @@ impl State {
         self.file = Some(file);
         self.open = Some(open);
         self.problem = None;
+    }
+
+    /// Memory takes the file `made` put in place, then the caller hears whether it is sure to
+    /// stay: [`SecretStoreError::NotDurable`] when its folder could not be flushed. Memory
+    /// follows the file either way, so the next change seals over what is on disk.
+    pub(crate) fn took(&mut self, made: Made) -> Result<(), SecretStoreError> {
+        self.opened_as(made.env, made.open);
+        match made.written {
+            Written::Sure => Ok(()),
+            Written::Unsure(why) => Err(SecretStoreError::NotDurable(why)),
+        }
     }
 }
 
@@ -139,12 +150,23 @@ pub(crate) fn load(path: &Path, vault: &dyn KeyVault) -> State {
     state
 }
 
-/// A new `vault` file holding `values`, under a new key kept in the vault.
+/// A file a change put in place: what memory holds from now on, and whether the write is sure
+/// to survive a power cut.
+pub(crate) struct Made {
+    pub(crate) env: Envelope,
+    pub(crate) open: Opened,
+    pub(crate) written: Written,
+}
+
+/// A new `vault` file holding `values`, under a new key kept in the vault. The key is removed
+/// again only when the file was not put in place: an unsure write's file is the store's, and
+/// only that key opens it.
 pub(crate) fn create_vault(
     path: &Path,
     vault: &dyn KeyVault,
+    sync: &SyncFn,
     values: Values,
-) -> Result<(Envelope, Opened), SecretStoreError> {
+) -> Result<Made, SecretStoreError> {
     let key = new_key().map_err(crypto)?;
     let account = new_account().map_err(crypto)?;
     vault
@@ -158,12 +180,16 @@ pub(crate) fn create_vault(
         wrapped_key: None,
         data: seal_values(&key, &values).map_err(crypto)?,
     };
-    if let Err(e) = file::write(path, &env) {
-        // The key of a file never written is of no use.
-        let _ = vault.delete(&account);
-        return Err(io(e));
-    }
-    Ok((env, Opened { key, values }))
+    let written = match file::write(path, &env, sync) {
+        Ok(written) => written,
+        Err(e) => {
+            // The key of a file never written is of no use.
+            let _ = vault.delete(&account);
+            return Err(io(e));
+        }
+    };
+    let open = Opened { key, values };
+    Ok(Made { env, open, written })
 }
 
 /// A new `password` file holding `values`, under a new key wrapped by `password`.
@@ -171,8 +197,9 @@ pub(crate) fn create_password(
     path: &Path,
     password: &str,
     params: KdfParams,
+    sync: &SyncFn,
     values: Values,
-) -> Result<(Envelope, Opened), SecretStoreError> {
+) -> Result<Made, SecretStoreError> {
     let key = new_key().map_err(crypto)?;
     let (kdf, wrapped) = wrap_key(&key, password, params).map_err(crypto)?;
     let env = Envelope {
@@ -183,8 +210,9 @@ pub(crate) fn create_password(
         wrapped_key: Some(wrapped),
         data: seal_values(&key, &values).map_err(crypto)?,
     };
-    file::write(path, &env).map_err(io)?;
-    Ok((env, Opened { key, values }))
+    let written = file::write(path, &env, sync).map_err(io)?;
+    let open = Opened { key, values };
+    Ok(Made { env, open, written })
 }
 
 /// Opens a `password` file with `password`.

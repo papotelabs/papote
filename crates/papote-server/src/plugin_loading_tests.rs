@@ -73,7 +73,10 @@ async fn local_saved_and_installed_plugins_are_loaded_and_told() {
 
     let buffer = Buffer::default();
     let boot = BootOut::new(Box::new(buffer.clone()));
-    let catalog = load_plugins(&[given], &[saved], store, boot).await.unwrap();
+    let none = Default::default();
+    let catalog = load_plugins(&[given], &[saved], store, none, boot)
+        .await
+        .unwrap();
     let mut ids: Vec<String> = catalog
         .entries
         .iter()
@@ -154,4 +157,41 @@ fn a_folder_is_made_absolute_and_clean_lexically() {
     // `..` above a root stays at the root.
     let top = here.ancestors().last().unwrap().to_path_buf();
     assert_eq!(clean_dir(&top.join("..").join("z")), top.join("z"));
+}
+
+#[tokio::test]
+async fn the_places_every_workspaces_grants_record_are_read_by_plugin() {
+    use papote_core::conversation::{Workspace, WorkspaceSettings};
+    use papote_core::ids::WorkspaceSlug;
+    use papote_core::plugin::added::PluginGrant;
+    use papote_core::plugin::grant_place::GrantPlace;
+    use papote_core::plugin::manifest::parse;
+    use papote_core::time::Timestamp;
+    let store = papote_store_sqlite::SqliteStore::open_in_memory().unwrap();
+    let notes = parse(&manifest("notes", "1.0.0")).unwrap();
+    let folder = |path: &str| GrantPlace::Folder { path: path.into() };
+    for (slug, place) in [
+        ("one", Some(folder("C:/a"))),
+        ("two", Some(folder("C:/b"))),
+        ("old", None),
+    ] {
+        let slug = WorkspaceSlug::parse(slug).unwrap();
+        let workspace = Workspace {
+            slug: slug.clone(),
+            name: slug.to_string(),
+            settings: WorkspaceSettings::default(),
+            folder: None,
+            avatar: None,
+        };
+        assert!(store.insert_workspace(&workspace).await.unwrap());
+        let mut grant = PluginGrant::of(&notes, Timestamp(0));
+        grant.place = place;
+        store.set_added_plugins(&slug, vec![grant]).await.unwrap();
+    }
+
+    let places = granted_places(&store).await;
+    // A grant saved before places were records none: it keeps the installed copy at start.
+    let mut notes = places["notes"].clone();
+    notes.sort_by_key(|p| format!("{p:?}"));
+    assert_eq!(notes, [folder("C:/a"), folder("C:/b")]);
 }

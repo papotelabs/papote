@@ -60,14 +60,7 @@ impl PluginGateway {
         let (recorded, answer) = match found.get(plugin.as_str()) {
             Some(manifest) if !removed => {
                 let recorded = self.record_new_files(plugin, manifest).await;
-                let answer = self
-                    .ungranted_everywhere(plugin, manifest)
-                    .await
-                    .map(|ungranted| PluginReload {
-                        plugin: plugin.clone(),
-                        version: manifest.version.clone(),
-                        ungranted,
-                    });
+                let answer = self.reload_answer(plugin, manifest).await;
                 (recorded, Some(answer))
             }
             _ => (Ok(()), None),

@@ -37,8 +37,9 @@ base64.workspace = true
 # Decodes the screenshots the tests take, to look at their pixels.
 png.workspace = true
 tempfile = { workspace = true }
-# `net`: the pages test serves its own page on 127.0.0.1.
-tokio = { workspace = true, features = ["rt-multi-thread", "macros", "io-util", "time", "net"] }
+# `net`: the pages test serves its own page on 127.0.0.1. `test-util`: a film's turns are tested
+# on paused time.
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "io-util", "time", "net", "test-util"] }
 
 [lints]
 workspace = true

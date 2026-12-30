@@ -6,6 +6,8 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-29
+
 ### Added
 
 - A failed scanner's error card in the Security tab has a magic wand, **Fix this scan**: it opens a new conversation with the operator agent, the prompt unsent, filled with the scanner's name and id and the end of its error, asking it to find the cause, fix it (handing a fault in Papote's own code to the right agent) and run the scan again.
@@ -19,6 +21,7 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 - A read that failed is told in a notification with Retry, in the tab and in the Dashboard panel; the tab then says "Findings not loaded" only when it has nothing to show, and keeps what it read otherwise. A Stop or a Take back that failed is told in a notification without Retry; a Mark safe that failed is told in its form, with what was typed kept.
 - The question before TruffleHog is turned on is the library's confirm dialog: Keep it off, then **Open the settings**, right-aligned. The main action opens TruffleHog's own setting and closes the dialog; it never turns the scanner on. The warning that the secrets found leave this machine stays, in its own emphasised line.
 - Open in Files and Read more are quiet links at the size of the text around them. Open in Files is not offered for what was found in a commit, whose file may be gone.
+- Rebuilt for Papote 0.2.0.
 
 ### Fixed
 

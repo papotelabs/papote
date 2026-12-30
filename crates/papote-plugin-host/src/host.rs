@@ -356,11 +356,16 @@ impl Inner {
             .as_ref()
             .map_err(|e| PluginError::Unavailable(e.clone()))?;
         let added = lock(&self.added);
-        if self.grant_in(&added, ws, key).is_none() {
+        let Some(grant) = self.stored_grant_in(&added, ws, key) else {
             return Err(PluginError::not_found(
                 NotFoundReason::NotAdded,
                 format!("plugin {key} is not added to workspace {ws}"),
             ));
+        };
+        if let Some(why) = self.held_back(grant) {
+            return Err(PluginError::Unavailable(format!(
+                "{key} is held back in this workspace: {why}"
+            )));
         }
         let mut slots = lock(&self.slots);
         let slot = slots
@@ -374,16 +379,6 @@ impl Inner {
         lock(&self.slots)
             .get(&(ws.clone(), key.to_owned()))
             .cloned()
-    }
-
-    /// The grant of `key` in `ws` within `added` (the locked map).
-    pub fn grant_in<'a>(
-        &self,
-        added: &'a HashMap<WorkspaceSlug, Vec<PluginGrant>>,
-        ws: &WorkspaceSlug,
-        key: &str,
-    ) -> Option<&'a PluginGrant> {
-        added.get(ws)?.iter().find(|g| g.plugin.as_str() == key)
     }
 
     /// Publishes `ops` about `slot`, unless it was removed from its workspace.

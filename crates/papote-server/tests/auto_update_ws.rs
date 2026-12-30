@@ -16,6 +16,7 @@ use papote_artifacts::ops_plugin::{PluginChecks, add_plugin};
 use papote_artifacts::record::Channel;
 use papote_artifacts::repo::{Keys, Repo};
 use papote_core::fakes::Script;
+use papote_core::plugin::grant_place::{GrantPlace, GrantedPlaces};
 use papote_core::plugin::sources_view::CatalogueConfig;
 use papote_core::provider::ProviderEvent;
 use papote_plugin_host::installed::Incoming;
@@ -26,7 +27,7 @@ use papote_store_sqlite::SqliteStore;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -73,6 +74,17 @@ async fn repository(dir: &Path, published: &[Published]) -> Vec<u8> {
 
 /// A server with one folder source, `acme`, over `<dir>/repo`, trusting `root`.
 async fn server(dir: &Path, root: &[u8]) -> common::Server {
+    server_with(dir, root, &[], &GrantedPlaces::new()).await
+}
+
+/// [`server`], reading at start the saved local folders `saved` too, of which the copies the
+/// grants' places `granted` name are loaded over the installed ones.
+async fn server_with(
+    dir: &Path,
+    root: &[u8],
+    saved: &[PathBuf],
+    granted: &GrantedPlaces,
+) -> common::Server {
     let data = dir.join("data");
     let fingerprint = root_fingerprint(root).unwrap();
     std::fs::create_dir_all(data.join("plugins")).unwrap();
@@ -86,12 +98,12 @@ async fn server(dir: &Path, root: &[u8]) -> common::Server {
     std::fs::write(state.join("root.json"), root).unwrap();
 
     let store = Arc::new(InstalledStore::new(&data));
-    let (catalog, _) = Catalog::load_with(&[], Some(&store), &mut |_| {});
+    let (catalog, _) = Catalog::load_sources(&[], saved, Some(&store), granted, &mut |_| {});
     let mut stores =
         papote_server::Stores::sqlite(Arc::new(SqliteStore::open_in_memory().unwrap()));
     stores.installed = Some(InstalledPlugins {
         store,
-        local: catalog.local_ids(),
+        local: Default::default(),
         incoming: Arc::new(Incoming::new(&data)),
     });
     stores.experimental = common::experimental_on();
@@ -335,4 +347,69 @@ async fn an_update_waits_for_the_turns_where_the_plugin_is_added() {
     let n = c.notification("plugin.autoUpdated").await;
     assert_eq!(n["params"]["to"], "1.0.1", "{n}");
     assert_eq!(active(&mut c).await["patchy"], "1.0.1");
+    // From the source its grant was given to: it runs under that grant, nothing held back.
+    let sub = c.resub("workspace/default/plugins").await;
+    let view = &sub["snapshot"]["plugins"]["patchy"];
+    assert_eq!(view["version"], "1.0.1", "{sub}");
+    assert!(
+        view["error"].is_null() && view["state"] != "failed",
+        "{view}"
+    );
+}
+
+#[tokio::test]
+async fn an_update_while_a_local_folders_copy_holds_the_id_is_left_to_the_person() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let published = [
+        ("patchy", "1.0.0", false, false),
+        ("patchy", "1.0.1", false, false),
+    ];
+    let root = repository(dir, &published).await;
+    {
+        let first = server(dir, &root).await;
+        let mut c = client(first.port).await;
+        check(&mut c, 0).await;
+        install_from_source(&mut c, "patchy", "1.0.0").await;
+        first.accept.abort();
+    }
+    // A saved local folder holds `patchy` too, and the grants were given to its copy: that
+    // one is loaded at the next start.
+    let mine = dir.join("mine");
+    std::fs::create_dir_all(mine.join("patchy")).unwrap();
+    let local = manifest("patchy", "0.1.0", false).to_string();
+    std::fs::write(mine.join("patchy/plugin.json"), local).unwrap();
+    let path = mine.join("patchy").to_string_lossy().into_owned();
+    let granted = GrantedPlaces::from([("patchy".to_owned(), vec![GrantPlace::Folder { path }])]);
+    let server = server_with(dir, &root, &[mine], &granted).await;
+    let mut c = client(server.port).await;
+    check(&mut c, 0).await;
+    let sub = c.resub("workspace/default/plugins").await;
+    let view = &sub["snapshot"]["plugins"]["patchy"];
+    assert_eq!(view["origin"]["kind"], "local", "{sub}");
+
+    set_policy(&mut c, "patch-security").await;
+    left_to_the_person(&mut c, "patchy").await;
+    let told = c.notes.iter().any(|m| m["method"] == "plugin.autoUpdated");
+    assert!(!told, "{:?}", c.notes);
+    assert_eq!(active(&mut c).await["patchy"], "1.0.0");
+}
+
+/// Waits until a pass of the policy has left the update of `plugin` to the person: its offer,
+/// which the policy takes, is no longer marked automatic once the pass found its plan needs
+/// the person.
+async fn left_to_the_person(c: &mut Client, plugin: &str) {
+    for _ in 0..200 {
+        let offers = c.call("plugin.updates", json!({})).await;
+        let listed = offers["result"]["offers"].as_array().cloned();
+        let offer = listed
+            .unwrap_or_default()
+            .into_iter()
+            .find(|o| o["plugin"] == plugin);
+        if offer.is_some_and(|o| o["automatic"] == false) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("the update of {plugin} was never left to the person");
 }

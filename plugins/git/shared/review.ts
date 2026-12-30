@@ -6,7 +6,7 @@ import { REFUSED_STATES, type RefusedState } from "./types.ts";
 
 /** What is reviewed: a pull request, two refs, or the working folder against the merge base of `base`. */
 export type ReviewSource =
-  | { kind: "pr"; number: number }
+  | { kind: "pr"; number: number; /** A base the person chose instead of the pull request's own; its head stays the commit fetched for it. */ base?: string }
   | { kind: "branches"; base: string; head: string; /** The head side also holds the worktree's uncommitted changes. */ uncommitted?: boolean; /** A worktree's slug; absent: the main checkout. */ folder?: string }
   | { kind: "folder"; base: string; /** A worktree's slug; absent: the main checkout. */ folder?: string };
 
@@ -252,7 +252,11 @@ export function asMarked(v: unknown): Marked | null {
 /** A source as the address and the kept choice spell it: a plain record of strings. */
 export function asSource(v: unknown): ReviewSource | null {
   if (!isRec(v)) return null;
-  if (v.kind === "pr" && isNum(v.number) && v.number >= 1) return { kind: "pr", number: v.number };
+  if (v.kind === "pr" && isNum(v.number) && v.number >= 1) {
+    if (v.base === undefined) return { kind: "pr", number: v.number };
+    // A base that is no ref names no review: never the pull request on its own base in its place.
+    return isStr(v.base) && /^[^-\s]\S*$/.test(v.base) ? { kind: "pr", number: v.number, base: v.base } : null;
+  }
   const folder = isStr(v.folder) && v.folder !== "" ? { folder: v.folder } : {};
   if (v.kind === "branches" && isStr(v.base) && isStr(v.head) && v.base !== "" && v.head !== "") return { kind: "branches", base: v.base, head: v.head, ...(v.uncommitted === true ? { uncommitted: true } : {}), ...folder };
   if (v.kind === "folder" && isStr(v.base) && v.base !== "") return { kind: "folder", base: v.base, ...folder };

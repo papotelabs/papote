@@ -75,6 +75,7 @@ fn world_on(mode: ApprovalMode, accounts: Option<&[Account]>) -> World {
         allowed_tools: Default::default(),
         items: Default::default(),
         power: false,
+        place: None,
     };
     block_on(w.store.set_added_plugins(&w.slug, vec![demo])).unwrap();
     w

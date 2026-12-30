@@ -380,8 +380,6 @@ impl Engine {
         self.end_mark_saved(&run.conv.id, cleared);
         self.publish_conversation(&run.conv);
         self.turn_ended(&run.conv, &run.turn);
-        // What was shared for this turn only ends with it.
-        self.origins.tabs.end_turn(&run.conv.id);
         self.end_turn_lends(run);
         if run.conv.state == ConversationState::Ended {
             self.end_page(&run.conv.id).await;
@@ -393,9 +391,9 @@ impl Engine {
         Ok(())
     }
 
-    /// Takes back what **Allow once** lent a page for the turn of `run`: it lasts until the
-    /// turn ends, however it ends (completed, failed, stopped, paused at its cap; a nested
-    /// run's end is not its turn's).
+    /// Takes back what **Allow once** lent a page, and the tabs shared, for the turn of `run`:
+    /// it lasts until the turn ends, however it ends (completed, failed, stopped, paused at its
+    /// cap, its card stopped; a nested run's end is not its turn's).
     pub(super) fn end_turn_lends(&self, run: &Run) {
         if !run.turn.is_nested() {
             self.origins.end_turn(&run.conv.id);

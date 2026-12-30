@@ -17,6 +17,7 @@ use papote_core::link::check::check_url;
 use papote_core::link::oauth::{OAuthTokens, read_tokens, save_tokens};
 use papote_core::link::record::LinkAuth;
 use papote_core::link::{Link, LinkError};
+use papote_core::secret_store::saved;
 
 impl HttpMcpClient {
     /// Asks `link`'s server, with no token, whether it wants a sign-in: a probe (`server/discover`,
@@ -93,7 +94,17 @@ impl HttpMcpClient {
             Ok(tokens) => tokens,
             Err(error) => return Err(self.error(error.into()).await),
         };
-        save_tokens(self.secrets.as_ref(), &link.id, &tokens).await
+        let kept = save_tokens(self.secrets.as_ref(), &link.id, &tokens).await;
+        // Saved but not sure to survive a power cut: the link is signed in all the same (its
+        // tokens are the ones the store holds), so the sign-in ends as a success; the doubt goes
+        // to the log, in constant words: neither the link's id nor the error.
+        if saved(kept)?.is_some() {
+            eprintln!(
+                "papote-mcp-client: a link was signed in and its tokens saved, but they may not \
+                 survive a power cut: the secret store's folder could not be flushed to disk"
+            );
+        }
+        Ok(())
     }
 }
 

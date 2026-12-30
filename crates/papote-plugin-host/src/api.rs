@@ -331,6 +331,10 @@ impl PluginHost for Host {
             .flatten()
     }
 
+    fn place_of(&self, plugin: &str) -> Option<papote_core::plugin::grant_place::GrantPlace> {
+        self.inner.place_of(plugin)
+    }
+
     fn set_added(&self, ws: &WorkspaceSlug, added: Vec<PluginGrant>) {
         self.apply_added(ws, added);
     }

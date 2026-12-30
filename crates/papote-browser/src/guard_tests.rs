@@ -54,6 +54,7 @@ fn agent_guard(client: &CdpClient, table: &[(&str, &str)]) -> (Guard, Arc<Mutex<
         log: log.clone(),
         resolver: Resolver::new(lookup(table)),
         agent: AgentWindow::default(),
+        webrtc: WebRtcOff::default(),
     };
     (Guard::new(ward, "PAGE", "MAIN"), log)
 }
@@ -67,6 +68,7 @@ fn guard_for(client: &CdpClient, access: PageAccess, window: &AgentWindow) -> Gu
         log: Arc::new(Mutex::new(PageLog::new())),
         resolver: Resolver::new(lookup(&[("site.example", "93.184.215.14")])),
         agent: window.clone(),
+        webrtc: WebRtcOff::default(),
     };
     let mut guard = Guard::new(ward, "PAGE", "MAIN");
     guard.on_event(&committed("https://site.example/"));
@@ -242,11 +244,19 @@ async fn a_frame_gets_fetch_and_the_auto_attach_before_it_runs() {
     let (client, mut reads, mut writes, _pumps) = client();
     let (mut guard, log) = agent_guard(&client, &[]);
     guard.on_event(&attached("FRAME", "iframe", "http://localhost:1420/f"));
-    for wanted in ["Fetch.enable", "Target.setAutoAttach"] {
+    for wanted in ["Fetch.enable", "Target.setAutoAttach", "Page.enable"] {
         let (command, method, session) = next(&mut reads).await;
         assert_eq!((method.as_str(), session.as_str()), (wanted, "FRAME"));
         answer(&mut writes, &command).await;
     }
+    // WebRTC is taken out of its documents (`crate::webrtc`) before it runs.
+    let (command, method, session) = next(&mut reads).await;
+    assert_eq!(
+        (method.as_str(), session.as_str()),
+        ("Page.addScriptToEvaluateOnNewDocument", "FRAME")
+    );
+    let reply = json!({ "id": command["id"], "result": { "identifier": "1" } });
+    write(&mut writes, reply).await;
     let (_, method, session) = next(&mut reads).await;
     assert_eq!(
         (method.as_str(), session.as_str()),
@@ -369,7 +379,7 @@ async fn with_the_setting_off_no_load_tells_the_site() {
     let window = AgentWindow::default();
     // An agent's own page, and a lent tab while an agent acts on it.
     let _acting = window.begin_call(&client, "TAB", true).await;
-    for access in [tells(false), PageAccess::lent(false)] {
+    for access in [tells(false), PageAccess::lent("a.test", false)] {
         let mut guard = guard_for(&client, access, &window);
         guard.on_event(&paused_in("MAIN", "1", "Document"));
         assert_eq!(headers_of(&continued(&mut reads).await), None);
@@ -380,7 +390,7 @@ async fn with_the_setting_off_no_load_tells_the_site() {
 async fn a_shared_tab_tells_only_for_what_the_agent_does() {
     let (client, mut reads, _writes, _pumps) = client();
     let window = AgentWindow::with_grace(Duration::ZERO);
-    let mut guard = guard_for(&client, PageAccess::lent(true), &window);
+    let mut guard = guard_for(&client, PageAccess::lent("a.test", true), &window);
     // The person's own navigation: no agent acts.
     guard.on_event(&paused_in("MAIN", "1", "Document"));
     assert_eq!(headers_of(&continued(&mut reads).await), None);

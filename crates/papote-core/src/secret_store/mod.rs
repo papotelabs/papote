@@ -16,6 +16,8 @@ pub mod fake;
 
 #[cfg(test)]
 mod service_tests;
+#[cfg(test)]
+mod service_unsure_tests;
 
 use crate::plugin::names::PluginId;
 use async_trait::async_trait;
@@ -223,6 +225,15 @@ pub enum SecretStoreError {
     /// Reading or writing the file failed.
     #[error("the secret store's file: {0}")]
     Io(String),
+    /// The change **was saved**: the new file is in place and the store follows it, but its
+    /// folder could not be flushed, so a power cut may still bring the old file back. Unlike
+    /// every other variant, nothing is left as it was: a caller publishes the change as made,
+    /// then reports this ([`SecretStoreError::was_saved`]).
+    #[error(
+        "the change was saved, but it may not survive a power cut: the secret store's folder \
+         could not be flushed to disk ({0})"
+    )]
+    NotDurable(String),
 }
 
 /// What a refusal of a `secrets.*` method says to the shell (`data.reason` of its `-32002`).
@@ -260,8 +271,40 @@ impl SecretStoreError {
             Self::NotPasswordMode => SecretsRefusal::NotPasswordMode,
             Self::WeakPassword => SecretsRefusal::WeakPassword,
             Self::Unreadable(_) => SecretsRefusal::Unreadable,
-            Self::Io(_) => return None,
+            Self::Io(_) | Self::NotDurable(_) => return None,
         })
+    }
+
+    /// Whether the change this error answers was saved all the same
+    /// ([`SecretStoreError::NotDurable`]): the caller then goes on as after a success
+    /// (publishes it, tells the plugin) and reports the error after, never "unchanged".
+    pub fn was_saved(&self) -> bool {
+        matches!(self, Self::NotDurable(_))
+    }
+}
+
+/// An error that may answer a change saved all the same, not yet sure to survive a power cut:
+/// the store's own, and those of the ports over it (accounts, links), which keep that apart
+/// from a failure so their callers can finish what the change began.
+pub trait MaybeSaved {
+    /// Whether the change this error answers was saved all the same.
+    fn was_saved(&self) -> bool;
+}
+
+impl MaybeSaved for SecretStoreError {
+    fn was_saved(&self) -> bool {
+        SecretStoreError::was_saved(self)
+    }
+}
+
+/// Splits a change's answer: `Err` when nothing was saved; `Ok(Some(e))` when it was saved but
+/// `e` must still be reported once the change is published and the flow that made it has
+/// finished ([`MaybeSaved::was_saved`]); `Ok(None)` when it was saved for sure.
+pub fn saved<E: MaybeSaved>(answer: Result<(), E>) -> Result<Option<E>, E> {
+    match answer {
+        Ok(()) => Ok(None),
+        Err(e) if e.was_saved() => Ok(Some(e)),
+        Err(e) => Err(e),
     }
 }
 

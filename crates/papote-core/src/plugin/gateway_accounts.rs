@@ -4,7 +4,6 @@
 //! workspace (Settings' **Used by**), as the [`AccountGrants`] port of
 //! [`crate::accounts::AccountService`]; and the hook told of every account grant change.
 
-use super::grant::grant_in;
 use super::hold::Hold;
 use super::{GatewayError, PluginGateway};
 use crate::accounts::{AccountError, AccountGrants, AccountKey, GrantsReservation, ProviderId};
@@ -40,7 +39,7 @@ impl PluginGateway {
         self.check(workspace).await?;
         let _hold = self.hold(workspace)?;
         let mut added = self.store.added_plugins(workspace).await?;
-        let grant = grant_in(&mut added, workspace, plugin)?;
+        let grant = self.grant_to_widen(&mut added, workspace, plugin)?;
         let changed = grant
             .grant_account(item.clone(), scopes.to_vec(), origin)
             .map_err(PluginError::Invalid)?;

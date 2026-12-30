@@ -47,9 +47,11 @@ impl Page {
         self.call("Page.bringToFront", json!({})).await.map(|_| ())
     }
 
-    /// What the page has logged since its last `open`.
+    /// What the page has logged since its last `open`: on a tab shared with an agent, what the
+    /// site shared logged alone, so an answer never counts another site's problems.
     pub(crate) fn problems(&self) -> Problems {
-        lock(&self.log).problems()
+        let site = self.shared_site();
+        lock(&self.log).problems_in(site.as_deref())
     }
 
     /// Runs `function` on the page object `object_id` with `args`, answering its value; a

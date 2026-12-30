@@ -13,7 +13,7 @@
 use crate::permission_items::{ApprovalLevel, Item, RiskSizes, Size};
 use crate::plugin::manifest::Manifest;
 use crate::secret_store::SecretStoreStatus;
-use crate::secret_store::service::{PluginSecret, SecretService, SecretsSnapshot};
+use crate::secret_store::service::{PluginSecret, SecretService, SecretsError, SecretsSnapshot};
 use crate::security_settings_tool::LevelsTarget;
 use async_trait::async_trait;
 use std::collections::BTreeMap;
@@ -145,9 +145,10 @@ pub trait SecretNames: Send + Sync {
 
     /// Removes the value of `plugin`'s declared secret `id`, as `secrets.clear` does: saved,
     /// told to every window and to the plugin's running processes. `Ok` once the removal is
-    /// saved, with no read after it that could fail; an `Err` is the refusal's words (the store
-    /// is locked, the secret is not declared), and nothing changed.
-    async fn remove(&self, plugin: &str, id: &str) -> Result<(), String>;
+    /// saved, with no read after it that could fail: `Ok(Some(words))` when it is saved but not
+    /// yet sure to survive a power cut, the words to report with the change. An `Err` is the
+    /// refusal's words (the store is locked, the secret is not declared), and nothing changed.
+    async fn remove(&self, plugin: &str, id: &str) -> Result<Option<String>, String>;
 }
 
 #[async_trait]
@@ -158,8 +159,11 @@ impl SecretNames for SecretService {
             .map_err(|(status, e)| (status, e.to_string()))
     }
 
-    async fn remove(&self, plugin: &str, id: &str) -> Result<(), String> {
-        let removed = self.remove_value(plugin, id).await;
-        removed.map_err(|e| e.to_string())
+    async fn remove(&self, plugin: &str, id: &str) -> Result<Option<String>, String> {
+        match self.remove_value(plugin, id).await {
+            Ok(()) => Ok(None),
+            Err(SecretsError::Store(e)) if e.was_saved() => Ok(Some(e.to_string())),
+            Err(e) => Err(e.to_string()),
+        }
     }
 }

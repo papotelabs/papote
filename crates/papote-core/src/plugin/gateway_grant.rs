@@ -17,6 +17,7 @@ use crate::permission_items::{Item, Kind};
 use crate::plugin::PluginError;
 use crate::plugin::added::PluginGrant;
 use crate::plugin::grant_items::GrantOrigin;
+use crate::plugin::in_force::InForce;
 use crate::plugin::permissions::{Permissions, ProgramRequirement};
 use crate::plugin::permissions_view::{self, ItemsChange};
 use std::path::PathBuf;
@@ -36,6 +37,22 @@ pub(super) fn grant_in<'a>(
                 format!("plugin {plugin} is not added to workspace {workspace}"),
             )
         })
+}
+
+impl PluginGateway {
+    /// [`grant_in`], refused when the grant is held back: its copy is not the one found now
+    /// ([`InForce::check_in_force`]). What gives a plugin more (a permission, an account, an
+    /// allowed tool, a program) goes through it; listing, narrowing and removing do not.
+    pub(super) fn grant_to_widen<'a>(
+        &self,
+        added: &'a mut [PluginGrant],
+        workspace: &WorkspaceSlug,
+        plugin: &str,
+    ) -> Result<&'a mut PluginGrant, PluginError> {
+        let grant = grant_in(added, workspace, plugin)?;
+        self.host.check_in_force(grant)?;
+        Ok(grant)
+    }
 }
 
 /// Forgets the recorded path and check of every program `grant` no longer grants, so an
@@ -64,7 +81,7 @@ impl PluginGateway {
         self.check(workspace).await?;
         let _hold = self.hold(workspace)?;
         let mut added = self.store.added_plugins(workspace).await?;
-        let grant = grant_in(&mut added, workspace, plugin)?;
+        let grant = self.grant_to_widen(&mut added, workspace, plugin)?;
         if !grant.allowed_tools.insert(tool.to_owned()) {
             return Ok(());
         }
@@ -88,7 +105,7 @@ impl PluginGateway {
         self.check(workspace).await?;
         let _hold = self.hold(workspace)?;
         let mut added = self.store.added_plugins(workspace).await?;
-        let grant = grant_in(&mut added, workspace, plugin)?;
+        let grant = self.grant_to_widen(&mut added, workspace, plugin)?;
         let mut next = grant.permissions.clone();
         addition
             .add_to(&mut next)
@@ -132,7 +149,7 @@ impl PluginGateway {
         self.check(workspace).await?;
         let _hold = self.hold(workspace)?;
         let mut added = self.store.added_plugins(workspace).await?;
-        let grant = grant_in(&mut added, workspace, plugin)?;
+        let grant = self.grant_to_widen(&mut added, workspace, plugin)?;
         let before = grant.clone();
         let changed = grant.grant_item_by(item.clone(), origin);
         if item.kind() == Kind::Program
@@ -239,7 +256,11 @@ impl PluginGateway {
         self.check(workspace).await?;
         let _hold = self.hold(workspace)?;
         let mut added = self.store.added_plugins(workspace).await?;
-        let grant = grant_in(&mut added, workspace, plugin)?;
+        let grant = if unblock.is_empty() && regrant.is_empty() {
+            grant_in(&mut added, workspace, plugin)?
+        } else {
+            self.grant_to_widen(&mut added, workspace, plugin)?
+        };
         let owner = GrantOwner::from(&grant.plugin);
         let mut entries = Vec::new();
         let mut files_left = false;

@@ -1,22 +1,9 @@
-// The header search's looks (mockups search/redo 1 to 5): the opener, the panel dropping from the
-// top (a sheet the window's width under regular), the field, the kinds, the rows and the notes.
+// The header search's looks (mockups search/redo 1 to 5): the panel dropping from the top (a sheet
+// the window's width under regular), the field, the kinds, the rows and the notes. Its opener in
+// the top bar is the bar's icon button (PaletteOpener.tsx, the bell's look).
 
 import { buttonClass } from "../lib/Button";
 import { cx } from "../lib/native";
-
-/**
- * The opener: field-shaped from regular width so search is seen without hovering, narrower until
- * wide so it leaves the header tabs their room; the icon alone, as the bar's other icons, below.
- */
-export const OPENER = cx(
-  "justify-start gap-2 text-muted! font-normal! hover:text-text!",
-  "regular:block-[1.75rem] regular:inline-[8.5rem] regular:bg-bg! regular:ps-[0.6rem]! regular:pe-[0.375rem]! regular:text-[0.8125rem]! wide:inline-[14.5rem]",
-  "max-regular:inline-[44px] max-regular:justify-center max-regular:border-transparent! max-regular:bg-transparent! max-regular:px-0! [&_.ui-icon]:inline-[0.95rem]! [&_.ui-icon]:block-[0.95rem]!",
-);
-/** Its word: gone with the field's shape. */
-export const OPENER_TEXT = "flex-1 text-start max-regular:hidden";
-/** Its key: only where the field is wide. */
-export const OPENER_KEY = "max-wide:hidden";
 
 /** The modal box: no look of its own, on the scrim; at the top of the window under regular. */
 export const DIALOG = cx(

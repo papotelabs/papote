@@ -6,6 +6,8 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.1.19] - 2026-12-29
+
 ### Changed
 
 - The header no longer shows the public IP in clear: it is drawn as dots until **Show the public IP** is pressed, and is hidden again each time the tab is left or opened; the last good address of an unavailable lookup is masked the same way. Copy works without showing it.
@@ -13,6 +15,7 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 - The header's badge says "up" once the server is sampled, where it said "running" beside rows that said "idle".
 - Processes: a row is one line. The name stands beside the tree's chevron, indented under its parent; the owner has its own column, cut with an ellipsis past 28 characters (the details say it whole), hidden with kind and uptime in a narrow table, where the name never wraps; the CPU bar is gone, the column sorts instead. A right-click anywhere on a row, or the Menu key, opens its menu. The selected row's name is no longer bold.
 - Memory › Top consumers and Overview › Top by memory: a row is one line, what the process is beside its name.
+- Rebuilt for Papote 0.2.0.
 
 ### Fixed
 

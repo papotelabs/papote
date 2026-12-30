@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -95,6 +96,7 @@ describe("readPackageManifest", () => {
     central.writeUInt16LE(name.length, 28);
     const end = Buffer.alloc(22);
     end.writeUInt32LE(0x06054b50, 0);
+    end.writeUInt16LE(1, 8);
     end.writeUInt16LE(1, 10);
     end.writeUInt32LE(46 + name.length, 12);
     end.writeUInt32LE(30 + name.length + data.length, 16);
@@ -140,6 +142,14 @@ describe("planPackage", () => {
     const power = { id: "acme-notes", version: "1.0.0", power: true, permissions: reviewed };
     assert.throws(() => planPackage("/p/n.zip", power, /** @type {never} */ (entries)), /power/);
   });
+  test("refuses an outside plugin whose account scopes changed", () => {
+    const mail = { item: "account:google", scopes: ["gmail.readonly"] };
+    const mailEntries = [{ ...outsideEntry, permissions: [...reviewed, mail] }];
+    const same = { id: "acme-notes", version: "1.0.0", permissions: [...reviewed, { ...mail }] };
+    assert.equal(planPackage("/p/n.zip", same, /** @type {never} */ (mailEntries)).reviewed, true);
+    const send = { id: "acme-notes", version: "1.0.0", permissions: [...reviewed, { ...mail, scopes: ["gmail.readonly", "gmail.send"] }] };
+    assert.throws(() => planPackage("/p/n.zip", send, /** @type {never} */ (mailEntries)), /gmail\.send.*was not reviewed/);
+  });
 });
 
 describe("addPlugins", () => {
@@ -182,7 +192,51 @@ describe("addPlugins", () => {
     const changed = plan("changed", "1.0.0", "bytes now");
     publishedAs(repo, changed, "bytes then");
     const calls = [];
-    assert.throws(() => addPlugins([fresh, changed], { channel: "stable", repoDir: repo, keys: [], run: (a) => calls.push(a), log: () => {} }), /already published with other bytes/);
+    assert.throws(() => addPlugins([fresh, changed], { channel: "stable", repoDir: repo, keys: [], run: (a) => calls.push(a), log: () => {} }), /already published as plugins\/changed\/1\.0\.0\/changed-1\.0\.0\.zip with other bytes/);
+    assert.deepEqual(calls, []);
+  });
+
+  /** A package of `id` `version` under the file name `name`. @param {string} id @param {string} version @param {string} name @param {string} content */
+  const renamed = (id, version, name, content) => ({ id, version, file: put(name, Buffer.from(content)), publisher: "Papote", reviewed: false });
+  /** Lists `target` in the repository's signed targets.json with the sha256 of `content`. @param {string} repo @param {string} target @param {string} content */
+  const listed = (repo, target, content) => {
+    fs.mkdirSync(path.join(repo, "metadata"), { recursive: true });
+    const hash = crypto.createHash("sha256").update(content).digest("hex");
+    fs.writeFileSync(path.join(repo, "metadata", "targets.json"), JSON.stringify({ signed: { version: 1, expires: "2030-01-01T00:00:00Z", targets: { [target]: { length: content.length, hashes: { sha256: hash } } } } }));
+  };
+  const runAll = (/** @type {object[]} */ planned, /** @type {string} */ repo, /** @type {string[][]} */ calls) =>
+    addPlugins(/** @type {never} */ (planned), { channel: "stable", repoDir: repo, keys: [], run: (a) => calls.push(a), log: () => {} });
+
+  test("a version published under another file name: same bytes skipped, other bytes refused naming it", () => {
+    const repo = fs.mkdtempSync(path.join(dir, "repo-"));
+    publishedAs(repo, { id: "ren", version: "1.0.0", file: "ren-1.0.0.zip" }, "bytes then");
+    fs.writeFileSync(path.join(repo, "targets", "plugins", "ren", "1.0.0", "logo.svg"), "<svg/>");
+    /** @type {string[][]} */
+    const calls = [];
+    assert.deepEqual(runAll([renamed("ren", "1.0.0", "renamed-same.zip", "bytes then")], repo, calls), []);
+    assert.deepEqual(calls, []);
+    const fresh = plan("fresh2", "1.0.0", "new");
+    assert.throws(() => runAll([fresh, renamed("ren", "1.0.0", "renamed.zip", "bytes now")], repo, calls), /ren 1\.0\.0 is already published as plugins\/ren\/1\.0\.0\/ren-1\.0\.0\.zip with other bytes/);
+    assert.deepEqual(calls, []);
+  });
+
+  test("a package the signed metadata lists counts though its file is missing", () => {
+    const repo = fs.mkdtempSync(path.join(dir, "repo-"));
+    listed(repo, "plugins/meta/2.0.0/meta-2.0.0.ZIP", "signed bytes");
+    /** @type {string[][]} */
+    const calls = [];
+    assert.deepEqual(runAll([renamed("meta", "2.0.0", "meta-copy.zip", "signed bytes")], repo, calls), []);
+    assert.throws(() => runAll([renamed("meta", "2.0.0", "meta-2.0.0.zip", "other bytes")], repo, calls), /meta 2\.0\.0 is already published as plugins\/meta\/2\.0\.0\/meta-2\.0\.0\.ZIP with other bytes/);
+    assert.deepEqual(calls, []);
+  });
+
+  test("a version folder that holds two packages is refused, naming both", () => {
+    const repo = fs.mkdtempSync(path.join(dir, "repo-"));
+    publishedAs(repo, { id: "two", version: "1.0.0", file: "two-a.zip" }, "a");
+    listed(repo, "plugins/two/1.0.0/two-b.zip", "b");
+    /** @type {string[][]} */
+    const calls = [];
+    assert.throws(() => runAll([renamed("two", "1.0.0", "two-a.zip", "a")], repo, calls), /two 1\.0\.0 has several packages published: plugins\/two\/1\.0\.0\/two-a\.zip, plugins\/two\/1\.0\.0\/two-b\.zip/);
     assert.deepEqual(calls, []);
   });
 });

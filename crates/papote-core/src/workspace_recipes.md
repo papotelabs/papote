@@ -13,6 +13,8 @@ Three full pages follow them, added when Papote is built: A software project, Pe
 - A "notification in Papote's bell" is the power plugin's `notify`.
 - A relative link in a page points to a file of that repository: it opens nothing here.
 
+In every case, a timer that "runs on its own" is in the power plugin's backend. It runs only while Papote is open and, after Papote restarts, only once something has started that backend: an agent working in the workspace, a call from one of its views or commands, or opening the workspace when the plugin has a `shell.status` item with a `handler`. Say so to the person.
+
 ## Groceries and meal planning
 - **Says**: "plan our meals", "make my shopping list".
 - **Ask**: how many people, diets and dislikes, the shop(s) they use and whether they order online, how far ahead they plan, which recipes they already cook.

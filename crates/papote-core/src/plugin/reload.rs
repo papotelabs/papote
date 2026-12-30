@@ -10,7 +10,9 @@
 //! workspace's grant is listed in the answer ([`ungranted`]); the plugin runs under its grant
 //! as recorded until the person confirms them there (`plugin.grantNew`, [`grant_more`]), as an
 //! update would ask only for what is new. Nothing is taken from a grant either: a manifest that
-//! asks for less still runs under what the person granted.
+//! asks for less still runs under what the person granted. A copy the grant was not given to
+//! (another folder, another install, a backend the plugin was added without) does not run under
+//! it at all: that workspace is answered in [`PluginReload::held_back`].
 
 use super::names::PluginId;
 use super::permissions::{Permissions, ProgramPermissions, SecretDecl, ToolHome, parse_program};
@@ -63,8 +65,29 @@ pub struct PluginReload {
     /// Its version as its manifest says now.
     pub version: String,
     /// The workspaces whose grant lacks some of what the manifest asks for now, in the
-    /// order of the workspaces; empty when every grant covers it.
+    /// order of the workspaces; empty when every grant covers it. A workspace where the plugin
+    /// is held back is not among them: nothing more is granted there.
     pub ungranted: Vec<UngrantedPermissions>,
+    /// The workspaces where the plugin is added but does not run as it reads now, in the order
+    /// of the workspaces, each with why and what to do: its grant there was given to another
+    /// copy ([`super::grant_place::held_back_reason`]), or to a plugin without this backend or
+    /// of another kind ([`super::added::BackendChanged`]). Empty when it runs everywhere it is
+    /// added. Always sent; optional in TypeScript only so older callers type.
+    #[serde(default)]
+    #[ts(as = "Option<Vec<HeldBackIn>>", optional)]
+    pub held_back: Vec<HeldBackIn>,
+}
+
+/// One workspace where a reloaded, updated or folder-read plugin is held back
+/// ([`PluginReload::held_back`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct HeldBackIn {
+    /// The workspace.
+    pub workspace: WorkspaceSlug,
+    /// Why it does not run there and what to do, in plain words.
+    pub reason: String,
 }
 
 /// What `asked` (a manifest's `permissions`) holds that `granted` (a grant's) does not:

@@ -148,9 +148,19 @@ impl SourcesStore {
         new: NewSource,
         root: Option<&[u8]>,
     ) -> Result<(SourceId, SourcesRead), SourcesError> {
+        self.add_avoiding(new, root, &[])
+    }
+
+    /// [`SourcesStore::add`], the new id none of `avoid` ([`SourcesFile::add_avoiding`]).
+    pub fn add_avoiding(
+        &self,
+        new: NewSource,
+        root: Option<&[u8]>,
+        avoid: &[SourceId],
+    ) -> Result<(SourceId, SourcesRead), SourcesError> {
         let _hold = self.hold();
         let (mut read, _) = self.read_or_default().map_err(|e| self.not_read(e))?;
-        let id = read.file.add(new)?;
+        let id = read.file.add_avoiding(new, avoid)?;
         let dir = self.state_dir(&id);
         let saved = remove_dir(&dir)
             .and_then(|()| root.map_or(Ok(()), |root| write_root(&dir, root)))

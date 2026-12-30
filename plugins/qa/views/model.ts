@@ -25,12 +25,18 @@ function isConversationRef(x: unknown): boolean {
   return isRecord(x) && typeof x.id === "string" && typeof x.title === "string";
 }
 
-function isLast(v: unknown): v is LastResult {
+/** `T` as an older backend may send it: without `knownCount`. */
+type MaybeKnown<T extends { knownCount: number }> = Omit<T, "knownCount"> & { knownCount?: number };
+
+/** `v` with `knownCount` as read: absent is 0. */
+const withKnown = <T extends { knownCount: number }>(v: MaybeKnown<T>): T => ({ ...v, knownCount: v.knownCount ?? 0 }) as T;
+
+function isLast(v: unknown): v is MaybeKnown<LastResult> {
   return isRecord(v) && typeof v.runId === "string" && isRunState(v.state) && typeof v.findingCount === "number"
-    && typeof v.startedAt === "number" && optional(v, "endedAt", isNumber);
+    && optional(v, "knownCount", isNumber) && typeof v.startedAt === "number" && optional(v, "endedAt", isNumber);
 }
 
-function isScenarioRow(v: unknown): v is ScenarioRow {
+function isScenarioRow(v: unknown): v is Omit<ScenarioRow, "last"> & { last: MaybeKnown<LastResult> | null } {
   return isRecord(v) && typeof v.id === "string" && typeof v.dir === "string" && typeof v.name === "string" && typeof v.script === "string"
     && isTexts(v.tags) && typeof v.goal === "string" && isTexts(v.steps) && typeof v.expected === "string"
     && typeof v.proposed === "boolean" && (v.last === null || isLast(v.last));
@@ -40,14 +46,17 @@ function isScenarioRow(v: unknown): v is ScenarioRow {
 export function readScenarios(v: unknown): ScenarioList | null {
   if (!isRecord(v) || !Array.isArray(v.scenarios) || !Array.isArray(v.problems) || !isTexts(v.dirs)) return null;
   const problems = v.problems as unknown[];
-  if (!v.scenarios.every(isScenarioRow)) return null;
+  const rows: unknown[] = v.scenarios;
+  if (!rows.every(isScenarioRow)) return null;
   if (!problems.every((p) => isRecord(p) && typeof p.file === "string" && typeof p.problem === "string")) return null;
-  return { scenarios: v.scenarios, dirs: v.dirs as string[], problems: problems as ScenarioList["problems"] };
+  const scenarios = rows.map((x): ScenarioRow => ({ ...x, last: x.last === null ? null : withKnown<LastResult>(x.last) }));
+  return { scenarios, dirs: v.dirs as string[], problems: problems as ScenarioList["problems"] };
 }
 
-function isRun(v: unknown): v is RunRow {
+function isRun(v: unknown): v is MaybeKnown<RunRow> {
   return isRecord(v) && typeof v.id === "string" && typeof v.scenario === "string" && typeof v.scenarioName === "string"
     && typeof v.startedAt === "number" && isRunState(v.state) && Array.isArray(v.findingIds) && typeof v.findingCount === "number"
+    && optional(v, "knownCount", isNumber) && optional(v, "knownFindingIds", isTexts)
     && optional(v, "endedAt", isNumber) && optional(v, "costMicros", isNumber) && optional(v, "conversation", isConversationRef)
     && optional(v, "summary", isText) && optional(v, "note", isText) && optional(v, "branch", isText) && optional(v, "target", isText);
 }
@@ -55,7 +64,8 @@ function isRun(v: unknown): v is RunRow {
 /** The runs of a `runs` answer, or null when it is not one. */
 export function readRuns(v: unknown): RunRow[] | null {
   if (!isRecord(v) || !Array.isArray(v.runs)) return null;
-  return v.runs.every(isRun) ? v.runs : null;
+  const runs: unknown[] = v.runs;
+  return runs.every(isRun) ? runs.map((r) => withKnown<RunRow>(r)) : null;
 }
 
 function isFinding(v: unknown): v is Finding {
@@ -84,18 +94,19 @@ export function readCreatedBatch(v: unknown): CreatedBatch | null {
   return { runIds: v.runIds as string[], title: v.title, task: v.task };
 }
 
-/** What a run's outcome is called: the list's badge and a run's own. */
+/** What a run's outcome is called: the list's badge and a run's own. `findings`: its new and known problems together. */
 export type Result = { kind: "passed" | "running" | "never" | "failed"; findings: number };
 
 /**
- * Passed (done, no finding), Failed (done with findings, failed or stopped), Running (pending or
- * running), Never run (no run).
+ * Passed (done, no finding new or known), Failed (done with findings, new or known; failed or
+ * stopped), Running (pending or running), Never run (no run). `knownCount` absent counts 0.
  */
-export function resultOf(run: { state: RunState; findingCount: number } | null): Result {
+export function resultOf(run: { state: RunState; findingCount: number; knownCount?: number } | null): Result {
   if (!run) return { kind: "never", findings: 0 };
-  if (run.state === "pending" || run.state === "running") return { kind: "running", findings: run.findingCount };
-  if (run.state === "done" && run.findingCount === 0) return { kind: "passed", findings: 0 };
-  return { kind: "failed", findings: run.findingCount };
+  const findings = run.findingCount + (run.knownCount ?? 0);
+  if (run.state === "pending" || run.state === "running") return { kind: "running", findings };
+  if (run.state === "done" && findings === 0) return { kind: "passed", findings: 0 };
+  return { kind: "failed", findings };
 }
 
 /** What narrows the scenario list: some text (a name or a tag) and tags, which a scenario must all carry. `tagsOpen`: the tag chips show every tag, not one line of them (it narrows nothing). */

@@ -42,7 +42,8 @@ function buildEnv() {
 }
 
 /**
- * Packs the plugin in `dir` into `<out>/<id>-<version>.zip`.
+ * Packs the plugin in `dir` into `<out>/<id>-<version>.zip`. `manifest` is the whole parsed
+ * plugin.json: the files it names are packed.
  * @param {string} dir @param {{ id: string, version: string }} manifest @param {Buffer} notices @param {string} out
  * @returns {string} The zip's path.
  */
@@ -55,13 +56,24 @@ function pack(dir, manifest, notices, out) {
   return file;
 }
 
+/**
+ * Packs Papote's plugin `id` of `pluginsDir`, already built, with `notices`. The whole manifest
+ * goes to packageFiles, as the release packer gives it: the files outside dist/ (a guide, a logo)
+ * are found through its strings. Throws a ReleaseError when the manifest is missing or not `id`'s.
+ * @param {string} pluginsDir @param {string} id @param {Buffer} notices @param {string} out
+ * @returns {string} The zip's path.
+ */
+export function packPapote(pluginsDir, id, notices, out) {
+  const manifest = /** @type {{ id: string, version: string }} */ (readManifest(pluginsDir, id));
+  return pack(join(pluginsDir, id), manifest, notices, out);
+}
+
 /** A Papote plugin, built from this checkout. @param {string} id @param {string} out */
 function buildPapote(id, out) {
   const manifest = readManifest(join(repo, "plugins"), id);
   run("pnpm", ["--filter", "@papote/plugin", "--filter", `./plugins/${id}`, "-r", "run", "build"], buildEnv());
   buildPluginNotices([id]);
-  const dir = join(repo, "plugins", id);
-  return pack(dir, { id, version: String(manifest.version) }, readFileSync(noticesFile(id, String(manifest.version))), out);
+  return packPapote(join(repo, "plugins"), id, readFileSync(noticesFile(id, String(manifest.version))), out);
 }
 
 /** An outside plugin, fetched at its pinned commit. @param {import("./list.mjs").OutsideEntry} entry @param {string} out */

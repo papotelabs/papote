@@ -108,9 +108,12 @@ export interface ComponentProps {
    * (a filter at the top of a popover). `search`: a filter, a search icon at its start; Escape
    * empties it, and once empty reaches its popover or dialog. `keyHint`: a key shown at its end, a
    * hint only (`Esc`), at most 12 characters. `autoFocus`: focused, its text selected, when it is
-   * inserted, or when the `ui-dialog` it is in opens (each time); outside a dialog only when the
-   * focus is already in the view, on nothing, or within about a second of the person's key or
-   * click in the view (otherwise the field is not focused). `maxLength`: the most characters
+   * inserted, when it turns `true` again on a field already drawn (set it `false`, then `true`), or
+   * when the `ui-dialog` it is in opens (each time); outside a dialog only when the focus is already
+   * in the view, on nothing, within about a second of the person's key or click in the view, or
+   * within about a second of the person's key that ran one of the plugin's commands, for its views
+   * in a tab or a pane, unless the person moved to a text field since (otherwise the field is not
+   * focused). `maxLength`: the most characters
    * the person can type (a whole number from 1 to 10,000; any other value is none).
    */
   "ui-text-field": Keyed & FieldNotes & {

@@ -4,6 +4,8 @@ All notable changes to the Map plugin are listed here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-29
+
 ### Added
 
 - The mouse on the map: drag to move it, scroll to zoom around the cursor, click the map to add a place there, click a pin to pick it. Every move keeps its button, for the keyboard.
@@ -22,6 +24,7 @@ All notable changes to the Map plugin are listed here. The format follows [Keep 
 - The delete dialog says which place goes and its button reads **Delete place**; the add form's button reads **Add place**.
 - A change that takes over a second says so ("Saving …", "Deleting …"), then how it ended, in the same toast.
 - The **Places** panel lists each place as a link, one a line, named by the place's name, so a long name wraps instead of being cut at a narrow width; it says "Reading the places…" while it reads, and with no place it shows an empty state with **Open Map**. Its map's label gives the centre with four decimals.
+- Rebuilt for Papote 0.2.0.
 
 ### Fixed
 

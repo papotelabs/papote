@@ -116,6 +116,6 @@ export function reviewHead(w: Words, target: ReviewTarget, read: Outcome<Review>
   if (commit !== null) return pageHead({ title: w.t("rv.commit.title", { short: commit.short }), meta: commit.subject }, commitFacts(w, commit), bar);
   if (opened !== null) return pageHead({ title: w.t("rv.commit.title", { short: opened }) }, [], bar);
   // The pair in a line ("dev ← chat/refactor-queue"); pressing it brings the Review pane, where the pair is changed, to the front.
-  const pair = el("ui-chip", { label: pairLine(w, target.source), size: "small", mono: true }, [], { press: () => navigate(reviewHref(target, hooks.current ?? "")) });
+  const pair = el("ui-chip", { label: pairLine(w, target.source, read), size: "small", mono: true }, [], { press: () => navigate(reviewHref(target, hooks.current ?? "")) });
   return pageHead({ title: w.t("rv.diff.title") }, [pair], bar);
 }
