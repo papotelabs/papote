@@ -1,8 +1,8 @@
 //! The slot `security.container`, which the Security plugin offers and this plugin fills: the
 //! scanner containers Security wants run, built, polled and killed here, so Security never runs
 //! `docker` itself. Enforced here whatever the caller sends: the image tag's shape, the first
-//! word of the command, the one fixed set of `docker run` flags, the cache volume, the number of
-//! runs at once and their time limit.
+//! word of the command, the one fixed set of `docker run` flags, the cache volume, the folders a
+//! run does not see (`security_hide.rs`), the number of runs at once and their time limit.
 //!
 //! **The wall is the run's flags**, not the image: `build` takes any Dockerfile under a
 //! `papote-security-scanners:<hex>` tag (its `RUN` steps have the network), and `argv` is the
@@ -26,7 +26,8 @@ use crate::jobs::now;
 pub const SLOT: &str = "security.container";
 /// The first word of a scanner run's command (`argv[0]`): a check of what Security asks for, not a
 /// wall (the image's `ENTRYPOINT`, which Security writes, decides what runs).
-pub const PROGRAMS: [&str; 8] = ["gitleaks", "trufflehog", "osv-scanner", "trivy", "semgrep", "cargo-audit", "pnpm", "npm"];
+/// `papote-semgrep` is the image's Semgrep on a copy of the repository in the container's own disk.
+pub const PROGRAMS: [&str; 9] = ["gitleaks", "trufflehog", "osv-scanner", "trivy", "semgrep", "papote-semgrep", "cargo-audit", "pnpm", "npm"];
 const TAG_PREFIX: &str = "papote-security-scanners:";
 const VOLUME_PREFIX: &str = "papote-security-";
 const CACHE_ROOT: &str = "/home/scanner/";
@@ -115,8 +116,9 @@ fn tag_of(args: &Value) -> Result<&str, String> {
     if valid_tag(tag) { Ok(tag) } else { Err(format!("the image tag {tag:?} is not one of Security's scanner images")) }
 }
 
-/// The program `run` starts: `argv` after the checks, the fixed flags around it.
-pub fn run_args(name: &str, tag: &str, network: bool, workdir: bool, cache: Option<(&str, &str)>, argv: &[String]) -> Vec<String> {
+/// The program `run` starts: `argv` after the checks, the fixed flags around it, and an empty
+/// tmpfs over each folder of `hide` (`security_hide.rs`).
+pub fn run_args(name: &str, tag: &str, network: bool, workdir: bool, cache: Option<(&str, &str)>, hide: &[String], argv: &[String]) -> Vec<String> {
     let mut args: Vec<String> = [
         "run",
         "--rm",
@@ -136,6 +138,7 @@ pub fn run_args(name: &str, tag: &str, network: bool, workdir: bool, cache: Opti
         args.push("-v".to_owned());
         args.push(format!("{volume}:{target}"));
     }
+    args.extend(crate::security_hide::mounts(hide));
     if !network {
         args.push("--network=none".to_owned());
     }
@@ -326,6 +329,7 @@ impl Security {
             Some(_) => return Err("workdir is /src or absent".to_owned()),
         };
         let cache = cache_of(args)?;
+        let hide = crate::security_hide::hide_of(args)?;
         let timeout =
             args.get("timeoutMs").and_then(Value::as_u64).filter(|ms| *ms > 0).ok_or("timeoutMs must be a positive whole number")?.min(MAX_TIMEOUT_MS);
         engine::check(program).map_err(|e| e.message().to_owned())?;
@@ -337,7 +341,7 @@ impl Security {
         let name = format!("{NAME_PREFIX}{}", &random_hex()[..16]);
         let run = Run {
             program: program.to_owned(),
-            args: run_args(&name, tag, network, workdir, cache, &argv),
+            args: run_args(&name, tag, network, workdir, cache, &hide, &argv),
             cwd: WORKSPACE.to_owned(),
             timeout_ms: u32::try_from(timeout).unwrap_or(u32::MAX),
         };

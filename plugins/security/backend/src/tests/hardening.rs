@@ -62,7 +62,7 @@ fn docker_run(settings: Value, scanner: &str, files: &[(&str, &str)]) -> Value {
         .prints("trufflehog", printed("{}"))
         .prints("osv-scanner", printed("{}"))
         .prints("trivy", printed("{}"))
-        .prints("semgrep", printed("{}"));
+        .prints("papote-semgrep", printed("{}"));
     let (mut p, spawned, fake) = plugin_docker(&lab, settings, &[], docker);
     call(&mut p, "scan", json!({ "start": [scanner] })).unwrap();
     tick(&mut p);
@@ -91,10 +91,11 @@ fn only_the_scanners_that_need_the_network_reach_it_in_docker() {
 }
 
 #[test]
-fn semgrep_in_docker_runs_semgrep_scan_from_src() {
+fn semgrep_in_docker_runs_the_images_papote_semgrep_scan_from_src() {
     let run = docker_run(json!({ "semgrep": true }), "semgrep", &[]);
 
-    assert_eq!(argv(&run)[..2], ["semgrep", "scan"]);
+    // The image's Semgrep on a copy of the repository in the container's own disk.
+    assert_eq!(argv(&run)[..2], ["papote-semgrep", "scan"]);
     assert_eq!(run["workdir"], "/src");
     assert!(run.get("cache").is_none());
 }
@@ -114,7 +115,7 @@ fn trivy_in_docker_keeps_its_checks_in_a_volume_under_the_scanner_home() {
 #[test]
 fn every_container_is_one_the_docker_plugin_accepts() {
     // Docker refuses any other tag, program, volume or target; its rules, as the slot's callers must meet them.
-    let programs = ["gitleaks", "trufflehog", "osv-scanner", "trivy", "semgrep", "cargo-audit", "pnpm", "npm"];
+    let programs = ["gitleaks", "trufflehog", "osv-scanner", "trivy", "semgrep", "papote-semgrep", "cargo-audit", "pnpm", "npm"];
     let scanners = [
         (json!({ "gitleaks": true }), "gitleaks", vec![]),
         (json!({ "trufflehog": true }), "trufflehog", vec![]),

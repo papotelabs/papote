@@ -490,3 +490,4 @@ mod budget;
 mod hostile;
 mod probe;
 mod security;
+mod security_hide;

@@ -6,6 +6,11 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Fixed
+
+- Gitleaks (the files), Trivy (the infrastructure files) and Semgrep no longer run out of time in Docker on a repository whose ignored folders hold millions of files (agents' worktrees under `.papote/work`, build output, `node_modules`). Their containers no longer see the folders git ignores, and Trivy skips them when it runs here too. On Papote's own repository, each had stopped at its 20-minute limit; Gitleaks now takes 24 s and Trivy 282 s.
+- Semgrep in Docker reads a copy of the repository in the container's own disk (the image's `papote-semgrep`: what git lists, tracked files and untracked ones it does not ignore). Through Docker Desktop's share of a Windows folder it read each file so slowly that Papote's repository took 38 to 50 minutes even with the ignored folders hidden; with the copy it takes 200 s. The scanners image is rebuilt the first time a scan needs it.
+
 ## [0.1.6] - 2026-12-30
 
 ### Changed

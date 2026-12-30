@@ -6,6 +6,10 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Added
+
+- A scanner run of the Security plugin can hide folders under the repository (`hide`, the folders git ignores): each gets an empty, read-only tmpfs of 4 KiB, at most 128 folders and 8 KiB of paths, none outside `/src` and none whose name `--mount` would read as another option. `papote-semgrep`, the scanners image's Semgrep on a copy of the repository, is a program a run may start.
+
 ## [0.0.22] - 2026-12-30
 
 ### Changed
