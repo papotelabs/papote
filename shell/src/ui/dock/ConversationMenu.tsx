@@ -19,7 +19,7 @@ import { setStateWithUndo } from "../../state/conversationStateUndo";
 import { compacting, runCompaction } from "../../state/conversationCompact";
 import { exportWithToast } from "../../state/conversationExportToast";
 import { choices } from "../../state/choices";
-import { canMove, conversationOffers } from "../../state/conversationMenu";
+import { canMove, conversationOffers, leadsSomewhere } from "../../state/conversationMenu";
 import { openEnd, useEndActions } from "../../state/conversationEnd";
 import { probeEndSafety, shownEnd } from "../../state/endSafety";
 import { openLearn } from "../../state/learn";
@@ -181,7 +181,8 @@ export function SharedItems(props: {
           data-action="resume"
           onSelect={() => { run(resumeConversation(id())); }}
         />
-        <MenuDivider />
+        {/* Without an item that leads somewhere, the next group's own line is enough. */}
+        <Show when={leadsSomewhere(offers())}><MenuDivider /></Show>
       </Show>
       <Show when={offers().fullView}>
         <MenuItem icon="maximize-2" label={dmt("item.fullView")} data-action="open-full-view" onSelect={() => { navigate(conversationsHref(props.conversation.id)); }} />

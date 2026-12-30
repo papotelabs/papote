@@ -31,14 +31,19 @@ const conversation = (state: string) => ({
   id: "c_1", workspace: "dev", state, provider: "demo", model: "default", tags: [], title: "T",
 }) as unknown as Conversation;
 
-async function open(state: string, onError: (m: string | null) => void = () => undefined, head?: HTMLElement) {
+async function open(state: string, onError: (m: string | null) => void = () => undefined, head?: HTMLElement, frame: string | null = "dev") {
   const host = document.createElement("div");
   document.body.append(host);
-  dispose = render(() => createComponent(ConversationMenu, { conversation: conversation(state), frame: "dev", full: false, onBack: () => undefined, onError, head }), host);
+  dispose = render(() => createComponent(ConversationMenu, { conversation: conversation(state), frame, full: false, onBack: () => undefined, onError, head }), host);
   host.querySelector<HTMLElement>('[data-action="conversation-menu"]')?.click();
   await flush();
 }
 const item = () => document.querySelector<HTMLElement>('[data-action="resume"]');
+/** The two entries drawn after Resume: a line, or an item by its action. */
+const kindsAfterResume = () => {
+  const drawn = [...document.querySelectorAll("hr, [data-action]")].map((e) => (e.tagName === "HR" ? "line" : e.getAttribute("data-action")));
+  return drawn.slice(drawn.indexOf("resume") + 1).slice(0, 2);
+};
 
 describe("the ⋯ menu's Resume item", () => {
   it("is shown for an interrupted conversation, and asks to resume it by id", async () => {
@@ -49,6 +54,15 @@ describe("the ⋯ menu's Resume item", () => {
     item()?.click();
     expect(resume).toHaveBeenCalledExactlyOnceWith("c_1");
     expect(onError).toHaveBeenCalledWith(null);
+  });
+
+  it("has one line under it, with or without an item that leads somewhere", async () => {
+    await open("interrupted");
+    expect(kindsAfterResume()).toEqual(["line", "rename"]);
+    dispose?.();
+    document.body.innerHTML = "";
+    await open("interrupted", undefined, undefined, null);
+    expect(kindsAfterResume()).toEqual(["line", "open-full-view"]);
   });
 
   it("is absent for any other state", async () => {
@@ -76,6 +90,9 @@ describe("the header's right-click menu", () => {
     await open("interrupted", () => undefined, head);
     const entries = entriesOf(head);
     expect(idOf(entries[0])).toBe("resume");
+    // One line, then the next group: nothing leads somewhere here.
+    expect(entries[1]).toBe(SEPARATOR);
+    expect(idOf(entries[2])).toBe("rename");
     (entries[0] as MenuAction).run();
     expect(resume).toHaveBeenCalledExactlyOnceWith("c_1");
   });

@@ -158,6 +158,11 @@ export function conversationOffers(
   };
 }
 
+/** Whether a menu has an item that leads somewhere (full view, worktree, move), between Resume and what plugins lend or Rename…. */
+export function leadsSomewhere(offers: Pick<ConversationOffers, "fullView" | "worktree" | "move">): boolean {
+  return offers.fullView || offers.worktree !== null || offers.move;
+}
+
 /** The worktree item of a conversation: none outside a workspace or without a worktree folder. */
 function worktreeOffer(conversation: Pick<Conversation, "workspace"> & Partial<Pick<Conversation, "workingFolder">>, place: MenuPlace): WorktreeOffer | null {
   const slug = conversation.workspace === null ? null : worktreeSlugOf(conversation.workingFolder);

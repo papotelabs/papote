@@ -4,7 +4,7 @@
 // rows' menu is drawn by RowMenu.tsx with the ⋯ menu's items (ConversationMenu.tsx).
 
 import type { EndAction } from "@bindings/EndAction";
-import type { ConversationOffers, StateAction, StateOffer } from "../../state/conversationMenu";
+import { leadsSomewhere, type ConversationOffers, type StateAction, type StateOffer } from "../../state/conversationMenu";
 import type { PluginItem } from "../../state/conversationPluginItems";
 import { dmt } from "../../state/dockMenuStrings";
 import { et } from "../../state/endStrings";
@@ -94,7 +94,8 @@ export function headEntries(
   lent: readonly (readonly PluginItem[])[] = [],
 ): MenuEntry[] {
   const entries: MenuEntry[] = [];
-  if (offers.resume) entries.push({ id: "resume", label: dmt("item.resume"), icon: "play", detail: dmt("item.resume.detail"), run: act.resume }, SEPARATOR);
+  if (offers.resume) entries.push({ id: "resume", label: dmt("item.resume"), icon: "play", detail: dmt("item.resume.detail"), run: act.resume });
+  if (offers.resume && leadsSomewhere(offers)) entries.push(SEPARATOR);
   if (offers.fullView) entries.push({ id: "open-full-view", label: dmt("item.fullView"), icon: "maximize-2", run: act.fullView });
   const wt = offers.worktree;
   if (wt !== null) {
