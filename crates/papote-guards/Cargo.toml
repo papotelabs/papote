@@ -1,6 +1,6 @@
 [package]
 name = "papote-guards"
-description = "Architecture checks run by `cargo test`: no IO crates in papote-core, no raw process spawns, the 500-line cap."
+description = "Architecture checks run by `cargo test`: no IO crates in papote-core, no raw process spawns, the 500-line cap, no .rs file left out of its crate."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

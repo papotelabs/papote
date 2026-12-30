@@ -136,3 +136,7 @@ fn arriving(e: &tough::error::Error) -> SourceError {
         false => SourceError::from_tuf(e),
     }
 }
+
+#[cfg(test)]
+#[path = "download_tests.rs"]
+mod tests;
