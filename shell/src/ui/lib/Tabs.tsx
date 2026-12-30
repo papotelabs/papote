@@ -13,13 +13,15 @@
 // faded (stripScroll.ts, as the top bar's strip): the current tab, and a tab the arrows focus, is
 // brought clear of the fade when the strip is first drawn and when another tab becomes the current
 // one, by the strip's own scroll; a current tab whole in view that grows (its unsaved dot, say) is
-// kept whole in view. The box (`.ui-tabs`) holds the line and the background, whole while the list
+// kept whole in view, and so is one whole in view when the strip's own width changes (its layout
+// settling, a narrower pane: stripKeep.ts), unless the person scrolled it out of view. The box (`.ui-tabs`) holds the line and the background, whole while the list
 // in it (`role="tablist"`, tabs only) fades; with `onAdd`, on any look, a "+" button stands in the
 // box after the list, so a full strip never scrolls it away.
 
 import type { TabMark } from "@papote/plugin";
 import { createComputed, createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show, splitProps } from "solid-js";
 import { clearOf, reveal, STRIP_FADE, watchStrip, type MoreSide } from "./stripScroll";
+import { keepCurrent, type StripKeep } from "./stripKeep";
 import type { RenameEnd } from "./renameEnd";
 import { TabRename } from "./TabRename";
 import { tabText, tabTitle } from "./tabStrings";
@@ -172,11 +174,23 @@ export function Tabs(props: TabsProps) {
   /** The list that scrolls (`role="tablist"`), in the strip's box. */
   let strip: HTMLElement | undefined;
   const [more, setMore] = createSignal<MoreSide>(null);
-  onMount(() => { if (strip) onCleanup(watchStrip(strip, setMore)); });
+  /** Keeps the current tab in view when the strip's width changes (stripKeep.ts). */
+  let keeper: StripKeep | undefined;
+  onMount(() => {
+    if (!strip) return;
+    const list = strip;
+    onCleanup(watchStrip(list, setMore));
+    const keep = keepCurrent(list, () => list.querySelector<HTMLElement>("[data-key][data-current]"));
+    keeper = keep;
+    onCleanup(() => { keep.stop(); keeper = undefined; });
+  });
   /** Brings the tab holding `el` clear of the fades. */
   const show = (el: HTMLElement | null | undefined) => {
     const tab = el?.closest<HTMLElement>("[data-key]");
-    if (strip && tab) reveal(strip, tab);
+    if (!strip || !tab) return;
+    const before = strip.scrollLeft;
+    reveal(strip, tab);
+    keeper?.shown(tab, before);
   };
 
   const select = (tab: TabItem) => { if (tab.current !== true) own.onSelect?.(tab.key); };
@@ -224,7 +238,9 @@ export function Tabs(props: TabsProps) {
   // The current tab comes into view when the strip is first drawn and when another tab becomes the
   // current one: the strip's own scroll, just enough to clear the fade, never the page's. When the
   // current tab grows (its dot, lock, label or mark) it is kept so, but only if it was whole in view
-  // before. No other update scrolls it, so the person's own scroll of the strip is kept.
+  // before. When the strip's own width changes, stripKeep.ts brings it back clear of the fade, unless
+  // the person had scrolled it out of view. No other update scrolls it, so the person's own scroll
+  // of the strip is kept.
   const currentKey = createMemo(() => own.tabs.find((t) => t.current === true)?.key);
   /** What sets the current tab's width; a string, so an equal one redrawn wakes nothing. */
   const currentLook = createMemo(() => {
