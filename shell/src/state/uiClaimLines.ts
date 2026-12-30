@@ -19,7 +19,7 @@ export const UI_CLAIMS_LINE = "Power plugin: can change Papote's interface";
 const HOOK_WORDS: Record<string, string> = {
   navigation: "the address",
   workspaces: "the workspaces",
-  tabs: "the header tabs",
+  tabs: "the workspace's tabs",
   conversations: "the conversations",
   theme: "the theme",
   commands: "the commands and shortcuts",

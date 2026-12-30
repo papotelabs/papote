@@ -53,6 +53,7 @@ const EN = {
   "item.export": "Export conversation",
   "item.export.detail": "a file to attach to a pull request",
   "item.delete": "Delete conversation",
+  "output.loading": "Loading the output…",
   "output.show": "Show output",
   "output.hide": "Hide output",
   "image.open": "Open",

@@ -47,7 +47,7 @@
   --backdrop: rgb(31 29 26 / 0.35);
   --tip-bg: #1f1d1a; --tip-text: #ece6dc;
   --code-bg: #1f1d1a; --code-text: #ece6dc;
-  --diff-word: 18%;           /* how much of a tone's ink marks a changed word in a diff: the most a string still reads on (4.5:1) */
+  --diff-word: 13%;           /* how much of a tone's ink marks a changed word in a diff: the most every syntax colour still reads on, 4.5:1 (test/diffContrast.test.ts) */
   --tint-blue: #e8ecfb; --tint-blue-text: #2d3f8f; --tint-warm: #fdeede; --tint-warm-text: #8a4b12; --tint-green: #e6f4e4;
   /* The logo (ui/brand): plum ink, cream on dark; tangerine in both */
   --logo-ink: #2a2238; --logo-acc: #ff7043;

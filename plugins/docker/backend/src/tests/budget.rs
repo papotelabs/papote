@@ -54,7 +54,7 @@ fn starting_or_stopping_containers_or_the_engine_answers_at_once_and_runs_in_the
     let action = setup.call("stop", json!({ "ids": ["id-shop-web-1"] })).unwrap();
     assert_eq!(
         action,
-        json!({ "kind": "stop", "ids": ["id-shop-web-1"], "state": "running", "startedAt": action["startedAt"], "endedAt": null, "message": "Stopping 1 container…" })
+        json!({ "kind": "stop", "ids": ["id-shop-web-1"], "state": "running", "startedAt": action["startedAt"], "endedAt": null, "message": "Stopping 1 container…", "noticed": false })
     );
     assert!(!setup.runs.lock().unwrap().iter().any(|run| run.args[0] == "stop"), "not waited for");
     assert!(setup.plugin.jobs.is_running());

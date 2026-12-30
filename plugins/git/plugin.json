@@ -15,7 +15,7 @@
       { "tone": "ink", "points": [[5, 10], [5, 6.5], [12, 5.5]] }
     ]
   },
-  "version": "0.6.4",
+  "version": "0.6.5",
   "api": 1,
   "papote": ">=0.2.0-beta.1",
   "publisher": {
@@ -294,6 +294,12 @@
       }
     ],
     "shell.command": [
+      {
+        "id": "show-pr-changes",
+        "title": "Show a pull request's changes",
+        "icon": "file-diff",
+        "handler": "pull.show_changes"
+      },
       { "id": "review-viewed", "title": "Review: mark the file viewed and go to the next", "keys": ["v"], "scope": "git.review", "group": "Review", "event": "review-viewed" },
       { "id": "review-skip", "title": "Review: skip to the next file not viewed", "keys": ["n"], "scope": "git.review", "group": "Review", "event": "review-skip" },
       { "id": "review-next", "title": "Review: next file", "keys": ["j"], "scope": "git.review", "group": "Review", "event": "review-next" },

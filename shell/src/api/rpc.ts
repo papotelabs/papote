@@ -79,6 +79,8 @@ import type { KeysSetParams } from "@bindings/KeysSetParams";
 import type { LinkResolveParams } from "@bindings/LinkResolveParams";
 import type { LinkResolveResult } from "@bindings/LinkResolveResult";
 import type { NotificationsListParams } from "@bindings/NotificationsListParams";
+import type { NotificationsDismissedParams } from "@bindings/NotificationsDismissedParams";
+import type { NotificationsDismissParams } from "@bindings/NotificationsDismissParams";
 import type { NotificationsListResult } from "@bindings/NotificationsListResult";
 import type { NotificationsMarkAllReadParams } from "@bindings/NotificationsMarkAllReadParams";
 import type { NotificationsMarkReadParams } from "@bindings/NotificationsMarkReadParams";
@@ -377,6 +379,8 @@ export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMeth
   "notifications.markRead": { params: NotificationsMarkReadParams; result: NotificationsReadParams };
   /** Marks every entry read, or one workspace's; answers as `notifications.markRead`. */
   "notifications.markAllRead": { params: NotificationsMarkAllReadParams; result: NotificationsReadParams };
+  /** Removes entries by id, or every entry of a conversation (read or not); answers what was removed and the counts after. */
+  "notifications.dismiss": { params: NotificationsDismissParams; result: NotificationsDismissedParams };
   /** Totals of a workspace's Activity per plugin over 24 h, 7 days or all kept. */
   "activity.usage": { params: ActivityUsageParams; result: ActivityUsageResult };
   /** Finds a plugin's granted programs again (path, version, state) and records them in its grant. */

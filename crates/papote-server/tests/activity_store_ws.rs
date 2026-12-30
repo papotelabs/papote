@@ -149,18 +149,20 @@ async fn retention_is_a_validated_setting_applied_at_once() {
         )
         .await;
     assert_eq!(reply["result"]["activityMaxEntries"], 1000, "{reply}");
+    // The person's change is itself an entry (`user.setting`, number 1004), so the 1000 kept
+    // are 5 to 1004.
     let oldest = c
         .call(
             "activity.list",
-            json!({ "workspace": "default", "before": 4 }),
+            json!({ "workspace": "default", "before": 5 }),
         )
         .await;
-    assert!(numbers(&oldest).is_empty(), "1 to 3 are gone: {oldest}");
+    assert!(numbers(&oldest).is_empty(), "1 to 4 are gone: {oldest}");
     let kept = c
         .call(
             "activity.list",
-            json!({ "workspace": "default", "before": 6, "limit": 10 }),
+            json!({ "workspace": "default", "before": 7, "limit": 10 }),
         )
         .await;
-    assert_eq!(numbers(&kept), vec![5, 4]);
+    assert_eq!(numbers(&kept), vec![6, 5]);
 }

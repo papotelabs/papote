@@ -24,7 +24,18 @@ struct Api {
     inner: Github,
     seen: Requests,
     answers: Answers,
+    core: Option<Core>,
 }
+
+/// The core's `conversation.*` as a test scripts it: each request kept, answered with the next
+/// scripted answer (`{ "items": [] }` when none is left).
+#[derive(Default)]
+pub(super) struct CoreLog {
+    pub asked: Vec<(String, Value)>,
+    pub replies: VecDeque<Result<Value, String>>,
+}
+
+pub(super) type Core = Rc<RefCell<CoreLog>>;
 
 impl Host for Api {
     fn git(&mut self, run: &Run) -> Result<RunOutput, RunError> {
@@ -57,9 +68,20 @@ impl Host for Api {
     fn remove_links(&self, path: &str, names: &[String]) -> Result<(), crate::sweep::Stuck> {
         self.inner.remove_links(path, names)
     }
+    fn event(&mut self, event: &papote_plugin_sdk::events::Event) {
+        self.inner.event(event);
+    }
     fn http(&mut self, request: &HttpRequest) -> Result<HttpResponse, String> {
         self.seen.borrow_mut().push(request.clone());
         self.answers.borrow_mut().pop_front().unwrap_or_else(|| Err("no answer scripted".to_owned()))
+    }
+    fn conversation(&mut self, method: &str, params: &Value) -> Result<Value, String> {
+        let Some(core) = &self.core else {
+            return Err(crate::host::NO_CONVERSATIONS.to_owned());
+        };
+        let mut core = core.borrow_mut();
+        core.asked.push((method.to_owned(), params.clone()));
+        core.replies.pop_front().unwrap_or_else(|| Ok(json!({ "items": [] })))
     }
 }
 
@@ -80,7 +102,12 @@ pub(super) fn rig(lab: &TempDir, strict: bool, answers: Vec<Result<HttpResponse,
 
 /// [`rig`] over a host the test set up itself.
 pub(super) fn rig_on(inner: Github, runs: Runs, answers: Vec<Result<HttpResponse, String>>) -> (Rig, Requests, Runs) {
+    rig_core(inner, runs, answers, None)
+}
+
+/// [`rig_on`] with a core that answers the plugin's `conversation.*` requests (`core`).
+pub(super) fn rig_core(inner: Github, runs: Runs, answers: Vec<Result<HttpResponse, String>>, core: Option<Core>) -> (Rig, Requests, Runs) {
     let seen = Requests::default();
-    let host = Api { inner, seen: seen.clone(), answers: Rc::new(RefCell::new(answers.into())) };
+    let host = Api { inner, seen: seen.clone(), answers: Rc::new(RefCell::new(answers.into())), core };
     (Server::new(GitPlugin::new(Box::new(host))), seen, runs)
 }

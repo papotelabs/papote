@@ -289,6 +289,8 @@ fn server_says(wire: &Rc<RefCell<Wire>>, message: Value) {
 }
 
 mod agent_tools;
+mod editor_outline;
+mod editor_refactor;
 mod editor_slots;
 mod hostile;
 mod lsp_session;

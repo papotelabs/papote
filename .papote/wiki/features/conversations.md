@@ -42,6 +42,14 @@ stateDiagram-v2
 - A rename is one line of 1 to 60 characters. When the person gave no title, one is made from the first message.
 - Delete hides the conversation and can be undone for 10 seconds by default; after that it is gone for good.
 
+## Who wrote each reply
+
+**Built 2026-12-30.** Each assistant message records the agent whose step wrote it: `Message.agent`, its internal name (`reviewer`, `mockups.designer`), set once when the message is made and kept by an update or a resume ([message.rs](file:crates/papote-core/src/message.rs)). It is the agent of the run that makes the message: Papote's loop, an outside agent's step, a nested run's called agent, or the new agent after a handoff. It is never sent to a provider. Messages saved before it have none, and none is filled in later.
+
+- The first reply of each turn has a name line, and so does a reply whose author differs from the reply before it in the turn, so a handoff shows where it happens ([turnView.ts](file:shell/src/ui/dock/turnView.ts)). While the turn runs, the writing and error marks sit on its latest name line, beside the agent writing now; a completed turn's "Done · time" stays on its first ([turn.ts](file:shell/src/state/turn.ts)).
+- For a reply with no `agent`, the shell names its author only when the record proves it ([replyAuthor.ts](file:shell/src/state/replyAuthor.ts)): the called agent of a nested run never handed over, which is the only agent the core takes that run up with. Another reply of the same turn proves nothing: the person may change the agent while a card waits, and the resumed turn keeps its id under the new agent without recording a handoff. Otherwise the name line says "Agent", never the conversation's current agent.
+- A card's words about the past ("asked by …", "Why … proposes it") name its asker: the author of the last reply of its turn before it (the reply whose tool call raised it), else its nested run's agent; with no proof, "the agent", even while it waits. Its words about what comes next (the reason "told to …", "… gets an error", "… is told so if you resume") name the agent that reads the answer: a nested run's called agent, else the conversation's current agent ([askerContext.ts](file:shell/src/ui/cards/askerContext.ts)).
+
 ## Which instructions a reply was given
 
 **Built 2026-12-18.** A reply whose model call recorded its instructions ([[Agents#Which files made the instructions]]) has a quiet **Instructions** button beside the turn's name line ([PromptSourcesButton.tsx](file:shell/src/ui/dock/PromptSourcesButton.tsx)).

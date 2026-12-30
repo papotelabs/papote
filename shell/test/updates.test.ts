@@ -33,10 +33,10 @@ describe("updateView", () => {
   });
 
   it("draws download progress, indeterminate without a total", () => {
-    expect(updateView(checkedStatus({ kind: "downloading", version: "0.3.0", done: 38_000_000, total: 92_000_000 }), NOW)).toEqual({
-      kind: "downloading", version: "0.3.0", size: "38 of 92 MB", done: 38_000_000, total: 92_000_000, percent: 41,
+    expect(updateView(checkedStatus({ kind: "downloading", version: "0.3.0", done: 38 * 2 ** 20, total: 92 * 2 ** 20 }), NOW)).toEqual({
+      kind: "downloading", version: "0.3.0", size: "38 of 92 MB", done: 38 * 2 ** 20, total: 92 * 2 ** 20, percent: 41,
     });
-    const v = updateView(checkedStatus({ kind: "downloading", version: "0.3.0", done: 1_500_000, total: null }), NOW);
+    const v = updateView(checkedStatus({ kind: "downloading", version: "0.3.0", done: 1.5 * 2 ** 20, total: null }), NOW);
     expect(v).toMatchObject({ percent: null, size: "1.5 MB", total: null });
     // A zero total is unknown, not a division by zero; more than the total stops at 100.
     expect(updateView(checkedStatus({ kind: "downloading", version: "1", done: 5, total: 0 }), NOW)).toMatchObject({ percent: null });
@@ -71,13 +71,16 @@ describe("relativeTime", () => {
 
 describe("megabytes and sizeText", () => {
   it("gives one decimal under 10 MB and whole megabytes above", () => {
+    // 1 MB = 1024 × 1024 bytes, as every size the shell writes.
+    const MB = 1024 * 1024;
     expect(megabytes(0)).toBe("0.0");
-    expect(megabytes(420_000)).toBe("0.4");
-    expect(megabytes(9_540_000)).toBe("9.5");
-    expect(megabytes(38_400_000)).toBe("38");
+    expect(megabytes(0.4 * MB)).toBe("0.4");
+    expect(megabytes(9.5 * MB)).toBe("9.5");
+    expect(megabytes(38.4 * MB)).toBe("38");
+    expect(megabytes(1_000_000)).toBe("1.0");
     expect(megabytes(-5)).toBe("0.0");
-    expect(sizeText(38_000_000, 92_000_000)).toBe("38 of 92 MB");
-    expect(sizeText(38_000_000, null)).toBe("38 MB");
+    expect(sizeText(38 * MB, 92 * MB)).toBe("38 of 92 MB");
+    expect(sizeText(38 * MB, null)).toBe("38 MB");
   });
 });
 

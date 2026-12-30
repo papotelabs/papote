@@ -14,7 +14,7 @@ import {
   ROOT_ID, ReadTeller, el, insert, navigate, onContext, onEnvironmentChange, onInit, onViewEvent, remove, send, setProp,
   type ElementNode, type MutationRecord, type ToolbarItem,
 } from "@papote/plugin/view";
-import { addDays, addMonths, isDay, monthGrid as gridDays, monthOf, sameDayIn, today, weekOf, weekStart, type Day } from "./dates.ts";
+import { addDays, addMonths, isDay, monthGrid as gridDays, monthOf, pageDay, sameDayIn, today, weekOf, weekStart, type Day } from "./dates.ts";
 import { confirmRemove, forgetDialog, openForm, type DialogHost } from "./eventForm.ts";
 import { TOAST, again, notLoadedPage, readEvents } from "./failures.ts";
 import { byDay, CHANGED, type CalendarEvent } from "./model.ts";
@@ -41,6 +41,13 @@ let wanted: string | null = null;
 let unread = false;
 /** Each read's number: an answer that is not the latest one is dropped. */
 let reads = 0;
+/**
+ * The day Page Up or Page Down picked in another month, until the grid is drawn again: the grid of
+ * that month comes once its events are read, and until then the focused cell still sends its old
+ * key, so the next Page steps from here. Gone at the next redraw (read or failed) and at a move by
+ * other means (the header, a click, the view, the address).
+ */
+let paged: Day | null = null;
 let page: ReturnType<typeof build> | null = null;
 const eventsRead = new ReadTeller(TOAST.events);
 
@@ -126,11 +133,8 @@ function content(): ElementNode<"ui-stack"> {
   parts.push(modeSwitch());
   if (mode !== "agenda") {
     const pick = (d: Day) => go(d, mode);
-    parts.push(
-      mode === "month"
-        ? monthGrid({ s, month: month(), days, firstDay, today: now, selected, events: inGrid, compact, pick })
-        : weekGrid({ s, days: week(), today: now, selected, events: inGrid, compact, pick }),
-    );
+    const input = { s, today: now, selected, events: inGrid, compact, pick, page: turnPage };
+    parts.push(mode === "month" ? monthGrid({ ...input, month: month(), days, firstDay }) : weekGrid({ ...input, days: week() }));
     const date = s.longDay(selected);
     parts.push(el("ui-heading", { level: 3 }, [date]));
     parts.push(...list(inGrid.get(selected) ?? [], s.t("dayListLabel", { date }), s.t("dayEmpty"), false));
@@ -146,6 +150,8 @@ function content(): ElementNode<"ui-stack"> {
 function draw(): void {
   const p = page;
   if (!p) return;
+  // The grid drawn now is the picked day's: its focused cell sends that key.
+  paged = null;
   // The body always holds one node: the reading state at first, then the content.
   send(remove(p.body, 0), insert(p.body, 0, content()), setProp(p.header, "meta", meta()), setProp(p.toolbar, "items", toolbarItems()));
 }
@@ -179,6 +185,7 @@ async function load(asked = false): Promise<void> {
 
 /** Picks `day` in `view`: the address follows, and the events are read again for another month. */
 function go(day: Day, view: Mode): void {
+  paged = null;
   const before = month();
   const changed = day !== selected || view !== mode;
   selected = day;
@@ -196,6 +203,21 @@ function toolbarPress(key: string): void {
   else if (key === "add" && page) openForm(s, page.dialogs, selected);
 }
 
+/**
+ * Page Up or Page Down on a day of the grid: picks the day a month away (a year with Shift) in the
+ * month, a week away (a month with Shift) in the week, from the focused day `key`, which the arrows
+ * may have moved off the picked one; or from the day a Page before it picked, while that month's
+ * grid is not drawn yet. The grid's focus follows `rovingKey`, the picked day.
+ */
+function turnPage(key: string, step: -1 | 1, shift: boolean): void {
+  const from = paged ?? (isDay(key) ? key : selected);
+  const to = pageDay(from, step, shift, mode === "week");
+  const before = month();
+  go(to, mode);
+  // Another month: its grid is drawn once its events are read.
+  if (month() !== before) paged = to;
+}
+
 /** The day and view the address asks for; today and the month grid when it asks for none. */
 function readAddress(context: Record<string, unknown>): { day: Day; view: Mode } {
   const query = (typeof context.query === "object" && context.query !== null ? context.query : {}) as Record<string, unknown>;
@@ -210,6 +232,7 @@ onViewEvent(CHANGED, () => load());
 onContext((context) => {
   const { day, view } = readAddress(context);
   if (day === selected && view === mode) return;
+  paged = null;
   const before = month();
   selected = day;
   mode = view;

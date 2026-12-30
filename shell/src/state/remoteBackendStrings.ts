@@ -8,7 +8,7 @@ const EN = {
   intro: "Use a Papote server on another machine instead of this app's own. The access key is kept in the system keychain.",
   loading: "Reading the setting…",
   "loadFailed": "Could not read this setting: {message}",
-  retry: "Try again",
+  retry: "Retry",
   "now.local": "Connected to: this app's own backend (local).",
   "now.remote": "Connected to: {address}",
   "now.env": "Connected to {address}, set by the environment (PAPOTE_REMOTE_URL). It cannot be changed here.",

@@ -233,6 +233,7 @@ impl Engine {
                 created_at: now,
                 blocks,
                 prompt_sources: None,
+                agent: None,
             };
             changes
                 .attachments

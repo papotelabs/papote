@@ -17,6 +17,7 @@ fn msg(n: u32, turn: u32, role: Role, prompt: Option<PromptSources>) -> Message 
             text: format!("text {n}"),
         }],
         prompt_sources: prompt,
+        agent: None,
     }
 }
 

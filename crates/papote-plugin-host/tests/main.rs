@@ -23,6 +23,7 @@ mod lab_fresh;
 mod native_background;
 mod native_confirm;
 mod native_conversations;
+mod native_end_meta;
 mod native_progress;
 mod native_proxy;
 mod native_secrets;

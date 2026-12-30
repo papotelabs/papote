@@ -232,11 +232,14 @@ impl Engine {
                 "a turn is running; stop it before deleting the conversation".into(),
             ));
         }
+        // A plugin's change of its items, in flight, publishes them before the `null` below.
+        let quiet = self.meta_quiet().await;
         self.ports
             .store
             .mark_deleted(&conv.id, self.ports.clock.now())
             .await?;
         self.publish_removed(conv);
+        drop(quiet);
         if let Some(timer) = &self.purge_timer {
             timer.deleted(self.undo_window_ms);
         }

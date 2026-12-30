@@ -105,7 +105,7 @@ describe("the page's states", () => {
     expect(q("[data-provider]")).toBeNull();
   });
 
-  it("says why the list failed, with a Try again that is pressable", async () => {
+  it("says why the list failed, with a Retry that is pressable", async () => {
     fake.topic({ status: "error", error: "boom" });
     drawPage();
     expect(q("[data-view-error='accounts']")?.textContent).toContain("The accounts could not be listed: boom");

@@ -22,6 +22,22 @@ export function truncateOf(value: unknown): "end" | "middle" {
   return value === "middle" ? "middle" : "end";
 }
 
+/** What leads the header: its tabs when asked, else its title. */
+export function leadOf(value: unknown): "title" | "tabs" {
+  return value === "tabs" ? "tabs" : "title";
+}
+
+/**
+ * Whether a header led by its tabs draws its meta, which gives way before the tabs do. Hidden while
+ * the tabs scroll (`overflow`: some out of view); drawn again only once the row's free room
+ * (`slack`, px, measured without it) holds it (`meta` px) and a `gap`, so showing it scrolls nothing
+ * and it never flickers. `shown`: whether it is drawn now.
+ */
+export function metaFits(shown: boolean, overflow: boolean, slack: number, meta: number, gap: number): boolean {
+  if (overflow) return false;
+  return shown || slack >= meta + gap;
+}
+
 /** At most this many characters stay whole at the end of a title cut in its middle that is not a path. */
 const TAIL_MAX = 24;
 

@@ -5,7 +5,7 @@
 
 export { Button, ButtonLink, IconButton, type ButtonLinkProps, type ButtonProps, type IconButtonProps } from "./Button";
 export { Dialog, DialogFooter, Tooltip, TOOLTIP_DELAY_MS, type DialogProps } from "./Dialog";
-export { Checkbox, Segmented, Select, SwitchControl, TextArea, TextField, type Choice } from "./fields";
+export { Checkbox, ClearSearchButton, Segmented, Select, SwitchControl, TextArea, TextField, type Choice } from "./fields";
 export { Glyph, LucideIcon, iconFor } from "./Icon";
 export { Badge, Chip, Code, Divider, Heading, Row, Spinner, Stack, Text, type HeadingLevel } from "./layout";
 export { Avatar, Empty, Grid, GridCell, Panel, Progress, Scroll, Table, TableCell, TableGrip, TableRow, TableSpanCell, type TableReorder } from "./display";

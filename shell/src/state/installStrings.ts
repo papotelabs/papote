@@ -9,6 +9,8 @@ import type { InstallProblem } from "@bindings/InstallProblem";
 import type { InstallRefusalData } from "@bindings/InstallRefusalData";
 import type { PluginRef } from "@bindings/PluginRef";
 import type { UnsafeEntry } from "@bindings/UnsafeEntry";
+import { formats } from "@papote/plugin";
+import { CATALOGUE_LOCALE } from "./catalog";
 import { listWords } from "./pluginAdmin";
 
 /** What the person picked: a zip is always installed as a copy; a folder asks first. */
@@ -76,10 +78,9 @@ const UNSAFE_WORDS: Record<UnsafeEntry, string> = {
   duplicate: "is in the zip twice",
 };
 
-/** Bytes as the person reads a cap: "512 MiB". */
+/** Bytes as the person reads a cap, as every size is written (1 KB = 1024 bytes): "512 MB". */
 export function sizeWords(bytes: number): string {
-  const mib = bytes / (1024 * 1024);
-  return mib >= 1 ? `${String(Math.round(mib))} MiB` : `${String(Math.round(bytes / 1024))} KiB`;
+  return formats(CATALOGUE_LOCALE).bytes(bytes);
 }
 
 export interface RefusalContext {

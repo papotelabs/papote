@@ -18,7 +18,7 @@ import {
 } from "../../state/conversationFilter";
 import { clt } from "../../state/conversationListStrings";
 import { SearchIcon } from "../icons";
-import { Button, Chip, IconButton, TextField } from "../lib";
+import { Button, Chip, ClearSearchButton, IconButton, TextField } from "../lib";
 import { MultiPicker } from "../lib/MultiPicker";
 import type { ListSearch } from "./listSearch";
 import * as L from "./look";
@@ -89,6 +89,7 @@ export function ListTools(props: {
               }
             }}
           />
+          <Show when={f().query() !== ""}><ClearSearchButton onClear={() => { s().wipe(); }} /></Show>
         </div>
       </Show>
       <fieldset class={cx(L.LIST_CHIPS, "m-0 min-inline-0 border-0 p-0")} aria-label={clt("filter.group")}>

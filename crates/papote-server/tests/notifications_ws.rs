@@ -3,7 +3,7 @@
 //! them with the unread count; marking read reaches the other connections as
 //! `notifications.read`, a whole conversation's at once with `markAllRead { conversation }`;
 //! answering a needs-you card reaches them as `notifications.settled`; the bell survives a
-//! restart.
+//! restart. Dismissing is in `notifications_dismiss_ws`.
 
 // Test helpers panic on a broken setup: that is a failing test, as an unwrap in a #[test] is.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -220,6 +220,18 @@ async fn the_bell_survives_a_restart() {
     )
     .await;
     c.notification("notification").await;
+    // A second entry, dismissed: it stays gone.
+    first.provider.push_text("Again.");
+    c.call(
+        "conversation.send",
+        json!({ "conversation": id, "text": "Once more." }),
+    )
+    .await;
+    let gone = c.notification("notification").await["params"]["id"].clone();
+    let dismissed = c
+        .call("notifications.dismiss", json!({ "ids": [gone] }))
+        .await;
+    assert_eq!(dismissed["result"]["ids"], json!([gone]));
     first.accept.abort();
 
     let second = start_bare(
@@ -231,5 +243,6 @@ async fn the_bell_survives_a_restart() {
     c.hello().await;
     let listed = c.call("notifications.list", json!({})).await["result"].clone();
     assert_eq!(listed["unread"], 1);
+    assert_eq!(listed["notifications"].as_array().unwrap().len(), 1);
     assert_eq!(listed["notifications"][0]["kind"], "turn-finished");
 }

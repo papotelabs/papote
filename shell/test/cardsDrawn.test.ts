@@ -106,12 +106,12 @@ describe("the per-card timers", () => {
 });
 
 describe("the turn-failed card", () => {
-  it("offers Try again, as the rest of the shell says it, and sends the retry", () => {
+  it("offers Retry, as the plugins and the rest of the shell say it, and sends the retry", () => {
     answerCard.mockClear();
     const host = mount(card("turn-failed", { reason: "other", provider: "p", model: "m", message: "boom" }));
     const again = host.querySelector<HTMLButtonElement>('[data-action="retry"]');
-    expect(again?.textContent).toBe("Try again");
-    expect(host.textContent).not.toContain("Retry");
+    expect(again?.textContent).toBe("Retry");
+    expect(host.textContent).not.toContain("Try again");
     again?.click();
     expect(answerCard).toHaveBeenCalledWith("k1", { kind: "turn-failed", choice: "retry" });
   });

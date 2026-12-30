@@ -42,6 +42,14 @@ test("Rust: a use-case page is compiled into papote-core, so it runs that crate'
   assert.ok(!ids(buildPlan(mod("docs/a.md", "docs/use-cases.md"), opts, env, "abc")).includes("rust-fmt"));
 });
 
+test("a plugin's Rust runs the guards, once, and none of the workspace's other cargo steps", () => {
+  const cargo = (...paths) => ids(buildPlan(mod(...paths), opts, env, "abc")).filter((i) => i.startsWith("rust-"));
+  assert.deepEqual(cargo("plugins/files/backend/src/a.rs"), ["rust-test-guards"]);
+  assert.deepEqual(cargo("plugins/files/backend/Cargo.toml"), ["rust-test-guards"]);
+  assert.deepEqual(cargo("plugins/files/views/a.ts"), []);
+  assert.equal(cargo("plugins/files/backend/src/a.rs", "crates/papote-core/src/a.rs").filter((i) => i === "rust-test-guards").length, 1);
+});
+
 test("a removed crate is not tested", () => {
   const plan = buildPlan([{ path: "crates/gone/src/a.rs", status: "D" }], opts, env, "abc");
   assert.ok(!ids(plan).some((i) => i.startsWith("rust-test-gone")));

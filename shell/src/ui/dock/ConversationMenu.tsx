@@ -35,6 +35,7 @@ import { contextMenu } from "../lib/contextMenu";
 import { conversationCopy } from "./conversationCopy";
 import { STATE_ITEM, conversationLink, endItem, headEntries } from "./dockMenus";
 import { dmt } from "../../state/dockMenuStrings";
+import { wt } from "../../state/workspaceStrings";
 import { usePluginItems } from "../../state/conversationPluginItems";
 import { PluginItems } from "./PluginItems";
 import { RenameConversationDialog } from "./RenameDialog";
@@ -441,7 +442,7 @@ export function WorkspaceChoices(props: { labelledBy: string; busy: string | nul
     <Show when={workspaces.status === "ready"} fallback={
       <Show
         when={workspaces.status === "error"}
-        fallback={<output class="block text-xs text-muted">Loading your workspaces…</output>}
+        fallback={<output class="block text-xs text-muted">{wt("home.loading")}</output>}
       >
         <p class={FORM_ERROR} role="alert">{`Your workspaces could not be listed: ${workspaces.error ?? ""}`}</p>
         <InvestigateError surface="conversation-panel" area="Conversation menu: move" message={`Your workspaces could not be listed: ${workspaces.error ?? ""}`} />

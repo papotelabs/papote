@@ -76,6 +76,9 @@ pub fn put_file(path: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
     })
 }
 
+/// What [`Host::conversation`] answers when the host has no conversations (tests, a view's call).
+pub const NO_CONVERSATIONS: &str = "this host keeps no conversations";
+
 pub trait Host {
     /// Runs the granted program `git`. `${workspace}` in an argument is replaced by the runner
     /// with the workspace folder's host path.
@@ -125,6 +128,14 @@ pub trait Host {
     fn http(&mut self, _request: &HttpRequest) -> Result<HttpResponse, String> {
         Err("this host cannot reach the network".to_owned())
     }
+    /// Sends the core a `conversation.*` request (`papote:plugin/conversation`) and reads the whole
+    /// answer; Err says why in words ([`NO_CONVERSATIONS`] when this host has no conversations).
+    fn conversation(&mut self, _method: &str, _params: &serde_json::Value) -> Result<serde_json::Value, String> {
+        Err(NO_CONVERSATIONS.to_owned())
+    }
+    /// Reports an event to Papote's Activity feed (`events.rs`). A report that fails is logged and
+    /// the git action goes on: nothing here can fail it. A host with no core keeps this.
+    fn event(&mut self, _event: &papote_plugin_sdk::events::Event) {}
     /// The time a call's deadline is measured against (`git.rs`). The clock's own, but for a test
     /// that makes time pass without waiting.
     fn now(&self) -> std::time::Instant {

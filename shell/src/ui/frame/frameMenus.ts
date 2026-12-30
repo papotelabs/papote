@@ -67,20 +67,31 @@ export function rowLabelOf(o: EntryOpening, title: string): string {
 
 const OPEN_ICON: Record<EntryOpen, string | undefined> = { open: "arrow-right", activity: undefined, link: "arrow-right" };
 
-/** A bell entry: Open conversation, See Activity or its link's label | Mark read (greyed once read). */
-export function bellEntryEntries(n: NotificationParams, act: { open: (href: string) => void; markRead: () => void }): MenuEntry[] {
+/** A bell entry: Open conversation, See Activity or its link's label | Mark read (greyed once read), Remove (its x). */
+export function bellEntryEntries(n: NotificationParams, act: { open: (href: string) => void; markRead: () => void; dismiss: () => void }): MenuEntry[] {
   const open = entryOpenOf(n);
   const entries: MenuEntry[] = [];
   if (open !== null) {
     entries.push({ id: `entry-${open.kind}`, label: open.label, icon: OPEN_ICON[open.kind], run: () => { act.open(open.href); } });
   }
-  entries.push(SEPARATOR, { id: "entry-mark-read", label: fmt("bell.markRead"), icon: "check", disabled: n.read, run: act.markRead });
+  entries.push(
+    SEPARATOR,
+    { id: "entry-mark-read", label: fmt("bell.markRead"), icon: "check", disabled: n.read, run: act.markRead },
+    { id: "entry-dismiss", label: fmt("bell.dismiss"), icon: "x", run: act.dismiss },
+  );
   return entries;
 }
 
-/** The bell's head: Mark all read, greyed with nothing unread under its filter (its button's rule). */
-export function bellHeadEntries(unread: number, markAll: () => void): MenuEntry[] {
-  return [{ id: "bell-mark-all", label: nt("bell.markAll"), disabled: unread === 0, run: markAll }];
+/**
+ * The bell's head: Mark all read, greyed with nothing unread under its workspace filter | Delete
+ * all, greyed with nothing to delete there (their buttons' rules).
+ */
+export function bellHeadEntries(head: { unread: number; deletable: boolean }, act: { markAll: () => void; deleteAll: () => void }): MenuEntry[] {
+  return [
+    { id: "bell-mark-all", label: nt("bell.markAll"), disabled: head.unread === 0, run: act.markAll },
+    SEPARATOR,
+    { id: "bell-delete-all", label: nt("bell.deleteAll"), icon: "trash-2", disabled: !head.deletable, run: act.deleteAll },
+  ];
 }
 
 /** A toast: Dismiss | Copy text. */

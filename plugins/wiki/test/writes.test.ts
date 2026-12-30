@@ -5,6 +5,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeBackend } from "./fakeBackend.ts";
 import { FakeShell, type Handler, type Node } from "./fakeShell.ts";
+import "./loadTab.ts";
 
 let shell: FakeShell;
 let backend: FakeBackend;

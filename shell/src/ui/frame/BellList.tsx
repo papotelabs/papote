@@ -3,7 +3,7 @@
 // with their headings staying on top while it scrolls, one row per conversation and day, older
 // pages on demand, and the empty, loading and error states.
 
-import { For, Match, Show, Switch, createMemo } from "solid-js";
+import { For, Match, Show, Switch, createMemo, createSignal } from "solid-js";
 import { ALL_WORKSPACES, NO_WORKSPACE, bellGroups, chipCounts, filterEntries, type BellFilter } from "../../state/bellRows";
 import { workspaces } from "../../state/client";
 import { nt } from "../../state/notificationStrings";
@@ -28,6 +28,14 @@ export interface BellListProps {
 export function BellList(props: BellListProps) {
   const shown = createMemo(() => filterEntries(bell.state.entries, props.filter, props.workspace));
   const groups = createMemo(() => bellGroups(shown(), notificationClock()));
+  // The rows' open folds, by row key: the rows are drawn anew when an entry comes or goes.
+  const [folds, setFolds] = createSignal<ReadonlySet<string>>(new Set());
+  const setFold = (key: string, open: boolean) => {
+    const next = new Set(folds());
+    if (open) next.add(key);
+    else next.delete(key);
+    setFolds(next);
+  };
   const wsOptions = createMemo((): Choice[] => [
     { value: ALL_WORKSPACES, label: nt("bell.ws.all") },
     ...workspaces.list.map((w) => ({ value: w.slug, label: w.name })),
@@ -90,7 +98,17 @@ export function BellList(props: BellListProps) {
             {(g) => (
               <section aria-label={dayLabel(g.day)}>
                 <h4 class={POP_DAY}>{dayLabel(g.day)}</h4>
-                <For each={g.rows}>{(row) => <BellEntry entry={row.entry} earlier={row.earlier} onDone={props.onDone} />}</For>
+                <For each={g.rows}>
+                  {(row) => (
+                    <BellEntry
+                      entry={row.entry}
+                      earlier={row.earlier}
+                      open={folds().has(row.key)}
+                      onFold={(open) => { setFold(row.key, open); }}
+                      onDone={props.onDone}
+                    />
+                  )}
+                </For>
               </section>
             )}
           </For>

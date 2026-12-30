@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Place } from "../shared/types.ts";
 import { FakeBackend } from "./backend.ts";
 import { FakeShell, type Handler, type Node } from "./fakeShell.ts";
+import "./loadTab.ts";
 import { pointAt, project } from "../views/geo.ts";
 
 const SLOT = "shell.tab";

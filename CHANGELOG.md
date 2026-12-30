@@ -6,10 +6,17 @@ Plugins keep their own release notes in their folders (for example `plugins/file
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-30
+
+### Changed
+
+- The 25 bundled plugins are rebuilt for Papote 0.2.1: Anthropic API 0.1.7, Browser 0.3.4, Calendar 0.1.5, Claude 0.1.21, Dashboard 0.2.5, Diagrams 0.1.20, Docker 0.0.22, Files 0.15.9, Gemini 0.1.7, Git 0.6.5, Mammouth 0.1.6, Map 0.1.5, Mistral 0.1.6, Mockups 0.1.20, Monitor 0.1.20, Ollama 0.1.8, OpenAI 0.1.4, Runner 0.2.5, Rust 0.1.6, Screenshot 1.0.20, Security 0.1.6, Terminal 0.2.5, TypeScript 0.1.6, Web search 0.1.4 and Wiki 0.3.20.
+
 ### Fixed
 
 - Papote starts on a freshly installed Windows. 0.2.0 needed the Microsoft Visual C++ runtime, which Windows does not include, and stopped with "its server stopped while starting (exit code: 0xc0000135)" on a computer where no other program had installed it. If you have that message, download and install this version over the old one.
 - When a Windows component Papote needs is missing, it says so, with what to do, instead of trying again and showing a code.
+- When Settings cannot be opened, the error is shown in its place, with **Reload**, and the conversation stays on screen. Both went blank before.
 
 ## [0.2.0] - 2026-12-29
 

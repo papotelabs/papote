@@ -95,6 +95,7 @@ impl Engine {
                     created_at: self.ports.clock.now(),
                     blocks: vec![Block::Text { text: call.prompt }],
                     prompt_sources: None,
+                    agent: None,
                 }],
                 tools: Vec::new(),
                 max_tokens: call.max_tokens,

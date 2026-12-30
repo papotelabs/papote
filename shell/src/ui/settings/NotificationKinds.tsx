@@ -16,8 +16,9 @@ import { TOAST_FACE } from "../frame/bellLook";
 import { Button, Glyph, IconButton, Select, SwitchControl, type Choice } from "../lib";
 import { NMAIN, NMETA } from "../look";
 import { CARD } from "./look";
+import { NotificationColumnsHelp } from "./NotificationColumnsHelp";
 import { devicePartShown } from "./NotificationDevice";
-import { NK, NK_CELL, NK_FOOT, NK_HEAD, NK_KIND, NK_LABEL, NK_LABEL_SOUND, NK_ROW, NK_SOUND_SELECT, PERMISSION, SUB } from "./notificationsLook";
+import { NK, NK_CELL, NK_FOOT, NK_HEAD, NK_KIND, NK_LABEL, NK_LABEL_SOUND, NK_ROW, NK_SOUND_SELECT, NK_TITLE, PERMISSION, SUB } from "./notificationsLook";
 
 const SOUND_OPTIONS: Choice[] = SOUND_NAMES.map((s) => ({ value: s, label: SOUND_LABELS[s] }));
 
@@ -33,7 +34,10 @@ export function NotificationKinds(props: { change: (fn: (p: typeof notificationP
   return (
     <section class={CARD} id="notifications-kinds" aria-labelledby="nt-kinds-h">
       <div>
-        <h2 id="nt-kinds-h">{ns("kinds.title")}</h2>
+        <div class={NK_TITLE}>
+          <h2 id="nt-kinds-h">{ns("kinds.title")}</h2>
+          <NotificationColumnsHelp />
+        </div>
         <p class={SUB}>{ns("kinds.sub")}</p>
       </div>
       <fieldset class={`m-0 min-inline-0 border-0 p-0 ${NK}`} aria-labelledby="nt-kinds-h">

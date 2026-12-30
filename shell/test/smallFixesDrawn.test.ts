@@ -3,7 +3,7 @@
 // on, so typing replaces it; New workspace and the workspace's Rename… say a missing name without
 // Investigate and put the focus in the Name field; the Remove plugin dialog confirms with a danger button; a failed
 // plugin's reason wraps in its box; the log memory select is not held to a number field's width;
-// the boot screen says Try again.
+// the boot screen says Retry.
 
 import type { Conversation } from "@bindings/Conversation";
 import type { Workspace } from "@bindings/Workspace";
@@ -238,15 +238,15 @@ describe("Settings' log memory select", () => {
 });
 
 describe("the boot screen's failure", () => {
-  it("offers Try again, and says Trying again… while it does", () => {
+  it("offers Retry, and says Retrying… while it does", () => {
     const status = { step: "server", phase: { kind: "failed", failure: { reason: "The port is in use." } }, log: [], logFile: null };
     const [retrying, setRetrying] = createSignal(false);
     const boot = { status: () => status, slow: () => false, waiting: () => null, retrying, retry: () => Promise.resolve(), openLogs: () => Promise.resolve(), actionError: () => null } as unknown as Boot;
     const host = mount(() => createComponent(BootPanel, { boot }));
     const button = need(host, '[data-boot-action="retry"]', HTMLButtonElement);
-    expect(button.textContent).toBe("Try again");
+    expect(button.textContent).toBe("Retry");
     setRetrying(true);
-    expect(button.textContent).toBe("Trying again…");
+    expect(button.textContent).toBe("Retrying…");
     expect(button.disabled).toBe(true);
   });
 });

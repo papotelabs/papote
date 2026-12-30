@@ -78,6 +78,8 @@ fn setup() -> Setup {
         plugin: PluginId::parse("github-links").unwrap_or_else(|e| panic!("{e}")),
         log: Arc::new(move |a| log.lock().unwrap_or_else(|p| p.into_inner()).push(a)),
         list_granted: Arc::new(|| false),
+        commands: Arc::new(Vec::new),
+        events: Arc::default(),
     };
     Setup {
         access,
@@ -200,4 +202,87 @@ async fn a_backend_cannot_start_conversations_only_a_view_can_after_the_persons_
 
 async fn relayed_of(s: &Setup, method: &str, params: Value) -> Answer {
     relayed(s.access.clone(), method.into(), params).await
+}
+
+fn logged_of(s: &Setup) -> Vec<Activity> {
+    s.logged.lock().unwrap_or_else(|p| p.into_inner()).clone()
+}
+
+#[tokio::test]
+async fn an_event_is_the_plugins_own_under_its_id_and_belongs_to_the_call_it_serves() {
+    let s = setup();
+    let asked = json!({
+        "serving": TOOL_CALL, "kind": "pull-request.merged", "summary": "PR 12 merged",
+        "target": "https://example.org/pr/12", "data": { "number": 12 }
+    });
+    let answer = native(s.access.clone(), EVENT.into(), asked).await;
+    assert_eq!(answer, Ok(json!({ "recorded": true })));
+    // A runner relays the same, from a message that serves no call: no conversation.
+    let relayed = json!({ "serving": null, "params": { "kind": "github-links.build.failed",
+        "summary": "build failed" } });
+    assert!(relayed_of(&s, EVENT, relayed).await.is_ok());
+    let logged = logged_of(&s);
+    assert_eq!(logged.len(), 2);
+    let first = &logged[0];
+    assert_eq!(first.interface, ActivityInterface::Event);
+    assert_eq!(first.plugin.as_str(), "github-links");
+    assert_eq!(first.workspace.as_str(), "dev");
+    assert_eq!(
+        first.kind.as_deref(),
+        Some("github-links.pull-request.merged")
+    );
+    assert_eq!(first.conversation.as_deref(), Some(A));
+    assert_eq!(first.data, Some(json!({ "number": 12 })));
+    assert_eq!(first.outcome, ActivityOutcome::Allowed);
+    assert_eq!(logged[1].kind.as_deref(), Some("github-links.build.failed"));
+    assert_eq!(logged[1].conversation, None);
+}
+
+#[tokio::test]
+async fn an_event_cannot_name_another_owner_or_carry_too_much() {
+    let s = setup();
+    let ask = |params: Value| native(s.access.clone(), EVENT.into(), params);
+    // The owner is the process's: a field naming one is refused, never read.
+    let forged = ask(json!({ "kind": "x", "summary": "s", "plugin": "papote" })).await;
+    assert!(matches!(forged, Err((INVALID_PARAMS, _))), "{forged:?}");
+    let forged = ask(json!({ "kind": "x", "summary": "s", "interface": "tool" })).await;
+    assert!(matches!(forged, Err((INVALID_PARAMS, _))), "{forged:?}");
+    // Another plugin's or the core's kind is only a name under this plugin's id.
+    assert!(
+        ask(json!({ "kind": "papote.user.answer", "summary": "s" }))
+            .await
+            .is_ok()
+    );
+    let big = json!({ "kind": "x", "summary": "s", "data": { "t": "y".repeat(5_000) } });
+    assert!(matches!(ask(big).await, Err((INVALID_PARAMS, _))));
+    let blank = ask(json!({ "kind": "x", "summary": " " })).await;
+    assert!(matches!(blank, Err((INVALID_PARAMS, _))), "{blank:?}");
+    let logged = logged_of(&s);
+    assert_eq!(logged.len(), 1);
+    assert_eq!(
+        logged[0].kind.as_deref(),
+        Some("github-links.papote.user.answer")
+    );
+}
+
+#[tokio::test]
+async fn a_plugin_may_report_sixty_events_a_minute() {
+    use papote_core::plugin::activity_event::EVENTS_PER_MINUTE;
+    let s = setup();
+    let ask = || {
+        native(
+            s.access.clone(),
+            EVENT.into(),
+            json!({ "kind": "tick", "summary": "s" }),
+        )
+    };
+    for _ in 0..EVENTS_PER_MINUTE {
+        assert!(ask().await.is_ok());
+    }
+    let over = ask().await;
+    assert!(
+        matches!(&over, Err((REFUSED, m)) if m.contains("already reported")),
+        "{over:?}"
+    );
+    assert_eq!(logged_of(&s).len(), EVENTS_PER_MINUTE);
 }

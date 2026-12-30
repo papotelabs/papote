@@ -180,7 +180,11 @@ pub fn create(git: &mut Git, repo: &Repo, name: &str) -> Result<Value, Value> {
     if exists(git, &format!("refs/heads/{name}"))? {
         return Ok(refusal("exists", format!("a branch named {name} exists already")));
     }
-    Ok(run_switch(git, &["--no-track", "-c", name], name, None))
+    let answer = run_switch(git, &["--no-track", "-c", name], name, None);
+    if answer["ok"] == json!(true) {
+        crate::events::branch(git, "branch.created", name, None);
+    }
+    Ok(answer)
 }
 
 /// `branch.track { ref, name? }`: a local branch `name` (by default the remote branch's name)
@@ -206,6 +210,7 @@ pub fn track(git: &mut Git, repo: &Repo, remote_ref: &str, name: Option<&str>) -
     let mut answer = run_switch(git, &["--track", "-c", name, &found.full], name, detached(&locals, repo));
     if answer["ok"] == json!(true) {
         answer["upstream"] = json!(remote_ref);
+        crate::events::branch(git, "branch.created", name, Some(remote_ref));
     }
     Ok(answer)
 }

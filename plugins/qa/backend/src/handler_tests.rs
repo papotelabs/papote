@@ -123,8 +123,10 @@ fn only_the_newest_keep_runs_are_kept_with_their_findings() {
     let mut f = fixture();
     f.settings(json!({ "keepRuns": 2 }));
     let first = f.begin();
-    f.report(&first, "Old problem");
+    let old = f.report(&first, "Old problem")["id"].clone();
     f.tool("end_run", json!({ "runId": first, "state": "done" }));
+    // An open finding would keep its run: this one is fixed.
+    f.result("markFixed", json!({ "id": old }));
     let second = f.begin();
     f.report(&second, "Middle problem");
     f.tool("end_run", json!({ "runId": second, "state": "done" }));

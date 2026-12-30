@@ -87,11 +87,11 @@ const workerOf = (plugin: string) => vi.waitFor(() => {
 const node = (id: string, tag: string, props: Record<string, unknown>, children: unknown[] = []) => ({ id, kind: "element", tag, props, events: [], children });
 const words = (id: string, data: string) => ({ id, kind: "text", data });
 
-/** What a panel holds: a heading at the default level, one at level 3, a failed read and an empty state. */
+/** What a panel holds: a heading at the default level, one at level 3, two empty states. */
 const PANEL = [
   node("h", "ui-heading", {}, [words("ht", "Services")]),
   node("k", "ui-heading", { level: 3 }, [words("kt", "Incidents")]),
-  node("e", "ui-error-state", { title: "Could not read the status" }),
+  node("e", "ui-empty", { title: "Could not read the status" }),
   node("n", "ui-empty", { title: "No runs yet" }),
 ];
 

@@ -12,7 +12,7 @@ const CORE = {
   palette: "Command palette",
   editor: "Text editors",
   list: "Lists",
-  [TAB_STRIP_SCOPE]: "Tab bar",
+  [TAB_STRIP_SCOPE]: "Workspace tabs",
 } as const;
 
 const EN = { ...CORE, plugin: "{plugin}: {name}" } as const;

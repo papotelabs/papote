@@ -125,7 +125,7 @@ function HomePage(props: { openIn: string | null }) {
         </div>
         <Switch>
           <Match when={workspaces.status === "loading"}>
-            <p class={LOADING_LINE} role="status">Loading your workspaces…</p>
+            <p class={LOADING_LINE} role="status">{wt("home.loading")}</p>
           </Match>
           <Match when={workspaces.status === "error"}>
             <EmptyState figure="slip" area="page" ground="bg" level={3} title={et("home.error")} role="alert" name="workspaces-error">

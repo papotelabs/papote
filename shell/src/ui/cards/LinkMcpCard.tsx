@@ -23,7 +23,7 @@ import { cx } from "../lib/native";
 import { InvestigateError } from "../InvestigateButton";
 import { LinkMark, lockedOpensPrompt } from "../settings/mcp/McpParts";
 import { RichText } from "../settings/WithPart";
-import { useAskerName } from "./askerContext";
+import { useAskerName, useNextAgentName } from "./askerContext";
 import { ACTIONS, LINE, REQ } from "./look";
 import { lmc, lmcCount } from "./linkMcpWords";
 import { AddressRows, ContactNote, LocalConfirm, SignIn, ToolsBlock } from "./LinkMcpParts";
@@ -96,6 +96,8 @@ export function LinkMcpCard(props: { card: LinkMcpRecord; workspace: string | nu
 function Pending(props: { card: LinkMcpRecord; workspaceName: string }) {
   const data = () => props.card.data;
   const asker = useAskerName();
+  /** Who reads a decline's reason: the agent that goes on, which the person may have changed. */
+  const next = useNextAgentName();
   const card = createLinkCard(data, {
     test: testDraft,
     answer: (a) => answerCard(props.card.id, a),
@@ -187,7 +189,7 @@ function Pending(props: { card: LinkMcpRecord; workspaceName: string }) {
         <TextField
           ref={reasonInput}
           aria-label={lmc("reasonLabel")}
-          placeholder={cvt("card.reasonPlaceholder", { agent: asker() })}
+          placeholder={cvt("card.reasonPlaceholder", { agent: next() })}
           maxLength={1000}
           value={reason()}
           onInput={(v) => setReason(v)}

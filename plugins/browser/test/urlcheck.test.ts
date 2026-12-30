@@ -7,6 +7,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ConfigHost } from "@papote/plugin-common/testing";
 import { FakeShell, type Handler, type Node } from "./fakeShell.ts";
+import "./loadUrlcheck.ts";
 
 class PanelShell extends FakeShell {
   panel(config: Record<string, unknown>, columns: number, size: string): void {

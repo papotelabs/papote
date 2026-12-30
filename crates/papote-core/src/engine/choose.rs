@@ -156,6 +156,7 @@ impl Engine {
             workspace: slug.cloned(),
             title: String::new(),
             tags: Vec::new(),
+            meta: Vec::new(),
             state: ConversationState::YourTurn,
             agent: String::new(),
             provider: String::new(),

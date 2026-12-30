@@ -7,6 +7,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Node } from "./fakeShell.ts";
 import { FakeShell, preload } from "./fakeShell.ts";
+import { compare } from "./reviewPaneFixtures.ts";
 import { NO_MODS, QUERY, act, key, labels, listed, marks, range, rowOf, shares, startRail, texts } from "./reviewScreenFixtures.ts";
 
 await preload(() => import("../views/review.ts"));
@@ -44,11 +45,16 @@ describe("the pane's head", () => {
     expect(texts(shell)).toContain("Only the first 1 of 900 files are listed.");
   });
 
-  it("goes back to the compare picker with Review something else, and back to the list", async () => {
+  it("goes back to the list for choosing with Review something else, to the picker from it, and back to the review", async () => {
     const { shell } = await startRail(FLAT);
     await act(shell, shell.byText("ui-button", "Review something else"), "press");
     expect(shell.all("ui-tree")).toEqual([]);
+    expect(shell.all("ui-item-list", { label: "Anything else" })).toHaveLength(1);
+    await compare(shell);
     expect(texts(shell)).toContain("Compare");
+    // Back to the list, then Back to the review.
+    await act(shell, shell.byText("ui-button", "Back to the list"), "press");
+    expect(shell.all("ui-picker")).toEqual([]);
     await act(shell, shell.byText("ui-button", "Back to the review"), "press");
     await range(shell);
     expect(labels(shell)).toEqual(["a.ts", "b.ts", "c.ts"]);

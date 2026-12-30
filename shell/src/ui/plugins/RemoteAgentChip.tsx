@@ -23,9 +23,9 @@ import { bind, type Part } from "./remoteCtx";
 /** The field's name when the view gives none. */
 const LABEL = "Agent";
 const LOADING = "Reading the agent's default…";
-/** The options could not be listed: said, with the way to list them again (the panel's own Try again is in the chip). */
+/** The options could not be listed: said, with the way to list them again (the panel's own Retry is in the chip). */
 const CHOICES_FAILED = "The choices could not be listed:";
-const RETRY = "Try again";
+const RETRY = "Retry";
 /** The agent's default, or the model its tier maps to, could not be read: never another shown in its place. */
 const DEFAULT_FAILED = "What this agent runs on could not be read.";
 /** A choice whose model name is longer than a chip keeps. */
@@ -57,7 +57,7 @@ export const RemoteAgentChip: Part = (props) => {
     return t.status === "ready" ? (t.data?.agents ?? []).filter((a) => a.problem === undefined).map((a) => a.name).join("\n") : "";
   };
   const [rows, setRows] = createSignal<AgentRows>({ status: "loading" });
-  /** Counts the person's Try again after a read failed: each reads the defaults and tiers again. */
+  /** Counts the person's Retry after a read failed: each reads the defaults and tiers again. */
   const [again, setAgain] = createSignal(0);
   /** The last read's failure, for Investigate (the chip says only that it could not read). */
   const [failedWhy, setFailedWhy] = createSignal("");
@@ -74,7 +74,7 @@ export const RemoteAgentChip: Part = (props) => {
     rowsOf = ws;
     listAgentDefaults(ws).then(
       (agents) => { if (live) setRows({ status: "ready", rows: agents }); },
-      // Not known: said, with Try again, rather than another model shown as the agent's.
+      // Not known: said, with Retry, rather than another model shown as the agent's.
       (err: unknown) => { if (live) { setFailedWhy(messageOf(err)); setRows({ status: "failed" }); } },
     );
   }));
@@ -93,7 +93,7 @@ export const RemoteAgentChip: Part = (props) => {
     setMaps({ status: "loading" });
     listTiers().then(
       (view) => { if (live) setMaps({ status: "ready", view }); },
-      // Not known: said, with Try again; a tier named as the model shows its own name meanwhile.
+      // Not known: said, with Retry; a tier named as the model shows its own name meanwhile.
       (err: unknown) => { if (live) { setFailedWhy(messageOf(err)); setMaps({ status: "failed" }); } },
     );
   }));

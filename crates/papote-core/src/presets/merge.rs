@@ -8,6 +8,7 @@ use crate::choice::{ChoiceOptions, ChoicePatch};
 use crate::plugin::slots::MenuEntry;
 use crate::plugin::view::PluginsSnapshot;
 use crate::plugin::when::When;
+use crate::prepared_template::TemplateSyntax;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use ts_rs::TS;
@@ -128,8 +129,9 @@ pub fn narrow(mut change: PresetChange, entry: &MenuEntry) -> PresetChange {
     if change.icon == entry.icon {
         change.icon = None;
     }
-    if change.prompt.as_ref() == Some(&shipped.prompt) {
+    if change.prompt.as_ref() == Some(&shipped.prompt) && change.syntax == shipped.syntax {
         change.prompt = None;
+        change.syntax = TemplateSyntax::default();
     }
     if change.choice == shipped.choice
         || (change.choice.as_ref().is_some_and(is_default) && shipped.choice.is_none())

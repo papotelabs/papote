@@ -127,6 +127,9 @@ impl App {
             .engine
             .send_with(&p.conversation, &p.text, &p.attachments.unwrap_or_default())
             .await?;
+        self.engine
+            .record_message(&p.conversation, matches!(sent, Sent::Queued(_)))
+            .await;
         let result = match sent {
             Sent::Turn(turn) => {
                 self.spawn_turn(turn.clone());
@@ -149,6 +152,7 @@ impl App {
         // Messages queued during the turn: the next turn reads them. The loop that drove the
         // turn may have started it already; then there is nothing left to start here.
         if let Some(run) = &stopped {
+            self.engine.record_stop(&p.conversation, run).await;
             match self.engine.continue_with_queued(&p.conversation, run).await {
                 Ok(Some(next)) => self.spawn_turn(next),
                 Ok(None) => {}
@@ -172,6 +176,7 @@ impl App {
     async fn set_state(&self, params: Value) -> Result<Value, RpcError> {
         let p: ConversationSetStateParams = parse_params(params)?;
         let conversation = self.engine.set_state(&p.conversation, p.state).await?;
+        self.engine.record_state(&conversation);
         to_json(ConversationSetStateResult { conversation })
     }
 
@@ -308,6 +313,7 @@ impl App {
             crate::workspace_folder::check(folder).await?;
         }
         let settings = self.engine.set_settings(&p.workspace, &p.settings).await?;
+        self.engine.record_settings(&p.workspace, &p.settings);
         let retention = &p.settings;
         if retention.activity_keep_days.is_some() || retention.activity_max_entries.is_some() {
             // The new retention applies now; the setting is saved even if this fails.

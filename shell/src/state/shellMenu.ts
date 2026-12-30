@@ -120,16 +120,20 @@ function follow(result: PluginRunResult): void {
  */
 export type CommandSource = "key" | "palette" | "global";
 
-/** The notice an `event` command sends its plugin's views: `{ source, capture? }`. */
-export function commandViewEvent(source: CommandSource, capture?: string): Record<string, unknown> {
-  return capture === undefined ? { source } : { source, capture };
+/**
+ * The notice an `event` command sends its plugin's views: `{ source, capture? }`, after the facts
+ * its caller adds (`extra`: a pill's action adds `{ item }`), which never replace those two.
+ */
+export function commandViewEvent(source: CommandSource, capture?: string, extra: Readonly<Record<string, unknown>> = {}): Record<string, unknown> {
+  return capture === undefined ? { ...extra, source } : { ...extra, source, capture };
 }
 
 /**
  * Runs a plugin's command: its `link` (an in-app route, checked as a status link is), its
  * `handler` through `plugin.runCommand`, following the route it answers, or its `event`, sent
- * to the plugin's own running views as a notice (no backend is involved). A link, like a
- * handler's route, keeps the shell's own parameters (`c`, `pane`…).
+ * to the plugin's own running views as a notice (no backend is involved), with `eventFacts` (the
+ * `context` stays the handler's alone). A link, like a handler's route, keeps the shell's own
+ * parameters (`c`, `pane`…).
  */
 export async function runCommand(
   workspace: string,
@@ -138,12 +142,13 @@ export async function runCommand(
   context: Record<string, unknown> = {},
   source: CommandSource = "palette",
   capture?: string,
+  eventFacts?: Readonly<Record<string, unknown>>,
 ): Promise<void> {
   // The person's press that ran it is an input of this plugin's views, which did not hear it: a
   // capture the command opens ("Take a screenshot" from the palette or its shortcut) may start.
   if (personActedFor(plugin.id, GESTURE_MS)) noteCommandInput(plugin.id);
   if (command.event !== undefined) {
-    deliverViewEvent(workspace, plugin.id, command.event, commandViewEvent(source, capture));
+    deliverViewEvent(workspace, plugin.id, command.event, commandViewEvent(source, capture, eventFacts));
     return;
   }
   if (command.link !== undefined) {

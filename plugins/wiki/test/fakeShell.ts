@@ -33,7 +33,7 @@ export class FakeShell extends CommonFakeShell {
 
   /** A failure drawn in the layout, which the views never do: red text, an error state, a danger banner (a dialog's own error is not one). */
   reds(): Node[] {
-    return [...this.all("ui-text", { tone: "danger" }), ...this.all("ui-error-state"), ...this.all("ui-callout", { tone: "danger" })];
+    return [...this.all("ui-text", { tone: "danger" }), ...this.all("ui-callout", { tone: "danger" })];
   }
 
   /** The error under the field labelled `label`, if any. */

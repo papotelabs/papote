@@ -1,4 +1,4 @@
-// The library's feedback family: `ui-callout`, `ui-error-state`, `ui-confirm`, `ui-form-dialog` and
+// The library's feedback family: `ui-callout`, `ui-confirm`, `ui-form-dialog` and
 // `ui-disclosure` of the plugin contract (packages/plugin/src/feedback.ts), for plugin views and the
 // shell alike. The caller owns every state (a callout's details, a disclosure's `open`, a dialog's
 // `open`); each part calls back and draws what it is given. A dialog that is `busy` (its answer
@@ -9,7 +9,6 @@ import { Dynamic } from "solid-js/web";
 import type { Tone } from "@papote/plugin";
 import { Button, IconButton } from "../Button";
 import { Dialog, DialogFooter } from "../Dialog";
-import { Empty } from "../display";
 import { Icon } from "../Icon";
 import { Spinner } from "../layout";
 import { MIRROR_RTL } from "../look";
@@ -74,38 +73,6 @@ export function Callout(props: CalloutProps) {
         <pre class={CALLOUT.details} id={detailsId}>{props.details}</pre>
       </Show>
     </Dynamic>
-  );
-}
-
-export interface ErrorStateProps {
-  title: string;
-  text?: string;
-  icon?: string;
-  level: 1 | 2 | 3 | 4 | 5 | 6;
-  /** Draws the Try again button when given. */
-  onRetry?: () => void;
-  retryLabel?: string;
-  /** Further actions, after Try again. */
-  actions?: JSX.Element;
-}
-
-/** An empty state for a failure: a danger mark, the reason and Try again. */
-export function ErrorState(props: ErrorStateProps) {
-  return (
-    <Empty
-      title={props.title}
-      text={props.text}
-      icon={props.icon ?? "circle-alert"}
-      level={props.level}
-      actions={
-        <Show when={props.onRetry || props.actions}>
-          <Show when={props.onRetry}>
-            {(retry) => <Button tone="primary" onPress={() => { retry()(); }}>{props.retryLabel || FEEDBACK_WORDS.retry}</Button>}
-          </Show>
-          {props.actions}
-        </Show>
-      }
-    />
   );
 }
 

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Settings › Experimental › Features, drawn (ui/settings/Experimental.tsx): the flags' states (loading,
-// failed with Try again, the list), the links shown while MCP servers and Connected accounts are on,
+// failed with Retry, the list), the links shown while MCP servers and Connected accounts are on,
 // and a switch's set, with a refused one kept on its row.
 
 import type { ExperimentalFlags } from "@bindings/ExperimentalFlags";
@@ -69,7 +69,7 @@ describe("the flags' states", () => {
     expect(flag("updates")).toBeNull();
   });
 
-  it("says the read failed, and Try again reads once more", async () => {
+  it("says the read failed, and Retry reads once more", async () => {
     fake.request.mockRejectedValueOnce(new Error("socket closed"));
     const store = await drawFresh();
     await store.loadFlags();

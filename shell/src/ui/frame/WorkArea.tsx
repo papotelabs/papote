@@ -100,7 +100,7 @@ export function WorkArea(props: { slug: string; name: string }) {
           <Match when={key()} keyed>
             {(k) => {
               const e = tabs().find((t) => keyOf(t) === k);
-              return e ? <PluginTabPage workspace={props.slug} entry={e} path={path()} query={pluginQuery()} /> : null;
+              return e ? <PluginTabPage workspace={props.slug} workspaceName={props.name} entry={e} path={path()} query={pluginQuery()} /> : null;
             }}
           </Match>
           <Match when={plugins().status === "loading"}>

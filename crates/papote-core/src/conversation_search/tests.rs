@@ -33,6 +33,7 @@ fn message(conv: &Conversation, n: u32, role: Role, blocks: Vec<Block>) -> Messa
         created_at: crate::time::Timestamp(n.into()),
         blocks,
         prompt_sources: None,
+        agent: None,
     }
 }
 

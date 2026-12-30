@@ -258,14 +258,24 @@ export const MSG_USER = cx(
   CHIPS_ON_ACCENT, // its link chips, in the colours that read on the accent
   "@max-[26rem]/dock:max-inline-[88%]",
 );
-/** A message another conversation's agent sent (IncomingMessage.tsx): the person's bubble's place and shape, in the warning tint. */
-export const MSG_INCOMING = cx(
-  MSG_SKIPPED,
-  "flex max-inline-[94%] flex-col gap-1 self-end rounded-ss-lg rounded-se-lg rounded-es-lg rounded-ee-sm border border-pending-border bg-pending-bg px-3 py-2 text-sm text-pending-text",
-  "@max-[26rem]/dock:max-inline-[88%]",
-);
+/** The shape of a bubble on the person's side that the person did not write: the header above, the body. */
+const MARKED_SHAPE = "flex flex-col gap-1 rounded-ss-lg rounded-se-lg rounded-es-lg rounded-ee-sm border px-3 py-2 text-sm";
+/** Its tones: a sent message in the warning tint; a notice Papote wrote neutral, on the second surface, Papote's mark cut from it. */
+const INCOMING_TONE = "border-pending-border bg-pending-bg text-pending-text";
+const NOTICE_TONE = "border-border-strong bg-surface-2 text-text [--logo-ground:var(--surface-2)]";
+const MARKED_PLACE = cx(MSG_SKIPPED, "max-inline-[94%] self-end @max-[26rem]/dock:max-inline-[88%]");
+/** A message another conversation's agent sent (IncomingBubble.tsx): the person's bubble's place and shape, in the warning tint. */
+export const MSG_INCOMING = cx(MARKED_PLACE, MARKED_SHAPE, INCOMING_TONE);
+/** A notice Papote wrote (NoticeBubble.tsx): the same place and shape, neutral, not the person's accent nor the warning tint. */
+export const MSG_NOTICE = cx(MARKED_PLACE, MARKED_SHAPE, NOTICE_TONE);
 export const MSG_INCOMING_HEAD = "flex min-inline-0 items-center gap-1 text-xs font-medium";
-export const MSG_INCOMING_LINK = "min-inline-0 truncate text-pending-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent";
+export const MSG_NOTICE_HEAD = cx(MSG_INCOMING_HEAD, "text-text-2");
+const SOURCE_LINK = "min-inline-0 truncate underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent";
+export const MSG_INCOMING_LINK = cx(SOURCE_LINK, "text-pending-text");
+export const MSG_NOTICE_LINK = cx(SOURCE_LINK, "text-text");
+/** A queued sent message or notice (QueuedMessages.tsx): its bubble's tone, dashed as the person's queued ones. */
+export const QUEUED_INCOMING = cx(MARKED_SHAPE, "border-dashed", INCOMING_TONE);
+export const QUEUED_NOTICE = cx(MARKED_SHAPE, "border-dashed", NOTICE_TONE);
 export const MSG_AGENT = cx(
   MSG_SKIPPED,
   "flex inline-[94%] max-inline-[94%] gap-2 self-start text-sm",

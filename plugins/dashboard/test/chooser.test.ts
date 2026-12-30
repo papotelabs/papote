@@ -9,6 +9,7 @@ import { chooserGroups } from "../views/model.ts";
 import { words } from "../views/strings.ts";
 import { FakeBackend } from "./fakeBackend.ts";
 import { FakeShell } from "./fakeShell.ts";
+import "./loadDashboard.ts";
 
 const w = words("en");
 

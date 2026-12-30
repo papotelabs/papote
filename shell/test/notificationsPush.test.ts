@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 // The bell with push on this device (state/notifications.ts, state/pushBridge.ts): an entry the push
 // shows is not shown by the page too and counts as shown (no toast on the way back), an entry read
-// takes the pushed notification back, and a click on one opens its entry as the bell does, a page
-// still connecting marking it read once ready.
+// or removed takes the pushed notification back, and a click on one opens its entry as the bell
+// does (and removes it), a page still connecting removing it once ready.
 
 import type { NotificationParams } from "@bindings/NotificationParams";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,6 +11,7 @@ const h = vi.hoisted(() => ({
   ready: [] as (() => void)[],
   pushed: [] as ((n: unknown) => void)[],
   read: [] as ((r: unknown) => void)[],
+  removed: [] as ((d: unknown) => void)[],
   isReady: true,
   front: false,
   log: [] as string[],
@@ -28,8 +29,10 @@ vi.mock("../src/state/bell", () => ({
     receive: () => undefined,
     applyRead: () => undefined,
     applySettled: () => undefined,
+    applyDismissed: () => undefined,
     markRead: (ids: string[]) => { h.log.push(`markRead ${ids.join(",")}`); return Promise.resolve(); },
-    markConversationRead: () => Promise.resolve(),
+    dismiss: (ids: string[]) => { h.log.push(`dismiss ${ids.join(",")}`); return Promise.resolve(); },
+    dismissConversation: () => Promise.resolve(),
   }),
 }));
 vi.mock("../src/state/client", () => ({
@@ -39,6 +42,7 @@ vi.mock("../src/state/client", () => ({
     onReady: (fn: () => void) => { h.ready.push(fn); return () => undefined; },
     onNotification: (fn: (n: unknown) => void) => { h.pushed.push(fn); return () => undefined; },
     onNotificationsRead: (fn: (r: unknown) => void) => { h.read.push(fn); return () => undefined; },
+    onNotificationsDismissed: (fn: (d: unknown) => void) => { h.removed.push(fn); return () => undefined; },
     onNotificationsSettled: () => () => undefined,
   },
   messageOf: (e: unknown) => String(e),
@@ -96,7 +100,7 @@ beforeEach(() => {
 
 describe("the bell with push on this device", () => {
   it("opened a click heard before it listened", () => {
-    expect(early).toEqual(["/w/dev?c=c_1", "n_early", "markRead n_early"]);
+    expect(early).toEqual(["/w/dev?c=c_1", "n_early", "dismiss n_early"]);
   });
 
   it("shows no notification of its own and no toast when the push shows it", () => {
@@ -114,23 +118,29 @@ describe("the bell with push on this device", () => {
     expect(withdrawn).toEqual(["n_1", "n_2"]);
   });
 
+  it("takes back the pushed notifications of entries removed in any window", () => {
+    for (const r of h.removed) r({ ids: ["n_7"], unread: 0, needsYou: 0 });
+    expect(withdrawn).toEqual(["n_7"]);
+    expect(h.dismissed).toEqual(["n_7"]);
+  });
+
   it("opens a clicked entry as the bell does", () => {
     receivePushClick({ type: PUSH_CLICK, id: "n_3", href: "/w/dev?c=c_5" });
     expect(h.navigated).toEqual(["/w/dev?c=c_5"]);
     expect(h.dismissed).toEqual(["n_3"]);
-    expect(h.log).toEqual(["markRead n_3"]);
+    expect(h.log).toEqual(["dismiss n_3"]);
     receivePushClick({ type: PUSH_CLICK, id: null, href: "show:/settings/papote/notifications#nt" });
     expect(h.shown).toEqual(["/settings/papote/notifications"]);
   });
 
-  it("marks it read once the connection is ready, when it was not", () => {
+  it("removes it once the connection is ready, when it was not", () => {
     h.isReady = false;
     receivePushClick({ type: PUSH_CLICK, id: "n_4", href: "/w/dev?c=c_5" });
     expect(h.log).toEqual([]);
     h.isReady = true;
     for (const f of h.ready) f();
-    expect(h.log).toEqual(["markRead n_4"]);
+    expect(h.log).toEqual(["dismiss n_4"]);
     for (const f of h.ready) f();
-    expect(h.log).toEqual(["markRead n_4"]);
+    expect(h.log).toEqual(["dismiss n_4"]);
   });
 });

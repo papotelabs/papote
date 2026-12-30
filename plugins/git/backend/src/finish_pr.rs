@@ -13,6 +13,10 @@
 //!   the remote, then GitHub's cause.
 //! - **Open already.** A pull request from this head into this base that is open already ends it,
 //!   with its number and page.
+//! - **The pill.** `pull_request::create` attaches the pull request to the conversation as an
+//!   item (`pr_meta.rs`), as for an agent's call. This is the core's `end` call, and the host
+//!   takes the conversation from the End it is serving, never from the params; a refusal of the
+//!   core is a warning of the end.
 
 use serde_json::{Map, Value, json};
 
@@ -256,6 +260,12 @@ pub fn end(git: &mut Git, limits: &crate::limits::Limits, facts: &Facts, inputs:
             return Err(after_commit(refusal(reason, message), facts, committed));
         }
     };
+    // `create` attached the pull request's pill to the conversation being ended (the host knows
+    // which: this is the core's `end` call); when the core said no, the person is told.
+    if answer["conversationItem"]["attached"] == json!(false) {
+        let why = answer["conversationItem"]["reason"].as_str().unwrap_or("the core did not say why");
+        warnings.push(clip(&format!("The pull request's pill was not attached to the conversation: {why}")));
+    }
     let opened = match &page {
         Some((_, url)) => format!("{opened}: {url}"),
         None => opened,

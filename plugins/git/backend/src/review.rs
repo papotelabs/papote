@@ -49,7 +49,7 @@ pub use crate::review_fold::FOLD_TEST;
 use crate::review_fold::{self, fold_test};
 use crate::review_folder::{folder_file, folder_list};
 pub use crate::review_marks::review_state;
-use crate::review_marks::{identities, now, read_record, write_record};
+use crate::review_marks::{identities, now, read_checked, read_record, write_record};
 use crate::switch::{not_run, refusal};
 use crate::viewed;
 use crate::worktree;
@@ -62,8 +62,9 @@ pub const OPEN: &str = "review.open";
 pub const FILE: &str = "review.file";
 /// `review.mark`: marks a file Reviewed, or unmarks it.
 pub const MARK: &str = "review.mark";
+pub use crate::review_started::STARTED;
 /// The handlers of this module.
-pub const NAMES: [&str; 5] = [PULLS, OPEN, FILE, MARK, FOLD_TEST];
+pub const NAMES: [&str; 6] = [PULLS, OPEN, FILE, MARK, FOLD_TEST, STARTED];
 /// `review.share`: what the Review pane tells the Review screen in the tab, or the screen the pane
 /// (the list's filter and options, a read again, an ask for the list), relayed to the plugin's views
 /// in every window as the notice [`SHARED`]: two views have no other way to each other. The views
@@ -437,7 +438,10 @@ pub fn mark(git: &mut Git, params: &Value) -> Result<Value, String> {
         return Ok(say("changed", format!("{path} changed since it was shown: refresh the review before marking it")));
     }
     let key = key_of(git, &source);
-    let mut record = read_record(git);
+    let mut record = match read_checked(git) {
+        Ok(record) => record,
+        Err(why) => return Ok(say("not-saved", format!("the review mark of {path} was not kept: {why}, and writing it would lose the marks it holds"))),
+    };
     let at = now();
     if reviewed {
         record["reviews"][&key]["files"][&path] = json!({ "id": id, "at": at });
@@ -459,13 +463,15 @@ pub fn call(git: &mut Git, repo: &Repo, limits: &Limits, method: &str, params: &
     if method == FOLD_TEST {
         return fold_test(limits, params);
     }
-    if repo.unborn && method != PULLS {
+    // The pull requests and the reviews begun need no commit of this repository's.
+    if repo.unborn && method != PULLS && method != STARTED {
         return Ok(say("no-commits", "there is no commit yet: nothing to review"));
     }
     match method {
         PULLS => pulls(git, params),
         OPEN => open(git, limits, params),
         FILE => file(git, limits, params),
+        STARTED => crate::review_started::started(git, params),
         _ => mark(git, params),
     }
 }
