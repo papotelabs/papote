@@ -6,6 +6,10 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Fixed
+
+- Monitor starts on a Windows without the Microsoft Visual C++ runtime.
+
 ## [0.1.19] - 2026-12-29
 
 ### Changed

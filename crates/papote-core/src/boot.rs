@@ -64,6 +64,9 @@ pub enum FailureKind {
     Database,
     /// The server's executable is not where the app looks.
     MissingServer,
+    /// A system component the server needs is missing (Windows: it ended with
+    /// `STATUS_DLL_NOT_FOUND`), so it stops before it says anything.
+    MissingComponent,
     /// The OS refused to start the server.
     CouldNotStart,
     /// The server speaks another API than the app.
@@ -88,6 +91,7 @@ impl FailureKind {
                 | FailureKind::DataFolder
                 | FailureKind::Database
                 | FailureKind::MissingServer
+                | FailureKind::MissingComponent
                 | FailureKind::ApiMismatch
                 | FailureKind::BadOutput
         )
