@@ -2,9 +2,9 @@
 // Files search redesign): the query searches as it is typed (300 ms after the last key, Enter at
 // once), with Match case and Regular expression beside it; a summary row with the count, Collapse
 // all and Search again; then counts per file first, as the agent's search answers. Opening a file's
-// row lists its matching lines, and a line opens the file there. The same search as the agent's
-// `files.search`, so the same skips (decision 12): excluded, .gitignored and binary files are not
-// searched. Replace is not built.
+// row lists its matching lines, their matches highlighted (searchLabel.ts), and a line opens the
+// file there. The same search as the agent's `files.search`, so the same skips (decision 12):
+// excluded, .gitignored and binary files are not searched. Replace is not built.
 
 import { el, insert, remove, send, setProp, virtualRows, type ElementNode, type VirtualRows, type MutationRecord } from "@papote/plugin/view";
 import { isSearchFile, isSearchRun } from "../shared/types.ts";
@@ -12,6 +12,7 @@ import { SIDE_TOP } from "./inset.ts";
 import { ReferenceResults, readReferences, type ReferenceRow } from "./referencesModel.ts";
 import { SearchResults, type SearchRow } from "./searchModel.ts";
 import { buildControls, controlRecords, relabelRecords, type ControlHandlers, type ControlState, type Controls } from "./searchControls.ts";
+import { lineLabel } from "./searchLabel.ts";
 import { fileRowNode, replaceChildren } from "./searchNodes.ts";
 import { Debounce, Recents, SEARCH_DELAY_MS, outcomeOf, regexReason, type Outcome } from "./searchState.ts";
 import { call, rootKey } from "./root.ts";
@@ -52,6 +53,11 @@ export class SearchSide {
   /** Find references' results (referencesModel.ts), shown in place of the text search while `refsMode`. */
   private readonly refs = new ReferenceResults();
   private refsMode = false;
+  /**
+   * The marks of the line rows just built, sent after the rows and not in them: Papote 0.2.0 does not
+   * know `marks` and refuses a whole row that holds it, but only the mark when it comes alone.
+   */
+  private readonly marking: MutationRecord[] = [];
   /** How many nodes the block above the list holds now. */
   private topCount = 0;
   /** The next build of the controls puts the keyboard focus in the field (`focusField`). */
@@ -73,7 +79,7 @@ export class SearchSide {
     const s = this.strings();
     const rows = virtualRows({ insert, remove }, () => this.rowCount(), (i) => this.rowNode(i), { margin: 20 });
     const list = el("ui-tree", { count: this.rowCount(), label: s.t(this.refsMode ? "referencesResults" : "searchResults"), density: "compact" }, [], {
-      range: ({ from, to }) => send(...rows.range(from, to)),
+      range: ({ from, to }) => send(...this.marked(rows.range(from, to))),
       toggle: ({ key, expanded }) => void this.setFileOpen(key, expanded),
       // As in the Explorer: a plain click on a line opens the file there; the keys, a right-click,
       // a Ctrl or Shift click and a click on a file's row only select. Enter (`activate`) opens a
@@ -312,6 +318,11 @@ export class SearchSide {
     this.openAt(r.path, r.line);
   }
 
+  /** `records` of the rows, then the marks of the line rows they insert (`marking`). */
+  private marked(records: readonly MutationRecord[]): MutationRecord[] {
+    return [...records, ...this.marking.splice(0)];
+  }
+
   private rowCount(): number {
     return this.refsMode ? this.refs.rows().length : this.results.rows().length;
   }
@@ -324,8 +335,10 @@ export class SearchSide {
     const dim = this.stale();
     if (r.more !== undefined) return el("ui-list-item", { index, key: r.key, depth: 1, label: s.plural("moreLines", r.more), dim: true });
     if (r.depth === 1) {
-      const label = s.t("searchLine", { line: r.line ?? 0, text: r.label.trim() });
-      return el("ui-list-item", dim ? { index, key: r.key, depth: 1, label, dim } : { index, key: r.key, depth: 1, label });
+      const { label, marks } = lineLabel(s, r.line ?? 0, r.label, r.ranges);
+      const node = el("ui-list-item", dim ? { index, key: r.key, depth: 1, label, dim } : { index, key: r.key, depth: 1, label });
+      if (marks.length > 0) this.marking.push(setProp(node, "marks", marks));
+      return node;
     }
     return fileRowNode(s, { index, key: r.key, path: r.path, count: r.count ?? 0, expanded: r.expanded, dim });
   }
@@ -345,7 +358,7 @@ export class SearchSide {
   private draw(more: (ui: SearchUi) => MutationRecord[] = () => []): void {
     const ui = this.ui;
     if (!ui) return;
-    send(setProp(ui.list, "count", this.rowCount()), ...ui.rows.refresh(), ...more(ui));
+    send(setProp(ui.list, "count", this.rowCount()), ...this.marked(ui.rows.refresh()), ...more(ui));
   }
 
   /** Runs the query now: the rows on screen stay, dimmed, until the answer. */

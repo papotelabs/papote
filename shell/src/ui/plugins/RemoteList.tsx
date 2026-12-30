@@ -14,6 +14,7 @@ import { matchKeys, modsOf, onMac } from "../../plugins/keys";
 import type { ElementNode } from "../../plugins/tree";
 import { VirtualList, type RowInfo } from "../lib/VirtualList";
 import { countOf } from "../lib/virtual";
+import { marksOf } from "../lib/marks";
 import { RemoteChildren } from "./RemoteNodes";
 import { flag, openNodeMenu, scopeOf, viewPoint, type Part } from "./remoteCtx";
 import { WandHosted } from "./NodeWand";
@@ -93,9 +94,11 @@ export const List: Part = (props) => {
     const n = item(index);
     if (!n) return undefined;
     const depth = n.props.depth;
+    const label = textOf(n.props.label);
     return {
       key: textOf(n.props.key),
-      label: textOf(n.props.label),
+      label,
+      marks: marksOf(n.props.marks, label),
       depth: typeof depth === "number" && Number.isInteger(depth) ? Math.min(64, Math.max(0, depth)) : 0,
       expanded: flag(n.props.expandable) ? flag(n.props.expanded) : null,
       dim: flag(n.props.dim),

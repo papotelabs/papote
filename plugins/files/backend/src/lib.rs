@@ -48,6 +48,7 @@ pub mod plugin;
 mod plugin_util;
 pub mod proposals;
 pub mod quick;
+pub mod ranges;
 pub mod read;
 pub mod rg;
 pub mod root;

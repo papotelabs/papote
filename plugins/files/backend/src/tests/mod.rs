@@ -18,6 +18,7 @@ mod link_tests;
 mod long_line_tests;
 mod owners_tests;
 mod pdf_tests;
+mod range_tests;
 mod read_tests;
 mod rebase_tests;
 mod review_tests;
