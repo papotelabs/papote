@@ -24,7 +24,7 @@ import { createPromptViews } from "../../state/promptSources";
 import { CostAndContext } from "./CostAndContext";
 import { titleOrUntitled } from "../../state/conversationStrings";
 import { agentLabel } from "../../state/pame";
-import { AskerContext } from "../cards/askerContext";
+import { AskerContext, NextAgentContext } from "../cards/askerContext";
 import { waitOf } from "../../state/turn";
 import { createTurnView } from "./turnView";
 import { hiddenByFold } from "../../state/agentCall";
@@ -169,7 +169,7 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
   /** The calls whose card the person declined: their steps say Declined, not failed (state/toolSteps.ts). */
   const declined = createMemo(() => declinedCalls(Object.values(props.snapshot.cards)));
   const declinedOf = (call: string) => declined().has(call);
-  const { turn, cardAsker } = createTurnView(() => props.snapshot, items, (call) => results().has(call));
+  const { turn, cardAsker, cardNext } = createTurnView(() => props.snapshot, items, (call) => results().has(call));
   /** The instructions each reply's model call was given, and what changed from the call before (PromptSourcesButton.tsx). */
   const promptOf = createPromptViews(() => props.snapshot.messages, () => props.snapshot.turns, items);
   // Tool calls in a row, folded into one group, across replies and around their text. Reads each
@@ -365,9 +365,11 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
                   </Match>
                   <Match when={key.startsWith("k:") && props.snapshot.cards[key.slice(2)]}>
                     {(c) => (
-                      // Its words name the agent that asked it, not the conversation's current one.
-                      <AskerContext.Provider value={() => cardAsker(c().id, c().status === "pending")}>
-                        <CardView card={c()} settings={home()?.settings ?? null} workspace={conv().workspace} turns={props.snapshot.turns} />
+                      // Its words name the agent that asked it for the past, and the one that reads the answer for what comes next.
+                      <AskerContext.Provider value={() => cardAsker(c().id)}>
+                        <NextAgentContext.Provider value={() => cardNext(c().id)}>
+                          <CardView card={c()} settings={home()?.settings ?? null} workspace={conv().workspace} turns={props.snapshot.turns} />
+                        </NextAgentContext.Provider>
                       </AskerContext.Provider>
                     )}
                   </Match>

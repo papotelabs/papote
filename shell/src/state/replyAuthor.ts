@@ -1,7 +1,9 @@
 // Who wrote each reply of a conversation, and who asked each of its cards, from what the record
 // proves: a reply's own `agent`; for one saved before that was recorded, its nested run's called
-// agent (`parent.agent`) or another reply of the same turn that names its agent, but only when the
-// turn was never handed over (`handedFrom`), since a handoff changes the author inside one turn.
+// agent (`parent.agent`: the core takes a nested run up only with that agent), and only when the
+// run was never handed over (`handedFrom`), since a handoff changes the author inside one turn.
+// Another reply of the same turn proves nothing: the person may change the agent while a card
+// waits, and the resumed turn keeps its id under the new agent without touching `handedFrom`.
 // Without proof the author is unknown (null): the view then names nobody, never the conversation's
 // current agent. Pure, so the rules are tested without a page.
 
@@ -27,17 +29,18 @@ function neverHanded(turn: Pick<Turn, "handedFrom"> | undefined): boolean {
  * the conversation's messages, oldest first; `turns`: the snapshot's turn records, by run id.
  */
 export function replyAuthors(ordered: readonly AuthorMessage[], turns: TurnRecords): Map<string, string | null> {
-  // The first agent a reply of each turn names: every reply of a turn never handed over shares it.
-  const named = new Map<string, string>();
-  for (const m of ordered) if (m.role === "assistant" && m.agent && !named.has(m.turnId)) named.set(m.turnId, m.agent);
   const out = new Map<string, string | null>();
   for (const m of ordered) {
     if (m.role !== "assistant") continue;
     if (m.agent) { out.set(m.id, m.agent); continue; }
-    const turn = turns[m.turnId];
-    out.set(m.id, neverHanded(turn) ? turn?.parent?.agent ?? named.get(m.turnId) ?? null : null);
+    out.set(m.id, nestedAgent(turns[m.turnId]));
   }
   return out;
+}
+
+/** A nested run's called agent, when its run was never handed over; else null. */
+function nestedAgent(turn: Pick<Turn, "parent" | "handedFrom"> | undefined): string | null {
+  return neverHanded(turn) ? turn?.parent?.agent ?? null : null;
 }
 
 /**
@@ -64,8 +67,11 @@ export interface AuthorCard {
 
 /**
  * The agent that asked each card, by card id: the author of the last reply of its turn drawn before
- * it, else its nested run's called agent when the turn was never handed over; null where nothing
- * proves it. `items`: the timeline's keys (`m:<id>`, `k:<id>`), in order.
+ * it (the reply whose tool call raised it: the turn's next reply starts only once its calls are
+ * answered), else its nested run's called agent when the run was never handed over; null where
+ * nothing proves it. A card no call raised (a failed turn's) may follow a change of agent: what it
+ * says of the turn's next step names the conversation's agent, never this one (askerContext.ts).
+ * `items`: the timeline's keys (`m:<id>`, `k:<id>`), in order.
  */
 export function cardAuthors(
   items: readonly string[],
@@ -83,9 +89,7 @@ export function cardAuthors(
     } else if (key.startsWith("k:")) {
       const c = cards[key.slice(2)];
       if (!c) continue;
-      const turn = turns[c.turnId];
-      const fromRun = neverHanded(turn) ? turn?.parent?.agent ?? null : null;
-      out.set(c.id, lastAuthor.get(c.turnId) ?? fromRun);
+      out.set(c.id, lastAuthor.get(c.turnId) ?? nestedAgent(turns[c.turnId]));
     }
   }
   return out;

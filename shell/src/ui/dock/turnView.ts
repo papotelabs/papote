@@ -14,10 +14,15 @@ import { doneLines, lastTurn, liveTurn } from "../../state/turn";
 import { tt } from "../../state/turnStrings";
 import type { TurnView } from "./TurnLines";
 
-/** The turns' view, and the name of the agent that asked a card (`pending`: it still waits on the person). */
+/**
+ * The turns' view; the name of the agent that asked a card (the past); and of the agent that reads
+ * its answer when its turn goes on (what comes next): a nested run's called agent, whom the core
+ * takes the run up with, else the conversation's current agent.
+ */
 export interface ConversationTurns {
   turn: TurnView;
-  cardAsker: (card: string, pending: boolean) => string;
+  cardAsker: (card: string) => string;
+  cardNext: (card: string) => string;
 }
 
 /**
@@ -48,6 +53,8 @@ export function createTurnView(snapshot: () => ConversationSnapshot, items: () =
     const t = current();
     const id = t[0]?.turnId;
     return liveTurn(t, {
+      heads: heads(),
+      completed: id !== undefined && snapshot().turns[id]?.status === "completed",
       working: working(),
       failed: id !== undefined && failedTurns().has(id),
       hasResult,
@@ -69,11 +76,15 @@ export function createTurnView(snapshot: () => ConversationSnapshot, items: () =
     done: (id) => done().get(id),
     limitHref: () => processLimitHref(snapshot().conversation.workspace),
   };
-  const cardAsker = (card: string, pending: boolean): string => {
+  // Waiting proves nothing of who asked: the person may have changed the agent since.
+  const cardAsker = (card: string): string => {
     const name = askers().get(card);
-    if (name) return label(name);
-    // A card that still waits was asked by the run going on now; an older one by nobody it proves.
-    return pending ? agent() : cvt("agent.unknown");
+    return name ? label(name) : cvt("agent.unknown");
   };
-  return { turn, cardAsker };
+  const cardNext = (card: string): string => {
+    const c = snapshot().cards[card];
+    const called = c === undefined ? undefined : snapshot().turns[c.turnId]?.parent?.agent;
+    return called ? label(called) : agent();
+  };
+  return { turn, cardAsker, cardNext };
 }

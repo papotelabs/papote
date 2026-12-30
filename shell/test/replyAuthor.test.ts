@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 // Each reply names its own author (state/replyAuthor.ts, ui/dock/turnView.ts), never the
 // conversation's current agent: its recorded `agent`, else what the record proves (a nested run's
-// called agent, another reply of a turn never handed over), else a neutral "Agent". A handoff
-// inside one turn shows the name again where the author changes.
+// called agent), else a neutral "Agent": another reply of the same turn proves nothing. A handoff
+// inside one turn shows the name again where the author changes, and the live mark sits there.
+// A card names who asked it for the past, and the agent that goes on for what comes next.
 
 import type { Conversation } from "@bindings/Conversation";
 import type { ConversationSnapshot } from "@bindings/ConversationSnapshot";
@@ -30,7 +31,7 @@ describe("replyAuthors", () => {
     expect([...authors]).toEqual([["m_2", "writer"]]);
   });
 
-  it("proves an old reply by its nested run's called agent, or a sibling, only in a turn never handed over", () => {
+  it("proves an old reply by its nested run's called agent only, never by another reply of its turn", () => {
     const ordered = [reply("m_1", "r_1"), reply("m_2", "r_1", "writer"), reply("m_3", "r_2"), reply("m_4", "r_3"), reply("m_5", "r_3", "tester"), reply("m_6", "r_4")];
     const turns = {
       r_1: {},
@@ -38,11 +39,20 @@ describe("replyAuthors", () => {
       r_3: { handedFrom: ["writer"] },
     };
     const authors = replyAuthors(ordered, turns);
-    expect(authors.get("m_1")).toBe("writer");
+    // Never handed over, yet the person may have changed the agent while a card waited: the
+    // resumed turn keeps its id under the new agent, so the writer's reply proves nothing of m_1.
+    expect(authors.get("m_1")).toBeNull();
     expect(authors.get("m_3")).toBe("mockups.designer");
     // Handed over: the other reply proves nothing; no record at all: nothing either.
     expect(authors.get("m_4")).toBeNull();
     expect(authors.get("m_6")).toBeNull();
+  });
+
+  it("gives a card asked before a turn's only named reply no asker", () => {
+    const ordered = [reply("m_1", "r_1"), reply("m_2", "r_1", "tester")];
+    const authors = replyAuthors(ordered, { r_1: {} });
+    const out = cardAuthors(["m:m_1", "k:k_1", "m:m_2"], { m_1: ordered[0], m_2: ordered[1] }, { k_1: { id: "k_1", turnId: "r_1" } }, authors, { r_1: {} });
+    expect(out.get("k_1")).toBeNull();
   });
 
   it("names nobody in a handed-over nested run", () => {
@@ -86,7 +96,7 @@ function snapshot(): ConversationSnapshot {
   const text = (t: string) => ({ type: "text", text: t });
   const call = (id: string) => ({ type: "toolCall", id, name: "files.read", input: {} });
   const m = (id: string, turnId: string, role: string, agent?: string, blocks: unknown[] = [text(id)]) =>
-    ({ id, conversationId: header.id, turnId, role, status: "complete", createdAt: Number(id.slice(2)), blocks, ...(agent ? { agent } : {}) });
+    ({ id, conversationId: header.id, turnId, role, status: "complete", createdAt: Number.parseInt(id.slice(2), 10), blocks, ...(agent ? { agent } : {}) });
   const turn = (id: string, extra: object) =>
     ({ id, conversationId: header.id, status: "completed", steps: 1, stepAllowance: 50, costMicros: 0, costAllowanceMicros: 1, interrupted: false, startedAt: 0, ...extra });
   return {
@@ -98,6 +108,7 @@ function snapshot(): ConversationSnapshot {
       m_04: m("m_04", "r_2", "user"),
       // The tester's reply only calls a tool: it would fold into the writer's group, but its author changed.
       m_05: m("m_05", "r_2", "assistant", "writer", [text("m_05"), call("t_1")]),
+      m_05b: m("m_05b", "r_2", "assistant", "writer"),
       m_06: m("m_06", "r_2", "assistant", "tester", [call("t_2")]),
       m_07: m("m_07", "r_3", "user"),
       m_08: m("m_08", "r_3", "assistant"),
@@ -109,16 +120,49 @@ function snapshot(): ConversationSnapshot {
 }
 
 describe("a card's asker", () => {
-  it("is its turn's proven author, else the current agent while it waits, else a neutral name", () => {
+  it("is its turn's proven author, else a neutral name, even while it waits", () => {
     const base = snapshot();
     const card = (id: string, turnId: string, status: string) => ({ id, turnId, status, kind: "confirmation", owner: "papote" });
     const withCards = { ...base, cards: { k_1: card("k_1", "r_1", "answered"), k_2: card("k_2", "r_9", "answered"), k_3: card("k_3", "r_9", "pending") } } as unknown as ConversationSnapshot;
     const items = ["m:m_01", "m:m_02", "k:k_1", "k:k_2", "k:k_3"];
     createRoot((done) => {
       const { cardAsker } = createTurnView(() => withCards, () => items, () => true);
-      expect(cardAsker("k_1", false)).toBe("Writer");
-      expect(cardAsker("k_2", false)).toBe("the agent");
-      expect(cardAsker("k_3", true)).toBe("Reviewer");
+      expect(cardAsker("k_1")).toBe("Writer");
+      expect(cardAsker("k_2")).toBe("the agent");
+      // Waiting proves nothing: the person may have changed the agent since it was asked.
+      expect(cardAsker("k_3")).toBe("the agent");
+      done();
+    });
+  });
+
+  it("reads its answer by the conversation's current agent, or a nested run's called one", () => {
+    const base = snapshot();
+    const card = (id: string, turnId: string) => ({ id, turnId, status: "pending", kind: "confirmation", owner: "papote" });
+    const nested = { id: "r_5", conversationId: header.id, status: "waiting", parent: { turn: "r_1", toolCall: "t", agent: "tester" } };
+    const withCards = { ...base, cards: { k_1: card("k_1", "r_1"), k_2: card("k_2", "r_5") }, turns: { ...base.turns, r_5: nested } } as unknown as ConversationSnapshot;
+    createRoot((done) => {
+      const { cardAsker, cardNext } = createTurnView(() => withCards, () => ["m:m_01", "m:m_02", "k:k_1", "k:k_2"], () => true);
+      expect([cardAsker("k_1"), cardNext("k_1")]).toEqual(["Writer", "Reviewer"]);
+      expect(cardNext("k_2")).toBe("Tester");
+      done();
+    });
+  });
+});
+
+describe("the live turn's mark after a handoff", () => {
+  it("sits on the name line of the agent writing now, not the turn's first", () => {
+    const base = snapshot();
+    const m06 = { ...base.messages.m_06, status: "streaming", blocks: [{ type: "text", text: "on it" }] };
+    const live = {
+      ...base,
+      conversation: { ...header, state: "working" },
+      messages: { ...base.messages, m_06: m06 },
+      turns: { ...base.turns, r_2: { ...base.turns.r_2, status: "running" } },
+    } as unknown as ConversationSnapshot;
+    const items = ["m:m_01", "m:m_02", "m:m_03", "m:m_04", "m:m_05", "m:m_06"];
+    createRoot((done) => {
+      const { turn } = createTurnView(() => live, () => items, () => true);
+      expect(turn.live()).toEqual({ kind: "writing", turn: "r_2", head: "m_06" });
       done();
     });
   });
@@ -141,13 +185,39 @@ describe("a conversation's name lines", () => {
     dispose = render(() => createComponent(ConversationView, { id: header.id, frame: null, full: false }), host);
     const head = (id: string) => host.querySelector(`[data-message="${id}"] [data-turn-head]`)?.textContent ?? null;
     expect(head("m_02")).toContain("Writer");
-    // Same turn, same author: no second name line, but its screen-reader name is the author's.
-    expect(head("m_03")).toBeNull();
-    expect(host.querySelector('[data-message="m_03"] .sr-only')?.textContent).toBe("Writer:");
+    // An old reply of the same turn that records no agent: the writer's sibling proves nothing.
+    expect(head("m_03")).toBe("Agent");
     expect(head("m_05")).toContain("Writer");
+    // Same turn, same author: no second name line, but its screen-reader name is the author's.
+    expect(head("m_05b")).toBeNull();
+    expect(host.querySelector('[data-message="m_05b"] .sr-only')?.textContent).toBe("Writer:");
     expect(head("m_06")).toContain("Tester");
     expect(head("m_08")).toContain("Agent");
     expect(host.querySelector("[data-turn-head]")?.closest("[data-message]")?.getAttribute("data-message")).toBe("m_02");
     expect(host.textContent).not.toContain("Reviewer ·");
+  });
+
+  it("name a card's asker for the past and the conversation's agent for what comes next", () => {
+    const base = snapshot();
+    const card = (id: string, kind: string, data: object) => ({
+      id, conversationId: header.id, owner: "papote", toolCallId: null, turnId: "r_2", createdAt: 6, settledAt: null,
+      kind, status: "pending", data, outcome: null, fallback: kind,
+    });
+    fakes.snapshot = {
+      ...base,
+      cards: {
+        k_06a: card("k_06a", "confirmation", { source: "agent", action: "Deploy", details: "", why: "grants-reach" }),
+        k_06b: card("k_06b", "turn-failed", { reason: "interrupted", provider: "demo", model: "demo", message: "" }),
+      },
+    };
+    host = document.createElement("div");
+    document.body.append(host);
+    dispose = render(() => createComponent(ConversationView, { id: header.id, frame: null, full: false }), host);
+    const text = () => host.textContent;
+    // The tester asked (its reply came last in the turn); the person has since chosen the reviewer, who goes on.
+    expect(text()).toContain("asked by Tester");
+    expect(text()).toContain("This gives Reviewer access");
+    expect(text()).toContain("Reviewer is told so if you resume");
+    expect(text()).not.toContain("Tester is told so");
   });
 });

@@ -22,7 +22,7 @@ import { stopAndCompact } from "../../state/compactAfterStop";
 import { provDot, TOOL_LINK } from "../dock/look";
 import { followLink, settingsHref } from "../../state/router";
 import { createTicker } from "./ticker";
-import { useAskerName } from "./askerContext";
+import { useNextAgentName } from "./askerContext";
 import { cw } from "./cardWords";
 import { InvestigateButton } from "../InvestigateButton";
 import { conversationRef, type ErrorContext } from "../../state/investigate";
@@ -68,7 +68,8 @@ export function TurnFailedCard(props: { card: TurnFailedRecord }) {
 
 function Pending(props: { card: TurnFailedRecord }) {
   const answer = createAnswer(() => props.card);
-  const asker = useAskerName();
+  // Who is told of the cut-off step when the turn resumes: the agent that goes on, not who ran it.
+  const next = useNextAgentName();
   const data = () => props.card.data;
   const shown = () => offered(data().reason);
   const [picking, setPicking] = createSignal(false);
@@ -104,7 +105,7 @@ function Pending(props: { card: TurnFailedRecord }) {
       </div>
       <Switch>
         <Match when={shown().resume}>
-          <p class={LINE}>{cw("turnFailed.interrupted", { agent: asker() })}</p>
+          <p class={LINE}>{cw("turnFailed.interrupted", { agent: next() })}</p>
           <div class={ACTIONS}>
             <Button
               tone="primary"

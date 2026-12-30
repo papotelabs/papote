@@ -40,7 +40,7 @@ import { cvt } from "../../state/conversationStrings";
 import { dmt } from "../../state/dockMenuStrings";
 import { et } from "../../state/endStrings";
 import { toolName } from "../../state/format";
-import { useAskerName } from "./askerContext";
+import { useAskerName, useNextAgentName } from "./askerContext";
 import { MarkdownView } from "../settings/MarkdownView";
 import { cx } from "../lib/native";
 import {
@@ -138,8 +138,11 @@ function Pending(props: { card: ConfirmationRecord; workspaceName: string }) {
   const gateTarget = () => (!plugin() && picks() ? data().target : undefined);
   const held = () => toolName(data().tool ?? "");
   const asker = useAskerName();
-  /** Who reads a decline's reason: the plugin on its card, the agent on any other. */
-  const told = () => (plugin() ? pluginNameOf(data()) : asker());
+  const next = useNextAgentName();
+  /** Whose words a permission card's reason are: the plugin on its card, the agent that asked on any other. */
+  const said = () => (plugin() ? pluginNameOf(data()) : asker());
+  /** Who reads a decline's reason and the reply: the plugin on its card, on any other the agent that goes on. */
+  const told = () => (plugin() ? pluginNameOf(data()) : next());
   /** A permission card's item, for whom, its size and reason (GrantFacts.tsx). */
   const grant = () => data().grant;
   /** A large permission: careful, and Deny as easy to reach as Allow. */
@@ -230,7 +233,7 @@ function Pending(props: { card: ConfirmationRecord; workspaceName: string }) {
       }>
         <PluginFacts data={data()} />
       </Show>
-      <Show when={grant()}>{(g) => <GrantFacts grant={g()} who={told()} />}</Show>
+      <Show when={grant()}>{(g) => <GrantFacts grant={g()} who={said()} />}</Show>
       <Show when={note()}>
         {(n) => (
           <div class={careful() ? CONFIRM_NOTE_TONE.careful : CONFIRM_NOTE_TONE.notable} data-note="">
@@ -311,7 +314,7 @@ function Pending(props: { card: ConfirmationRecord; workspaceName: string }) {
         </Button>
       </form>
       <AnswerError error={answer.error()} />
-      <WhyAsked card={props.card} workspaceName={props.workspaceName} agent={asker()} detailsShown={inView()} />
+      <WhyAsked card={props.card} workspaceName={props.workspaceName} agent={asker()} next={next()} detailsShown={inView()} />
     </fieldset>
   );
 }
@@ -319,9 +322,9 @@ function Pending(props: { card: ConfirmationRecord; workspaceName: string }) {
 /**
  * The folded foot: why Papote asks (the gate holds it, the approval mode, a host, or the agent
  * asked), that only the person can answer, the held tool in mono, then the details Markdown
- * unless the card already shows them.
+ * unless the card already shows them. `agent`: who asked; `next`: who waits and reads the answer.
  */
-function WhyAsked(props: { card: ConfirmationRecord; workspaceName: string; agent: string; detailsShown: boolean }) {
+function WhyAsked(props: { card: ConfirmationRecord; workspaceName: string; agent: string; next: string; detailsShown: boolean }) {
   const data = () => props.card.data;
   const gate = () => data().source === "gate";
   const host = () => (data().source === "plugin" ? undefined : data().host);
@@ -337,12 +340,12 @@ function WhyAsked(props: { card: ConfirmationRecord; workspaceName: string; agen
     <details class={CONFIRM_MORE} data-why-asked="">
       <summary class={CONFIRM_MORE_SUMMARY}>{gate() ? cvt("card.moreGate") : cvt("card.moreWhy")}</summary>
       <div class={CONFIRM_MORE_BODY}>
-        <p>{reason()} {cvt("card.onlyYou", { agent: props.agent })}</p>
+        <p>{reason()} {cvt("card.onlyYou", { agent: props.next })}</p>
         <Show when={host()}>
           <p data-host-choices="">{cvt("card.hostChoices", { workspace: props.workspaceName })}</p>
         </Show>
         <Show when={gate() && !host()}>
-          <p>{cvt("card.declineNote", { agent: props.agent })}</p>
+          <p>{cvt("card.declineNote", { agent: props.next })}</p>
         </Show>
         <Show when={gate() && (data().choices ?? []).length > 0 && data().target}>
           {(target) => <p data-gate-choices="">{cvt("card.gateChoices", { target: target(), workspace: props.workspaceName })}</p>}

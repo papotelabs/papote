@@ -24,7 +24,7 @@ import { GrantList } from "../plugins/GrantList";
 import { PluginLogo } from "../settings/PluginLogo";
 import { ACTIONS, LINE, LINE_MUTED, REQ } from "./look";
 import { AnswerError, CardHead, Settled, createAnswer } from "./parts";
-import { useAskerName } from "./askerContext";
+import { useAskerName, useNextAgentName } from "./askerContext";
 import { cardBadge, cw } from "./cardWords";
 import { cvt } from "../../state/conversationStrings";
 import { InstallLines, ListedLogo, createCardInstall } from "./AddPluginInstall";
@@ -97,6 +97,8 @@ function Pending(props: {
 }) {
   const data = () => props.card.data;
   const asker = useAskerName();
+  /** Who reads a decline's reason: the agent that goes on, which the person may have changed. */
+  const next = useNextAgentName();
   const plugins = usePlugins(() => props.workspace);
   // The card's `unusableHere` was judged when it was proposed: a folder set since clears its
   // `noFolder` entries (nothing is added: the core is the only judge).
@@ -226,7 +228,7 @@ function Pending(props: {
           <TextField
             ref={reasonInput}
             aria-label="Reason, optional"
-            placeholder={cvt("card.reasonPlaceholder", { agent: asker() })}
+            placeholder={cvt("card.reasonPlaceholder", { agent: next() })}
             maxLength={1000}
             value={reason()}
             onInput={(v) => setReason(v)}
