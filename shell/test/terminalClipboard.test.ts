@@ -212,9 +212,9 @@ describe("the controller", () => {
     const { clip, sent, said, events } = make();
     clip.paste("z".repeat(PASTE_MAX_BYTES + 1));
     expect(sent).toEqual([]);
-    expect(clip.note()).toBe("Not pasted: the text is over 1 MiB.");
-    expect(said).toEqual(["Not pasted: the text is over 1 MiB."]);
-    expect(events).toEqual([["error", { code: "too-large", message: "Not pasted: the text is over 1 MiB." }]]);
+    expect(clip.note()).toBe("Not pasted: the text is over 1 MB.");
+    expect(said).toEqual(["Not pasted: the text is over 1 MB."]);
+    expect(events).toEqual([["error", { code: "too-large", message: "Not pasted: the text is over 1 MB." }]]);
     vi.advanceTimersByTime(8000);
     expect(clip.note()).toBeNull();
   });

@@ -13,16 +13,19 @@
 // comes, so a focus elsewhere is kept. Bundled into dist/views/panel.js.
 
 import { panelHeading, servicesPanelPage, servicesPart, sourcePart, startPanel, swapPage, type ServicesPanelPage } from "@papote/plugin/provider";
-import { el, send, type ElementNode, type MutationRecord } from "@papote/plugin/view";
-import type { ClaudeCli, PlanUsage, StatusRead } from "../shared/types.ts";
-import { STATUS_PAGE, cliAbsent, loading, meter, naming, overall, quotaPlace, reader, sentence, signInHelp, small, type Source } from "./draw.ts";
+import { el, onDispose, onVisibilityChange, send, type ElementNode, type MutationRecord } from "@papote/plugin/view";
+import type { ClaudeCli, StatusRead } from "../shared/types.ts";
+import {
+  STATUS_PAGE, cliAbsent, followQuota, loading, meter, naming, overall, quotaPlace, reader, sentence, signInHelp, slowQuota, small, updatingLine,
+  type Quota, type Source,
+} from "./draw.ts";
 import { cliState, meters, planMeters, planName, serviceLook } from "./model.ts";
 import { strings, type Strings } from "./strings.ts";
 
 let s: Strings = strings("en");
 let columns = 2;
 let cli: Source<ClaudeCli> = { state: "loading" };
-let quota: Source<PlanUsage | null> = { state: "loading" };
+let quota: Source<Quota> = { state: "loading" };
 let status: Source<StatusRead> = { state: "loading" };
 let page: ServicesPanelPage | null = null;
 
@@ -46,10 +49,13 @@ function planHeading(): string {
   return name ? s.t("quotaHeadingPlan", { plan: name }) : s.t("quotaHeading");
 }
 
-function planOf(p: PlanUsage | null): ElementNode {
+function planOf(q: Quota): ElementNode {
   const head: ElementNode[] = [];
   // The default level: the Dashboard's slot shifts it by 2, an `h4` under the panel's `h3` title.
   if (!narrow()) head.push(panelHeading(planHeading()));
+  const slow = slowQuota(q, s);
+  if (slow) return el("ui-stack", { gap: 2 }, [...head, slow]);
+  const p = q.plan;
   if (p === null) return el("ui-stack", { gap: 2 }, [...head, el("ui-text", { size: "small" }, [s.t("noTurn")])]);
   const t = now();
   // One column shows the plan's two windows only; each model's week waits for a wider panel.
@@ -61,6 +67,7 @@ function planOf(p: PlanUsage | null): ElementNode {
   if (list.length === 0) parts.push(small(s.t("noWindow")));
   if (p.status === "rejected") parts.push(el("ui-text", { tone: "danger", size: "small" }, [s.t("limitReached")]));
   if (typeof p.reportedAt === "number") parts.push(small(s.t("asOf", { age: s.ago(p.reportedAt, t) })));
+  if (q.pending) parts.push(updatingLine(s));
   return el("ui-stack", { gap: 2 }, parts);
 }
 
@@ -87,9 +94,13 @@ function redraw(): void {
 /** The three sources, each drawn as its answer comes, an overtaken answer dropped. */
 const reads = reader({
   cli: (v) => { cli = v; send(...drawPlan()); },
-  quota: (v) => { quota = v; send(...drawPlan()); },
+  quota: (v) => { quota = follow.seen(v); send(...drawPlan()); },
   status: (v) => { status = v; send(...drawServices()); },
 });
+/** A quota whose reading still runs, asked again by itself while the panel is shown (pending.ts). */
+const follow = followQuota(() => void reads.quota(), () => s);
+onVisibilityChange((shown) => { follow.setVisible(shown); });
+onDispose(() => { follow.dispose(); });
 const readAll = (): Promise<void> => reads.all(false);
 
 startPanel({

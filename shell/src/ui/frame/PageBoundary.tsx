@@ -5,7 +5,7 @@
 // desktop dev loop (state/devLoop.ts, `active`), Rebuild and restart through its pre-flight
 // (DevRestartHost): the files the window asked for may be newer than the dev server's.
 //
-// No Try again: `lazy` keeps its rejected promise, and a browser keeps a module that failed to
+// No Retry: `lazy` keeps its rejected promise, and a browser keeps a module that failed to
 // load, so only a reload loads it anew. The boundary goes with its page: another address draws
 // another page, and coming back finds the same failure until a reload.
 

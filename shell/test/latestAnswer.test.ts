@@ -49,7 +49,7 @@ describe("latestAnswer", () => {
 });
 
 describe("stores read again on hello", () => {
-  it("choices: a Try again racing the hello reload keeps the newer answer", async () => {
+  it("choices: a Retry racing the hello reload keeps the newer answer", async () => {
     loadChoices();
     loadChoices();
     const [older, newer] = callsOf("conversation.choices");

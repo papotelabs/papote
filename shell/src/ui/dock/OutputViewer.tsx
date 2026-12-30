@@ -93,7 +93,7 @@ export function OutputViewer(props: { conversation: string; output: string; argv
           Next lines
         </Button>
         <Show when={failed() !== null}>
-          <Button data-action="output-retry" onPress={() => { fetchPage(null); }}>Try again</Button>
+          <Button data-action="output-retry" onPress={() => { fetchPage(null); }}>Retry</Button>
         </Show>
       </div>
     </Dialog>

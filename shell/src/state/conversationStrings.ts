@@ -102,7 +102,7 @@ const EN = {
   "review.noEffort": "This model has no effort setting.",
   "review.choicesLoading": "Loading the choices…",
   "review.choicesFailed": "The choices could not be listed: {message}",
-  "review.retry": "Try again",
+  "review.retry": "Retry",
   "review.approval": "Approval",
   "review.worksIn": "Works in",
   /** The Works in select's options (`conversation.setWorkPlace`). */

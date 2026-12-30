@@ -33,7 +33,7 @@ const TEXT = {
   image: "An image you picked.",
   failure: {
     unreadable: "That file could not be read as an image. Pick a PNG, JPEG or WebP picture.",
-    "too-large": "That image stays over 256 KiB even made smaller. Pick a simpler picture.",
+    "too-large": "That image stays over 256 KB even made smaller. Pick a simpler picture.",
   } satisfies Record<AvatarImageFailure, string>,
   refused: (message: string) => `The avatar was not changed: ${message}`,
 } as const;

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // The Activity pane drawn: one row per program run, a refusal's reason whole, every added plugin in
 // the filter, counts that say "+" while older entries may exist, and a filter that loads its older
-// page at once, telling a failed load with Try again instead of "none".
+// page at once, telling a failed load with Retry instead of "none".
 
 import type { ActivityEntry } from "@bindings/ActivityEntry";
 import type { ActivityListParams } from "@bindings/ActivityListParams";
@@ -61,7 +61,7 @@ describe("the Activity pane", () => {
     await settle();
     expect(host.querySelector("[data-activity-older] [role='alert']")?.textContent).toContain("socket closed");
     expect(host.textContent).not.toContain("No entry matches");
-    // Not retried by itself: the person's Try again asks once more, and a short page is the end.
+    // Not retried by itself: the person's Retry asks once more, and a short page is the end.
     expect(fake.calls).toHaveLength(1);
     host.querySelector<HTMLElement>("[data-action='load-older-activity']")?.click();
     fake.calls[1]?.resolve({ entries: [] });
