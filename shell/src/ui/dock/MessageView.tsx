@@ -18,7 +18,8 @@ import { linksOf } from "../../state/linkText";
 import { LinkedText, useLinkResolution } from "../links/LinkedText";
 import { BlockView } from "./Blocks";
 import { IncomingBubble } from "./IncomingBubble";
-import { parseIncoming } from "./incomingMessage";
+import { incomingIn, markedOf, noticeIn } from "./markedMessage";
+import { NoticeBubble } from "./NoticeBubble";
 import { MessageFiles } from "./MessageFiles";
 import { MessageImages } from "./MessageImages";
 import { ToolGroup, type ToolsView } from "./ToolGroup";
@@ -77,12 +78,10 @@ export function MessageView(props: {
     return linksOf(texts);
   });
   useLinkResolution(links);
-  /** The message read as one another conversation's agent sent (a lone text block; not a nested run's task). */
-  const incoming = createMemo(() => {
-    const [only, ...more] = props.message.blocks;
-    if (props.message.role !== "user" || props.task !== undefined || only?.type !== "text" || more.length > 0) return null;
-    return parseIncoming(only.text);
-  });
+  /** The message read as one another conversation's agent sent, or a notice Papote wrote (not a nested run's task). */
+  const marked = createMemo(() => (props.task === undefined ? markedOf(props.message) : null));
+  const incoming = () => incomingIn(marked());
+  const notice = () => noticeIn(marked());
   /** The instructions its model call was given (on the turn's name line), drawn alone on a later reply when they changed. */
   const prompt = () => props.prompt?.(props.message.id);
   const changedPrompt = () => { const v = prompt(); return v?.changes ? v : undefined; };
@@ -90,6 +89,9 @@ export function MessageView(props: {
     <Switch>
       <Match when={incoming()}>
         {(m) => <IncomingBubble message={m()} id={props.message.id} ref={(el) => { messageMenu(el, () => props.message); }} />}
+      </Match>
+      <Match when={notice()}>
+        {(n) => <NoticeBubble notice={n()} id={props.message.id} ref={(el) => { messageMenu(el, () => props.message); }} />}
       </Match>
       <Match when={props.message.role === "user"}>
         <div
