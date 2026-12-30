@@ -40,7 +40,7 @@ async function start(view: "ollama" | "panel", handlers: Record<string, Handler>
 const text = () => nbsp(shell.text());
 /** The props of a place's muted "… not loaded" line. */
 const MUTED = { emphasis: "low", size: "small" };
-const errors = (): string => [...shell.all("ui-error-state").map((n) => String(n.props.title)), ...shell.sent("toast").filter((m) => m.tone === "danger").map((m) => String(m.text))].join("\n");
+const errors = (): string => [...shell.sent("toast").filter((m) => m.tone === "danger").map((m) => String(m.text))].join("\n");
 /** Each row of the table named `label`, its cells' texts. */
 const rows = (label: string): string[][] => {
   const table = shell.one("ui-table", { label });
@@ -117,7 +117,6 @@ describe("the Ollama tab", () => {
     expect(rows("The models loaded now")).toHaveLength(1);
     // In its place, muted, what is missing and Retry: never the error state.
     expect(shell.byText("ui-text", "Local models not loaded").props).toEqual(MUTED);
-    expect(shell.all("ui-error-state")).toEqual([]);
     await start("ollama", backend({ ...UP, running: null, runningError: "HTTP 500" }));
     expect(shell.byText("ui-text", "Models in memory not loaded").props).toEqual(MUTED);
     expect(rows("The models on this computer")).toHaveLength(2);

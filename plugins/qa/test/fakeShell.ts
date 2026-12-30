@@ -76,7 +76,6 @@ export class FakeShell extends CommonFakeShell {
   reds(): Node[] {
     return [
       ...this.all("ui-text", { tone: "danger" }),
-      ...this.all("ui-error-state"),
       ...this.all("ui-callout", { tone: "danger" }),
       ...this.all("ui-form-dialog").filter((n) => n.props.error !== undefined && n.props.error !== null),
     ];

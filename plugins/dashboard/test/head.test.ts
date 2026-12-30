@@ -78,7 +78,7 @@ describe("a panel's head", () => {
     await start(b);
     const { title } = headOf("Runs, lent by Runner");
     expect(title.props.level).toBe(3);
-    // The lent view's level 2 (a heading, a `ui-empty` or `ui-error-state` title) is then an h4.
+    // The lent view's level 2 (a heading or a `ui-empty` title) is then an h4.
     expect(shell.one("ui-slot").props.headingOffset).toBe(2);
   });
 
