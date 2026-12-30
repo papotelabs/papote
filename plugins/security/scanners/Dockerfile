@@ -86,7 +86,8 @@ RUN set -eu; \
 # papote-semgrep: Semgrep on a copy of /src in the container's own disk. Semgrep reads each file many
 # times, and through Docker Desktop's share of a Windows folder Papote's repository took 38 to 50
 # minutes in place, under 3 with the copy. The copy holds what git lists (tracked files, untracked
-# ones it does not ignore), else, when git cannot read /src (a worktree), every file /src shows.
+# ones it does not ignore, and the project's rules, .semgrep.yml or .semgrep, even when ignored),
+# else, when git cannot read /src (a worktree), every file /src shows.
 RUN printf '%s\n' \
       '#!/bin/sh' \
       'set -eu' \
@@ -94,6 +95,7 @@ RUN printf '%s\n' \
       'list=$(mktemp)' \
       'if git -C /src rev-parse --is-inside-work-tree >/dev/null 2>&1; then' \
       '  git -C /src ls-files -z --cached --others --exclude-standard > "$list"' \
+      '  git -C /src ls-files -z --others --ignored --exclude-standard -- .semgrep.yml .semgrep >> "$list"' \
       '  tar -C /src --null --no-recursion --ignore-failed-read -T "$list" -cf - | tar -C "$copy" -xf -' \
       'else' \
       '  cp -a /src/. "$copy"/' \

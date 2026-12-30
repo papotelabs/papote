@@ -199,7 +199,10 @@ fn semgrep(plan: &Plan, hidden: &[String]) -> Steps {
     if let Some(container) = step.docker.as_mut() {
         SEMGREP_ON_A_COPY.clone_into(&mut container.argv[0]);
     }
-    Steps { steps: VecDeque::from([hiding(step, hidden)]), notes: Vec::new() }
+    // The project's rules are copied even when git ignores them (the image's `papote-semgrep`):
+    // a folder of them, or one under it, stays visible.
+    let hidden: Vec<String> = hidden.iter().filter(|folder| config != ".semgrep" || !ignored::within(folder, config)).cloned().collect();
+    Steps { steps: VecDeque::from([hiding(step, &hidden)]), notes: Vec::new() }
 }
 
 fn trivy_image(files: &[String]) -> Steps {
