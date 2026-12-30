@@ -63,6 +63,7 @@ export function AgentChip(props: {
   }));
   // The providers that are not set up are listed in the panel too: read on show and on each open.
   createEffect(on(open, () => { loadProviderRows(); }));
+  const agentName = () => agentLabel(props.value.agent, agentsOf(props.workspace));
   const effort = () => chipEffort(options(), props.value);
   const demo = () => demoNotice(options(), props.value.provider) !== null;
   const provider = () => providerLabel(options(), props.value.provider);
@@ -84,7 +85,7 @@ export function AgentChip(props: {
         onPress={() => setOpen(!open())}
       >
         <Show when={!props.noAvatar}><AgentAvatar name={props.value.agent} workspace={props.workspace} size={16} /></Show>
-        <span class={L.PK_AGENT} data-chip="agent">{agentLabel(props.value.agent, agentsOf(props.workspace))}</span>
+        <span class={L.PK_AGENT} data-chip="agent">{agentName()}</span>
         <span class={L.PK_SEP} aria-hidden="true">·</span>
         <span class={L.provDot(providerDot(props.value.provider))} aria-hidden="true" />
         {/* The demo's name is written beside its dot; another provider's is for screen readers. */}
@@ -105,10 +106,10 @@ export function AgentChip(props: {
         </Show>
         <Show when={approval()}>
           {(a) => (
-            <>
+            <span class={L.PK_APPROVAL}>
               <span class={L.PK_SEP} aria-hidden="true">·</span>
-              <span class={L.PK_APPROVAL} data-chip="approval">{a()}</span>
-            </>
+              <span class={L.PK_APPROVAL_TEXT} data-chip="approval">{a()}</span>
+            </span>
           )}
         </Show>
       </Chip>

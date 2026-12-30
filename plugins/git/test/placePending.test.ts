@@ -15,10 +15,11 @@ const HEAD = "b".repeat(40);
 const SOURCE = { kind: "branches", base: PARENT, head: HEAD };
 const COMMIT = { view: "review", kind: "branches", base: PARENT, head: HEAD, from: "history" };
 const FOLDER = { view: "review", kind: "folder", base: "HEAD" };
-const SLOW = ["review.open", "file", "compare"];
+const SLOW = ["review.open", "file", "compare", "changes"];
 
 interface Tab {
   shell: FakeShell;
+  backend: FakeBackend;
   /** The slow reads wait from now on, until `release`. */
   hold(): void;
   /** They answer; `until` says when the tab drew what they brought. */
@@ -53,6 +54,7 @@ async function start(path: string[] = [], query: Record<string, string> = {}): P
   expect(shell.refused).toEqual([]);
   return {
     shell,
+    backend: b,
     hold: () => {
       gate = held();
       shell.holdCalls();
@@ -82,25 +84,24 @@ describe("a move to another page", () => {
     t.hold();
     await go(t, [], COMMIT);
     expect([title(t), spinners(t), t.shell.all("ui-commit-list")]).toEqual(["Commit bbbbbbb", ["Reading the review…"], []]);
-    expect(t.shell.one("ui-page-toolbar").props.items).toEqual([expect.objectContaining({ key: "history" }), expect.objectContaining({ key: "refresh" })]);
-    await t.release(() => expect(t.shell.all("ui-tree")).toHaveLength(1));
+    await t.release(() => expect(t.shell.all("ui-diff")).toHaveLength(1));
     expect(spinners(t)).toEqual([]);
   });
 
   it("draws another review at once when the Review pane picks one, and keeps a review read again", async () => {
     const t = await start([], { view: "review", kind: "branches", base: PARENT, head: HEAD });
-    expect(t.shell.all("ui-tree")).toHaveLength(1);
-    // Refresh reads the same review: the files stay while it does.
+    expect(t.shell.all("ui-diff")).toHaveLength(1);
+    // Refresh reads the same review: the file stays while it does.
     t.hold();
     t.shell.event(t.shell.one("ui-page-toolbar"), "press", { key: "refresh" });
     await t.shell.settle();
-    expect([t.shell.all("ui-tree").length, spinners(t)]).toEqual([1, []]);
+    expect([title(t), spinners(t)]).toEqual(["a.ts", []]);
     await t.release(() => expect(t.shell.all("ui-diff")).toHaveLength(1));
     // Uncommitted changes picked in the pane: the old review goes at once.
     t.hold();
     await go(t, [], FOLDER);
-    expect([title(t), spinners(t), t.shell.all("ui-tree")]).toEqual(["Review", ["Reading the review…"], []]);
-    await t.release(() => expect(t.shell.all("ui-list-item").length + t.shell.all("ui-tree").length).toBeGreaterThan(0));
+    expect([title(t), spinners(t), t.shell.all("ui-diff")]).toEqual(["Review", ["Reading the review…"], []]);
+    await t.release(() => expect(title(t)).toBe("b.ts"));
   });
 
   it("draws another file's header over a spinner, not the diff left", async () => {
@@ -118,6 +119,40 @@ describe("a move to another page", () => {
     t.shell.event(t.shell.one("ui-select", { label: "Whitespace" }), "change", { value: "ignore-all" });
     await vi.waitFor(() => expect(t.shell.one("ui-diff").props.whitespace).toBe("ignore-all"));
     expect(whitespace()).toBe("ignore-all");
+  });
+
+  it("draws a file the last status did not list as its header over a spinner until the status is read again, never as having no change", async () => {
+    const t = await start();
+    t.backend.changes = ok({ unstaged: [{ path: "c.ts", letter: "M", added: 1, removed: 0 }] });
+    t.backend.files.set("unstaged:c.ts", fileDiff("c.ts"));
+    t.hold();
+    await go(t, ["c.ts"], { side: "unstaged" });
+    expect([title(t), spinners(t), t.shell.all("ui-diff")]).toEqual(["c.ts", ["Reading the repository…"], []]);
+    expect(t.shell.text()).not.toContain("has no change");
+    await t.release(() => expect(t.shell.one("ui-diff").props.path).toBe("c.ts"));
+  });
+
+  it("opens the commit clicked before once back on the History, while the repository is read again", async () => {
+    const t = await start();
+    const click = async (): Promise<void> => {
+      t.shell.event(t.shell.one("ui-commit-list"), "select", { hash: HEAD, via: "click" });
+      await t.shell.settle();
+    };
+    await click();
+    expect(t.shell.sent("navigate")).toHaveLength(1);
+    await go(t, [], COMMIT);
+    expect(t.shell.all("ui-diff")).toHaveLength(1);
+    t.hold();
+    await go(t, [], {});
+    const before = t.shell.sent("navigate").length;
+    await click();
+    expect(t.shell.sent("navigate")).toHaveLength(before + 1);
+    expect(String(t.shell.sent("navigate").at(-1)?.route)).toContain(`head=${HEAD}`);
+    // Within one visit, a double-click's activate does not open it again.
+    t.shell.event(t.shell.one("ui-commit-list"), "activate", { hash: HEAD });
+    await t.shell.settle();
+    expect(t.shell.sent("navigate")).toHaveLength(before + 1);
+    await t.release(() => expect(title(t)).toBe("Git"));
   });
 
   it("draws a comparison's header at once, and the overview's history it holds when coming back", async () => {

@@ -11,7 +11,12 @@
 //! One [`Film`] is a task: it draws each frame in an [`Encoder`] (a hidden page that turns the
 //! frames into WebM, [`crate::record_encoder`]), draws the last frame again while the page
 //! stays still so the video's length is right, and every second appends what the encoder has
-//! cut to a `.part` file, renamed to the target when the film ends. It ends on a request, at
+//! cut to a `.part` file, copied with its length over the target when the film ends
+//! ([`crate::record_file`], which follows no link planted at those names). Its timers come
+//! before its frames: a page that never stops repainting has a frame waiting each time the loop
+//! turns, and the flush, the repeat and the grace must still come; after each timer's pass a
+//! waiting frame comes first, so a flush slower than its period does not starve the frames.
+//! A failed drawing still saves what the encoder holds. It ends on a request, at
 //! the cap ([`MAX_RECORDING`]), or when its page closed and did not come back within
 //! [`Settings::grace`] (an `open` that replaces the page closes it and opens another at once, and
 //! the film follows the owner), and in each case saves what it holds. An ended film waits in
@@ -20,8 +25,8 @@
 use crate::client::CdpClient;
 use crate::page::lock;
 use crate::record_encoder::PageEncoder;
+use crate::record_file::Part;
 use crate::screencast::Casts;
-use crate::webm_duration::patch_file;
 use async_trait::async_trait;
 use papote_core::plugin::browser::screencast::{
     CastSettings, Frame, FrameSink, Screencasts, StreamId,
@@ -30,10 +35,9 @@ use papote_core::plugin::browser::{
     BrowserFailure, MAX_RECORDING, PageOwner, RecordStartParams, RecordStarted, Recorded, StoppedBy,
 };
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tokio::io::AsyncWriteExt;
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 use tokio::time::{Instant, sleep_until};
@@ -42,6 +46,11 @@ use tokio::time::{Instant, sleep_until};
 const FRAME_SIDE: u32 = 1280;
 /// The JPEG quality of a recording's frames.
 const QUALITY: u8 = 60;
+/// The most one [`Encoder::take`] answers, in bytes. Its base64, a third more, stays far below
+/// what one message may carry ([`crate::MAX_MESSAGE`]) and comes well within a call's time,
+/// however much video the encoder holds.
+pub(crate) const TAKE_MAX: usize = 4 * 1024 * 1024;
+const _: () = assert!(TAKE_MAX / 3 * 4 < crate::MAX_MESSAGE / 4);
 
 /// How a film paces itself.
 #[derive(Debug, Clone, Copy)]
@@ -90,6 +99,15 @@ pub(crate) struct Feed {
     pub(crate) leave: Box<dyn FnOnce() + Send>,
 }
 
+/// What one [`Encoder::take`] gives.
+#[derive(Debug, Default)]
+pub(crate) struct Taken {
+    /// The next part of the video, in the order it was cut: [`TAKE_MAX`] bytes at most.
+    pub(crate) bytes: Vec<u8>,
+    /// More was cut and waits for the next take.
+    pub(crate) more: bool,
+}
+
 /// What turns frames into video.
 #[async_trait]
 pub(crate) trait Encoder: Send {
@@ -97,10 +115,10 @@ pub(crate) trait Encoder: Send {
     async fn draw(&mut self, jpeg_base64: &str) -> Result<(), String>;
     /// Draws the last frame again.
     async fn repeat(&mut self) -> Result<(), String>;
-    /// The video cut since the last call.
-    async fn take(&mut self) -> Result<Vec<u8>, String>;
-    /// Ends the video: what is left of it.
-    async fn finish(&mut self) -> Result<Vec<u8>, String>;
+    /// The next part of the video cut and not taken yet, [`TAKE_MAX`] bytes at most.
+    async fn take(&mut self) -> Result<Taken, String>;
+    /// Ends the video: what is left of it waits for [`Encoder::take`].
+    async fn finish(&mut self) -> Result<(), String>;
     /// Lets the encoder go.
     async fn close(&mut self);
 }
@@ -115,8 +133,7 @@ pub(crate) struct Film {
 /// What a film's task holds.
 struct Job {
     path: PathBuf,
-    part: PathBuf,
-    file: tokio::fs::File,
+    part: Part,
     encoder: Box<dyn Encoder>,
     feed: Feed,
     settings: Settings,
@@ -126,45 +143,33 @@ struct Job {
 /// Why the loop of a film ended.
 enum Ended {
     By(StoppedBy),
-    Failed(String),
-}
-
-/// `path`'s file while it is written: beside it, with `.part` after its name.
-fn part_of(path: &Path) -> PathBuf {
-    let mut name = path.file_name().unwrap_or_default().to_owned();
-    name.push(".part");
-    path.with_file_name(name)
+    /// The encoder failed to draw: what it holds can still be taken.
+    Broke(String),
+    /// A take or its append failed: nothing more is taken.
+    Lost(String),
 }
 
 impl Film {
-    /// Starts a film into `path`: its folder is made if need be and a `.part` file opened. When
-    /// that fails, the encoder and the feed are let go.
+    /// Starts a film into `path`, a canonical file whose folder exists: a `.part` file is opened
+    /// beside it ([`Part::open`]). When that fails, the encoder and the feed are let go.
     pub(crate) async fn start(
         path: PathBuf,
         mut encoder: Box<dyn Encoder>,
         feed: Feed,
         settings: Settings,
     ) -> Result<Self, String> {
-        let part = part_of(&path);
-        let opened = async {
-            if let Some(parent) = path.parent() {
-                tokio::fs::create_dir_all(parent).await?;
-            }
-            tokio::fs::File::create(&part).await
-        };
-        let file = match opened.await {
-            Ok(file) => file,
-            Err(e) => {
+        let part = match Part::open(path.clone()).await {
+            Ok(part) => part,
+            Err(why) => {
                 encoder.close().await;
                 (feed.leave)();
-                return Err(format!("could not write {}: {e}", part.display()));
+                return Err(why);
             }
         };
         let (stop, stopped) = oneshot::channel();
         let job = Job {
             path: path.clone(),
             part,
-            file,
             encoder,
             feed,
             settings,
@@ -194,17 +199,17 @@ impl Film {
     }
 }
 
-/// Appends `chunk` to the film's `.part` file, counting it in `bytes`.
-async fn append(
-    file: &mut tokio::fs::File,
-    part: &Path,
-    chunk: &[u8],
-    bytes: &mut u64,
-) -> Result<(), String> {
-    file.write_all(chunk)
-        .await
-        .map_err(|e| format!("could not write {}: {e}", part.display()))?;
-    *bytes += chunk.len() as u64;
+/// Appends the encoder's next take to the `.part`: whether more waits.
+async fn flush(encoder: &mut dyn Encoder, part: &mut Part) -> Result<bool, String> {
+    let Taken { bytes, more } = encoder.take().await?;
+    part.append(&bytes).await?;
+    Ok(more && !bytes.is_empty())
+}
+
+/// Ends the encoder's video and appends what it holds, in as many takes as that needs.
+async fn drain(encoder: &mut dyn Encoder, part: &mut Part) -> Result<(), String> {
+    encoder.finish().await?;
+    while flush(encoder, part).await? {}
     Ok(())
 }
 
@@ -212,8 +217,7 @@ async fn append(
 async fn film(job: Job) -> Result<Recorded, String> {
     let Job {
         path,
-        part,
-        mut file,
+        mut part,
         mut encoder,
         feed,
         settings,
@@ -224,7 +228,10 @@ async fn film(job: Job) -> Result<Recorded, String> {
     let cap_at = started + settings.cap;
     let (mut next_flush, mut next_repeat) = (started + settings.flush, started + settings.repeat);
     let (mut gap, mut last_draw): (Option<Instant>, Option<Instant>) = (None, None);
-    let (mut frames, mut bytes) = (0u32, 0u64);
+    let mut frames = 0u32;
+    // After a timer's pass a waiting frame comes first, so timers whose work outlasts their
+    // period still leave the frames a turn each time.
+    let mut frames_turn = false;
     let ended = loop {
         let timer = [Some(next_flush), Some(next_repeat), gap]
             .into_iter()
@@ -235,82 +242,84 @@ async fn film(job: Job) -> Result<Recorded, String> {
             biased;
             by = &mut stopped => break Ended::By(by.unwrap_or(StoppedBy::PageClosed)),
             () = sleep_until(cap_at) => break Ended::By(StoppedBy::Cap),
-            got = rx.recv() => match got {
-                None => break Ended::By(StoppedBy::PageClosed),
-                Some(Input::Live(live)) => gap = (!live).then(|| Instant::now() + settings.grace),
-                Some(Input::Frame(frame)) => {
-                    if let Some(at) = last_draw {
-                        sleep_until(at + settings.interval).await;
-                    }
-                    let drawn = encoder.draw(&frame.data).await;
-                    // Acknowledged either way: the page's next frame is due.
-                    ack(frame.number);
-                    let now = Instant::now();
-                    last_draw = Some(now);
-                    next_repeat = now + settings.repeat;
-                    match drawn {
-                        Ok(()) => frames += 1,
-                        Err(why) => break Ended::Failed(why),
-                    }
-                }
-            },
-            () = sleep_until(timer) => {
+            // Before the frames: a page that never stops repainting has one waiting each time.
+            () = sleep_until(timer), if !frames_turn => {
                 let now = Instant::now();
                 if gap.is_some_and(|at| at <= now) {
                     break Ended::By(StoppedBy::PageClosed);
                 }
+                // The next deadlines count from the end of the work, which may outlast them.
                 if now >= next_flush {
-                    next_flush = now + settings.flush;
-                    let taken = match encoder.take().await {
-                        Ok(chunk) => append(&mut file, &part, &chunk, &mut bytes).await,
-                        Err(why) => Err(why),
-                    };
-                    if let Err(why) = taken {
-                        break Ended::Failed(why);
+                    match flush(&mut *encoder, &mut part).await {
+                        // More waits in the encoder: the next take comes at once.
+                        Ok(more) => next_flush = Instant::now() + if more {
+                            Duration::ZERO
+                        } else {
+                            settings.flush
+                        },
+                        Err(why) => break Ended::Lost(why),
                     }
                 }
-                if now >= next_repeat && frames > 0 {
-                    next_repeat = now + settings.repeat;
-                    if let Err(why) = encoder.repeat().await {
-                        break Ended::Failed(why);
+                if now >= next_repeat {
+                    if frames > 0 && let Err(why) = encoder.repeat().await {
+                        break Ended::Broke(why);
+                    }
+                    next_repeat = Instant::now() + settings.repeat;
+                }
+                frames_turn = true;
+            }
+            got = rx.recv() => {
+                frames_turn = false;
+                match got {
+                    None => break Ended::By(StoppedBy::PageClosed),
+                    Some(Input::Live(live)) => {
+                        gap = (!live).then(|| Instant::now() + settings.grace);
+                    }
+                    Some(Input::Frame(frame)) => {
+                        if let Some(at) = last_draw {
+                            sleep_until(at + settings.interval).await;
+                        }
+                        let drawn = encoder.draw(&frame.data).await;
+                        // Acknowledged either way: the page's next frame is due.
+                        ack(frame.number);
+                        let now = Instant::now();
+                        last_draw = Some(now);
+                        next_repeat = now + settings.repeat;
+                        match drawn {
+                            Ok(()) => frames += 1,
+                            Err(why) => break Ended::Broke(why),
+                        }
                     }
                 }
             }
+            // No frame waits: the timers have their turn again.
+            () = std::future::ready(()), if frames_turn => frames_turn = false,
         }
     };
     let elapsed = started.elapsed().min(settings.cap);
     leave();
-    let (by, failure) = match ended {
-        Ended::By(by) => (Some(by), None),
-        Ended::Failed(why) => (None, Some(why)),
+    let (by, mut failure, drains) = match ended {
+        Ended::By(by) => (Some(by), None, true),
+        Ended::Broke(why) => (None, Some(why), true),
+        Ended::Lost(why) => (None, Some(why), false),
     };
-    let mut failure = failure;
-    if by.is_some() {
-        let rest = match encoder.finish().await {
-            Ok(rest) => append(&mut file, &part, &rest, &mut bytes).await,
-            Err(why) => Err(why),
-        };
-        failure = rest.err();
+    // What the encoder holds is taken after any end but a failed take or append.
+    if drains && let Err(why) = drain(&mut *encoder, &mut part).await {
+        failure.get_or_insert(why);
     }
     encoder.close().await;
-    if let Err(why) = file.flush().await {
-        failure.get_or_insert(format!("could not write {}: {why}", part.display()));
+    if let Err(why) = part.flush().await {
+        failure.get_or_insert(why);
     }
-    drop(file);
-    if frames == 0 || bytes == 0 {
-        let _ = tokio::fs::remove_file(&part).await;
+    if frames == 0 || part.bytes() == 0 {
+        part.discard().await;
         return Err(failure.unwrap_or_else(|| {
             "nothing was filmed: the page sent no frame to the recording".into()
         }));
     }
     let duration_ms = u32::try_from(elapsed.as_millis()).unwrap_or(u32::MAX);
-    // The encoder writes no length: set it. When that fails the file is saved as it is.
-    match patch_file(&part, &path, duration_ms).await {
-        Ok(size) => bytes = size,
-        Err(_) => tokio::fs::rename(&part, &path)
-            .await
-            .map_err(|e| format!("could not save {}: {e}", path.display()))?,
-    }
+    // The encoder writes no length: the saved copy has it, or is the film as it is.
+    let bytes = part.save(duration_ms).await?;
     if let Some(why) = failure {
         return Err(format!(
             "{why}; what was filmed before ({bytes} bytes) is saved at {}",
@@ -423,6 +432,12 @@ impl Films {
     }
 }
 
+#[cfg(test)]
+#[path = "record_busy_tests.rs"]
+mod busy_tests;
+#[cfg(test)]
+#[path = "record_link_tests.rs"]
+pub(crate) mod link_tests;
 #[cfg(test)]
 #[path = "record_tests.rs"]
 mod tests;

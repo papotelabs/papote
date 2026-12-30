@@ -109,10 +109,10 @@ pub(crate) fn manifest_of(inner: &Inner, key: &str) -> Option<Manifest> {
     inner.entry(key)?.manifest.as_ref().ok().cloned()
 }
 
-/// The manifests of the plugins added to `ws`, in the order added; one no longer found, or
-/// refused, contributes nothing.
+/// The manifests of the plugins added to `ws`, in the order added; one no longer found,
+/// refused, or whose grant is held back ([`Inner::grant_in`]) contributes nothing.
 pub(crate) fn added_manifests(inner: &Inner, ws: &WorkspaceSlug) -> Vec<Manifest> {
-    let grants = lock(&inner.added).get(ws).cloned().unwrap_or_default();
+    let grants = inner.in_force_in(&lock(&inner.added), ws);
     grants
         .iter()
         .filter_map(|g| manifest_of(inner, g.plugin.as_str()))

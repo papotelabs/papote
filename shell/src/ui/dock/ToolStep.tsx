@@ -7,7 +7,8 @@
 
 import { Show, createSignal, createUniqueId } from "solid-js";
 import type { ToolResult } from "../../state/command";
-import { toolName, toolWords } from "../../state/format";
+import { toolName } from "../../state/format";
+import { useToolWords } from "./toolNames";
 import { buildToolCallText, toolCallKey } from "../../state/explain";
 import { toolCallContext } from "../../state/investigate";
 import { capText, failureReason, inputText, wentAheadAction } from "../../state/toolSteps";
@@ -35,6 +36,7 @@ export const STEP_WORDS = { done: "tool.done", failed: "tool.failed", waiting: "
 
 export function ToolStep(props: { callId: string; tool: string; input: unknown; result: ToolResult | undefined; conversation: string }) {
   const declined = useDeclined();
+  const toolWords = useToolWords();
   const state = () => stepState(props.result, declined(props.callId));
   // A call refused because the secret store was locked gets the locked line, with Unlock….
   const locked = () => props.result?.isError === true && props.result.failure === "secretStoreLocked";
@@ -94,8 +96,8 @@ function CappedText(props: { label: string; text: string; empty: string; part: s
     <div class={S.STEP_PART} data-step-part={props.part}>
       <p class={S.STEP_PART_HEAD} id={labelId}>{props.label}</p>
       <Show when={props.text !== ""} fallback={<p class={S.STEP_EMPTY}>{props.empty}</p>}>
-        {/* Focusable, so the keyboard can scroll a long text. */}
-        <pre class={S.STEP_TEXT} tabindex="0" aria-labelledby={labelId}>{all() ? props.text : capped().head}</pre>
+        {/* Focusable, so the keyboard can scroll a long text; a group, so the name it is given counts (a bare `pre` may carry none). */}
+        <pre class={S.STEP_TEXT} role="group" tabindex="0" aria-labelledby={labelId}>{all() ? props.text : capped().head}</pre>
         <Show when={capped().cut}>
           <Button emphasis="low" tone="primary" class="self-start" data-action="show-all" aria-expanded={all()} onPress={() => setAll(!all())}>
             {all() ? tt("tool.showLess") : tt("tool.showAll", { count: capped().total })}

@@ -3,10 +3,10 @@
 //! `refs/papote/review/pr-<n>` and `pr-<n>-base` a pull request's review fetches, and the marks.
 //!
 //! **Sources** (`source`, an object with a `kind`):
-//! - `{ kind: "pr", number, remote? }`: an open pull request of the repository's GitHub remote
+//! - `{ kind: "pr", number, remote?, base? }`: an open pull request of the repository's GitHub remote
 //!   (`origin`, else the only remote). Opening it asks GitHub for the pull request, then fetches its
 //!   head (`refs/pull/<n>/head`) and its base branch, and compares from their merge base, as
-//!   `compare` does.
+//!   `compare` does. `base`, a ref the person chose, takes the place of its base branch.
 //! - `{ kind: "branches", base, head, uncommitted? }`: two refs, as `compare` takes them. With
 //!   `uncommitted: true` the head side also holds the folder's uncommitted changes (as `folder`
 //!   does), and `head` must be what that folder has checked out.
@@ -19,17 +19,20 @@
 //! refuses a slug that names none, never a path.
 //!
 //! **Handlers**: `review.pulls { remote? }`, `review.open { source }`, `review.file { source, path,
-//! from?, whitespace? }` and `review.mark { source, path, reviewed }`. The branches and worktrees to
-//! pick from are the existing `branches` and `worktrees` handlers.
+//! from?, whitespace? }` and `review.mark { source, path, reviewed }`, whose kept mark is told to
+//! the views as `review.marked`; `review.share { … }` relays what the Review pane and the screen in
+//! the tab tell each other (`plugin.rs`). The branches and worktrees to pick from are the existing
+//! `branches` and `worktrees` handlers.
 //!
-//! **Marks.** A review is identified by its key: `pr:<n>`, `branches:<base>...<head>` or
-//! `folder:<worktree slug, empty for the main checkout>:<base>`. Marking a file keeps its content
-//! identity then: the blob id of the head side (`<head>:<path>`), or for a working-folder file the
-//! blob id of its content (`git hash-object`); `deleted` for a file the head side lacks. They are
-//! kept per repository in `.git/papote-review.json`, so they survive restarts. A listing never
-//! writes: it compares each marked file's current identity with the stored one, `reviewed` when
-//! they are the same and `modified` when not (the mark stays until the file is marked again or
-//! unmarked, and holds again if the content returns to what was reviewed).
+//! **Marks.** A review is identified by its key: `pr:<n>` (`pr:<n>:<base>` on a chosen base),
+//! `branches:<base>...<head>` or `folder:<worktree slug, empty for the main checkout>:<base>`.
+//! Marking a file keeps its content identity then: the blob id of the head side (`<head>:<path>`),
+//! or for a working-folder file the blob id of its content (`git hash-object`); `deleted` for a
+//! file the head side lacks. They are kept per repository in `.git/papote-review.json`, so they
+//! survive restarts. A listing never writes: it compares each marked file's current identity with
+//! the stored one, `reviewed` when they are the same and `modified` when not (the mark stays until
+//! the file is marked again or unmarked, and holds again if the content returns to what was
+//! reviewed).
 
 use papote_plugin_sdk::Args;
 use serde_json::{Value, json};
@@ -61,6 +64,29 @@ pub const FILE: &str = "review.file";
 pub const MARK: &str = "review.mark";
 /// The handlers of this module.
 pub const NAMES: [&str; 5] = [PULLS, OPEN, FILE, MARK, FOLD_TEST];
+/// `review.share`: what the Review pane tells the Review screen in the tab, or the screen the pane
+/// (the list's filter and options, a read again, an ask for the list), relayed to the plugin's views
+/// in every window as the notice [`SHARED`]: two views have no other way to each other. The views
+/// tag each message with the review it is about and drop the others; a file is opened through the
+/// window's own address, not here. Nothing is read nor kept.
+pub const SHARE: &str = "review.share";
+/// The notice of [`SHARE`].
+pub const SHARED: &str = "review.shared";
+/// The notice of a mark kept: [`mark`]'s answer, so that the pane and the screen both follow it.
+pub const MARKED: &str = "review.marked";
+/// The most a [`SHARE`] carries, in bytes of its JSON: far under a notice's 64 KiB.
+pub const SHARE_MAX: usize = 4 * 1024;
+
+/// What [`SHARE`] relays: its params but the call's `folder`, an object of at most [`SHARE_MAX`].
+pub fn share(params: &Value) -> Result<Value, String> {
+    let mut data = params.as_object().cloned().ok_or("review.share takes an object")?;
+    data.remove("folder");
+    let size = serde_json::to_string(&data).map_err(|e| e.to_string())?.len();
+    if size > SHARE_MAX {
+        return Err(format!("review.share carries at most {SHARE_MAX} bytes, not {size}"));
+    }
+    Ok(Value::Object(data))
+}
 /// The marks' file, inside the repository's `.git` folder.
 pub const RECORD: &str = ".git/papote-review.json";
 /// Where a pull request's fetched refs live.
@@ -71,9 +97,12 @@ const FETCH_MS: u32 = 10_000;
 /// What is reviewed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Source {
+    /// `base`: the base the person chose instead of the pull request's own; the head is still the
+    /// commit fetched into `refs/papote/review/pr-<n>`, never a branch of the head's name.
     Pull {
         number: u64,
         remote: Option<String>,
+        base: Option<String>,
     },
     /// `uncommitted`: the head side also holds the uncommitted changes of the folder looked at, so
     /// `head` must be what that folder has checked out.
@@ -115,7 +144,8 @@ pub fn parse_source(source: &Value) -> Result<Source, String> {
                 Value::String(remote) => Some(remote.clone()),
                 _ => return Err("source.remote must be a remote's name".to_owned()),
             };
-            Ok(Source::Pull { number, remote })
+            let base = if source["base"].is_null() { None } else { Some(name("base")?) };
+            Ok(Source::Pull { number, remote, base })
         }
         Some("branches") => {
             let uncommitted = match &source["uncommitted"] {
@@ -133,7 +163,8 @@ pub fn parse_source(source: &Value) -> Result<Source, String> {
 /// The review's key in the marks' file.
 pub fn key_of(git: &Git, source: &Source) -> String {
     match source {
-        Source::Pull { number, .. } => format!("pr:{number}"),
+        Source::Pull { number, base: None, .. } => format!("pr:{number}"),
+        Source::Pull { number, base: Some(base), .. } => format!("pr:{number}:{base}"),
         Source::Branches { base, head, uncommitted: false } => format!("branches:{base}...{head}"),
         Source::Branches { base, head, uncommitted: true } => format!("branches:{base}...{head}+uncommitted:{}", viewed::slug_of(git).unwrap_or_default()),
         Source::Folder { base } => format!("folder:{}:{base}", viewed::slug_of(git).unwrap_or_default()),
@@ -177,9 +208,9 @@ pub(crate) struct Target {
 /// (`missing-ref`, `bad-ref`, `no-merge-base`, `refused`).
 pub(crate) fn target(git: &mut Git, source: &Source) -> Result<Result<Target, Value>, String> {
     let (base_name, head_name) = match source {
-        Source::Pull { number, .. } => {
+        Source::Pull { number, base: chosen, .. } => {
             let (head, base) = pull_refs(*number);
-            (base, head)
+            (chosen.clone().unwrap_or(base), head)
         }
         Source::Branches { base, head, .. } => (base.clone(), head.clone()),
         Source::Folder { base } => (base.clone(), "HEAD".to_owned()),
@@ -269,7 +300,8 @@ pub fn pulls(git: &mut Git, params: &Value) -> Result<Value, String> {
 /// `more`: git's own list was cut, so there are files `total` does not count. A working-folder
 /// source also answers `uncounted`: how many untracked files have their lines in no total
 /// (`folder_list`). Other states
-/// (`missing-ref`, `bad-ref`, `no-merge-base`, `refused`) say why in `message`.
+/// (`missing-ref`, `bad-ref`, `no-merge-base`, `refused`) say why in `message`; `shallow` (one
+/// commit whose parent a shallow clone did not fetch) also has `commit`.
 pub fn open(git: &mut Git, limits: &Limits, params: &Value) -> Result<Value, String> {
     let args = Args::new(params);
     args.only(&["source", "path"])?;
@@ -277,7 +309,7 @@ pub fn open(git: &mut Git, limits: &Limits, params: &Value) -> Result<Value, Str
     let keep = args.opt_string("path")?.map(repo_path).transpose()?;
     let keep = keep.as_deref();
     let mut pull = None;
-    if let Source::Pull { number, remote } = &source {
+    if let Source::Pull { number, remote, .. } = &source {
         let fetched = github_remote(git, remote.as_deref()).and_then(|(remote, urls, repository)| {
             let response = git.http(&github::pull_request(&repository, *number)).map_err(|e| github::unanswered(&e, false))?;
             let row = github::pull(&response, &repository, *number)?;
@@ -290,6 +322,12 @@ pub fn open(git: &mut Git, limits: &Limits, params: &Value) -> Result<Value, Str
             Err(answer) => return Ok(refused(answer)),
         }
     }
+    // One commit whose parent a shallow clone lacks: said, never every file as added.
+    if let Source::Branches { base, head, uncommitted: false } = &source
+        && let Some(answer) = crate::history::shallow_review(git, base, head)?
+    {
+        return Ok(answer);
+    }
     let t = match target(git, &source)? {
         Ok(t) => t,
         Err(answer) => return Ok(answer),
@@ -299,7 +337,10 @@ pub fn open(git: &mut Git, limits: &Limits, params: &Value) -> Result<Value, Str
         return Ok(out);
     }
     if let Some(row) = &pull {
-        out["base"]["ref"] = row["base"].clone();
+        // A base the person chose is named as chosen; the pull request's own by its branch.
+        if matches!(source, Source::Pull { base: None, .. }) {
+            out["base"]["ref"] = row["base"].clone();
+        }
         out["head"]["ref"] = row["head"].clone();
         out["pull"] = row.clone();
     }

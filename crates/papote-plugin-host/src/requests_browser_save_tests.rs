@@ -103,6 +103,66 @@ async fn a_jpeg_is_saved_under_a_jpeg_name() {
     assert_eq!(std::fs::read(folder.join("a.jpeg")).expect("file"), b"jpeg");
 }
 
+#[cfg(unix)]
+fn file_symlink(to: &Path, at: &Path) -> std::io::Result<()> {
+    std::os::unix::fs::symlink(to, at)
+}
+
+#[cfg(windows)]
+fn file_symlink(to: &Path, at: &Path) -> std::io::Result<()> {
+    std::os::windows::fs::symlink_file(to, at)
+}
+
+#[tokio::test]
+async fn a_link_at_the_temporary_name_is_not_followed() {
+    const OWN: &[u8] = b"the person's own file";
+    for case in ["a hard link", "a symlink", "a folder link"] {
+        let (keep, folder) = workspace();
+        let source = keep.path().join("shot-1.png");
+        std::fs::write(&source, b"png").expect("source");
+        let own = keep.path().join("own.txt");
+        std::fs::write(&own, OWN).expect("the person's file");
+        std::fs::create_dir(folder.join("shots")).expect("folder");
+        let temp = folder
+            .join("shots")
+            .join(format!(".x.png.{}.tmp", std::process::id()));
+        let outside = keep.path().join("outside");
+        std::fs::create_dir(&outside).expect("the person's folder");
+        let planted = match case {
+            "a hard link" => std::fs::hard_link(&own, &temp),
+            "a symlink" => file_symlink(&own, &temp),
+            _ => {
+                link(&temp, &outside);
+                Ok(())
+            }
+        };
+        match planted {
+            Ok(()) => {}
+            // ERROR_PRIVILEGE_NOT_HELD: a symlink needs Developer Mode or an elevated process.
+            Err(e) if cfg!(windows) && e.raw_os_error() == Some(1314) => {
+                println!("skipped: a symlink at the temporary name: {e}");
+                continue;
+            }
+            Err(e) => panic!("a link at {}: {e}", temp.display()),
+        }
+        let mut answer = shot(&source, "image/png");
+        save(planned(&folder, "shots/x.png"), &mut answer)
+            .await
+            .expect("saved");
+        assert_eq!(std::fs::read(&own).expect("kept"), OWN, "{case}");
+        let made = std::fs::read_dir(&outside).expect("outside").count();
+        assert_eq!(made, 0, "{case}: nothing is made outside");
+        assert_eq!(
+            std::fs::read(folder.join("shots/x.png")).expect("saved"),
+            b"png"
+        );
+        assert!(
+            std::fs::symlink_metadata(&temp).is_err(),
+            "{case}: no temporary stays"
+        );
+    }
+}
+
 #[tokio::test]
 async fn a_link_put_in_the_way_after_the_plan_is_refused() {
     let (keep, folder) = workspace();

@@ -52,6 +52,41 @@ const PAGE_SCROLL = cx(
 );
 
 /**
+ * A tab page holding a box with a width of its own (`ui-scroll` with `contentWidth`, SCROLL_WIDE: a
+ * live mockup): the page is a column down to that box, through the stacks and the panel that hold
+ * it. A box shorter than the room left keeps its content's height; a taller one is cut to that room
+ * and scrolls both ways inside, so its sideways bar sits at the page's bottom, in view while the
+ * mockup's top is. Its panel keeps at least 17rem, or its content's height when shorter, the page
+ * scrolling when even that leaves no room (a small window). What stands before it (the header, a
+ * note) keeps its height.
+ *
+ * That minimum is `calc-size` where the engine has it (Chromium). Elsewhere (WebKit, Firefox) the
+ * declaration is dropped, and WIDE_FALLBACK gives the same minimum by the flex item's automatic one,
+ * which is the smaller of its content's height and its preferred size: the panel is 17rem by
+ * `block-size` but sized by its content (`flex-basis: content`), and clips rather than scrolls, as a
+ * scroll container has no automatic minimum. It needs a flex column around the panel, so it is
+ * written for a panel under a stack or the view's root only.
+ */
+const WIDE_PAGE = cx(
+  "[&:has(.ui-scroll-wide)>.remote-view]:flex [&:has(.ui-scroll-wide)>.remote-view]:min-block-0 [&:has(.ui-scroll-wide)>.remote-view]:flex-[1_1_0] [&:has(.ui-scroll-wide)>.remote-view]:flex-col",
+  "[&:has(.ui-scroll-wide)>.remote-view>.remote-root]:flex [&:has(.ui-scroll-wide)>.remote-view>.remote-root]:min-block-0 [&:has(.ui-scroll-wide)>.remote-view>.remote-root]:flex-[1_1_0] [&:has(.ui-scroll-wide)>.remote-view>.remote-root]:flex-col",
+  "[&_.ui-stack:has(.ui-scroll-wide)]:min-block-0 [&_.ui-stack:has(.ui-scroll-wide)]:flex-[0_1_auto]",
+  "[&_.ui-panel:has(>.ui-scroll-wide)]:flex-[0_1_auto] [&_.ui-panel:has(>.ui-scroll-wide)]:min-block-[calc-size(max-content,min(size,17rem))]",
+  "[&_.ui-scroll-wide]:min-block-0 [&_.ui-scroll-wide]:flex-[0_1_auto]",
+);
+
+/**
+ * WIDE_PAGE's panel minimum in an engine without `calc-size`: the same, by the flex item's automatic
+ * minimum. Written out whole, so Tailwind finds each class.
+ */
+const WIDE_FALLBACK = cx(
+  "not-supports-[min-block-size:calc-size(max-content,size)]:[&_:is(.ui-stack,.remote-root)>.ui-panel:has(>.ui-scroll-wide)]:block-[17rem]",
+  "not-supports-[min-block-size:calc-size(max-content,size)]:[&_:is(.ui-stack,.remote-root)>.ui-panel:has(>.ui-scroll-wide)]:basis-[content]",
+  "not-supports-[min-block-size:calc-size(max-content,size)]:[&_:is(.ui-stack,.remote-root)>.ui-panel:has(>.ui-scroll-wide)]:min-block-[auto]",
+  "not-supports-[min-block-size:calc-size(max-content,size)]:[&_:is(.ui-stack,.remote-root)>.ui-panel:has(>.ui-scroll-wide)]:overflow-clip",
+);
+
+/**
  * A plugin's tab page (`shell.tab`): a column that scrolls. A view sized by its content (text,
  * forms) takes the page's whole width, inside its padding, and the page scrolls. A view that holds a widget
  * sized by its container (`fills`: a splitter, the code editor, a list or tree, a Markdown
@@ -70,7 +105,8 @@ const PAGE_SCROLL = cx(
  * uncapped, and what is beside it keeps its own height, so the footer stays in sight. A `ui-scroll`
  * deeper does not make a page fill (a content view may hold a short one); in a page that fills for
  * another widget, one that holds such a widget grows into the room left, uncapped, and one in a
- * fold is a short box among the content (FOLD).
+ * fold is a short box among the content (FOLD). A box with a width of its own (a live mockup) is
+ * cut to the room left when taller, so its sideways bar stays in view (WIDE_PAGE).
  *
  * That header (`page-head`, tailwind.css) sticks to the top of the page when the page is what
  * scrolls (a dashboard): on the page's background, above what scrolls under it (a grid's layers go
@@ -92,6 +128,8 @@ export const TAB_PAGE = cx(
   "[&_.ui-stack]:fills:min-block-0 [&_.ui-stack]:fills:flex-[1_1_auto]",
   "[&_.ui-scroll]:fills:flex-[1_1_auto] [&_.ui-scroll]:fills:[--scroll-max:none]",
   PAGE_SCROLL,
+  WIDE_PAGE,
+  WIDE_FALLBACK,
   "[&_.ui-splitter]:flex-[1_1_auto] [&_.ui-code-editor]:flex-[1_1_auto] [&_.ui-diff]:flex-[1_1_auto] [&_.ui-log]:flex-[1_1_auto] [&_.ui-terminal]:flex-[1_1_auto] [&_.ui-markdown]:flex-[1_1_auto] [&_.ui-markdown]:pbs-4 [&_.ui-virtual-list]:[--list-min:4.5rem]",
   "[&_.ui-markdown]:px-[calc(var(--pad-inline)_+_var(--space-5))]",
   FOLD,

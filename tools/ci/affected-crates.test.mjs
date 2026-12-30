@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { READ_PLUGINS, affectedCrates, cargoArgs, cratesOf, withLibrary } from "./affected-crates.mjs";
+import { COMPILED_IN, READ_PLUGINS, affectedCrates, cargoArgs, cratesOf, withLibrary } from "./affected-crates.mjs";
 
 const crates = [
   { name: "papote-core", dir: "crates/papote-core", deps: [] },
@@ -26,6 +26,18 @@ test("a crate others use: every dependent, transitively", () => {
 test("a plugin's files: the crates that read the plugins, not their dependents", () => {
   assert.deepEqual(affectedCrates(["plugins/git/plugin.json"], withRunner), [...READ_PLUGINS, "papote-plugin-runner"].sort());
   assert.deepEqual(affectedCrates(["tools/rtk/pin.json"], withRunner), ["papote-guards", "papote-plugin-runner", "papote-server"]);
+});
+
+test("a use-case page is compiled into papote-core: that crate and every dependent", () => {
+  const core = affectedCrates(["crates/papote-core/src/housekeeping.rs"], withRunner);
+  assert.deepEqual(core, ["papote-app", "papote-core", "papote-guards", "papote-plugin-host", "papote-plugin-runner", "papote-server"]);
+  for (const page of ["docs/use-cases/trip-planning.md", "docs/use-cases/README.md"]) {
+    assert.deepEqual(affectedCrates([page], withRunner), core, page);
+  }
+  assert.equal(COMPILED_IN["docs/use-cases/"], "papote-core");
+  // Another file of docs/ is of no crate: the whole workspace, as for any unknown file.
+  assert.equal(affectedCrates(["docs/use-cases.md"], withRunner), "all");
+  assert.equal(affectedCrates(["docs/images/a.gif"], withRunner), "all");
 });
 
 test("the plugin runner comes with the crates whose tests start it", () => {

@@ -160,6 +160,21 @@ describe("the toast stack", () => {
     toasts.dismiss(id);
   });
 
+  it("draws the newest first, and drops a pointer's press on a toast it just pushed down", () => {
+    const host = mount(() => createComponent(Toasts, {}));
+    const first = toasts.pushView({}, null, "Dice", { text: "Rolled a 2" }, null);
+    const second = toasts.pushView({}, null, "Dice", { text: "Rolled a 5" }, null);
+    const order = () => [...host.querySelectorAll<HTMLElement>("[data-toast]")].map((el) => Number(el.dataset.toast));
+    expect(order()).toEqual([second, first]);
+    const close = host.querySelector<HTMLElement>(`[data-toast="${String(first)}"] button`);
+    close?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+    expect(order()).toEqual([second, first]);
+    // The keyboard's press (detail 0) goes through: the focus moved with the toast.
+    close?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 0 }));
+    expect(order()).toEqual([second]);
+    toasts.dismiss(second);
+  });
+
   it("a view's error toast puts its action and Investigate on one line under its words", () => {
     const host = mount(() => createComponent(Toasts, {}));
     const run = vi.fn();
@@ -218,9 +233,17 @@ describe("the All tabs list", () => {
     host.querySelector<HTMLButtonElement>("[data-action=all-tabs]")?.click();
     const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
     expect(options).toHaveLength(2);
-    const eye = options[0]?.querySelector("[data-action=hide-tab]");
-    expect(eye?.getAttribute("tabindex")).toBe("-1");
+    // The eye is no control inside the option (axe's nested-interactive): not a button, not focusable, hidden from the tree.
+    const eye = options[0]?.querySelector<HTMLElement>("[data-action=hide-tab]");
+    expect(eye?.tagName).toBe("SPAN");
+    expect(eye?.hasAttribute("tabindex")).toBe(false);
+    expect(options[0]?.querySelector("button, a, input, [tabindex]")).toBeNull();
     expect(eye?.getAttribute("aria-hidden")).toBe("true");
+    // A click on it hides the tab, and does not pick the row.
+    eye?.click();
+    expect(onHide).toHaveBeenLastCalledWith("files", true);
+    expect(document.querySelectorAll('[role="option"]')).toHaveLength(2);
+    onHide.mockClear();
     const space = (row: HTMLElement | undefined) => { if (row) key(row, { key: " ", code: "Space" }); };
     space(options[0]);
     expect(onHide).toHaveBeenLastCalledWith("files", true);

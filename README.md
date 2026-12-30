@@ -1,72 +1,157 @@
-# Papote
-[![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=papotelabs_papote&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=papotelabs_papote)
-[![Coverage](https://sonarcloud.io/api/project_badges/measure?project=papotelabs_papote&metric=coverage)](https://sonarcloud.io/summary/new_code?id=papotelabs_papote)
-[![Maintainability Rating](https://sonarcloud.io/api/project_badges/measure?project=papotelabs_papote&metric=sqale_rating)](https://sonarcloud.io/summary/new_code?id=papotelabs_papote)
+<div align="center">
+  <img src="crates/papote-app/icons/icon.png" alt="Papote logo" width="120" height="120">
 
-Papote is an AI workspace you build by chatting: ask for the tool you need, and use it right there.
+  <h1>Papote</h1>
+
+  <p>
+    <strong>An AI workspace you build by chatting</strong>
+  </p>
+
+  <p>
+    <a href="https://papotelabs.com/download/">Download</a>
+    ·
+    <a href="#install">Install</a>
+    ·
+    <a href="CHANGELOG.md">Changelog</a>
+    ·
+    <a href="CONTRIBUTING.md">Contributing</a>
+  </p>
+
+  <p>
+    <a href="https://sonarcloud.io/summary/new_code?id=papotelabs_papote"><img src="https://sonarcloud.io/api/project_badges/measure?project=papotelabs_papote&metric=alert_status" alt="Quality Gate Status"></a>
+    <a href="https://sonarcloud.io/summary/new_code?id=papotelabs_papote"><img src="https://sonarcloud.io/api/project_badges/measure?project=papotelabs_papote&metric=coverage" alt="Coverage"></a>
+    <a href="https://sonarcloud.io/summary/new_code?id=papotelabs_papote"><img src="https://sonarcloud.io/api/project_badges/measure?project=papotelabs_papote&metric=sqale_rating" alt="Maintainability Rating"></a>
+  </p>
+</div>
+
+https://github.com/user-attachments/assets/9ccf868a-def1-4735-a90a-b53baab9933f
 
 > Instead of adding AI to your tools, add tools to your AI.
 
-Most software adds AI as a feature. Papote starts from the AI and gives it the tools.
+Papote is a desktop app for working on code with AI agents. When you need a tool it doesn't have, ask for it. The Assistant adds a plugin that does it, or has an agent write one, and you use it in the same window.
 
-![In the Pizza shop project, asking "Can you set this project up with Docker?": the Assistant adds the Docker plugin, calls docker.engineer to write the Dockerfile, and opens it](docs/images/docker-setup.gif)
+You decide what that tool can reach. Papote lists the files, programs, addresses and secrets a plugin asks for, and you can refuse any of them. Plugins run in a sandbox, except power plugins with a native backend, which Papote marks with a warning. A plugin written for your workspace can be one of those, so read the card before you accept it.
+
+![The Papote window on a pizza shop project: tabs for files, Git, scripts, terminal and wiki, the diff of a new test, and the conversation where an agent added a pizza and ran the tests](docs/images/papote-window.png)
+
+It is still early, before 1.0, and has only been tested on Windows, not yet on Linux or macOS.
+
+## Table of contents
+
+- [Install](#install)
+- [Features](#features)
+- [Use cases](#use-cases)
+- [Privacy and security](#privacy-and-security)
+- [To be done](#to-be-done)
+- [Contributing](#contributing)
+- [License](#license)
 
 ## Install
-Papote is for Windows. Download the NSIS installer from the [download page](https://papotelabs.com/download/) or the [releases of the Papote repository](https://github.com/papotelabs/papote/releases) and run it.
 
-- The installer carries the built-in plugins (Files, Git, Wiki, Claude, Diagrams, Mockups, Screenshot, Dashboard, Security, Monitor, Runner, Rust, TypeScript, Terminal, and the experimental Browser, Docker and Ollama). They are ordinary plugins: you can remove them.
-- Papote checks for updates of itself and of its plugins and offers them (the **Updates** switch in Settings › Experimental, on by default). Plugins from sources other than the built-in one are behind **Remote marketplace**, and external MCP servers behind **MCP servers**, both off by default.
-- Papote needs an AI provider to work. Without one it starts on a demo that only echoes, and says so. Either sign in to [Claude Code](https://docs.claude.com/en/docs/claude-code/setup) (`claude auth login`, on your Claude subscription), or set `ANTHROPIC_API_KEY` in the environment for the Anthropic API and start Papote again. Settings › Providers & models has a **Detect** button.
+1. Download the Windows installer from the [download page](https://papotelabs.com/download/) or from the [releases](https://github.com/papotelabs/papote/releases), and run it.
+2. Set up [Claude Code](https://docs.claude.com/en/docs/claude-code/setup) and sign in with `claude auth login`. Papote can use other AI providers, but Claude is the only one really tested so far.
+3. Start Papote and create a workspace from a new folder or an existing one. To start from a Git repository, give its URL to the Assistant on Home, which clones it.
 
-## State of the project
-Papote is early, before 1.0: the current version is 0.1.16 ([CHANGELOG.md](CHANGELOG.md)). It runs on Windows only; other platforms are untested.
+**Windows may warn you.** The installer isn't code-signed yet, so SmartScreen can show "Windows protected your PC". To check your copy first, run `Get-FileHash <installer>` in PowerShell and compare the result with `SHA256SUMS` on the same [release](https://github.com/papotelabs/papote/releases). If they match, choose **More info**, then **Run anyway**. If you'd rather not, [CONTRIBUTING.md](CONTRIBUTING.md) explains how to run Papote from source.
 
-- **Built:** a local desktop app for one use case, an AI IDE on a repository. It has the plugin host and sandbox, power plugins and safe mode, conversations and agents with approval levels per workspace, automations, updates of Papote and its plugins, remote plugin sources, external MCP servers, and 17 bundled plugins.
-- **Providers:** Anthropic's API and Claude Code in the released app. The OpenAI Codex CLI, the Gemini CLI, OpenAI's API, Mistral and Mammouth are added for the next release. Any OpenAI-compatible URL and Ollama as a provider are planned.
-- **Left and planned:** workflows, customisation as a step-by-step loop, Linux and macOS bundles, remote boxes and a phone app.
+If Papote doesn't find Claude Code, press **Detect** in Settings › Agents & models › Providers. Without a provider it runs a demo that only echoes what you type.
 
-## What is it
-Papote is a tool federation platform, aimed at LLM usage.
+Papote checks for updates of itself and its plugins. You can turn that off in Settings › Experimental.
 
-In Papote, you craft your own tool tailored to your needs, and use it directly, all with the help of your favorite LLM. No more complicated UI and workflows, with Papote you don't adapt to your tools, they adapt to you.
+### If something goes wrong
 
-## How does it work
-It puts the AI chat as a first class citizen, and gives AI all the tools it needs to work fast and cheap. Just ask the main agent to build what you need first, it will fetch the plugins you need and stitch them together, write scripts or a custom plugin if needed. What's left to do is simply use your own tool!
+[Open a bug report](https://github.com/papotelabs/papote/issues/new?template=bug_report.yml) with your Papote version (Settings › Papote › Updates) and what you did.
 
-Papote is designed to be LLM-provider agnostic. It does not tie you to one vendor's model: each project, and each conversation, picks the provider, the model and the effort it runs on. Agents work the same whatever runs them, and one can call another running on a different provider. Today it runs on Anthropic's API and Claude Code, with the Codex CLI, the Gemini CLI, OpenAI's API, Mistral and Mammouth coming in the next release; local models are planned.
+The log helps most. Paste `%LOCALAPPDATA%\app.papote\logs` in the File Explorer address bar and take `papote.log`, or `papote.old.log` for older entries. If Papote doesn't start, **Open logs** on its start screen opens it. Issues are public and the log can hold folder names from your computer, so read it before you attach it.
 
-Provider agnostic does not mean neutral: Papote is opinionated about how to work with the AI, and gives you that way of working out of the box rather than leaving you to build it.
+Report a security problem privately instead: see [SECURITY.md](SECURITY.md).
 
-## Main concepts
-- **Backbone and plugins.** Papote provides the app shell, conversations and agents, providers, notifications, usage, the command palette and links. Plugins (Files, Git, Terminal, Runner, Browser, Wiki, Dashboard, Docker, Diagrams, Mockups, TypeScript, Rust, Security…; Tables and others are planned) provide tabs, panes, cards, agent tools and sometimes agents. A plugin works the moment it is added, and the Assistant adds the ones a task needs.
-- **Workspaces.** A workspace is the plugins it is made of, plus what you added on top. You start one from a few plugins, and use it from minute one. Every workspace shares the same app shell; only what fills its slots changes.
-- **Conversations.** The conversation lives in a panel beside the work. You use the workspace and change it in the same place. Agents call other agents, propose changes, ask questions and show plugin results as cards.
-- **Providers.** Anthropic and Claude Code today; the Codex CLI, the Gemini CLI, OpenAI's API, Mistral and Mammouth in the next release; Ollama (local) and any OpenAI-compatible URL are planned. The most specific choice wins: conversation, then agent, then workspace, then default.
-- **Customisation (planned).** You will change a workspace while you use it, one small step at a time: a plugin, a link, a small script, a view, a schedule. Each step will be previewed, kept or undone on its own, and listed with the conversation it came from.
+## Features
 
-## More
-The design is documented in the project's wiki, in [`.papote/wiki/`](.papote/wiki/overview.md): start at the Overview. Papote's Wiki tab shows it with its diagrams.
+### Make it your own
 
-## Build from source
-You need Rust, Node.js and pnpm. In short:
+Papote is meant to be changed, and you change it by asking, in the same window you work in.
 
-```sh
-pnpm install
-pnpm build:plugins
-cd shell
-pnpm dev        # shell in a browser + server, demo provider, no API key
-pnpm dev:app    # the desktop app
-```
+- **Build your own tool.** Describe what you need, and the Assistant adds it or has an agent write it.
+- **Custom agents.** Each agent is a Markdown file you can edit, or ask an agent to write, and share through Git.
+- **Self-improving.** A teacher agent reads the conversations you pick and suggests better instructions for your agents. You apply or skip each one.
+- **The tools you already use.** Connect them through external MCP servers (experimental).
+- **Safe to experiment.** You can go back to a plugin's previous version, and safe mode starts Papote without the plugins' interface changes.
+- **Everything is connected.** No need to dig through the settings: an agent can change them for you or point you to the right place.
 
-[CONTRIBUTING.md](CONTRIBUTING.md) has the prerequisites, the tests and checks, and how to send a change.
+Papote comes with plugins for files, Git, terminals, a wiki, dashboards and more, and you can remove any of them. An online marketplace, to find and share other plugins, is [underway](#to-be-done).
+
+### Use fewer tokens
+
+Tokens cost money and fill the model's context, and much of what an agent reads is noise. Papote cuts it in several places:
+
+- **Shorter command output.** [RTK](https://github.com/rtk-ai/rtk), which comes with Papote, trims the output of tests, type checks, searches and Git before the model reads it. RTK claims up to 90% less output, though the total cost drops by much less. The full output is saved in case the agent needs it.
+- **Tools made for the job.** In a Rust project, for example, running the tests returns the counts and the failures instead of the whole log.
+- **Mixed swarm.** An agent can pass parts of its work to specialised agents. Each sees only its task and can have its own model and effort, so simple work can go to a cheaper model.
+- **Files read in parts.** Agents can search first, get an outline, then read only the lines they need, and an edit doesn't send the whole file back.
+- **Long conversations made shorter.** They can be compacted into a summary for the model, while you keep every message.
+
+### Conversations and agents
+
+- **Chat and result side by side.** Ask for a change and see it in the tab next to the chat, without switching windows.
+- **Design tools.** Agents can draw a mockup of a screen, so you can correct it before any code is written.
+- **One Assistant to ask.** You don't have to know which agent to use, because the Assistant passes the task to the one that fits.
+- **Several agents, one repository.** Each can work in its own copy (a Git worktree), so they don't overwrite each other's files.
+- **Long tasks in the background.** Agents work in their own conversations and report back, while you keep talking.
+- **Many conversations, no lost thread.** The list shows which ones are working and which ones are waiting for you.
+- **Questions instead of wrong guesses.** When something is unclear, agents ask on a card and wait for your answer.
+- **Help with errors.** Investigate starts a conversation that already has the error and where it happened.
+- **Model flexibility.** Change the model, effort or provider in the middle of a conversation and keep its history.
+
+### Security and visibility
+
+- **Plugin isolation.** Plugins run in a WebAssembly sandbox, except the programs they run and power plugins with a native backend.
+- **Interrupted as often as you want.** Choose anything from a question before every action to none at all, or write your own levels.
+- **Notifications when you're needed.** Leave Papote in the background: Windows notifications and sounds tell you when an agent needs you, and do not disturb stops them.
+- **Rules for one conversation.** Loosen them there, even while it is running, and keep them strict everywhere else.
+- **An "Always deny" list.** Put what must never happen on it, and no approval level can override it.
+- **Approvals you understand.** Explain puts a card or a tool call in plain words, with the risk of each choice.
+- **Control over what plugins reach.** You see the files, programs, addresses and secrets a plugin asks for, and can block any of them.
+- **A record of what plugins do.** The Activity log shows what each one used and what it was refused.
+- **Leaked secrets found early.** Search your files and Git history for them before someone else does.
+- **Keys that agents never see.** Your API keys and tokens are encrypted, and only the plugin they were saved for can read them.
+- **The story behind a line of code.** Open the conversation that wrote it and ask why it is there.
+- **Costs you can see.** Papote shows what a conversation costs while it runs.
+- **No surprise bill.** Set a limit on steps or cost, and a turn that reaches it stops and asks you.
+
+## Use cases
+
+What you could ask Papote to build, with the questions it will ask you and what you get:
+
+- [A software project](docs/use-cases/software-project.md): issues and CI in a tab next to your code.
+- [Personal budget](docs/use-cases/personal-budget.md): bank statements sorted by category, and a warning before you pass a limit.
+- [Trip planning](docs/use-cases/trip-planning.md): bookings, places and days in one itinerary.
+
+## Privacy and security
+
+Papote has no account and no telemetry. Conversations and settings are stored on your computer, and what an agent needs to answer is sent to the provider you chose. [PRIVACY.md](PRIVACY.md) has the details.
+
+Plugins run in a WebAssembly sandbox, with two exceptions: the programs a plugin runs, and power plugins with a native backend.
+
+API keys and tokens saved in Papote are encrypted with a key kept in Windows Credential Manager, or protected by a master password if you set one.
+
+To report a vulnerability, see [SECURITY.md](SECURITY.md).
+
+## To be done
+
+- Online marketplace: find plugins made by other people and share your own. For now, the Marketplace in the app lists Papote's own plugins.
+- Remote backend: leave agents working on another machine when your computer is off, and reach them from the desktop app or a browser. A first version is there but experimental and off by default: [how to set it up](deploy/remote/README.md). There is no phone app yet.
+
+## Contributing
+
+Report bugs and ask for features in the [issues](https://github.com/papotelabs/papote/issues). To send a change, read [CONTRIBUTING.md](CONTRIBUTING.md) first. A bot will ask you to sign the [Contributor License Agreement](CLA.md) on your first pull request.
 
 ## License
-Papote's source is public, under the [Business Source License 1.1](LICENSE). In short:
-- **Free to use**, personally or commercially, including inside your company, and free to read, modify and fork.
-- **Not allowed without a commercial license:** offering Papote to others as a hosted service, or selling a product that includes Papote once your revenue is above USD 1M a year.
-- **Credit Papote:** software you distribute with Papote in it keeps the [NOTICE](NOTICE) and shows "Built with Papote".
-- **Plugins are yours:** the plugin SDK and the message types it shares with Papote (`bindings/`) are [Apache-2.0](crates/papote-plugin-sdk/LICENSE), and a plugin that only uses it may be licensed and sold on any terms.
-- **Third-party software:** the licences of the dependencies the desktop app bundles are in `THIRD-PARTY-NOTICES.txt` beside the installed app, made by `pnpm notices`.
-- **Becomes open source:** four years after its release, each version of Papote turns Apache-2.0.
 
-Contributions are welcome under the [Contributor License Agreement](CLA.md), which a bot asks you to sign on your first pull request. For a commercial license, see the contact in [LICENSE](LICENSE).
+Papote is under the [Business Source License 1.1](LICENSE). You can use it for free, personally or at work, and read, modify and fork the code. Four years after its release, each version becomes Apache-2.0.
+
+You need a commercial license to offer Papote to others as a hosted service, or to sell a product that includes it once your revenue is above USD 1M a year. The contact is in [LICENSE](LICENSE).
+
+If you distribute software with Papote in it, keep the [NOTICE](NOTICE) and show "Built with Papote".
+
+The plugin SDK and the message types in `bindings/` are [Apache-2.0](crates/papote-plugin-sdk/LICENSE), so a plugin that only uses them can have any license and be sold. The licenses of bundled dependencies are in `THIRD-PARTY-NOTICES.txt`, next to the installed app.

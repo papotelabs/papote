@@ -10,6 +10,8 @@
 // A right-click, the Menu key or
 // Shift+F10 opens the caller's menu (`onMenu`), selecting the item first when it was not.
 //
+// Rows that hold controls of their own (an option may hold none) take `treegrid`: the same list drawn
+// as a treegrid's rows, groups and levels (SelectListTypes.ts).
 // Items may come in groups, each under a label (`role="group"`). One item takes focus at a time
 // (roving tabindex), so focus can go back to a row (a menu's closing). Not virtual: every item is
 // drawn, for lists of tens to a few hundred rows of any height; VirtualList is the long list's.
@@ -57,6 +59,13 @@ const ITEM = cx(
   TOUCH,
 );
 const REORDER_KEYS = "Alt+ArrowUp Alt+ArrowDown";
+/** A treegrid row's one cell: the row's content laid out as the row would lay it. */
+const CELL = "flex min-inline-0 flex-1 items-start";
+/** The roles of the list, a row and a group: a listbox's, or a treegrid's (`treegrid`). */
+const LIST_ROLES = { list: "listbox", row: "option", group: "group" } as const;
+const GRID_ROLES = { list: "treegrid", row: "row", group: "rowgroup" } as const;
+/** What a row is, for the drag: either kind, with its key. */
+const ROW_ITEM = '[role="option"][data-key], [role="row"][data-key]';
 /** Rows drawn at mount (about two screens), so a list shown again appears at once; the rest follows in idle chunks. */
 export const FIRST_ROWS = 40;
 /** Rows added per idle step. */
@@ -68,8 +77,9 @@ export function SelectList<T, G = never>(props: SelectListProps<T, G>) {
   const [own, rest] = splitProps(props, [
     "label", "items", "groups", "groupItems", "groupLabel", "itemKey", "children", "multiple", "selected",
     "onSelectionChange", "onActivate", "activateOn", "current", "onMenu", "onKeyDown", "class",
-    "sortOptions", "sort", "onSortChange", "arrange", "movable", "onExpand", "pageSize", "page", "onPageChange", "onReorder", "reorderAcrossGroups", "manualOrder",
+    "sortOptions", "sort", "onSortChange", "arrange", "movable", "onExpand", "pageSize", "page", "onPageChange", "onReorder", "reorderAcrossGroups", "manualOrder", "treegrid",
   ]);
+  const roles = () => (own.treegrid ? GRID_ROLES : LIST_ROLES);
   const uid = createUniqueId();
   const listId = () => rest.id ?? `${uid}-list`;
   let root: HTMLDivElement | undefined;
@@ -234,6 +244,7 @@ export function SelectList<T, G = never>(props: SelectListProps<T, G>) {
     if (at !== undefined && (active === null || active === document.body || root?.contains(active) === true)) focusAt(at);
   }, { defer: true }));
   const drag = createRowDrag({
+    item: ROW_ITEM,
     enabled: reorderable,
     moving: movedWith,
     target: (moved, over, side) => dropTarget(orderGroups(), moved, over, side, across()),
@@ -352,6 +363,7 @@ export function SelectList<T, G = never>(props: SelectListProps<T, G>) {
     const key = () => own.itemKey(item);
     const isSelected = () => selectedSet().has(key());
     const focused = () => tabKey() === key();
+    const content = () => own.children(item, { selected: isSelected, focused });
     return (
       <div
         ref={(el) => {
@@ -364,17 +376,19 @@ export function SelectList<T, G = never>(props: SelectListProps<T, G>) {
           });
         }}
         class={ITEM}
-        role="option"
+        role={roles().row}
         tabindex={focused() ? 0 : -1}
         aria-selected={isSelected() ? "true" : "false"}
         aria-current={own.current?.(item) === true ? "true" : undefined}
+        aria-level={own.treegrid?.level(item)}
+        aria-expanded={own.treegrid?.expanded(item)}
         data-key={key()}
         onClick={(e) => { onItemClick(item, e); }}
         onDblClick={(e) => { onItemDoubleClick(item, e); }}
         onContextMenu={(e) => { onItemMenu(item, e); }}
         onFocus={() => { setFocusKey(key()); }}
       >
-        {own.children(item, { selected: isSelected, focused })}
+        <Show when={own.treegrid} fallback={content()}><div class={CELL} role="gridcell">{content()}</div></Show>
       </div>
     );
   };
@@ -390,7 +404,7 @@ export function SelectList<T, G = never>(props: SelectListProps<T, G>) {
       }}
       id={listId()}
       class={classes(LIST, placement)}
-      role="listbox"
+      role={roles().list}
       aria-label={own.label}
       aria-multiselectable={multiple() ? "true" : undefined}
       aria-describedby={reorderable() ? cx(rest["aria-describedby"], hintId) : rest["aria-describedby"]}
@@ -403,8 +417,11 @@ export function SelectList<T, G = never>(props: SelectListProps<T, G>) {
             groupSeq += 1;
             const labelId = `${uid}-g${String(groupSeq)}`;
             return (
-              <div class={GROUP} role="group" aria-labelledby={labelId}>
-                <div class={GROUP_LABEL} id={labelId}>{own.groupLabel?.(group)}</div>
+              <div class={GROUP} role={roles().group} aria-labelledby={labelId}>
+                {/* A treegrid's group label is its header row's one cell. */}
+                <Show when={own.treegrid} fallback={<div class={GROUP_LABEL} id={labelId}>{own.groupLabel?.(group)}</div>}>
+                  <div class="contents" role="row"><div class={GROUP_LABEL} id={labelId} role="rowheader">{own.groupLabel?.(group)}</div></div>
+                </Show>
                 <For each={rowsOfGroup().get(group) ?? []}>{option}</For>
               </div>
             );

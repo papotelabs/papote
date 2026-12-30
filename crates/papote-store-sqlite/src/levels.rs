@@ -2,7 +2,8 @@
 //! levels the person edited or made for new workspaces, migration 22) with
 //! `template_always_deny`, and on `workspace_levels` and `workspace_always_deny` (each
 //! workspace's own, migration 30). A level is the `ApprovalLevel` JSON as `body`, `position`
-//! the order made; an Always deny item is its text.
+//! the order made; an Always deny item is its text ([`deny`]: one that no longer parses still
+//! denies, and is kept).
 
 use super::{SqliteStore, backend, decode, encode};
 use async_trait::async_trait;
@@ -38,61 +39,9 @@ fn levels_in(conn: &Connection, ws: Option<&str>) -> Result<Vec<ApprovalLevel>, 
     bodies.iter().map(|body| decode(body)).collect()
 }
 
-/// The Always deny list of `ws` (the template for `None`), in order. An item that no longer
-/// parses fails the read, as a level's body does: skipped, it would silently allow.
-fn denied_in(conn: &Connection, ws: Option<&str>) -> Result<Vec<Item>, StoreError> {
-    let texts: Vec<String> = match ws {
-        None => {
-            let mut stmt = conn
-                .prepare("SELECT item FROM template_always_deny ORDER BY position")
-                .map_err(backend)?;
-            let found = stmt.query_map([], |row| row.get(0)).map_err(backend)?;
-            found.collect::<Result<_, _>>().map_err(backend)?
-        }
-        Some(ws) => {
-            let mut stmt = conn
-                .prepare(
-                    "SELECT item FROM workspace_always_deny WHERE workspace = ?1 \
-                     ORDER BY position",
-                )
-                .map_err(backend)?;
-            let found = stmt.query_map([ws], |row| row.get(0)).map_err(backend)?;
-            found.collect::<Result<_, _>>().map_err(backend)?
-        }
-    };
-    texts
-        .iter()
-        .map(|t| Item::parse(t).map_err(|e| StoreError::Corrupt(format!("{t}: {e}"))))
-        .collect()
-}
-
-/// Writes `items` as the Always deny list of `ws` (the template for `None`), whole.
-fn write_denied(conn: &Connection, ws: Option<&str>, items: &[Item]) -> Result<(), StoreError> {
-    match ws {
-        None => conn.execute("DELETE FROM template_always_deny", []),
-        Some(ws) => conn.execute(
-            "DELETE FROM workspace_always_deny WHERE workspace = ?1",
-            [ws],
-        ),
-    }
-    .map_err(backend)?;
-    for (position, item) in items.iter().enumerate() {
-        let (text, at) = (item.to_string(), position as i64);
-        match ws {
-            None => conn.execute(
-                "INSERT INTO template_always_deny (position, item) VALUES (?1, ?2)",
-                params![at, text],
-            ),
-            Some(ws) => conn.execute(
-                "INSERT INTO workspace_always_deny (workspace, position, item) \
-                 VALUES (?1, ?2, ?3)",
-                params![ws, at, text],
-            ),
-        }
-        .map_err(backend)?;
-    }
-    Ok(())
-}
+#[path = "levels_deny.rs"]
+mod deny;
+use deny::{denied_in, denied_texts, write_denied, write_texts};
 
 /// Copies the template into workspace `ws` unless it has a level already: every level whole
 /// (a built-in one the template does not edit with Papote's rows) and the Always deny list.
@@ -117,7 +66,8 @@ pub(crate) fn seed(conn: &Connection, ws: &str) -> Result<(), StoreError> {
         )
         .map_err(backend)?;
     }
-    write_denied(conn, Some(ws), &denied_in(conn, None)?)
+    // As written: an item that no longer parses is copied as its text, not as what stands in.
+    write_texts(conn, Some(ws), &denied_texts(conn, None)?)
 }
 
 #[async_trait]

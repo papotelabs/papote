@@ -10,6 +10,7 @@ import type { CalendarEvent } from "../views/model.ts";
 import { WEEK_ROWS } from "../views/month.ts";
 import { FakeBackend } from "./backend.ts";
 import { FakeShell, type Node } from "./fakeShell.ts";
+import "./loadTab.ts";
 
 const SLOT = "shell.tab";
 const ctx = (query: Record<string, string> = {}) => ({ tab: "calendar", path: [], query });
@@ -65,8 +66,8 @@ describe("the month", () => {
     expect(shell.one("ui-page-header").props.meta).toBe("December 2026");
     const [heads, grid] = shell.all("ui-grid") as [Node, Node];
     expect(heads.children).toHaveLength(7);
-    // Rows of one fixed height whatever a day holds.
-    expect(grid.props).toMatchObject({ columns: 7, fold: false, fixedRows: true });
+    // Rows of one fixed height whatever a day holds; the days one Tab stop, on the picked day.
+    expect(grid.props).toMatchObject({ columns: 7, fold: false, fixedRows: true, roving: true, rovingKey: "2026-12-19" });
     expect(grid.children.map((id) => shell.nodes.get(id)?.props)).toEqual(gridDays("2026-11-29", 35).map((key) => ({ key, rows: 1 })));
     expect(shell.textOf(shell.all("ui-text")[0] as Node)).toBe("Sun");
     const todayButton = day("Saturday, December 19, 2026");
@@ -92,6 +93,7 @@ describe("the month", () => {
     expect(shell.text()).toContain("Friday, December 25, 2026");
     await act(day("Monday, December 21, 2026"), "press");
     expect(day("Monday, December 21, 2026").props.tone).toBe("primary");
+    expect(days().props.rovingKey).toBe("2026-12-21");
     expect(shell.one("ui-empty").props).toEqual({ icon: "calendar", title: "No event on this day", text: "Events added with Add event, or by the Assistant, show here." });
     expect(shell.all("ui-table")).toEqual([]);
   });
@@ -143,7 +145,7 @@ describe("the month", () => {
     await start({}, "compact");
     expect(shell.text()).not.toContain("9:00 AM Dentist");
     expect(shell.text()).toContain("••");
-    expect(days().props).toMatchObject({ fixedRows: false });
+    expect(days().props).toMatchObject({ fixedRows: false, roving: true });
     expect(days().children.every((id) => shell.nodes.get(id)?.props.rows === undefined)).toBe(true);
     expect(shell.all("ui-text", { tone: "primary" })).toHaveLength(35);
     shell.environment(SLOT, ctx(), "regular", "en");
@@ -213,8 +215,8 @@ describe("the week", () => {
     expect(shell.navigations.at(-1)).toBe(JSON.stringify({ day: "2026-12-19", view: "week" }));
     expect(meta()).toBe("Dec 13 – 19, 2026");
     const grid = shell.one("ui-grid");
-    // Tall days side by side, every one as tall.
-    expect(grid.props).toMatchObject({ columns: 7, fold: false, fixedRows: true });
+    // Tall days side by side, every one as tall; one Tab stop on the picked day.
+    expect(grid.props).toMatchObject({ columns: 7, fold: false, fixedRows: true, roving: true, rovingKey: "2026-12-19" });
     expect(grid.children.map((id) => shell.nodes.get(id)?.props.rows)).toEqual(Array(7).fill(WEEK_ROWS));
     expect(String(grid.props.label).replace(/\s/gu, " ")).toBe("Days of the week Dec 13 – 19, 2026");
     // A day's name holds the text its button shows.
@@ -250,7 +252,7 @@ describe("the week", () => {
 
   it("folds to one day a row in a compact slot, each day as tall as its events", async () => {
     await start({ view: "week" }, "compact");
-    expect(shell.one("ui-grid").props).toMatchObject({ fold: true, fixedRows: false });
+    expect(shell.one("ui-grid").props).toMatchObject({ fold: true, fixedRows: false, roving: true });
     expect(shell.one("ui-grid").children.every((id) => shell.nodes.get(id)?.props.rows === undefined)).toBe(true);
   });
 

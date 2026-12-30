@@ -10,6 +10,7 @@ import type { Place } from "../shared/types.ts";
 import { SLOW_MS } from "@papote/plugin/view";
 import { FakeBackend } from "./backend.ts";
 import { FakeShell, type Handler, type Node } from "./fakeShell.ts";
+import "./loadViews.ts";
 
 const office: Place = { id: "p_a", name: "Office", note: "Third floor", lat: 48.8566, lon: 2.3522 };
 const harbour: Place = { id: "p_b", name: "Harbour", note: "", lat: 43.2965, lon: 5.3698 };

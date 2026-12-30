@@ -93,7 +93,7 @@ const EN = {
   "use.allTitle": "Everything Papote still keeps of {workspace}'s Activity",
   "use.loading": "Counting…",
   "use.failed": "The usage could not be counted: {message}",
-  "use.retry": "Try again",
+  "use.retry": "Retry",
   "use.network": "Network requests",
   "use.proxy": "Proxy connections",
   "use.programs": "Program runs",

@@ -1,7 +1,9 @@
 // Confirming an install, from a folder or a zip (mockup marketplace-install-file's #ins-confirm) or
 // from a saved source (marketplace-install-source's #is-confirm): one confirmation for both (row
 // 203 D14). A file's says "No publisher vouches for this plugin: it was not signed."; a source's,
-// "Signed by <source>'s key (4f9a…c21e)" and the badge it installs with. Then what the install
+// "Signed by <source>'s key (4f9a…c21e)", the publisher its signed record names (never the
+// package's own claim: "not verified" when it names none), the mark when that record says Papote
+// reviewed it (`PlanSource`), and the badge it installs with. Then what the install
 // does, and for a new install what adding it to the workspace asks for.
 //
 // Install sends `plugin.install` with the plan shown. **Install and add to <workspace>** (D6,
@@ -11,7 +13,7 @@
 //
 // An add-plugin card of a plugin not installed yet (`forCard`) shows one button, Install and add:
 // it installs, then leaves the add to the card, which answers with the plan; a refusal closes the
-// dialog for the card to say it, with Try again.
+// dialog for the card to say it, with Retry.
 
 import type { InstallOrigin } from "@bindings/InstallOrigin";
 import type { InstallPlan } from "@bindings/InstallPlan";
@@ -28,9 +30,10 @@ import { installActionLabel, refusalText, type Picked } from "../../state/instal
 import { installPlan } from "../../state/pluginInstall";
 import { fingerprintEnds, six, sixAround } from "../../state/sourceInstallStrings";
 import { permissionRows } from "../../state/storePage";
-import { Button, Dialog, Glyph } from "../lib";
+import { Button, Dialog, DialogFooter, Glyph } from "../lib";
 import { BADGE_FILE, IF_SIGNED, IF_UNSIGNED, IS_FP } from "./installLook";
 import { BADGE_ACCENT, BADGE_CUSTOM } from "./marketLook";
+import { ReviewedMark } from "./ReviewedMark";
 import { UpdateDiffLines } from "./UpdateDiffLines";
 import { ins, insAround } from "./installStrings";
 
@@ -127,6 +130,16 @@ export function InstallConfirmDialog(props: {
           </p>
         )}
       </Show>
+      <Show when={source}>
+        {(s) => (
+          <p class="m-0 flex flex-wrap items-center gap-2 text-sm" data-part="publisher">
+            <Show when={s().source.publisher?.trim()} fallback={<span>{six("publisher.unverified", { source: s().source.name })}</span>}>
+              {(p) => <span>{ins("view.by", { publisher: p() })}</span>}
+            </Show>
+            <Show when={s().source.reviewed}><ReviewedMark /></Show>
+          </p>
+        )}
+      </Show>
       <ul class="m-0 flex list-disc flex-col gap-1 ps-5 text-sm">
         <Switch>
           <Match when={source}>
@@ -187,8 +200,7 @@ export function InstallConfirmDialog(props: {
         <p class="m-0 text-xs text-muted" data-part="add-note">{six("confirm.addNote", { workspace: c.workspace.name })}</p>
       </Show>
       <Show when={error()}>{(m) => <><p class="m-0 text-xs text-bad-text" role="alert" data-install-error="true">{m()}</p><InvestigateError surface="install" area="Install confirmation" message={m()} plugin={c.plan.plugin} details={{ Version: c.plan.version, From: c.from.kind, Workspace: c.workspace.name }} /></>}</Show>
-      <div class="flex flex-wrap items-center gap-2">
-        <span class="flex-1" />
+      <DialogFooter>
         <Button size="large" emphasis="low" disabled={busy() !== null} onPress={() => { props.onClose(); }}>{six("confirm.cancel")}</Button>
         <Show
           when={!forCard}
@@ -213,7 +225,7 @@ export function InstallConfirmDialog(props: {
             {six("confirm.installAndAdd", { workspace: c.workspace.name })}
           </Button>
         </Show>
-      </div>
+      </DialogFooter>
     </Dialog>
   );
 }

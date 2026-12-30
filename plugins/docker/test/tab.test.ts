@@ -1,8 +1,9 @@
 // The Docker tab against a stand-in shell and a fake backend (no Docker engine): the three views, the
 // engine missing or stopped as an answer, the logs with the place of Debug with agent, and the graph.
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeShell, type Handler, type Node } from "./fakeShell.ts";
+import "./loadTab.ts";
 
 let shell: FakeShell;
 
@@ -19,6 +20,7 @@ function backend(overrides: Record<string, Handler> = {}): Record<string, Handle
     containers: () => ({ state: "available", containers: [container] }),
     upRuns: () => [],
     actions: () => [],
+    scanState: () => [],
     logs: () => ({ lines: [{ stream: "stdout", text: "listening" }, { stream: "stderr", text: "ECONNREFUSED db:5432" }] }),
     connections: () => ({
       state: "available",
@@ -58,6 +60,13 @@ const scanTool = (key: string) => press(connectionsBar(), "press", { key });
 
 beforeEach(() => {
   vi.useRealTimers();
+});
+
+// Disposes each test's tab, as the shell does when it closes it: its poller stops. Left running, a tab
+// following an action (a read every 2 s) redrew into a later test's shell, over that test's tree.
+afterEach(async () => {
+  shell.post({ t: "dispose" });
+  await shell.settle();
 });
 
 describe("the Containers view", () => {
@@ -219,5 +228,42 @@ describe("what the review of 2026-12-07 found", () => {
     expect(texts).toContain("Network shop_default  Creating");
     expect(texts).toContain(" Container shop-web-1  Started");
     expect(texts.some((t) => t.includes("[1A") || t.includes("[2K"))).toBe(false);
+  });
+});
+
+describe("the right-click menu of a graph node", () => {
+  const items = (): Node[] => shell.all("ui-menu-item");
+  const labels = (): unknown[] => items().map((i) => i.props.label);
+  const choose = async (label: string) => press(items().find((i) => i.props.label === label) as Node, "select");
+
+  it("offers the focus and the actions of its container, each closing the menu", async () => {
+    await start();
+    await goTab("connections");
+    await press(shell.one("ui-graph"), "contextmenu", { key: "web", x: 4, y: 5 });
+    expect(shell.one("ui-menu").props).toMatchObject({ open: true, at: { x: 4, y: 5 }, label: "Actions of web" });
+    expect(labels()).toEqual(["Focus on it", "Logs", "Stop"]);
+    await choose("Focus on it");
+    shell.one("ui-chip", { label: "Focus: web ✕" });
+    expect(shell.all("ui-menu")).toHaveLength(0);
+
+    await press(shell.one("ui-graph"), "contextmenu", { key: "web", x: 1, y: 1 });
+    expect(labels()[0]).toBe("Clear the focus");
+    await choose("Stop");
+    expect(shell.calls.filter((c) => c.handler === "stop").map((c) => c.args)).toEqual([{ ids: ["c1"] }]);
+
+    await press(shell.one("ui-graph"), "contextmenu", { key: "web", x: 1, y: 1 });
+    await choose("Logs");
+    expect(shell.calls.some((c) => c.handler === "logs")).toBe(true);
+    expect(shell.all("ui-tab").find((t) => t.props.current === true)?.props.label).toBe("Containers");
+  });
+
+  it("says a service has no container, and closes without acting", async () => {
+    await start();
+    await goTab("connections");
+    await press(shell.one("ui-graph"), "contextmenu", { key: "db", x: 1, y: 1 });
+    expect(labels()).toEqual(["Focus on it", "No container for it"]);
+    expect(items().find((i) => i.props.label === "No container for it")?.props.disabled).toBe(true);
+    await press(shell.one("ui-menu"), "close");
+    expect(shell.all("ui-menu")).toHaveLength(0);
   });
 });

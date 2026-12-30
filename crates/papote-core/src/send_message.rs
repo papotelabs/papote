@@ -242,6 +242,15 @@ pub fn incoming_text(from: &Sender<'_>, message: &str) -> String {
     format!("{}\n{body}\n{INCOMING_CLOSE}", incoming_open(from))
 }
 
+/// A notice Papote itself writes into a conversation, as [`incoming_text`] stores a message:
+/// between the same markers, so it is told apart from the person's text and counts as one
+/// from an agent ([`from_agent`]). `head` is one line with no brackets, saying what it is;
+/// `body` is quoted data, any marker inside it defused.
+pub(crate) fn notice_text(head: &str, body: &str) -> String {
+    let body = defuse_stems(body, &STEMS);
+    format!("{OPEN_STEM}: {head}]\n{body}\n{INCOMING_CLOSE}")
+}
+
 /// Whether `text` is a message stored by [`incoming_text`]: one an agent sent, not the person.
 /// Any marker inside a sent message is defused, so the person's own text starts with it only
 /// by typing it, which leaves the message on the pool, never off it.

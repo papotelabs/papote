@@ -16,7 +16,7 @@ use crate::confirm;
 use crate::ids::{ToolCallId, WorkspaceSlug};
 use crate::permission_items::{Item, Kind};
 use crate::permission_outcome::{
-    Gap, Outcome, gaps, gaps_text, outcome, refusal_result, settings_place,
+    Gap, Outcome, gaps, gaps_text, outcome_declared, refusal_result, settings_place,
 };
 use crate::permission_tools::{self as tools, CORE_JUDGED, Listed, OwnerLists, PermissionRequest};
 use crate::plugin::grant_items::GrantOrigin;
@@ -172,9 +172,10 @@ impl Engine {
             .await
             .map_err(ToolStep::error)?;
         let here = run.level_here();
-        let outcome = outcome(
+        let outcome = outcome_declared(
             &request.plugin,
             &request.item,
+            self.declares(&request.plugin, &request.item),
             &granted,
             &blocked,
             (&here.level, &here.always_deny),
@@ -206,7 +207,12 @@ impl Engine {
             };
             return self.apply_permission(ws, &request, origin, false).await;
         }
-        let size = run.sizes.size_of_account(&request.item, &request.scopes);
+        let size = if request.item.kind() == Kind::Account {
+            run.sizes.size_of_account(&request.item, &request.scopes)
+        } else {
+            let declared = self.declares(&request.plugin, &request.item);
+            run.sizes.size_of_grant_request(&request.item, declared)
+        };
         let name = {
             let found = self.ports.plugins.found();
             found.get(&request.plugin).map(|m| m.name.clone())
@@ -289,7 +295,21 @@ impl Engine {
         let (granted, blocked) = self.item_lists(ws, owner).await.ok()?;
         let here = run.level_here();
         let judged = (&here.level, here.always_deny.as_slice());
-        outcome(owner, item, &granted, &blocked, judged, &run.sizes).ok()
+        let declared = self.declares(owner, item);
+        outcome_declared(
+            owner, item, declared, &granted, &blocked, judged, &run.sizes,
+        )
+        .ok()
+    }
+
+    /// Whether `plugin`'s manifest, as found now, declares a request that covers `item`: what the
+    /// person was shown when adding it. A plugin that is not found declares nothing.
+    pub(super) fn declares(&self, plugin: &str, item: &Item) -> bool {
+        self.ports
+            .plugins
+            .found()
+            .get(plugin)
+            .is_some_and(|m| m.requests.iter().any(|r| r.item.covers(item)))
     }
 
     /// The items `plugin`'s manifest requests, as found now, that its grant in `ws` does not

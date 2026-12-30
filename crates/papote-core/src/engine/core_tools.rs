@@ -152,7 +152,10 @@ impl Engine {
             | CLOSE_CONVERSATION
             | SEND_MESSAGE => match &run.conv.workspace {
                 None => failed(format!("unknown tool: {name}")),
-                Some(ws) => self.workspace_tool(run, ws, id, name, input, added).await,
+                Some(ws) => match self.core_tool_gate(run, id, name, input).await {
+                    Some(stopped) => stopped,
+                    None => self.workspace_tool(run, ws, id, name, input, added).await,
+                },
             },
             CLOSE if run.turn.is_nested() => failed("a called agent cannot close the conversation"),
             // Its own conversation anywhere; another only of the same workspace.
@@ -165,7 +168,11 @@ impl Engine {
             // The conversation's own level, in a workspace or outside any: held on the gate's
             // card unless the turn's level lets it through.
             SET_CONVERSATION_LEVEL => self.set_conversation_level_tool(run, id, input).await,
-            CREATE_WORKSPACE => self.create_workspace_tool(run, input).await,
+            // Judged as `tool:papote.create_workspace`, held on the gate's card when asked.
+            CREATE_WORKSPACE => match self.core_tool_gate(run, id, name, input).await {
+                Some(stopped) => stopped,
+                None => self.create_workspace_tool(run, input).await,
+            },
             DELETE_WORKSPACE => self.delete_workspace_tool(run, id, input).await,
             // Takes effect when the turn completes ([`close_requested`]); refused above to a
             // called agent.
@@ -178,7 +185,7 @@ impl Engine {
     }
 
     /// The core tools offered only in a workspace, run in `ws`.
-    async fn workspace_tool(
+    pub(super) async fn workspace_tool(
         &self,
         run: &Run,
         ws: &WorkspaceSlug,
@@ -201,7 +208,7 @@ impl Engine {
             REQUEST_TOOL => self.request_tool_tool(run, id, input).await,
             LIST_AGENTS => self.list_agents_tool(run, ws, input).await,
             CALL_AGENT => self.call_agent_tool(run, id, input).await,
-            SHOW_SECRET => self.show_secret(run, ws, id, input, added).await,
+            SHOW_SECRET => self.reference_card(run, ws, id, input, added).await,
             SHOW_FILE => self.show_file_tool(run, id, input).await,
             GUIDE => self.guide(ws, input).await,
             SEARCH_PLUGINS => self.search_plugins_tool(input, added).await,
@@ -348,7 +355,10 @@ impl Engine {
         }
     }
 
-    async fn show_secret(
+    /// `papote.show_secret`'s card: it shows the reference and its label, never the value. It
+    /// asks the store only whether a value is set; **Show** and **Copy** read the value later,
+    /// for the person alone ([`super::secret_reveal`]).
+    async fn reference_card(
         &self,
         run: &Run,
         workspace: &WorkspaceSlug,

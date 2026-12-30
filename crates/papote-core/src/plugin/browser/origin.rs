@@ -85,13 +85,30 @@ pub enum PageAccess {
         /// Whether the navigations the agent's actions cause carry the transparency header (the
         /// setting `tellSites`).
         tell_sites: bool,
+        /// The site the share covers ([`super::site_of`] of the tab's address, as the host
+        /// checked it for this call). What the tab logged is answered for this site only: the
+        /// lines and failed requests of the sites the tab showed before are not the agent's.
+        site: String,
     },
 }
 
 impl PageAccess {
-    /// A tab lent to an agent; `tell_sites` is the setting `tellSites` as the host read it.
-    pub fn lent(tell_sites: bool) -> Self {
-        Self::Lent { tell_sites }
+    /// A tab lent to an agent for `site` (the share's, as the host checked it); `tell_sites` is
+    /// the setting `tellSites` as the host read it.
+    pub fn lent(site: impl Into<String>, tell_sites: bool) -> Self {
+        Self::Lent {
+            tell_sites,
+            site: site.into(),
+        }
+    }
+
+    /// The site a lent tab is shared for; `None` for the person's page and an agent's own,
+    /// which see everything their page logged.
+    pub fn shared_site(&self) -> Option<&str> {
+        match self {
+            Self::Lent { site, .. } => Some(site),
+            Self::Unrestricted | Self::Limited(_) => None,
+        }
     }
 
     /// Whether an agent's page loads of this page may carry the transparency header: never for
@@ -101,7 +118,7 @@ impl PageAccess {
         match self {
             Self::Unrestricted => false,
             Self::Limited(rules) => rules.tells_sites(),
-            Self::Lent { tell_sites } => *tell_sites,
+            Self::Lent { tell_sites, .. } => *tell_sites,
         }
     }
 

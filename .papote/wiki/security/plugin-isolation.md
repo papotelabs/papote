@@ -35,7 +35,7 @@ flowchart LR
 
 ## Native and power backends
 
-A backend of kind `native` is any program, run as the person with no sandbox: its `permissions` are recorded and shown on the add card, not enforced. The grant records the kind and `power`; a manifest with another kind than the recorded one does not start ([added.rs](file:crates/papote-core/src/plugin/added.rs), `allows`). Only the person can turn `power` on ([plugin_authoring.md](file:crates/papote-core/src/plugin_authoring.md)).
+A backend of kind `native` is any program, run as the person with no sandbox: its `permissions` are recorded and shown on the add card, not enforced. The grant records the kind and `power`; a manifest with another kind than the recorded one, or a backend gained by a plugin added without one, does not start ([added_backend.rs](file:crates/papote-core/src/plugin/added_backend.rs), `allows`). Only the person can turn `power` on ([plugin_authoring.md](file:crates/papote-core/src/plugin_authoring.md)).
 
 A native process gets the same environment allow-list and a proxy credential (advisory), and may ask the core only `settings.get`, `slot.call`, `slot.list`, `secret.read` for its own declared secrets, `conversation.*`, and `processes.owners`; anything else is answered `-32601` ([requests.rs](file:crates/papote-plugin-host/src/requests.rs)). A power plugin's views may run in the client's own window with every web API; `embed` is still enforced for them.
 

@@ -101,8 +101,8 @@ export function serverPlace(input: { sidecar: boolean; host: string | null; hell
 
 /**
  * How to set a provider up, by where the server runs and what is wrong with it. Claude Code and
- * Gemini CLI have a line per problem they can have; no problem (or one that is not theirs) gives
- * their "not found" line.
+ * Gemini CLI have a line per problem they can have, the Anthropic API one for a locked secret
+ * store; no problem (or one that is not theirs) gives their "not found" or "no key" line.
  */
 export function howKey(id: NpProvider, place: ServerPlace, problem: ProviderProblem | null = null): ProviderStringKey {
   const suffix = place.kind === "local" ? "" : ".remote";
@@ -110,6 +110,7 @@ export function howKey(id: NpProvider, place: ServerPlace, problem: ProviderProb
     return `np.how.claude-code.${problem}${suffix}`;
   }
   if (id === "gemini-cli" && problem === "not-signed-in") return `np.how.gemini-cli.not-signed-in${suffix}`;
+  if (id === "anthropic" && problem === "locked") return `np.how.anthropic.locked${suffix}`;
   return `np.how.${id}${suffix}`;
 }
 

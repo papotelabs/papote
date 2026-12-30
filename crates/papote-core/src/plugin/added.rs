@@ -18,8 +18,13 @@ pub use super::refusal::{
 mod plan;
 pub use plan::{AddPlan, PlannedPlugin};
 
+#[path = "added_backend.rs"]
+mod backend;
+pub use backend::BackendChanged;
+
 use super::PluginError;
 use super::grant_items::GrantItems;
+use super::grant_place::GrantPlace;
 use super::manifest::{BackendKind, Manifest};
 use super::names::PluginId;
 use super::permissions::{Permissions, ProgramRequirement};
@@ -45,7 +50,8 @@ use ts_rs::TS;
 pub struct PluginGrant {
     /// The plugin's id.
     pub plugin: PluginId,
-    /// Its version when it was added.
+    /// Its version when it was added, or when Papote last recorded its files
+    /// (`component_sha256`).
     pub version: String,
     /// The manifest's `permissions` block as it was when added: all of it is granted. A wasm
     /// plugin's runner is started from it (its file roots are enforced; the rest is not yet);
@@ -81,13 +87,37 @@ pub struct PluginGrant {
     /// hash: it starts nothing, and a wasm backend it gains later does not start under this
     /// grant ([`PluginGrant::allows`]).
     pub backend: BackendKind,
-    /// The SHA-256 of the wasm component when it was added, lowercase hex. Set exactly when
-    /// the plugin was added with a wasm backend: adding one whose component cannot be read is
-    /// refused, and a wasm start under a grant without it is refused
-    /// ([`BackendChanged::NoComponent`]). `None` for a native plugin and one added without a
-    /// backend. A component changed since is treated as an update: it starts under this same
-    /// grant, and the host logs the change.
+    /// The digest of the backend files the person accepted, lowercase hex. A wasm plugin's is
+    /// the SHA-256 of its component, set exactly when it was added with a wasm backend: adding
+    /// one whose component cannot be read is refused, and a wasm start under a grant without it
+    /// is refused ([`BackendChanged::NoComponent`]). A native plugin's is one digest over the
+    /// files of the plugin its backend runs: its program when that is a file of the plugin, and
+    /// each argument naming a file of the plugin. `None` for a plugin added without a backend,
+    /// a native one that runs only a program found on the `PATH`, and a native grant recorded
+    /// before native files were pinned (those pin nothing until the next update or Reload).
+    ///
+    /// Papote's own changes of the files record it again, with `version`: an installed update
+    /// or Undo, a Reload, a local folder read again; and, once at load, a grant saved before
+    /// updates were pinned (`pins_updates` false) whose version is not its plugin's (updated by
+    /// an older Papote, which did not record it). Only for the same kind of backend, in a grant
+    /// whose copy is the one changed ([`PluginGrant::place`]): never in a grant given to a
+    /// plugin without a backend ([`PluginGrant::added_without_backend`]), and a backend gone
+    /// from the manifest leaves the digest and kind as they were. At each start the files are hashed again: a
+    /// plugin read from a local folder starts whatever they are (the change is logged); an
+    /// installed one whose files changed any other way (a bumped version in `plugin.json`
+    /// included), or whose manifest names no file to hash any more, does not start, and the
+    /// error says to Reload or update it.
     pub component_sha256: Option<String>,
+    /// Whether this grant was saved by a Papote that records `component_sha256` at each update,
+    /// Reload and folder read: true on every grant written since (added, new permissions
+    /// granted, files recorded, and the one acceptance at load). `false` (absent) only in a
+    /// grant saved before: the load accepts its plugin's files once if its version moved
+    /// ([`PluginGateway::load`](super::gateway::PluginGateway::load)), then sets it, so a
+    /// version bumped in `plugin.json` never gets new files accepted without an update or a
+    /// Reload. Always sent; optional in TypeScript only so fixtures built before it still type.
+    #[serde(default)]
+    #[ts(as = "Option<bool>", optional)]
+    pub pins_updates: bool,
     /// When it was added.
     pub added_at: Timestamp,
     /// The bare names of its tools the person allowed with **Always allow** on a first-use gate
@@ -104,38 +134,17 @@ pub struct PluginGrant {
     /// none: a native plugin added then must be added again).
     #[serde(default)]
     pub power: bool,
-}
-
-/// Why a grant does not allow its plugin to start as its manifest stands now.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum BackendChanged {
-    /// The manifest's kind is not the one recorded when the plugin was added.
-    #[error(
-        "its backend changed from {} to {} since it was added: remove it from this \
-         workspace and add it again to grant the new kind",
-        .recorded.as_str(), .now.as_str()
-    )]
-    Kind {
-        /// The kind recorded in the grant.
-        recorded: BackendKind,
-        /// The kind the manifest says now.
-        now: BackendKind,
-    },
-    /// The manifest has a wasm component now and the grant records none: the plugin was
-    /// added without a backend.
-    #[error(
-        "it has a wasm component now and was added without one: remove it from this \
-         workspace and add it again to grant it"
-    )]
-    NoComponent,
-    /// A native backend, which runs as the person with no sandbox, and the grant does not
-    /// record a power plugin.
-    #[error(
-        "a native backend runs without a sandbox and only a power plugin may have one, and it \
-         was added without the power grant: remove it from this workspace and add it again to \
-         grant it"
-    )]
-    NotPower,
+    /// The copy of the plugin this grant was given to: its folder, or where its installed
+    /// version came from ([`GrantPlace`]). Recorded when it is added, from the copy the person
+    /// was shown. Another copy that takes the id never runs under it: the host holds the grant
+    /// back there, the plugin listed as failed saying why, until it is added again
+    /// ([`super::grant_place::fits`]). `None` only in a grant saved by an earlier Papote: the
+    /// load records the copy then in use, once
+    /// ([`PluginGateway::load`](super::gateway::PluginGateway::load)). Optional in TypeScript,
+    /// so fixtures built before it still type.
+    #[serde(default)]
+    #[ts(optional)]
+    pub place: Option<GrantPlace>,
 }
 
 impl PluginGrant {
@@ -161,29 +170,12 @@ impl PluginGrant {
             program_checks: Vec::new(),
             backend: m.backend.as_ref().map_or(BackendKind::Wasm, |b| b.kind()),
             component_sha256: None,
+            pins_updates: true,
             added_at: at,
             allowed_tools: BTreeSet::new(),
             power: m.power,
+            place: None,
         }
-    }
-
-    /// Whether this grant allows starting its plugin as `now`, the kind its manifest says
-    /// today: only the kind recorded, as `wasm` only with a component hash recorded, and as
-    /// `native` only with `power` recorded.
-    pub fn allows(&self, now: BackendKind) -> Result<(), BackendChanged> {
-        if self.backend != now {
-            return Err(BackendChanged::Kind {
-                recorded: self.backend,
-                now,
-            });
-        }
-        if now == BackendKind::Wasm && self.component_sha256.is_none() {
-            return Err(BackendChanged::NoComponent);
-        }
-        if now == BackendKind::Native && !self.power {
-            return Err(BackendChanged::NotPower);
-        }
-        Ok(())
     }
 
     /// The names whose paths are recorded: every `programs.always` entry, then every

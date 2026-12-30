@@ -5,6 +5,11 @@ use serde_json::json;
 
 const RUN: &str = "r1766300000000ab12";
 
+/// The task, which these scenarios always fit (it is an error only past the limit).
+fn task(settings: &Settings, run_id: &str, scenario: &Scenario) -> String {
+    crate::prompt::task(settings, run_id, scenario).unwrap()
+}
+
 fn scenario() -> Scenario {
     Scenario {
         id: "sign-in".into(),
@@ -49,46 +54,37 @@ fn a_huge_scenario_makes_a_task_within_the_limit_that_keeps_the_run_id_and_the_r
     for part in [
         "Scenario: nnnn",
         &format!("Runner script: {}", "s".repeat(60)),
-        "Expected:\neeee",
         "qa.begin_run first",
         "qa.end_run last",
         "Never edit a file, commit or push",
+        "read it whole with qa.read_scenario",
     ] {
         assert!(big.contains(part), "missing {part:?}");
     }
-    assert!(big.contains("left out here"));
+    assert!(!big.contains("left out") && !big.contains("Expected:\neeee"));
 }
 
 #[test]
-fn the_steps_that_are_kept_are_whole_and_numbered_from_one_and_the_count_left_out_is_right() {
+fn a_huge_scenario_gives_none_of_its_steps_rather_than_some() {
     let big = task(&Settings::default(), RUN, &huge());
-    let lines: Vec<&str> = big
+    let steps = big
         .lines()
         .filter(|l| l.starts_with(|c: char| c.is_ascii_digit()) && l.contains("xxxx"))
-        .collect();
-    assert!(!lines.is_empty() && lines.len() < 50);
-    for (i, line) in lines.iter().enumerate() {
-        assert!(line.starts_with(&format!("{}. ", i + 1)), "{line}");
-        assert_eq!(line.chars().filter(|c| *c == 'x').count(), 498, "{line}");
-    }
-    let left_out = 50 - lines.len();
-    assert!(
-        big.contains(&format!("… {left_out} more step(s) left out here")),
-        "{left_out}"
-    );
+        .count();
+    assert_eq!(steps, 0, "{big}");
 }
 
 #[test]
-fn a_huge_goal_alone_is_cut_before_the_orders_and_the_expected_text_stays() {
+fn a_huge_goal_is_never_cut_the_scenario_is_read_whole_instead() {
     let mut s = scenario();
     s.goal = "g".repeat(4000);
     s.expected = "e".repeat(4000);
     s.steps = vec!["y".repeat(500); 50];
     let text = task(&Settings::default(), RUN, &s);
     assert!(text.chars().count() <= MAX_TASK);
-    assert!(text.contains(&"e".repeat(4000)));
+    assert!(!text.contains("gggggggggg") && !text.contains("1. yyyy"));
     assert!(text.contains("Run id: r1766300000000ab12"));
-    assert!(text.contains("1. yyyy"));
+    assert!(text.contains("qa.read_scenario { id: \"sign-in\" }"));
     assert!(text.ends_with("you only look and report."));
 }
 
@@ -103,16 +99,18 @@ fn a_scenario_just_under_the_limit_is_given_whole() {
 }
 
 #[test]
-fn multibyte_text_is_cut_on_a_character_boundary() {
+fn a_multibyte_label_is_shortened_on_a_character_boundary_with_a_visible_mark() {
     let mut s = huge();
-    s.name = "é".repeat(120);
+    s.name = "é".repeat(300);
     s.goal = "日本".repeat(2000);
     s.expected = "ü".repeat(4000);
     s.steps = vec!["é€".repeat(250); 50];
     let text = task(&Settings::default(), RUN, &s);
     assert!(text.chars().count() <= MAX_TASK);
     assert!(text.contains(RUN));
-    assert!(text.contains("left out here"));
+    let shown = format!("Scenario: {}…\n", "é".repeat(LABEL));
+    assert!(text.contains(&shown), "{text}");
+    assert!(!text.contains("left out") && !text.contains("日本日本"));
     assert!(text.ends_with("you only look and report."));
 }
 

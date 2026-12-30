@@ -59,8 +59,8 @@ export function Home(props: { full: boolean }) {
             </main>
           </Show>
         </PageColumn>
-        <Splitter />
         <aside class={cx(DOCK, CONVERSATIONS_PANE)} aria-label="Conversations" id="conversations-panel">
+          <Splitter />
           <Show when={props.full} fallback={<Dock workspace={null} list={list()} />}>
             <ConversationList list={list()} frame={null} label="Conversations, by workspace" workspaceName={null} full onNew={startNew} />
           </Show>
@@ -125,7 +125,7 @@ function HomePage(props: { openIn: string | null }) {
         </div>
         <Switch>
           <Match when={workspaces.status === "loading"}>
-            <p class={LOADING_LINE} role="status">Loading your workspaces…</p>
+            <p class={LOADING_LINE} role="status">{wt("home.loading")}</p>
           </Match>
           <Match when={workspaces.status === "error"}>
             <EmptyState figure="slip" area="page" ground="bg" level={3} title={et("home.error")} role="alert" name="workspaces-error">

@@ -332,6 +332,13 @@ pub trait PluginHost: Send + Sync {
         None
     }
 
+    /// Where the copy of `plugin` found now lives, a refused one included when its
+    /// `plugin.json` names the id; `None` when none is found. What every grant is checked
+    /// against ([`super::in_force::InForce`]). The default knows none: nothing is held back.
+    fn place_of(&self, _plugin: &str) -> Option<super::grant_place::GrantPlace> {
+        None
+    }
+
     /// Sets the plugins added to `workspace` (the store holds the records; the core tells the
     /// host after each change and once at start). A plugin no longer in the list has its
     /// process stopped there at once (a start under way is stopped when it ends) and its calls

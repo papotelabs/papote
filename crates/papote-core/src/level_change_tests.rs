@@ -143,3 +143,66 @@ fn the_card_puts_each_list_under_its_heading_and_leaves_out_empty_ones() {
             .is_some_and(|a| !a.is_empty())
     );
 }
+
+#[test]
+fn a_level_given_the_locked_rows_as_its_own_shows_every_card_again() {
+    use crate::permission_items::{Rule, SizeCondition};
+    // *Never ask* as 0.1.17 left it with its `network:*` row set to Allow, then with the
+    // locked rows put first as rules of its own (database step 40).
+    let mut quiet = ApprovalLevel::preset(Preset::NeverAsk);
+    quiet.rules.push(Rule {
+        item: Item::parse("network:*").unwrap(),
+        size: SizeCondition::Any,
+        state: State::Allow,
+        once_a_turn: false,
+    });
+    let mut upgraded = quiet.clone();
+    upgraded.rules.splice(0..0, locked_rules());
+    assert!(quiet.never_asks() && !upgraded.never_asks());
+    for (i, (text, size, _)) in ASKING.iter().enumerate() {
+        let item = Item::parse(text).unwrap();
+        assert_eq!(asking_state(&quiet, i, &item, *size, &[]), State::Allow);
+        assert_eq!(
+            asking_state(&upgraded, i, &item, *size, &[]),
+            State::Ask,
+            "{text}"
+        );
+    }
+    let m = LevelMove::of(&quiet, &upgraded, &RiskSizes::shipped());
+    assert_eq!(m.starts_asking, ASKING_WORDS);
+    assert!(!m.widens);
+    for asked in ASKING_WORDS {
+        assert!(m.still_asks().contains(&asked.to_owned()), "{asked}");
+    }
+}
+
+/// Papote's *Ask every* with one more row on `program:cargo`.
+fn with_cargo(state: State) -> ApprovalLevel {
+    use crate::permission_items::{Rule, SizeCondition};
+    let mut level = ApprovalLevel::preset(Preset::AskEvery);
+    level.rules.insert(
+        0,
+        Rule {
+            item: Item::parse("program:cargo").unwrap(),
+            size: SizeCondition::Any,
+            state,
+            once_a_turn: false,
+        },
+    );
+    level
+}
+
+#[test]
+fn a_rule_the_probes_do_not_cover_still_makes_the_move_widen() {
+    let sizes = RiskSizes::shipped();
+    let (asks, allows) = (with_cargo(State::Ask), with_cargo(State::Allow));
+    let m = LevelMove::of(&asks, &allows, &sizes);
+    assert!(m.stops_asking.is_empty(), "no probe names program:cargo");
+    assert!(m.widens, "program:cargo now runs without a card");
+    // The other way is narrower, and the same level is no change.
+    assert!(!LevelMove::of(&allows, &asks, &sizes).widens);
+    assert!(!LevelMove::of(&asks, &asks, &sizes).widens);
+    // A rule of the old level counts too: it stops being judged by it.
+    let denies = with_cargo(State::Deny);
+    assert!(LevelMove::of(&denies, &asks, &sizes).widens);
+}

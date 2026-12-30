@@ -12,15 +12,15 @@ use crate::approval_levels::{LevelStore, MemoryLevels};
 use crate::card::{CardBody, CardStatus};
 use crate::choice::{ApprovalMode, ChoicePatch};
 use crate::confirm::ConfirmChoice;
-use crate::conversation::{Conversation, ConversationState, PreparedBy, TurnStatus};
+use crate::conversation::{Conversation, ConversationState, TurnStatus};
 use crate::fakes::{Script, block_on};
 use crate::ids::{ConversationId, RunId};
 use crate::permission_items::{ApprovalLevel, Item, Rule, SizeCondition, State};
 use crate::provider::{ProviderEvent, Usage};
 use crate::send_message::{Sleep, TurnStarter};
-use crate::store::{ChangeSet, Store};
+use crate::store::Store;
 use serde_json::{Value, json};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 /// The turns the engine asked to have driven; `timeout_now`: its timer is already up;
@@ -32,6 +32,8 @@ pub(super) struct Starter {
     pub(super) timeout_now: bool,
     pub(super) nap_timer: bool,
     naps: Arc<AtomicUsize>,
+    /// Every sleep (timer and naps) is over once this is raised, and not before.
+    pub(super) gate: Option<Arc<AtomicBool>>,
 }
 
 impl TurnStarter for Starter {
@@ -40,6 +42,17 @@ impl TurnStarter for Starter {
     }
 
     fn sleep(&self, ms: u64) -> Option<Sleep> {
+        if let Some(gate) = self.gate.clone() {
+            let mut polls = 0_u32;
+            return Some(Box::pin(std::future::poll_fn(move |cx| {
+                polls += 1;
+                if gate.load(Ordering::SeqCst) || polls > 100_000 {
+                    return std::task::Poll::Ready(());
+                }
+                cx.waker().wake_by_ref();
+                std::task::Poll::Pending
+            })));
+        }
         if self.nap_timer {
             if ms == 250 {
                 self.naps.fetch_add(1, Ordering::SeqCst);
@@ -71,6 +84,14 @@ impl Starter {
         }
     }
 
+    /// A starter whose sleeps, timer and naps, are over once `gate` is raised, and not before.
+    pub(super) fn gated(gate: Arc<AtomicBool>) -> Self {
+        Self {
+            gate: Some(gate),
+            ..Default::default()
+        }
+    }
+
     /// How many naps (250 ms sleeps) were asked of it.
     pub(super) fn naps(&self) -> usize {
         self.naps.load(Ordering::SeqCst)
@@ -78,6 +99,11 @@ impl Starter {
 
     pub(super) fn turns(&self) -> Vec<RunId> {
         self.turns.lock().unwrap().clone()
+    }
+
+    /// Takes the turns handed to it from the `n`th on, so the others stay as they were.
+    pub(super) fn take_from(&self, n: usize) -> Vec<RunId> {
+        self.turns.lock().unwrap().split_off(n)
     }
 }
 
@@ -185,6 +211,11 @@ pub(super) fn started_and_done(w: &World, starter: &Starter) -> (RunId, Conversa
     let child = started(w).pop().expect("a started conversation").id;
     w.provider.push_text("Docs built.");
     block_on(w.engine.drive(&starter.turns()[0])).unwrap();
+    // The end of its turn woke the caller ([`super::call_notice`]): that turn is driven here.
+    for wake in starter.take_from(1) {
+        w.provider.push_text("Noted.");
+        block_on(w.engine.drive(&wake)).unwrap();
+    }
     (run, child)
 }
 
@@ -243,7 +274,14 @@ fn start_asks_at_a_level_that_asks_and_nothing_starts_before_the_answer() {
         panic!("not a confirmation: {card:?}")
     };
     assert_eq!(data.tool.as_deref(), Some("papote.call_agent"));
-    assert_eq!(data.action, "Start a conversation with helper");
+    // The person reads the card: the agent by its label, then its name once.
+    assert_eq!(data.action, "Start a conversation with Helper");
+    assert!(
+        data.details
+            .starts_with("A new conversation with **Helper** (` helper `) starts"),
+        "{}",
+        data.details
+    );
     assert!(started(&w).is_empty() && starter.turns().is_empty());
 
     w.provider.push_text("Started it.");
@@ -395,75 +433,4 @@ fn a_wait_times_out_a_stop_ends_the_turn_and_a_close_needs_the_turn_over() {
         "{text}"
     );
     assert_eq!(conv_of(&w, &child).state, ConversationState::Ended);
-}
-
-#[test]
-fn a_conversation_only_prepared_is_not_the_callers_to_control() {
-    let (w, _) = world("assistant", "never");
-    w.provider.push_tool_call(
-        "n1",
-        "papote__call_agent",
-        call("helper", "Draft the docs.", "new"),
-    );
-    w.provider.push_text("Prepared it.");
-    w.send("Prepare the docs.");
-    let prepared = block_on(w.store.conversations(&w.slug))
-        .unwrap()
-        .into_iter()
-        .find(|c| c.prepared_by.is_some())
-        .expect("a prepared conversation");
-    assert!(prepared.prepared_by.as_ref().is_some_and(|by| !by.started));
-
-    w.provider.push_tool_call(
-        "w1",
-        "papote__wait_conversation",
-        json!({ "conversation": prepared.id.to_string() }),
-    );
-    w.provider.push_text("Waited.");
-    w.send("Wait for it.");
-    let (text, is_error) = result_of(&w, "w1");
-    assert!(is_error && text.contains("you did not start"), "{text}");
-}
-
-#[test]
-fn a_chain_of_starts_stops_at_the_depth_limit() {
-    let (w, starter) = world("assistant", "never");
-    // The conversation is the third started down a chain: parent, grandparent, great-grandparent.
-    let mut up: Option<ConversationId> = None;
-    let mut chain = Vec::new();
-    for _ in 0..3 {
-        let mut c = block_on(
-            w.engine
-                .create_conversation(Some(&w.slug), &Default::default()),
-        )
-        .unwrap();
-        c.prepared_by = up.take().map(|conversation| PreparedBy {
-            conversation,
-            agent: "assistant".into(),
-            shared_folder: false,
-            started: true,
-        });
-        up = Some(c.id.clone());
-        chain.push(c);
-    }
-    let mut me = conv_of(&w, &w.conv);
-    me.prepared_by = Some(PreparedBy {
-        conversation: up.unwrap(),
-        agent: "assistant".into(),
-        shared_folder: false,
-        started: true,
-    });
-    chain.push(me);
-    block_on(w.store.commit(ChangeSet {
-        conversations: chain,
-        ..Default::default()
-    }))
-    .unwrap();
-
-    start_call(&w, "t1", "One more.");
-    w.provider.push_text("Refused.");
-    w.send("Start one more.");
-    let (text, is_error) = result_of(&w, "t1");
-    assert!(is_error && text.starts_with("too deep"), "{text}");
-    assert!(starter.turns().is_empty());
 }

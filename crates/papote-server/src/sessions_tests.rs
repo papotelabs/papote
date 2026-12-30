@@ -19,6 +19,53 @@ fn a_session_is_64_lowercase_hex_and_unique() {
     assert!(!s.is_live(&a[..63]));
 }
 
+#[test]
+fn only_a_sign_out_is_told_never_an_expiry_or_an_eviction() {
+    let (s, clock) = store();
+    let told: Arc<Mutex<Vec<SignedOut>>> = Arc::default();
+    let into = told.clone();
+    s.on_sign_out(Arc::new(move |what| into.lock().unwrap().push(what)));
+    let a = s.create().unwrap();
+    let b = s.create().unwrap();
+    let (sa, sb) = (s.watch(&a).unwrap().serial(), s.watch(&b).unwrap().serial());
+    assert_ne!(sa, sb);
+    assert!(s.end(&a));
+    assert!(!s.end(&a), "a second sign-out is no sign-out");
+    assert_eq!(*told.lock().unwrap(), [SignedOut::One(sa)]);
+    // Past its life: gone, and nothing told.
+    clock.advance(SESSION_LIFE);
+    assert!(!s.end(&b));
+    for _ in 0..=MAX_SESSIONS {
+        s.create().unwrap();
+    }
+    assert_eq!(told.lock().unwrap().len(), 1);
+    s.end_all();
+    assert_eq!(told.lock().unwrap().last(), Some(&SignedOut::All));
+}
+
+#[test]
+fn a_serial_is_live_until_its_sign_out_eviction_or_expiry() {
+    let (s, clock) = store();
+    let serial_of = |v: &str| s.watch(v).unwrap().serial();
+    let (a, b, c) = (
+        s.create().unwrap(),
+        s.create().unwrap(),
+        s.create().unwrap(),
+    );
+    let (sa, sb, sc) = (serial_of(&a), serial_of(&b), serial_of(&c));
+    assert!(s.is_serial_live(sa) && s.is_serial_live(sb) && s.is_serial_live(sc));
+    assert!(s.end(&a));
+    assert!(!s.is_serial_live(sa), "signed out");
+    assert!(s.is_serial_live(sb));
+    for _ in 0..MAX_SESSIONS - 1 {
+        s.create().unwrap();
+    }
+    assert!(!s.is_serial_live(sb), "evicted");
+    assert!(s.is_serial_live(sc));
+    clock.advance(SESSION_LIFE);
+    assert!(!s.is_serial_live(sc), "expired");
+}
+
 #[tokio::test]
 async fn a_watch_ends_with_the_sign_out_and_with_the_eviction() {
     let (s, _) = store();
@@ -51,6 +98,7 @@ async fn a_watch_ends_when_the_twelve_hours_are_over() {
     // A watch with a short time left, its session still kept, ends by the timer alone.
     let (_kept, gone) = watch::channel(());
     let short = SessionWatch {
+        serial: SessionSerial(0),
         gone,
         left: Duration::from_millis(50),
         _open: None,

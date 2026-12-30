@@ -1,23 +1,31 @@
-// What every provider plugin's tab does alike: draw a source into its region, the header's one
-// time and the status page's link, Refresh (the one action: it reads everything again, the CLI's
-// detection included), and the tab's life (a new locale, the first read and the reads again).
+// What every provider plugin's tab does alike: draw a source into its region (a failed read a
+// toast and a muted "not loaded" with Retry, failed.ts), the header's one time and the status
+// page's link, Refresh (the one action: it reads everything again, the CLI's detection included),
+// and the tab's life (a new locale, the first read and the reads again).
 
 import {
   onEnvironmentChange, onInit, send, setProp, type ElementNode, type MutationRecord, type Region, type ToolbarItem,
 } from "../view/index.js";
-import { failure, loading, type CommonStrings, type ProviderReader, type ReadingStrings, type Source } from "./draw.js";
+import { loading, type CommonStrings, type ProviderReader, type ReadingStrings, type Source } from "./draw.js";
+import { askedAgain, setFailedPlugin, setReadAgain, sourcePart, viewPlugin, type FailedPlace } from "./failed.js";
 import { httpsOnly } from "./model.js";
 import { startRefresher } from "./refresher.js";
-import { updatedLine } from "./shared.js";
+import { sentence, sharedWord, updatedLine } from "./shared.js";
 import type { StatusReadOf } from "./types.js";
 
-/** Draws `source` into `region`: the spinner, the failure in `failed`'s words, or `ok`'s node. */
+/**
+ * Draws `source` into `region`: the spinner, `ok`'s node, or, when the read failed, a danger toast
+ * in `failed`'s words with Retry and a muted "X not loaded" with Retry in its place (failed.ts).
+ * `place` names the failure's toast, what is missing and what Retry reads; left out, the toast is
+ * the place's own by its "Reading…" words, the line says "Not loaded", and Retry reads everything
+ * again.
+ */
 export function drawSource<T>(
-  region: Region, source: Source<T>, s: ReadingStrings, ok: (v: T) => ElementNode, failed: (reason: string) => string,
+  region: Region, source: Source<T>, s: ReadingStrings & { locale?: string }, ok: (v: T) => ElementNode, failed: (reason: string) => string,
+  place: Partial<FailedPlace> = {},
 ): MutationRecord[] {
-  if (source.state === "loading") return region.fill(loading(s));
-  if (source.state === "failed") return region.fill(failure(failed(source.reason)));
-  return region.fill(ok(source.value));
+  const where: FailedPlace = { id: `read:${s.t("reading")}`, ...(s.locale === undefined ? {} : { locale: s.locale }), ...place };
+  return region.fill(sourcePart(source, where, { loading: () => loading(s), ok, failed }));
 }
 
 /** The header's one action, Refresh, disabled while a refresh runs. */
@@ -49,7 +57,7 @@ export function drawStatusSource<S extends StatusReadOf>(
   ok: (v: S) => ElementNode, statusPage: string,
 ): MutationRecord[] {
   return [
-    ...drawSource(page.statusBody, status, s, ok, (reason) => s.t("svcFailed", { reason })),
+    ...drawSource(page.statusBody, status, s, ok, (reason) => sentence(s.t("svcFailed", { reason })), { id: "read:status", what: sharedWord(s.locale, "statusNotLoaded") }),
     ...statusAside(page, status, s, statusPage),
   ];
 }
@@ -84,6 +92,8 @@ export function tabActions(h: TabActionsHooks): TabActions {
     const page = h.page();
     if (refreshing || !page) return;
     refreshing = true;
+    // Asked by the person: a failure that stays is told again.
+    askedAgain();
     send(setProp(page.toolbar, "items", refreshItems(h.strings(), true)), ...h.drawCli());
     try {
       // The detection takes seconds: the other sources are read beside it, the plugin's one more again once the CLI is known.
@@ -101,6 +111,8 @@ export function tabActions(h: TabActionsHooks): TabActions {
 export interface TabHooks<S> {
   /** The plugin's name, for the log of a failed refresh. */
   name: string;
+  /** The plugin's name as the person reads it ("Codex"); left out, `name` with a capital. */
+  title?: string;
   strings(locale: string): S;
   setStrings(s: S): void;
   /** Draws the whole page again. */
@@ -123,6 +135,9 @@ export function startTab<S extends { locale: string }>(h: TabHooks<S>): void {
     h.setStrings(h.strings(init.locale));
     send(...h.drawPage());
     const read = () => h.readAll(false);
+    // Retry of a place that names no read of its own: everything, past the backend's shared answer.
+    setReadAgain(() => { void h.readAll(true); });
+    setFailedPlugin(viewPlugin(h, init.plugin));
     if (h.startReads) h.startReads(read);
     else startRefresher(h.name, read, h.setEvery ?? (() => undefined));
     await read();

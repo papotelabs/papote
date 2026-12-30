@@ -4,7 +4,7 @@
 // saying "Downloading…") and opens the shared confirmation (InstallFlow) with what the update asks
 // beside the version it replaces; the toast after it offers Undo. An offer whose plan adds a
 // permission reads **Review update**: the same steps, never part of Update all. A refusal is a
-// toast whose Details opens the install view of that source, which says why and offers Try again.
+// toast whose Details opens the install view of that source, which says why and offers Retry.
 
 import type { PluginSourcePlanResult } from "@bindings/PluginSourcePlanResult";
 import type { UpdateOffer } from "@bindings/UpdateOffer";

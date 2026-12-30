@@ -116,13 +116,14 @@ export function problemTotal(p: Problems): number {
   return p.consoleErrors + p.exceptions + p.failedRequests + p.blockedRequests;
 }
 
-/** Why a check failed: `host` not allowed, `busy` (another check runs), `timeout`, `failed`. */
-export type FailureKind = "host" | "busy" | "timeout" | "failed";
+/** Why a check failed: `host` not allowed, `busy` (another check runs), `timeout`, `failed`; `unreadable`: the answer was not one (the panel's own). */
+export type FailureKind = "host" | "busy" | "timeout" | "failed" | "unreadable";
 export interface Failure {
   kind: FailureKind;
   message: string;
 }
 
+/** The kinds the backend names in a refusal's `data`. */
 const KINDS: readonly FailureKind[] = ["host", "busy", "timeout", "failed"];
 
 /** The core method's name the core's refusals start with ("browser.check: "), never shown. */

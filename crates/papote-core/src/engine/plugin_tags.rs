@@ -233,6 +233,14 @@ impl PluginConversations for Engine {
         self.plugin_list_conversations(ws, query).await
     }
 
+    async fn conversation_workspace(
+        &self,
+        conversation: &ConversationId,
+    ) -> Result<Option<Option<WorkspaceSlug>>, TagRefusal> {
+        let stored = self.ports.store.conversation(conversation).await;
+        Ok(stored.map_err(unavailable)?.map(|c| c.workspace))
+    }
+
     async fn propose(
         &self,
         ws: &WorkspaceSlug,

@@ -6,6 +6,7 @@ import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import type { Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
+import { focusRing } from "./focusRing";
 
 const look = EditorView.theme({
   // It fills the widget's host below the find bar, and scrolls inside it (look.ts's CM_HOST).
@@ -52,7 +53,8 @@ const look = EditorView.theme({
 const syntax = HighlightStyle.define([
   { tag: [tags.keyword, tags.modifier, tags.controlKeyword, tags.operatorKeyword], color: "var(--accent-text)" },
   { tag: [tags.string, tags.special(tags.string), tags.regexp], color: "var(--ok-text)" },
-  { tag: [tags.comment, tags.lineComment, tags.blockComment, tags.docComment], color: "var(--muted)", fontStyle: "italic" },
+  // `--code-comment`: a darker or lighter grey where `muted` lacks contrast (diffLook.ts's changed lines).
+  { tag: [tags.comment, tags.lineComment, tags.blockComment, tags.docComment], color: "var(--code-comment, var(--muted))", fontStyle: "italic" },
   { tag: [tags.number, tags.bool, tags.null, tags.atom], color: "var(--bad-text)" },
   { tag: [tags.typeName, tags.className, tags.namespace, tags.macroName], color: "var(--pending-text)" },
   { tag: [tags.function(tags.variableName), tags.function(tags.propertyName)], color: "var(--text)", fontWeight: "600" },
@@ -64,5 +66,5 @@ const syntax = HighlightStyle.define([
   { tag: [tags.invalid], color: "var(--bad-text)" },
 ]);
 
-/** The theme and the syntax colours, as one extension. */
-export const editorTheme: Extension = [look, syntaxHighlighting(syntax)];
+/** The theme, the syntax colours and the focus ring's rule (focusRing.ts), as one extension. */
+export const editorTheme: Extension = [look, syntaxHighlighting(syntax), focusRing];

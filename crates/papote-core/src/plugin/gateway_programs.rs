@@ -9,6 +9,7 @@ use super::super::program_check::{
 };
 use super::{GatewayError, PluginGateway};
 use crate::ids::WorkspaceSlug;
+use crate::plugin::in_force::InForce;
 
 /// What the recheck at start did ([`PluginGateway::recheck_programs_at_start`]).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -33,7 +34,7 @@ impl PluginGateway {
         self.check(workspace).await?;
         let _hold = self.hold(workspace)?;
         let mut added = self.store.added_plugins(workspace).await?;
-        let grant = super::grant::grant_in(&mut added, workspace, plugin)?;
+        let grant = self.grant_to_widen(&mut added, workspace, plugin)?;
         self.record_programs(grant).await;
         let grant = grant.clone();
         self.store
@@ -79,7 +80,8 @@ impl PluginGateway {
         let mut changed = 0;
         for grant in &mut added {
             let requirements = grant.program_requirements();
-            if requirements.is_empty() {
+            // A grant held back gets no program found for it.
+            if requirements.is_empty() || self.host.held_back(grant).is_some() {
                 continue;
             }
             let plan = recheck_plan(&requirements, &grant.program_paths, |p| p.exists());

@@ -140,6 +140,9 @@ impl Engine {
             },
             None => None,
         };
+        // A wait on a conversation the caller started hears of its change from the answer: the
+        // notice of that change is held back until the wait is over ([`super::child_notice`]).
+        let waiting = minutes.map(|_| self.child_notes.begin_wait(&run.conv.id, &target.id));
         let from = Sender {
             conversation: &run.conv.id,
             title: &run.conv.title,
@@ -179,6 +182,10 @@ impl Engine {
             Ok(Some(conv)) => conv,
             _ => target.clone(),
         };
+        self.child_notes.report(&run.conv.id, &target.id, now.state);
+        if let Some(waiting) = waiting {
+            self.finish_wait(waiting).await;
+        }
         let (content, is_error) = wait_text(Target::from(&now), &end);
         ToolStep::Done { content, is_error }
     }

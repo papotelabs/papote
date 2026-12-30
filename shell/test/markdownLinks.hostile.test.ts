@@ -4,16 +4,22 @@
 // linear time into safe nodes; none becomes a link the shell would follow off this origin.
 
 import { describe, expect, it } from "vitest";
-import { growthRatio, linearLimit } from "./timing";
+import { callsOf, linearSteps, parserSteps, regexChars, searchedChars } from "./steps";
 import { PARSE_BUDGET_MS, parseBudget, parseJob, parsesInline } from "../src/state/markdownJob";
 import { linksOf, linkScheme, splitLinks, MAX_LINKS_PER_TEXT } from "../src/state/linkText";
-import { MAX_MARKDOWN, documentMarkdown, messageMarkdown, renderableMarkdown, tame, type MdBlock, type MdInline } from "../src/state/markdown";
+import { MAX_INDENT, MAX_MARKDOWN, documentMarkdown, messageMarkdown, renderableMarkdown, tame, type MdBlock, type MdInline } from "../src/state/markdown";
 import { MAX_STRAY_CLOSERS, limitStrayClosers } from "../src/state/markdownGuard";
 import { followLocal, headingSlug, localHref, MAX_LOCAL_HREF, normalisedPath, resolveLocal } from "../src/state/markdownLinks";
 import { wikiHrefs, wikiLinkOf } from "../src/state/wikiLinks";
 
 const BIDI = "\u202E\u2066\u200F";
 
+/**
+ * How long `fn` takes, in ms: for splitLinks's floods alone, whose work is one regular
+ * expression's search (TOKEN's matchAll), backtracking inside the engine where no hook can count
+ * it (steps.ts's regexChars sees one pass over the text whatever the pattern does). Every other
+ * test here counts work.
+ */
 function timed(fn: () => void): number {
   const start = performance.now();
   fn();
@@ -93,10 +99,24 @@ describe("resolveLocal and followLocal", () => {
   });
 
   it("takes a million question marks, and a query before a line break, in linear time", () => {
-    const flood = `x.md${"?".repeat(1_000_000)}\u2028y`;
-    expect(timed(() => resolveLocal(flood, "z.md"))).toBeLessThan(300);
-    expect(resolveLocal(flood, "z.md")).toEqual({ path: "x.md" });
-    expect(timed(() => followLocal("?\u2028".repeat(500_000), "z.md"))).toBeLessThan(300);
+    // Work counted, not timed (steps.ts). The query is cut where a search finds its `?`, never by a
+    // pattern: a `.` stops at a line break, so a pattern would try again from each `?`, in one call
+    // no count sees into; the first regex call throws before it runs. And the characters searched
+    // grow as the text does: an eighth of each flood, then the whole.
+    const k = 8;
+    const searched = (read: () => void, limit = Infinity): number => {
+      let chars = 0;
+      callsOf(RegExp.prototype, "exec", () => { chars = searchedChars(read, limit); }, 0);
+      return chars;
+    };
+    for (const [of, size] of [[(n: number) => `x.md${"?".repeat(n)}\u2028y`, 1_000_000], [(n: number) => "?\u2028".repeat(n), 500_000]] as const) {
+      const small = searched(() => { followLocal(of(size / k), "z.md"); });
+      expect(small).toBeGreaterThan(0);
+      const flood = of(size);
+      expect(searched(() => { resolveLocal(flood, "z.md"); }, small * linearSteps(k))).toBeLessThanOrEqual(small * linearSteps(k));
+      expect(searched(() => { followLocal(flood, "z.md"); }, small * linearSteps(k))).toBeLessThanOrEqual(small * linearSteps(k));
+    }
+    expect(resolveLocal(`x.md${"?".repeat(1_000_000)}\u2028y`, "z.md")).toEqual({ path: "x.md" });
   });
 
   it("says a link is here only for the document itself", () => {
@@ -180,36 +200,50 @@ describe("documentMarkdown and messageMarkdown: hostile links", () => {
 
   it("reads closing brackets, stray or before a parenthesis, in linear time", () => {
     // The parser looks back over the whole paragraph for each `]` with no `[`: untamed, that is quadratic.
-    // Eight times the text must take about eight times as long, not sixty-four: 2,000 to 16,000
-    // characters, under a store page's MAX_MARKDOWN and far past MAX_STRAY_CLOSERS. Small enough to
-    // stay well within the budget under coverage on a loaded runner, where 15,000 to 60,000 did not.
+    // Eight times the text must take about eight times the parser's steps, not sixty-four: 1,000 to
+    // 8,000 characters, under a store page's MAX_MARKDOWN and twenty times MAX_STRAY_CLOSERS and
+    // more. Steps, not time (steps.ts): untamed, a flood in one paragraph takes about 64 times the
+    // steps. The large read is counted alone (compare: false): checked twice, the count took 4 s
+    // for the 1.9 s of parsing at twice these sizes.
     const k = 8;
     for (const unit of ["]", "](", "]]", "]\n", "](\n\n"]) {
       const of = (n: number) => unit.repeat(Math.ceil(n / unit.length));
-      const document = growthRatio((n) => { const text = of(n); return () => { documentMarkdown(text, 0, true); }; }, 2000, k);
-      expect(document, `document ${JSON.stringify(unit)}`).toBeLessThan(linearLimit(k));
-      const store = growthRatio((n) => { const text = of(n).slice(0, MAX_MARKDOWN); return () => { renderableMarkdown(text); }; }, 2000, k);
-      expect(store, `store ${JSON.stringify(unit)}`).toBeLessThan(linearLimit(k));
+      for (const [name, read] of [["document", (text: string) => documentMarkdown(text, 0, true)], ["store", renderableMarkdown]] as const) {
+        const small = parserSteps(() => read(of(1000)));
+        const large = parserSteps(() => read(of(1000 * k).slice(0, MAX_MARKDOWN)), { compare: false });
+        expect(small, `${name} ${JSON.stringify(unit)}`).toBeGreaterThan(0);
+        expect(large, `${name} ${JSON.stringify(unit)}`).toBeLessThanOrEqual(small * linearSteps(k));
+      }
     }
   }, 60_000);
 
   it("reads long runs of unbalanced openers, ticks and tags in linear time", () => {
+    // Steps, not time (steps.ts): a cap of 2.5 s on 60,000 characters failed under load with
+    // coverage (5.1 s). 1,000 to 8,000 characters take 8 times the steps, or the same once tamed.
+    const k = 8;
     for (const unit of ["[", "[[", "`", "[[a|", "![", "<", "> - ", "- ", "# "]) {
-      const text = unit.repeat(Math.ceil(60_000 / unit.length));
-      expect(timed(() => documentMarkdown(text, 0, true)), JSON.stringify(unit)).toBeLessThan(2500);
+      const of = (n: number) => unit.repeat(Math.ceil(n / unit.length));
+      const small = parserSteps(() => documentMarkdown(of(1000), 0, true));
+      const large = parserSteps(() => documentMarkdown(of(1000 * k), 0, true), { compare: false });
+      expect(small, JSON.stringify(unit)).toBeGreaterThan(0);
+      expect(large, JSON.stringify(unit)).toBeLessThanOrEqual(small * linearSteps(k));
     }
   }, 30_000);
 
   it("sends the constructs the parser is mildly quadratic on to a worker with a budget, and still reads them", () => {
     // How long they take is not the claim (it depends on the machine, and micromark is quadratic here);
     // that the page does not parse them itself is, and that the budget stays finite. The pool's
-    // termination past the budget is covered in markdownPool.test.ts.
+    // termination past the budget is covered in markdownPool.test.ts. The read is of a quarter of
+    // the page, itself a worker's: the whole page's five took 5.4 s here and 19 to 53 s under load
+    // with coverage, against a quarter's 0.6 s.
     for (const unit of ["[a](", "*_", "[a][", "[^a", "[a](<"]) {
       const text = unit.repeat(Math.ceil(MAX_MARKDOWN / unit.length));
       const job = { kind: "store" as const, text, aboutImages: [] };
       expect(parsesInline(text), JSON.stringify(unit)).toBe(false);
       expect(parseBudget(job), JSON.stringify(unit)).toBeLessThanOrEqual(PARSE_BUDGET_MS + 4 * 20);
-      expect(parseJob(job).length, JSON.stringify(unit)).toBeGreaterThan(0);
+      const quarter = text.slice(0, MAX_MARKDOWN / 4);
+      expect(parsesInline(quarter), JSON.stringify(unit)).toBe(false);
+      expect(parseJob({ ...job, text: quarter }).length, JSON.stringify(unit)).toBeGreaterThan(0);
     }
   }, 60_000);
 
@@ -230,8 +264,13 @@ describe("documentMarkdown and messageMarkdown: hostile links", () => {
     const wide = `${"|a".repeat(5000)}|\n${"|-".repeat(5000)}|\n${"|b".repeat(5000)}|`;
     const table = documentMarkdown(wide).find((b) => b.t === "table");
     expect(table?.t === "table" ? table.head.length : 0).toBeLessThanOrEqual(64);
-    const deep = `${"> ".repeat(5000)}x\n\n${"- ".repeat(5000)}y`;
-    expect(timed(() => documentMarkdown(deep))).toBeLessThan(1500);
+    // The parser's steps, not time (steps.ts): an eighth of the nesting, then the whole. Untamed,
+    // eight times the nesting takes about 50 times the token reads; the large read stops at its budget.
+    const deep = (n: number) => `${"> ".repeat(n)}x\n\n${"- ".repeat(n)}y`;
+    const k = 8;
+    const steps = parserSteps(() => documentMarkdown(deep(5000 / k))) * linearSteps(k);
+    expect(steps).toBeGreaterThan(0);
+    expect(parserSteps(() => documentMarkdown(deep(5000)), { compare: false, limit: steps })).toBeLessThanOrEqual(steps);
   });
 
   it("shows raw HTML, bidi and control characters as text, never as elements", () => {
@@ -245,7 +284,13 @@ describe("documentMarkdown and messageMarkdown: hostile links", () => {
     expect(tame("> ".repeat(100_000)).length).toBeLessThan(200);
     expect(tame("*".repeat(100_000))).toHaveLength(24);
     expect(tame("a *b* - c\n> d")).toBe("a *b* - c\n> d");
-    expect(timed(() => tame("\t".repeat(500_000) + "x"))).toBeLessThan(300);
+    // Characters regexes read (steps.ts), not time. The text is cut at MAX_MARKDOWN before anything
+    // reads it, and its indentation is read in one pass: at most twice what is kept, where a text
+    // read whole reads 25 times that and a pass started again from each tab some 10,000 times. The
+    // read stops at its budget.
+    let tamed = "";
+    expect(regexChars(() => { tamed = tame(`${"\t".repeat(500_000)}x`); }, 2 * MAX_MARKDOWN)).toBeLessThanOrEqual(2 * MAX_MARKDOWN);
+    expect(tamed).toBe(" ".repeat(MAX_INDENT));
   });
 });
 

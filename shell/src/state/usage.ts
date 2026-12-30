@@ -5,6 +5,7 @@
 import type { PluginUsage } from "@bindings/PluginUsage";
 import type { Tally } from "@bindings/Tally";
 import type { UsageWindow } from "@bindings/UsageWindow";
+import { sizeText } from "@papote/plugin";
 import { connection } from "./client";
 import { pl, type PluginLifeKey } from "./pluginLifeStrings";
 
@@ -31,12 +32,12 @@ export function formatBytes(bytes: number, locale?: string): string {
     value /= 1024;
     unit += 1;
   }
-  return new Intl.NumberFormat(locale, {
+  return sizeText(new Intl.NumberFormat(locale, {
     style: "unit",
     unit: units[unit],
     unitDisplay: "short",
     maximumFractionDigits: unit === 0 || value >= 10 ? 0 : 1,
-  }).format(value);
+  }), value);
 }
 
 export interface UsageTile {

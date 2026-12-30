@@ -9,6 +9,7 @@ import { createAsks } from "./asks.js";
 import { createAutomationCalls } from "./automation.js";
 import { environmentOf, environmentUpdate } from "./environment.js";
 import { createViewState } from "./state.js";
+import { createRecentFailures } from "./recentFailures.js";
 import { createToasts } from "./toasts.js";
 import { CallError, type CallOptions, type ElementNode, type EnvironmentChange, type Parent, type Port, type View, type ViewEnvironment } from "./viewTypes.js";
 
@@ -99,7 +100,9 @@ export function createView(port: Port): View {
 
   const asks = createAsks({ request: (make) => request<unknown>(make, true), post, guard });
   const automation = createAutomationCalls((make) => request<unknown>(make, true));
-  const toasts = createToasts({ post, guard, notify: (options) => asks.notify(options) });
+  /** The backend calls that just failed: the cause of a failure toast told without one. */
+  const failures = createRecentFailures();
+  const toasts = createToasts({ post, guard, notify: (options) => asks.notify(options), recentCause: (text) => failures.causeFor(text) });
 
   /** At dispose, no answer will come: every call still waiting rejects. */
   function settleCalls(): void {
@@ -311,7 +314,8 @@ export function createView(port: Port): View {
       const id = ++lastCall;
       const progress = options.onProgress;
       return new Promise<T>((resolve, reject) => {
-        waiting.set(id, { resolve: (value) => { resolve(value as T); }, reject, ...(progress ? { progress } : {}) });
+        const failed = (error: CallError) => { failures.note(error); reject(error); };
+        waiting.set(id, { resolve: (value) => { resolve(value as T); }, reject: failed, ...(progress ? { progress } : {}) });
         post(progress ? { t: "call", id, handler, args, progress: true } : { t: "call", id, handler, args });
       });
     },

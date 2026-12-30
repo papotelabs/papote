@@ -37,4 +37,12 @@ plugin: PluginRef,
 /**
  * Its range, as written.
  */
-range: string, };
+range: string, } | { "kind": "local-copy", 
+/**
+ * The plugin of the folder.
+ */
+plugin: PluginRef, 
+/**
+ * The plugin's folder, as the catalogue read it.
+ */
+folder: string, };

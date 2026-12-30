@@ -1,33 +1,24 @@
-// The Review screen's header (reviewDiff.ts draws the rest): the pair it compares, as a chip that
-// brings the Review pane to the front; or, when the review is one commit (the History opens one),
-// the commit itself: "Commit 26d5e03", its subject, author and date, what it is compared with when
-// that is not plain (a merge, the first commit), and History to go back to the list.
+// What the Review pane says of the review open (reviewRail.ts draws the rest): its title (the pull
+// request's, the conversation's) over the pair it compares, `base ← compare`; or, when the review is
+// one commit (the History opens one), the commit itself: "Commit 26d5e03", its subject, author and
+// date, what it is compared with when that is not plain (a merge, the first commit), and the rest of
+// its message, folded when long.
 
-import { el, navigate, type ElementNode, type ToolbarItem } from "@papote/plugin/view";
-import type { ReviewCommit, ReviewOk } from "../shared/review.ts";
+import { el, type ElementNode, type Outcome } from "@papote/plugin/view";
+import type { Review, ReviewCommit } from "../shared/review.ts";
 import { when } from "./explore.ts";
-import { overviewHref } from "./model.ts";
-import { pageHead, type HeadBar } from "./parts.ts";
-import { reviewHref, shortRef, type ReviewTarget } from "./reviewModel.ts";
+import { shortRef, type ReviewTarget } from "./reviewModel.ts";
 import { pairLine } from "./reviewPair.ts";
 import type { Words } from "./strings.ts";
 
-/** What the header needs from the screen: the file shown, whether the History opened a commit, and a read of the review again. */
-export interface TitleHooks {
-  current: string | null;
-  /** The address says the History opened one commit: before its facts are read, the header is "Commit <short>" all the same. */
-  fromHistory?: boolean;
-  reload(): void;
+/** The short hash of the commit the History opened (`fromHistory`), before the review says more; null when the review is not one. */
+function openedCommit(target: ReviewTarget, fromHistory: boolean): string | null {
+  return fromHistory && target.source.kind === "branches" ? shortRef(target.source.head) : null;
 }
 
-/** The short hash of the commit the History opened, before the review says more; null when the review is not one. */
-function openedCommit(target: ReviewTarget, hooks: TitleHooks): string | null {
-  return hooks.fromHistory === true && target.source.kind === "branches" ? shortRef(target.source.head) : null;
-}
-
-/** The commit the review shows, when the backend read one and the address names it. */
-export function shownCommit(state: ReviewOk | null, target: ReviewTarget): ReviewCommit | null {
-  const commit = state?.commit;
+/** The commit the review shows, when the backend read one and the address names it: a review's, or one whose changes cannot be shown (`shallow`). */
+export function shownCommit(read: Outcome<Review> | null, target: ReviewTarget): ReviewCommit | null {
+  const commit = read?.ok === true ? read.value.commit : undefined;
   return commit !== undefined && target.source.kind === "branches" && target.source.head === commit.hash ? commit : null;
 }
 
@@ -85,34 +76,36 @@ export function bodyFolds(body: string): boolean {
   return text.split(/\r?\n/).length > BODY_LINES || text.length > BODY_CHARS;
 }
 
-/** The commit's message after its subject, drawn above the files, one text per line and a gap between paragraphs; a long one is folded; nothing when there is none. */
+/** The commit's message after its subject, drawn above the list of files, one text per line and a gap between paragraphs; a long one is folded; nothing when there is none. */
 export function commitBody(w: Words, commit: ReviewCommit | null, fold: MessageFold): ElementNode[] {
-  if (commit === null || commit.body.trim() === "") return [];
+  if (commit === null) return [];
+  const hash = commit.hash;
+  // Asked of every commit shown, a short or empty body included: a long one shown again starts folded.
+  const open = fold.isOpen(hash);
+  if (commit.body.trim() === "") return [];
   const lines = (p: string[]): ElementNode => el("ui-stack", { gap: 0 }, p.map((line) => el("ui-text", { size: "small" }, [line])));
   const text = el("ui-stack", { gap: 2 }, bodyParagraphs(commit.body).map(lines));
   if (!bodyFolds(commit.body)) return [text];
-  const hash = commit.hash;
-  return [el("ui-disclosure", { label: w.t("rv.commit.message"), open: fold.isOpen(hash) }, [text], { toggle: ({ open }) => fold.set(hash, open) })];
+  return [el("ui-disclosure", { label: w.t("rv.commit.message"), open }, [text], { toggle: ({ open: now }) => fold.set(hash, now) })];
 }
 
-/** The header: the commit when the review is one, else "Review" with the pair; Refresh, and History for a commit. */
-export function reviewHead(w: Words, target: ReviewTarget, state: ReviewOk | null, hooks: TitleHooks): ElementNode<"ui-page-header"> {
-  const commit = shownCommit(state, target);
-  const opened = commit === null ? openedCommit(target, hooks) : commit.short;
-  const items: ToolbarItem[] = opened === null ? [] : [{ key: "history", label: w.t("rv.commit.history"), icon: "arrow-left" }];
-  items.push({ key: "refresh", label: w.t("refreshLabel"), icon: "refresh-cw", iconOnly: true });
-  const bar: HeadBar = {
-    label: w.t("actionsLabel"),
-    overflowLabel: w.t("moreActions"),
-    items,
-    press: (key) => {
-      if (key === "history") navigate(overviewHref());
-      else hooks.reload();
-    },
-  };
-  if (commit !== null) return pageHead({ title: w.t("rv.commit.title", { short: commit.short }), meta: commit.subject }, commitFacts(w, commit), bar);
-  if (opened !== null) return pageHead({ title: w.t("rv.commit.title", { short: opened }) }, [], bar);
-  // The pair in a line ("dev ← chat/refactor-queue"); pressing it brings the Review pane, where the pair is changed, to the front.
-  const pair = el("ui-chip", { label: pairLine(w, target.source), size: "small", mono: true }, [], { press: () => navigate(reviewHref(target, hooks.current ?? "")) });
-  return pageHead({ title: w.t("rv.diff.title") }, [pair], bar);
+/**
+ * The pane's lines on the review open: the commit when it is one (its title, subject and facts),
+ * else its title (`title`: the conversation's; a pull request's is read from the review) over the
+ * pair, or the pair alone.
+ */
+export function sourceLines(w: Words, target: ReviewTarget, read: Outcome<Review> | null, o: { fromHistory: boolean; title: string | null; fold: MessageFold }): ElementNode[] {
+  const commit = shownCommit(read, target);
+  const opened = commit === null ? openedCommit(target, o.fromHistory) : commit.short;
+  const heading = (text: string): ElementNode => el("ui-text", { emphasis: "high" }, [text]);
+  if (commit !== null) return [heading(w.t("rv.commit.title", { short: commit.short })), el("ui-text", { size: "small" }, [commit.subject]), ...commitFacts(w, commit), ...commitBody(w, commit, o.fold)];
+  if (opened !== null) return [heading(w.t("rv.commit.title", { short: opened }))];
+  const { source } = target;
+  const pull = read?.ok === true && read.value.state === "ok" ? read.value.pull : undefined;
+  const title = pull === undefined ? o.title : w.t("rv.pulls.row", { number: pull.number, title: pull.title });
+  // A base the person chose for a pull request is the one compared with, not the pull request's own.
+  const ownBase = source.kind === "pr" && source.base === undefined;
+  const line = pull !== undefined && ownBase ? w.t("rv.cmp.pair", { base: pull.base, compare: pull.head }) : pairLine(w, source, read);
+  const pair = el("ui-text", { size: "small", emphasis: title === null ? "high" : "low" }, [line]);
+  return title === null ? [pair] : [heading(title), pair];
 }

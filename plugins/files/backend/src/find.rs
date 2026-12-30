@@ -160,8 +160,8 @@ fn next_char(text: &str, at: usize) -> usize {
     text[at..].chars().next().map_or(text.len() + 1, |c| at + c.len_utf8())
 }
 
-/// Byte ranges, in order, as UTF-16 columns.
-fn utf16_columns(text: &str, ranges: Vec<(usize, usize)>) -> Vec<(usize, usize)> {
+/// Byte ranges, in order and not overlapping, on character boundaries, as UTF-16 columns.
+pub(crate) fn utf16_columns(text: &str, ranges: Vec<(usize, usize)>) -> Vec<(usize, usize)> {
     let (mut byte, mut col) = (0, 0);
     let mut to_col = |at: usize| {
         col += text[byte..at].encode_utf16().count();

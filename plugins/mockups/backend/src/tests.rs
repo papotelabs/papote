@@ -189,6 +189,42 @@ fn handlers_serve_the_tab_links_and_ctrl_k() {
 }
 
 #[test]
+fn ctrl_k_keeps_the_best_within_the_limit_counts_the_rest_and_says_folder_and_kind() {
+    let ws = Workspace::new();
+    let store = ws.store();
+    // "sign" is in all four ids; two names start with it.
+    for (name, dir, kind) in
+        [("Old sign in", "auth", Kind::Wireframe), ("Design notes", "", Kind::Ui), ("Sign in", "auth/forms", Kind::Ui), ("Sign out", "", Kind::Html)]
+    {
+        store.write(name, dir, kind, &starter(kind, name), false).unwrap();
+    }
+    let mut plugin = Mockups { store };
+    let mut out = Outbox::default();
+    let mut ask = |query: &str, limit: Value| plugin.handle("search.palette", &json!({ "query": query, "seq": 1, "limit": limit }), &mut out).unwrap();
+    let rows = |answer: &Value| answer["results"].as_array().unwrap().clone();
+
+    let two = ask("SIGN", json!(2));
+    let mut best: Vec<(String, f64)> = rows(&two).iter().map(|r| (r["title"].as_str().unwrap().to_owned(), r["score"].as_f64().unwrap())).collect();
+    best.sort_by(|a, b| a.0.cmp(&b.0));
+    assert_eq!(best, [("Sign in".to_owned(), 0.9), ("Sign out".to_owned(), 0.9)]);
+    assert_eq!(two["more"], 2);
+
+    let all = ask("sign", json!(100));
+    assert_eq!((rows(&all).len(), all["more"].clone()), (4, json!(0)));
+    let detail = |title: &str| rows(&all).iter().find(|r| r["title"] == title).map(|r| r["detail"].clone()).unwrap();
+    assert_eq!(detail("Sign in"), "auth/forms · Papote UI");
+    assert_eq!(detail("Old sign in"), "auth · Wireframe");
+    assert_eq!(detail("Sign out"), "HTML");
+
+    let under = ask("sign", json!(0));
+    assert_eq!((rows(&under).len(), under["more"].clone()), (1, json!(3)), "under 1 is 1");
+    let over = ask("sign", json!(1000));
+    assert_eq!((rows(&over).len(), over["more"].clone()), (4, json!(0)), "over 100 is 100");
+    let narrowed = ask("sign auth", json!(8));
+    assert_eq!((rows(&narrowed).len(), narrowed["more"].clone()), (2, json!(0)));
+}
+
+#[test]
 fn a_workspace_without_a_folder_has_no_mockups() {
     let dir = std::env::temp_dir().join(format!("papote-mockups-none-{}", std::process::id()));
     let mut plugin = Mockups::new(dir.to_str().unwrap());

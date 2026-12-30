@@ -26,7 +26,8 @@ pub struct RecordStartParams {
     /// The file, a path relative to the workspace folder ending in `.webm`. As the plugin gives
     /// it, checked for its form ([`check_relative`]); the host replaces it with the absolute
     /// file it resolved before the engine sees it, and the engine creates the folders and writes
-    /// it (through a `.part` file renamed at the end).
+    /// it (into a `.part` file, copied at the end into a new `<name>.saving` that is renamed
+    /// over the target).
     pub path: String,
 }
 

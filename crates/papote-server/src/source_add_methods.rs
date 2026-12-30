@@ -29,7 +29,9 @@ use crate::source_checks::{SourceChecks, channel_of, problem_of, same_fingerprin
 use crate::sources_methods::{PluginSources, blocking};
 use papote_artifacts::client::Address;
 use papote_artifacts::client::probe::{RootFetchError, RootInfo, read_root};
+use papote_core::plugin::grant_place::{GrantPlace, GrantedPlaces};
 use papote_core::plugin::granted_roots::is_network_path;
+use papote_core::plugin::install::{InstallOrigin, InstalledIndex};
 use papote_core::plugin::sources::{SourceChannel, SourceId, SourceKind, check_address};
 use papote_core::plugin::sources_edit::{NewSource, SourceRefusal};
 use papote_core::time::Timestamp;
@@ -144,18 +146,57 @@ impl App {
 
     /// Saves `new` (its `root` written first, for a repository) in `sources.json` and tells
     /// every window `plugin.sourcesChanged`. Answers its id and the file as saved; a refusal
-    /// ([`SourceRefusal`]) or a disk failure saves nothing.
+    /// ([`SourceRefusal`]) or a disk failure saves nothing. Its id is none an installed
+    /// plugin names as where one of its versions came from, nor one a grant names as where the
+    /// copy it was given to was installed from (that copy pruned, or its record rebuilt): a
+    /// grant given to that copy would fit a copy installed from the new source
+    /// ([`installed_source_ids`], [`granted_source_ids`]). Refused with the store's error when
+    /// the grants cannot be read.
     pub(crate) async fn save_source(
         &self,
         sources: &PluginSources,
         new: NewSource,
         root: Option<Vec<u8>>,
     ) -> Result<(SourceId, SourcesRead), RpcError> {
+        let granted = granted_source_ids(&self.plugins.granted_places().await?);
         let store = sources.store.clone();
-        let saved = blocking(move || store.add(new, root.as_deref())).await?;
+        let installed = self.installed.clone();
+        let saved = blocking(move || {
+            let mut avoid = installed
+                .map(|i| installed_source_ids(&i.store.load().index))
+                .unwrap_or_default();
+            avoid.extend(granted);
+            store.add_avoiding(new, root.as_deref(), &avoid)
+        })
+        .await?;
         self.hub.plugin_sources_changed();
         Ok(saved)
     }
+}
+
+/// The ids of the sources the versions installed in `index` came from (active and kept for
+/// **Undo** alike). The sources that have them keep them (the built-in one's `built-in`, the
+/// Papote catalogue's `papote` included); only a new source avoids them.
+pub(crate) fn installed_source_ids(index: &InstalledIndex) -> Vec<SourceId> {
+    (index.plugins.values())
+        .flat_map(|p| p.versions.values())
+        .filter_map(|v| match &v.origin {
+            InstallOrigin::Source { id, .. } => SourceId::parse(id).ok(),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The ids of the sources the copies `granted` records were installed from, in any workspace.
+pub(crate) fn granted_source_ids(granted: &GrantedPlaces) -> Vec<SourceId> {
+    (granted.values().flatten())
+        .filter_map(|place| match place {
+            GrantPlace::Installed {
+                origin: InstallOrigin::Source { id, .. },
+            } => SourceId::parse(id).ok(),
+            _ => None,
+        })
+        .collect()
 }
 
 /// The Papote catalogue is built in: it is never probed or added.

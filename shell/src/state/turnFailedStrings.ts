@@ -14,12 +14,13 @@ const EN = {
   "resumed": "✓ You resumed · the turn went on from its last saved step",
   "retried": "✓ You tried again · the turn went on",
   "expired": "■ This card expired",
-  "retry": "Try again",
+  "retry": "Retry",
   "switch": "Switch model",
   "switch.label": "Model to switch to",
   "switch.loading": "Loading the models…",
   "switch.none": "No model is offered.",
   "providers.link": "Settings › Agents & models › Providers",
+  "tiers.link": "Settings › Agents & models › Model tiers",
   "providers.hint": "Map a model to the tier there, or switch to another model here.",
   "providers.authHint": "Sign in again or change the key in the provider's settings:",
   /** The card's title, by why the turn stopped. */
@@ -76,7 +77,7 @@ function isKey(key: string): key is TurnFailedKey {
 export function offered(reason: TurnFailedRecord["data"]["reason"]): { resume: boolean; retry: boolean; switchModel: boolean; compact: boolean } {
   return {
     resume: reason === "interrupted",
-    // Try again would meet the same missing tier: the core refuses it for `no-tier-mapped`.
+    // Retry would meet the same missing tier: the core refuses it for `no-tier-mapped`.
     retry: reason !== "interrupted" && reason !== "context-full" && reason !== "no-tier-mapped",
     switchModel: reason !== "interrupted",
     compact: reason === "context-full",

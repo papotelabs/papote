@@ -106,12 +106,12 @@ describe("the per-card timers", () => {
 });
 
 describe("the turn-failed card", () => {
-  it("offers Try again, as the rest of the shell says it, and sends the retry", () => {
+  it("offers Retry, as the plugins and the rest of the shell say it, and sends the retry", () => {
     answerCard.mockClear();
     const host = mount(card("turn-failed", { reason: "other", provider: "p", model: "m", message: "boom" }));
     const again = host.querySelector<HTMLButtonElement>('[data-action="retry"]');
-    expect(again?.textContent).toBe("Try again");
-    expect(host.textContent).not.toContain("Retry");
+    expect(again?.textContent).toBe("Retry");
+    expect(host.textContent).not.toContain("Try again");
     again?.click();
     expect(answerCard).toHaveBeenCalledWith("k1", { kind: "turn-failed", choice: "retry" });
   });
@@ -166,6 +166,10 @@ describe("a question option's preview", () => {
     expect(preview?.textContent).toBe("# five\n**as typed**");
     expect(preview?.querySelector("h1, strong")).toBeNull();
     expect(preview?.closest("[data-value]")?.getAttribute("data-value")).toBe("5 seconds");
+    // A Tab stop so the keys scroll a wide sketch, named for what it is when the focus lands on it.
+    expect(preview?.getAttribute("tabindex")).toBe("0");
+    expect(preview?.getAttribute("role")).toBe("group");
+    expect(preview?.getAttribute("aria-label")).toBe("Preview of 5 seconds");
     radio(host, "5 seconds")?.click();
     expect(shown(host)).toBe(preview);
     radio(host, "15 seconds")?.click();

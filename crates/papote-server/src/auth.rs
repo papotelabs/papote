@@ -71,6 +71,15 @@ impl Token {
     pub(crate) fn matches(&self, other: &str) -> bool {
         constant_time_eq(&self.0, other)
     }
+
+    /// A one-way fingerprint of the key, in hex: HMAC-SHA256 keyed by the key over `label`. Kept
+    /// to tell a changed key at the next start (the Web Push subscriptions go with the key that
+    /// signed their browsers in); it gives nothing of the key.
+    pub(crate) fn fingerprint(&self, label: &[u8]) -> String {
+        use aws_lc_rs::hmac;
+        let tag = hmac::sign(&hmac::Key::new(hmac::HMAC_SHA256, self.0.as_bytes()), label);
+        tag.as_ref().iter().map(|b| format!("{b:02x}")).collect()
+    }
 }
 
 impl fmt::Debug for Token {

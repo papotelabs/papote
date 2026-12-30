@@ -358,6 +358,11 @@ impl Engine {
         self.tell_settled(&card).await;
         if !resumes {
             self.turn_over(&turn.id);
+            // What **Allow once** gave, a tab shared while the card waited included, ends with
+            // the top-level turn; a nested run's caller keeps it.
+            if ends_top {
+                self.origins.end_turn(&conv.id);
+            }
             self.tell_turn_ended(&conv, &turn);
         }
         Ok(match callers.last() {

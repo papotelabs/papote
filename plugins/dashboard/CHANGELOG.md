@@ -6,11 +6,20 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.2.5] - 2026-12-30
+
+### Changed
+
+- Rebuilt for Papote 0.2.1.
+
+## [0.2.4] - 2026-12-29
+
 ### Changed
 
 - What fails is told in a toast, never drawn in the page: a file, a list of lent panels, conversations, an automated note's state or output that could not be read says "… not loaded" in its place, with **Retry** (on the toast too); a change that was not saved says why in a toast, and the editor, the form or the dialog stays open. A read that keeps failing behind the conversation panels also raises a bell entry, once.
 - **Run now** says the run started, then, in the same toast, that the note was updated, that it was stopped, or why it failed. A save that takes over a second says "Saving the dashboard…", then how it ended.
 - A missing grant, a plugin that did not load and a run that failed stay drawn in their panel: they are its state.
+- In Ctrl K, the line under a dashboard's name says how many panels it holds.
 - A panel's head stays on one line at every width: its title is cut, and its buttons are icons. The ⋯ button, "Actions for {title}", opens the panel's menu, as a right click does: **Width** and **Height** are submenus, a lent panel's menu starts with "From {plugin}", and the plugin's chip is left out where it would repeat the title or in a panel one column wide.
 - A Note's head holds a pencil (its text; on an agent-written note, its prompt and schedule) and **Run now**. **Have an agent write it…** is in the panel's menu; its form says each run replaces the note's text and names the schedules in plain words.
 - **Add a panel** is one searchable list, grouped by plugin (the Dashboard's own first, then by name), with ↓ ↑ Home End and Enter from the search field. A full-width **Add a panel** row always follows the last panel, and an empty dashboard shows one **Add a panel** button.
@@ -18,10 +27,17 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 - Todos lists first, with the box to add at the end, on one line in a panel one column wide. Working now says "Assistant · 2 steps · $0.00" under each conversation, with the caps only when there are any.
 - Loading, empty, not set up and no access are each one state with its action (the tag's field, **Write the note**, the link that fixes it).
 - One word, "todo" and "todos", wherever the page names them; deleting a dashboard that has none no longer says "and 0 todo items".
+- **New dashboard** is the "+" at the end of the dashboards' strip, beside the picker on a narrow page; the ⋯ menu names it, disabled, only while it cannot be done (read-only, at the limit).
+- A done todo is struck through and muted, at once when ticked, and back if the tick is not saved.
+- A Spend panel one row tall shows its two totals as two lines of text, whole in a panel one column wide, instead of tiles cut in half.
+- Closing a Note's editor (Escape, Cancel, Save) gives the focus back to its pencil. The text editor says the note's size only from 80% of the limit, counted as Save counts it; otherwise "Esc cancels".
+- The automation form says what is wrong under each field (the prompt, the hours, the time), several at once, gone once that field is edited; no toast for them.
+- Rebuilt for Papote 0.2.0.
 
 ### Fixed
 
 - The grid keeps its four columns on a page a little wider than 768 px, where it folded to one column before the page did.
+- In Ctrl K, when more dashboards match than are listed, the search says how many it left out (it said nothing), and the dashboards whose name starts with what was typed are the ones listed.
 - A panel lent by another plugin has its headings, and the titles of its empty and failed states, one level under the panel's title for assistive software (`h4` under the title's `h3`), no longer its siblings or above it.
 
 ## [0.2.0] - 2026-12-18

@@ -4,14 +4,17 @@
 // `@papote/plugin/provider`.
 
 import {
-  createReader, field, notSetUp, notSetUpBadge, overallRow, overallText, providersLink, readSource, readStatusAs, serviceRow, small, type ProviderReader, type Source,
+  createReader, field, notSetUp, notSetUpBadge, overallLine, providersLink, readSource, readStatusAs, serviceRow, small,
+  type FailedPlace, type ProviderReader, type Source,
 } from "@papote/plugin/provider";
-import { el, type ElementNode } from "@papote/plugin/view";
+import { el, visible, type ElementNode } from "@papote/plugin/view";
 import { cliOf, isPlan, isStatusRead, type ClaudeCli, type PlanUsage, type Service, type StatusRead } from "../shared/types.ts";
-import { meterFigure, meterName, meterReset, overallLook, serviceLook, type Meter } from "./model.ts";
+import { meterFigure, meterName, meterReset, serviceLook, type Meter } from "./model.ts";
+import { quotaFollow, type Quota } from "./pending.ts";
 import type { Key, Strings } from "./strings.ts";
 
-export { Region, failure, loading, providersLink, readRefreshMinutes, sentence, small, type Source } from "@papote/plugin/provider";
+export { Region, loading, providersLink, readRefreshMinutes, sentence, small, type Source } from "@papote/plugin/provider";
+export type { Quota } from "./pending.ts";
 
 /** The status page's address, until a read says its own. */
 export const STATUS_PAGE = "https://status.claude.com";
@@ -38,9 +41,28 @@ function planOf(p: unknown): PlanUsage | null | undefined {
   return isPlan(p) ? p : undefined;
 }
 
-/** The last plan report, `null` before any turn. */
-export const readQuota = (): Promise<Source<PlanUsage | null>> =>
-  readSource("quota.read", {}, (v) => planOf(field(v, "plan")));
+/** `quota.read`'s answer checked: the plan, and `pending` only when the backend says `planPending: true`. */
+export function quotaOf(v: unknown): Quota | undefined {
+  const plan = planOf(field(v, "plan"));
+  return plan === undefined ? undefined : { plan, pending: field(v, "planPending") === true };
+}
+
+/** The last plan report (`null` before any turn), and whether a reading of it still runs. */
+export const readQuota = (): Promise<Source<Quota>> => readSource("quota.read", {}, quotaOf);
+
+/**
+ * A reading still running (`pending`, pending.ts): with no plan known, a spinner saying plainly
+ * that Claude Code is slow and the quota still read; with one, null (the plan is drawn, and
+ * `updatingLine` under it).
+ */
+export const slowQuota = (q: Quota, s: Strings): ElementNode | null => (q.pending && q.plan === null ? el("ui-spinner", { label: s.t("quotaSlow") }) : null);
+
+/** Under a plan known while a reading of it runs: quietly, that it is being updated. */
+export const updatingLine = (s: Strings): ElementNode => small(s.t("quotaUpdating"));
+
+/** The view's follow of a pending reading (pending.ts), asking through `ask`, in `s`'s words as of now. */
+export const followQuota = (ask: () => void, s: () => Strings, isShown: () => boolean = visible) =>
+  quotaFollow({ ask, visible: isShown, reasons: () => ({ slow: s().t("quotaTooSlow"), empty: s().t("quotaNone") }) });
 
 /** The status page; `fresh` skips the answer the backend shares for a minute. */
 export const readStatus = (fresh = false): Promise<Source<StatusRead>> => readStatusAs(isStatusRead, fresh);
@@ -48,7 +70,7 @@ export const readStatus = (fresh = false): Promise<Source<StatusRead>> => readSt
 /** What a view does with each source's answer. */
 export interface Sinks {
   cli(value: Source<ClaudeCli>): void;
-  quota(value: Source<PlanUsage | null>): void;
+  quota(value: Source<Quota>): void;
   status(value: Source<StatusRead>): void;
 }
 
@@ -64,10 +86,12 @@ export function reader(sinks: Sinks): Reader {
   return { all: reads.all, cli: reads.cli, quota: reads.extra };
 }
 
-/** The overall line: a mark and words. */
-export function overall(status: StatusRead["status"], s: Strings) {
-  return overallRow(overallLook(status.indicator), overallText(status.indicator, status.description, s.t("allOk")));
-}
+/** The overall line: the status pill every provider draws. */
+export const overall = (status: StatusRead["status"], s: Strings) => overallLine(status, s.t("allOk"));
+
+/** Where a failed read is told, in the tab and the panel alike: one toast for both. */
+export const quotaPlace = (s: Strings): FailedPlace => ({ id: "read:quota", what: s.t("quotaNotLoaded"), locale: s.locale });
+export const cliPlace = (s: Strings): FailedPlace => ({ id: "read:cli", what: s.t("cliNotLoaded"), locale: s.locale });
 
 /** One service and its state, in a mark and words. */
 export const service = (x: Service, s: Strings) => serviceRow(x, s, serviceLook);

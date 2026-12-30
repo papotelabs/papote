@@ -6,7 +6,7 @@
 
 import type { FsEntry } from "@bindings/FsEntry";
 import type { FsListResult } from "@bindings/FsListResult";
-import { createComponent } from "solid-js";
+import { createComponent, createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -29,6 +29,7 @@ const FOLDERS = new Map<string, { parent: string | null; entries: FsEntry[] }>([
   [`${HOME}\\Papote`, { parent: HOME, entries: [folder("garden")] }],
 ]);
 const list = vi.fn((path: string): Promise<FsListResult> => {
+  if (path.endsWith(".txt")) return Promise.reject(new BrowseError("not-a-folder", "a file"));
   const found = FOLDERS.get(path);
   if (!found) return Promise.reject(new BrowseError("not-found", "gone"));
   return Promise.resolve({ path, parent: found.parent, entries: found.entries, more: 0, access: "write" });
@@ -69,6 +70,55 @@ describe("where the folder picker opens", () => {
     await open({ start: [String.raw`D:\gone`] }, "");
     // The drives' level has nothing to count.
     expect(part("status")?.textContent).toBe("");
+  });
+
+  it("passes over a start that has become a file for the next one; one start alone that is a file opens its folder", async () => {
+    await open({ start: [`${HOME}\\notes.txt`, `${HOME}\\Papote`] }, `${HOME}\\Papote`);
+    expect(document.body.querySelector('[aria-selected="true"]')).toBeNull();
+    dispose?.();
+    document.body.innerHTML = "";
+    await open({ start: `${HOME}\\notes.txt` }, HOME);
+    await vi.waitFor(() => { expect(document.body.querySelector('[aria-selected="true"]')?.textContent).toContain("notes.txt"); });
+  });
+
+  it("opens a value that is a file in its folder, the file highlighted, before any start", async () => {
+    await open({ value: `${HOME}\\notes.txt`, start: `${HOME}\\Papote` }, HOME);
+    await vi.waitFor(() => { expect(document.body.querySelector('[aria-selected="true"]')?.textContent).toContain("notes.txt"); });
+  });
+
+  it("waits, loading, while where it opens is still being learned; then opens there, unless the person browsed meanwhile", async () => {
+    const [pending, setPending] = createSignal(true);
+    const [start, setStart] = createSignal<string[]>([]);
+    const host = document.createElement("div");
+    document.body.append(host);
+    dispose = render(() => createComponent(FileDialog, {
+      open: true, mode: "folder", browser, onChoose: () => undefined, onClose: () => undefined,
+      get start() { return start(); },
+      get startPending() { return pending(); },
+    }), host);
+    expect(document.body.querySelector("output")?.textContent).toContain("Loading");
+    expect(list).not.toHaveBeenCalled();
+    setStart([`${HOME}\\Papote`]);
+    setPending(false);
+    await vi.waitFor(() => { expect((part("path") as HTMLInputElement).value).toBe(`${HOME}\\Papote`); });
+    expect(list.mock.calls.map((c) => c[0])).toEqual([`${HOME}\\Papote`]);
+    dispose();
+    // Browsed meanwhile: what the person went to stays.
+    setPending(true);
+    dispose = render(() => createComponent(FileDialog, {
+      open: true, mode: "folder", browser, onChoose: () => undefined, onClose: () => undefined,
+      get start() { return start(); },
+      get startPending() { return pending(); },
+    }), host);
+    const field = part("path") as HTMLInputElement;
+    field.value = HOME;
+    field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await vi.waitFor(() => { expect(document.body.querySelector("[role=listbox]")).not.toBeNull(); });
+    setPending(false);
+    await Promise.resolve();
+    expect((part("path") as HTMLInputElement).value).toBe(HOME);
+    expect(list.mock.calls.map((c) => c[0]).at(-1)).toBe(HOME);
   });
 
   it("takes one start or several, the empty ones left out", () => {

@@ -6,10 +6,23 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Changed
+
+- **A failed action in the tab** (Start, Stop, Restart, Allow, Delete) is a toast in the danger tone instead of a red message in the tab, at every width: the script and the reason, or, for several scripts, how many failed and the first reason, the whole list behind **Investigate**. **Retry** repeats a Start, Stop or Restart for the scripts it failed for, unless the script needs your OK or is gone; an Allow or a Delete is never repeated from the toast.
+
+## [0.2.5] - 2026-12-30
+
+### Changed
+
+- Rebuilt for Papote 0.2.1.
+
+## [0.2.4] - 2026-12-29
+
 ### Added
 
 - **Decline** on the card an agent leaves to allow a script, next to **Allow**. The card then says "Declined. {name} will not run." and keeps only its link to the Runner tab. Agents are told you declined and not to ask again: `ask_allow`, `start` and `restart` show no new card for that line (`reason: "declined"`), `allow_script` is refused, and `list_scripts` gives `declined: true`. Allow in the Runner tab, or saving the script there, clears it; a changed line is a new question. The note is kept beside the approvals; an approvals file written before still loads.
 - The form says which fields are required, and an empty **Name** or **Command** says what to enter when you press Save, until you type in it.
+- The scripts' names, and nothing else of them, are lent to the QA plugin for its scenario form's **Runner script** field: the Runner fills QA's slot `qa.scripts` with the handler `scriptNames`, which reads `runner.json` only and never asks the core. No new permission; an update gains this slot, so it waits for you to apply it.
 
 ### Changed
 
@@ -21,6 +34,10 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 - **The allow card and Needs your OK** name no tool: "An agent wrote this script in the conversation {title}. It cannot run until you allow it." What Allow does not cover is always said, except for a bare program asked only `--version` or `--help`.
 - **The tab's failed read** is a toast with the reason and **Retry**, told once, and the tab says "Scripts not loaded" only when it has nothing to show; what was read before stays.
 - **Quick start**'s picker has **Cancel** then **Save** at the end.
+- **The Dashboard panels** tell a failed read in a toast with **Retry**, told once for the same failure; with nothing read yet their place says "Runs not loaded" or "Scripts not loaded", with Retry, and what was read before stays on a later failure. A refused Start, Stop or Restart, and picks that were not saved, are toasts too, no longer red banners in the panel. **Runs** with no run yet has one button, **Open Runner**, and no second link; **Quick start** in a workspace with no script says "No scripts yet" with **Open Runner**, else **Pick scripts**.
+- A failed Start, Stop or Restart says the reason alone: "broken did not start: no-such-program was not found on your PATH", without the core's request name (`run.start: `) in front, in the tab, the panels and the allow card.
+- The settings **Log keep days** and **Log keep MiB** are now **Days logs are kept** and **Space for logs**. The store page says that an agent may also allow a script itself when your approval level lets it, without naming the tool.
+- Rebuilt for Papote 0.2.0.
 
 ## [0.2.1] - 2026-12-20
 

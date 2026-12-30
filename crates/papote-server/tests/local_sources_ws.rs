@@ -84,7 +84,7 @@ async fn a_local_folder_is_read_in_place_reloaded_and_taken_out_with_the_flag_of
         papote_server::Stores::sqlite(Arc::new(SqliteStore::open_in_memory().unwrap()));
     stores.installed = Some(InstalledPlugins {
         store,
-        local: catalog.local_ids(),
+        local: Default::default(),
         incoming: Arc::new(Incoming::new(&data)),
     });
     let mut sources = PluginSources::new(
@@ -110,7 +110,9 @@ async fn a_local_folder_is_read_in_place_reloaded_and_taken_out_with_the_flag_of
     );
     assert_eq!(cmd["address"], folder(&cli).as_str());
 
-    // Add: its plugins are in the catalogue at once, and `notes` hides the installed one.
+    // Add: its plugins are in the catalogue at once. Its `notes` is refused, and the installed
+    // one stays: a saved source never takes an installed plugin's id, whose grants it would
+    // inherit in every workspace.
     let added = c
         .call(
             "plugin.sourceAdd",
@@ -121,8 +123,10 @@ async fn a_local_folder_is_read_in_place_reloaded_and_taken_out_with_the_flag_of
     assert_eq!(added["result"]["pluginCount"], 2);
     let v = views(&mut c).await;
     assert_eq!(v["alpha"]["origin"]["kind"], "local", "{v}");
-    assert_eq!(v["notes"]["version"], "9.0.0");
-    assert_eq!(v["notes"]["origin"]["shadows"]["version"], "1.0.0");
+    assert_eq!(v["notes"]["version"], "1.0.0", "{v}");
+    assert_eq!(v["notes"]["origin"]["kind"], "installed");
+    let refused = v["folder:notes"]["error"].as_str().unwrap_or_default();
+    assert!(refused.contains("installed plugin"), "{v}");
 
     // Reload: what changed on disk is read again, what is new comes in.
     write_plugin(&dev.join("alpha"), "alpha", "9.1.0");
@@ -139,11 +143,13 @@ async fn a_local_folder_is_read_in_place_reloaded_and_taken_out_with_the_flag_of
         })
         .collect();
     seen.sort_unstable();
-    assert_eq!(
-        seen,
-        [("alpha", "9.1.0"), ("beta", "1.0.0"), ("notes", "9.0.0")]
+    assert_eq!(seen, [("alpha", "9.1.0"), ("beta", "1.0.0")], "{reloaded}");
+    let refused = reloaded["result"]["refused"].as_array().unwrap();
+    assert_eq!(refused.len(), 1, "{reloaded}");
+    assert!(
+        refused[0].as_str().unwrap().contains("\"notes\""),
+        "{reloaded}"
     );
-    assert_eq!(reloaded["result"]["refused"], json!([]), "{reloaded}");
     let v = views(&mut c).await;
     assert_eq!(v["alpha"]["version"], "9.1.0");
     assert_eq!(v["beta"]["origin"]["kind"], "local");
@@ -167,7 +173,8 @@ async fn a_local_folder_is_read_in_place_reloaded_and_taken_out_with_the_flag_of
         "{unknown}"
     );
 
-    // Off: its plugins leave and the installed `notes` is back; on: they return.
+    // Off: its plugins leave, the installed `notes` still there; on: they return, and its
+    // `notes` is refused again.
     let off = json!({ "id": "dev", "enabled": false });
     c.call("plugin.sourceUpdate", off).await;
     let v = views(&mut c).await;
@@ -176,7 +183,9 @@ async fn a_local_folder_is_read_in_place_reloaded_and_taken_out_with_the_flag_of
     assert_eq!(v["notes"]["origin"]["kind"], "installed");
     let on = json!({ "id": "dev", "enabled": true });
     c.call("plugin.sourceUpdate", on).await;
-    assert_eq!(views(&mut c).await["notes"]["version"], "9.0.0");
+    let v = views(&mut c).await;
+    assert_eq!(v["alpha"]["origin"]["kind"], "local", "{v}");
+    assert_eq!(v["notes"]["version"], "1.0.0", "{v}");
 
     // Removed: gone again, nothing of it left to reload.
     let removed = c.call("plugin.sourceRemove", json!({ "id": "dev" })).await;

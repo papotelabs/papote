@@ -3,8 +3,9 @@
 // `ui-*` components; the words come from strings.ts, the plugin's links from its `KeyedProvider`,
 // and what every provider tab says alike from `@papote/plugin/provider`.
 
-import { notSetUp, notSetUpBadge, providersLink as providers } from "@papote/plugin/provider";
-import { ask, el, workspaceLink, type ElementNode, type RichPart } from "@papote/plugin/view";
+import { sandboxRefusal } from "@papote/plugin";
+import { notLoadedPart, notSetUp, providersLink as providers, retryAction, sentence, setUpBadge, tellRead, type FailedPlace } from "@papote/plugin/provider";
+import { ask, el, notLoadedPage, workspaceLink, type ElementNode, type RichPart } from "@papote/plugin/view";
 import type { KeyedProvider } from "./plugin.ts";
 import { statusOf, type ProviderPluginStatus } from "./types.ts";
 import { hasKey, keyLook, keyRefused, stateLook } from "./model.ts";
@@ -54,18 +55,40 @@ export const small = (line: string) => el("ui-text", { size: "small", emphasis: 
 /** "Reading…" with a spinner. */
 export const loading = (s: Strings) => el("ui-spinner", { label: s.t("reading") });
 
-/** A failure in words, as the library's error state. */
-export const failure = (line: string) => el("ui-error-state", { title: line });
+/** Where the read of the provider's state is told: its toast's id, what is missing, Retry. */
+const statePlace = (s: Strings, retry: () => void): FailedPlace => ({
+  id: `read:${s.plugin.id}-state`, what: s.t("notLoaded"), retry, locale: s.locale, plugin: s.plugin.id, pluginName: s.plugin.name,
+});
 
-/** The provider's state as a badge: "Not set up" as every provider tab says it. */
+/**
+ * The provider's state when its read failed: the toast in `failed`'s words with Retry (once, until
+ * it changes or the person asks again), and in its place the muted "Provider state not loaded"
+ * with Retry; `page`: the tab's whole body, as an empty state. A host the sandbox refused is no
+ * toast unless the person asked (Retry, Refresh); in its place, muted, where to allow it, with Retry.
+ */
+export function failedPlace(s: Strings, reason: string, retry: () => void, page = false): ElementNode {
+  const place = statePlace(s, retry);
+  tellRead(place, sentence(s.t("failed", { reason })), reason);
+  return page && sandboxRefusal(reason) === null ? notLoadedPage(s.t("notLoaded"), retryAction(place)) : notLoadedPart(place, reason);
+}
+
+/** The read of the provider's state worked: its next failure is a new one. */
+export function readWorked(s: Strings): void {
+  tellRead(statePlace(s, () => undefined), null);
+}
+
+/**
+ * The provider's state as a badge, in the words every provider tab shares: "No key found" when no
+ * key was found anywhere, else "Not set up" (a key refused or locked keeps its own key badge).
+ */
 export function stateBadge(st: ProviderPluginStatus, s: Strings): ElementNode {
-  if (st.state === "not-configured") return notSetUpBadge(s.locale);
+  if (st.state === "not-configured") return st.key.found === "none" && !keyRefused(st) ? setUpBadge(s.locale, "noKey") : setUpBadge(s.locale);
   return el("ui-status", stateLook(st.state), [s.word("state", st.state)]);
 }
 
 /**
  * Where the key was found as a badge, and whether the provider refused it: never the key. None
- * for a missing key: the provider's badge says it is not set up, and one fact has one badge.
+ * for a missing key: the provider's badge says no key was found, and one fact has one badge.
  */
 export function keyBadge(st: ProviderPluginStatus, s: Strings): ElementNode | null {
   const refused = keyRefused(st);

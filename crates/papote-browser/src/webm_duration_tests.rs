@@ -124,24 +124,26 @@ fn malformed_input_is_refused_and_a_recording_is_still_saved() {
     }
 }
 
-#[tokio::test]
-async fn patch_file_writes_the_final_file_and_removes_the_part() {
-    let dir = tempfile::tempdir().expect("dir");
-    let (part, done) = (dir.path().join("a.webm.part"), dir.path().join("a.webm"));
+#[test]
+fn the_copy_has_the_length_set_and_is_whole_from_the_start() {
     let file = webm(None, &info(&[scale(1_000_000)]));
-    std::fs::write(&part, &file).expect("part");
-    let size = patch_file(&part, &done, 3000).await.expect("patched");
-    let out = std::fs::read(&done).expect("final");
-    assert_eq!(size, out.len() as u64);
+    let mut source = std::io::Cursor::new(file.clone());
+    // Read to its end, as a `.part` is once written: the copy starts over from the start.
+    source.set_position(file.len() as u64);
+    let mut out = Vec::new();
+    copy_with_duration(&mut source, &mut out, 3000).expect("copied");
     assert_eq!(duration_of(&out), Some(3000.0));
-    assert!(!part.exists());
+    assert!(
+        out.ends_with(CLUSTER_BYTES),
+        "the clusters follow unchanged"
+    );
 }
 
-#[tokio::test]
-async fn patch_file_leaves_the_part_when_the_file_is_no_webm() {
-    let dir = tempfile::tempdir().expect("dir");
-    let (part, done) = (dir.path().join("b.webm.part"), dir.path().join("b.webm"));
-    std::fs::write(&part, b"garbage").expect("part");
-    assert!(patch_file(&part, &done, 3000).await.is_err());
-    assert!(part.exists() && !done.exists());
+#[test]
+fn a_file_that_is_no_webm_is_copied_as_it_is() {
+    let mut big = b"garbage".to_vec();
+    big.resize(MAX_HEAD * 2 + 5, 7);
+    let mut out = Vec::new();
+    copy_with_duration(&mut std::io::Cursor::new(big.clone()), &mut out, 3000).expect("copied");
+    assert_eq!(out, big);
 }

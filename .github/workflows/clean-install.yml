@@ -1,0 +1,54 @@
+# Installs a released Papote on a throwaway Windows runner as a stranger would: download, hash,
+# silent install, first start with no developer tool in reach, the first run's pages, uninstall.
+# The report, papote.log and the screenshots are uploaded as artifacts. Started by hand, after a
+# release. What it cannot show (SmartScreen, a real Windows 11 Home) is in
+# tools/release-test/CLEAN-INSTALL.md.
+#
+# It uses no secret and builds nothing: it runs the installers GitHub's releases offer everyone.
+name: Clean install
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "stable, beta or a version (0.1.16); empty: stable and beta"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: clean-install-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  install:
+    name: Papote ${{ matrix.version }}, WebView2 ${{ matrix.webview2 }}
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ${{ fromJSON(inputs.version && format('[{0}]', toJSON(inputs.version)) || '["stable", "beta"]') }}
+        webview2: [preinstalled, removed]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The version reaches the script only through the environment; the script checks its form.
+      - name: Install, start, look, uninstall
+        shell: pwsh
+        env:
+          PAPOTE_VERSION: ${{ matrix.version }}
+          WEBVIEW2: ${{ matrix.webview2 }}
+        run: ./tools/release-test/clean-install.ps1 -Version $env:PAPOTE_VERSION -OutDir "$env:RUNNER_TEMP/clean-install" -RemoveWebView2:($env:WEBVIEW2 -eq 'removed')
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: clean-install-${{ matrix.version }}-webview2-${{ matrix.webview2 }}
+          path: ${{ runner.temp }}/clean-install
+          if-no-files-found: error
+          retention-days: 14

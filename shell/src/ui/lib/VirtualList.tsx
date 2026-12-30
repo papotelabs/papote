@@ -16,6 +16,8 @@ import { isMenuKey } from "./menuKey";
 import { Typeahead } from "./roving";
 import { createListReorder } from "./listReorder";
 import { lt } from "./listStrings";
+import type { TextMark } from "./marks";
+import { MarkedText } from "./MarkedText";
 import { MOVE_KEYS, RowGrip } from "./RowGrip";
 import { MoveAnnouncer } from "./SelectListBar";
 import { ROW_HEIGHT, alignOf, drawnIndexes, listKeyAction, parentIndex, type ListKeyAction, scrollTopFor, selectionAfter, typeaheadAmong, windowOf } from "./virtual";
@@ -24,6 +26,8 @@ import { ROW_HEIGHT, alignOf, drawnIndexes, listKeyAction, parentIndex, type Lis
 export interface RowInfo {
   key: string;
   label: string;
+  /** Parts of the label drawn highlighted, checked (marks.ts `marksOf`). */
+  marks?: readonly TextMark[];
   depth: number;
   /** Open or closed for a row with children; null for a leaf. */
   expanded: boolean | null;
@@ -443,7 +447,7 @@ export function VirtualList(props: VirtualListProps) {
                     </span>
                   </Show>
                   <Show when={r().icon}>{(name) => <Icon name={name()} />}</Show>
-                  <span class={cx("min-inline-0 truncate", r().tone && TONE_TEXT[r().tone as Tone])} data-tone={r().tone}>{r().label}</span>
+                  <span class={cx("min-inline-0 truncate", r().tone && TONE_TEXT[r().tone as Tone])} data-tone={r().tone}><MarkedText text={r().label} marks={r().marks} /></span>
                   <span class="ms-auto flex flex-none items-center gap-1 ps-2">
                     <RowContext.Provider value={{ focused: () => focusIndex() === index }}>{props.content?.(index)}</RowContext.Provider>
                     <Show when={r().decoration}>

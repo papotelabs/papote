@@ -90,6 +90,8 @@ fn a_later_segment_resumes_the_clis_session_but_never_a_stand_in() {
     assert_eq!(at("--model").as_deref(), Some("gemini-2.5-flash"));
     let pending = format!("{}abc", crate::PENDING);
     assert_eq!(resume_id(&SessionStart::Resume(pending)), None);
+    // Else a session the CLI no longer has makes it start itself again for ever.
+    assert_eq!(s.env_var(NO_RELAUNCH_VAR), Some("true".as_ref()));
 }
 
 #[test]
@@ -131,4 +133,9 @@ fn the_settings_trust_papote_alone_and_name_the_credential_by_variable() {
     assert_eq!(s["tools"]["core"], serde_json::json!([]));
     let excluded = s["tools"]["exclude"].as_array().map(Vec::len).unwrap_or(0);
     assert!(excluded >= 10, "the built-in tools are excluded");
+    // A folder's own `.gemini/settings.json` cannot add a command that runs on the CLI's side:
+    // the system settings that win over it empty both and switch the hooks off.
+    assert_eq!(s["tools"]["discoveryCommand"], "");
+    assert_eq!(s["tools"]["callCommand"], "");
+    assert_eq!(s["hooksConfig"]["enabled"], false);
 }

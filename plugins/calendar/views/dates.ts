@@ -86,6 +86,17 @@ export function sameDayIn(day: Day, month: Month): Day {
   return `${month}-${pad(Math.min(Number(day.slice(8, 10)), daysInMonth(y, m)))}`;
 }
 
+/**
+ * Where Page Up (`step` -1) or Page Down (1) goes from `day`: in the month, the same day of the
+ * previous or next month (with `shift`, of the year); in the week (`byWeek`), the same weekday of the
+ * previous or next week (with `shift`, the same day of the month). A day the month lacks becomes its
+ * last: January 31 goes to February 28 or 29, February 29 a year on to February 28.
+ */
+export function pageDay(day: Day, step: -1 | 1, shift: boolean, byWeek: boolean): Day {
+  if (byWeek && !shift) return addDays(day, 7 * step);
+  return sameDayIn(day, addMonths(monthOf(day), byWeek ? step : (shift ? 12 : 1) * step));
+}
+
 /** Regions whose week starts on Sunday, for a runtime without `Intl.Locale` week info. */
 const SUNDAY_REGIONS = new Set([
   "AG", "AS", "BD", "BR", "BS", "BT", "BW", "BZ", "CA", "CN", "CO", "DM", "DO", "ET", "GT", "GU", "HK", "HN", "ID", "IL", "IN", "JM",

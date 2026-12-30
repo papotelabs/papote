@@ -51,7 +51,7 @@ export function LinkMcpCard(props: { card: LinkMcpRecord; workspace: string | nu
         <Settled tone="no">
           <span>
             <Show when={outcome()?.reason} fallback={lmc("settled.declined", { name: name() })}>
-              {(r) => lmc("settled.declinedWhy", { name: name(), reason: escapeHidden(r()) })}
+              {(r) => <>{lmc("settled.declinedWhy", { name: name(), reason: escapeHidden(r()) })}</>}
             </Show>
           </span>
         </Settled>
@@ -60,7 +60,7 @@ export function LinkMcpCard(props: { card: LinkMcpRecord; workspace: string | nu
         <Settled tone="bad">
           <span>
             <Show when={outcome()?.reason} fallback={lmc("settled.failedBare", { name: name() })}>
-              {(r) => lmc("settled.failed", { name: name(), reason: r() })}
+              {(r) => <>{lmc("settled.failed", { name: name(), reason: r() })}</>}
             </Show>
           </span>
         </Settled>

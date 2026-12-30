@@ -3,6 +3,11 @@
 //!
 //! - **The person's view** (`actsForPerson`) lists, opens, closes, activates and duplicates tabs,
 //!   and shares a tab with a conversation or stops ([`BROWSER_SHARE`], [`BROWSER_UNSHARE`]).
+//!   The engine is every workspace's: the view lists the person's tabs and the pages of its own
+//!   workspace's conversations only, as stored ([`crate::requests_browser_home`]); closing or
+//!   duplicating another's page, or sharing a tab with another's conversation, is answered as
+//!   for one that does not exist, the engine never asked. Unsharing is not limited: the person
+//!   takes their tab back from whoever holds it, and the list names every holder.
 //! - **An agent** lists its own page and the tabs shared with it, asks the person for access
 //!   ([`BROWSER_REQUEST_ACCESS`], on a card of the `confirm.ask` flow) and releases it.
 //! - **An ordinary request naming a `tab`** ([`route`]): a view acts on that person's tab; an
@@ -13,18 +18,23 @@ use crate::callers::Caller;
 use crate::requests::Answer;
 use crate::requests_browser::{BrowserAccess, code};
 use crate::requests_browser_access::request_access;
+use crate::requests_browser_home::{is_home, listed_here};
 use crate::rpc_codes::{INVALID_PARAMS, REFUSED};
 use papote_core::ids::ConversationId;
 use papote_core::plugin::browser::{
     AccessLevel, AccessRefusal, BrowserAnswer, BrowserRequest, PageAccess, PageOwner, Released,
-    TabId, TabInfo, TabList, TabRef, site_of,
+    TabId, TabInfo, TabList, TabRef, nothing_to_duplicate, site_of,
 };
+use std::collections::HashSet;
 
 /// A tab an agent acts on that is the person's: shared with it.
 #[derive(Debug, Clone)]
 pub(crate) struct Shared {
     pub conversation: ConversationId,
     pub tab: TabId,
+    /// The site the share covers, which the tab was checked to be on for this call: what the
+    /// tab logged is answered for it alone.
+    pub site: String,
 }
 
 /// Where an ordinary request goes.
@@ -164,6 +174,7 @@ pub(crate) async fn route(
                 shared: Some(Shared {
                     conversation: conversation.clone(),
                     tab: id,
+                    site,
                 }),
             })
         }
@@ -202,8 +213,14 @@ pub(crate) async fn revocable<T>(
     }
 }
 
-/// The tab list with who each tab is shared with, as `caller` may see it.
-fn decorate(access: &BrowserAccess, caller: &Caller, mut list: TabList) -> TabList {
+/// The tab list with who each tab is shared with, as `caller` may see it; `mine` are the agent
+/// pages of the workspace's conversations, the only ones the person's view keeps.
+fn decorate(
+    access: &BrowserAccess,
+    caller: &Caller,
+    mine: &HashSet<ConversationId>,
+    mut list: TabList,
+) -> TabList {
     let tabs = &access.link.origins.tabs;
     let held = |info: &TabInfo, conversation: &ConversationId| -> Option<AccessLevel> {
         let TabRef::Person(id) = TabRef::parse(&info.id).ok()? else {
@@ -233,6 +250,11 @@ fn decorate(access: &BrowserAccess, caller: &Caller, mut list: TabList) -> TabLi
             list.active = None;
         }
         _ => {
+            // The engine lists every workspace's agent pages: the view keeps its own.
+            list.tabs.retain(|info| match &info.page {
+                PageOwner::Conversation(id) => mine.contains(id),
+                PageOwner::Person | PageOwner::Tab(_) => true,
+            });
             for info in &mut list.tabs {
                 if let Ok(TabRef::Person(id)) = TabRef::parse(&info.id) {
                     let site = site_of(&info.url).unwrap_or_default();
@@ -248,8 +270,66 @@ fn decorate(access: &BrowserAccess, caller: &Caller, mut list: TabList) -> TabLi
     list
 }
 
+/// The conversations of `list`'s agent pages that are the workspace's, for the person's view
+/// (an agent's list keeps its own page by its caller alone). A page whose conversation the store
+/// could not place is left out, the rest kept ([`listed_here`]).
+async fn own_pages(
+    access: &BrowserAccess,
+    method: &str,
+    caller: &Caller,
+    list: &TabList,
+) -> HashSet<ConversationId> {
+    let mut mine = HashSet::new();
+    if matches!(caller, Caller::Tool(..)) {
+        return mine;
+    }
+    for info in &list.tabs {
+        if let PageOwner::Conversation(id) = &info.page
+            && listed_here(access, method, id).await
+        {
+            mine.insert(id.clone());
+        }
+    }
+    mine
+}
+
+/// The agent page `text` names when it is another workspace's (or nobody's): a view's request
+/// on it is answered as on a page that does not exist, without reaching the engine.
+async fn foreign_page(
+    access: &BrowserAccess,
+    method: &str,
+    text: &str,
+) -> Result<Option<TabRef>, (i64, String)> {
+    Ok(match TabRef::parse(text) {
+        Ok(TabRef::Agent(id)) if !is_home(access, method, &id).await? => Some(TabRef::Agent(id)),
+        _ => None,
+    })
+}
+
+/// `answer`, a tab list decorated as `caller` may see it.
+async fn listed(
+    access: &BrowserAccess,
+    method: &str,
+    caller: &Caller,
+    answer: BrowserAnswer,
+) -> Answer {
+    match answer {
+        BrowserAnswer::Tabs(list) => {
+            let mine = own_pages(access, method, caller, &list).await;
+            to_value(BrowserAnswer::Tabs(decorate(access, caller, &mine, list)))
+        }
+        other => to_value(other),
+    }
+}
+
 fn to_value(answer: BrowserAnswer) -> Answer {
     serde_json::to_value(answer).map_err(|e| (REFUSED, e.to_string()))
+}
+
+/// A conversation a view may not share a tab with: one that does not exist, or of another
+/// workspace, answered alike.
+fn no_conversation(method: &str, conversation: &ConversationId) -> (i64, String) {
+    refused(method, format!("conversation {conversation} is not found"))
 }
 
 /// Answers a request of the tab family.
@@ -262,16 +342,20 @@ pub(crate) async fn family(
 ) -> Answer {
     let tabs = &access.link.origins.tabs;
     let source = &access.link.source;
+    // A new tab or a copy may start the engine: with this workspace's `browser` setting.
     let engine = |request: BrowserRequest| async move {
+        let program = (access.program)();
         source
-            .call(PageOwner::Person, PageAccess::Unrestricted, request)
+            .call_for(
+                program,
+                PageOwner::Person,
+                PageAccess::Unrestricted,
+                request,
+            )
             .await
             .map_err(code)
     };
-    let list = |answer: BrowserAnswer| match answer {
-        BrowserAnswer::Tabs(list) => to_value(BrowserAnswer::Tabs(decorate(access, caller, list))),
-        other => to_value(other),
-    };
+    let list = |answer: BrowserAnswer| listed(access, method, caller, answer);
     let person_only = || match caller {
         Caller::Person => Ok(()),
         _ => Err(refused(method, "only the person's view manages tabs")),
@@ -281,25 +365,43 @@ pub(crate) async fn family(
         _ => Err(refused(method, "only an agent asks for access to a tab")),
     };
     match request {
-        BrowserRequest::Tabs => list(engine(BrowserRequest::Tabs).await?),
-        BrowserRequest::TabNew(_) | BrowserRequest::TabDuplicate(_) => {
+        BrowserRequest::Tabs => list(engine(BrowserRequest::Tabs).await?).await,
+        BrowserRequest::TabNew(_) => {
             person_only()?;
             to_value(engine(request).await?)
         }
+        BrowserRequest::TabDuplicate(ref params) => {
+            person_only()?;
+            // Another workspace's page has, for this view, no address: as one closed.
+            if let Some(foreign) = foreign_page(access, method, &params.tab).await? {
+                return Err(code(nothing_to_duplicate(&foreign)));
+            }
+            to_value(engine(request).await?)
+        }
+        // The engine activates no agent's page, whoever's: it answers them all alike.
         BrowserRequest::TabActivate(_) => {
             person_only()?;
-            list(engine(request).await?)
+            list(engine(request).await?).await
         }
         BrowserRequest::TabClose(ref params) => {
             person_only()?;
+            // Another workspace's page stays open: closed already, as far as this view knows.
+            if foreign_page(access, method, &params.tab).await?.is_some() {
+                return list(engine(BrowserRequest::Tabs).await?).await;
+            }
             if let Ok(TabRef::Person(id)) = TabRef::parse(&params.tab) {
                 tabs.forget_tab(id);
             }
-            list(engine(request).await?)
+            list(engine(request).await?).await
         }
         BrowserRequest::Share(params) => {
             person_only()?;
             let id = person_tab(method, &params.tab)?;
+            // Lent only to a conversation of this workspace: another's is one that does not
+            // exist. (Taking a share away is not limited: see `Unshare`.)
+            if !is_home(access, method, &params.conversation).await? {
+                return Err(no_conversation(method, &params.conversation));
+            }
             let site = shareable_site(access, method, id).await?;
             tabs.share(
                 id,
@@ -309,13 +411,15 @@ pub(crate) async fn family(
                 params.duration,
             )
             .map_err(|why| refused(method, why))?;
-            list(engine(BrowserRequest::Tabs).await?)
+            list(engine(BrowserRequest::Tabs).await?).await
         }
+        // Any share of the person's tab, whoever's conversation holds it: the person always
+        // takes their tab back.
         BrowserRequest::Unshare(params) => {
             person_only()?;
             let id = person_tab(method, &params.tab)?;
             tabs.unshare(id, params.conversation.as_ref());
-            list(engine(BrowserRequest::Tabs).await?)
+            list(engine(BrowserRequest::Tabs).await?).await
         }
         BrowserRequest::Release(params) => {
             let conversation = agent()?;

@@ -13,6 +13,7 @@ const CODE_STEPS: &[(usize, CodeStep)] = &[
     (30, crate::levels_migration::per_workspace),
     (34, crate::presets_migration::current_presets),
     (35, crate::presets_migration::current_presets),
+    (40, crate::locked_rows_migration::locked_rows_of_their_own),
 ];
 
 /// The data version this build writes: the number of [`MIGRATIONS`].

@@ -277,7 +277,7 @@ class LentBody implements Body {
     this.panel = panel;
     this.context = JSON.stringify(this.contextOf(panel));
     // The panel's title is an h3: 2 more puts the lent view's level 2 (its headings, the titles of
-    // its `ui-empty` and `ui-error-state`) at h4, under it.
+    // its `ui-empty`) at h4, under it.
     this.node = el("ui-slot", { slot: "dashboard.panel", contribution: `${panel.plugin}.${panel.panel}`, context: this.contextOf(panel), fallback: host.w.t("slotFallback"), headingOffset: 2 }, [], {
       config: (p) => void this.save(p.request, p.config),
     });

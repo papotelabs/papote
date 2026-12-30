@@ -8,6 +8,7 @@ import type { DashboardData, PanelData } from "../shared/types.ts";
 import { SLOW_MS } from "@papote/plugin/view";
 import { FakeBackend } from "./fakeBackend.ts";
 import { FakeShell, type Handler, type Node } from "./fakeShell.ts";
+import "./loadDashboard.ts";
 
 let shell: FakeShell;
 let backend: FakeBackend;
@@ -225,7 +226,7 @@ describe("a change that was not saved", () => {
     await press(slot, "config", { request: "r1", config: { tab: "main" } });
     expect(shell.sent("command").at(-1)).toMatchObject({ node: slot.id, name: "config-result", args: { request: "r1", error: "disk full" } });
     await press(slot, "config", { request: "r2", config: { big: "y".repeat(20_000) } });
-    expect(shell.sent("command").at(-1)).toMatchObject({ args: { request: "r2", error: expect.stringContaining("16 kB at most") } });
+    expect(shell.sent("command").at(-1)).toMatchObject({ args: { request: "r2", error: expect.stringContaining("16 KB at most") } });
     expect(shell.toasts()).toHaveLength(1);
   });
 });

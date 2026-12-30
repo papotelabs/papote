@@ -52,13 +52,26 @@ export interface BackgroundHandle {
 /** Updates of one activity are sent at least this far apart. */
 export const UPDATE_GAP_MS = 250;
 
-/** `call()`'s promise; a call that throws, or answers no promise, is a rejection or its value. */
-function attempt<T>(call: () => Promise<T>): Promise<T> {
+/** What `call()` answered, or what it threw before answering. */
+type Answer<R> = { threw: false; value: R } | { threw: true; error: unknown };
+
+/** Runs `call` now. Only a throw before it answers is caught: a promise it answers is passed on as it is. */
+function callNow<R>(call: () => R): Answer<R> {
   try {
-    return Promise.resolve(call());
+    return { threw: false, value: call() };
   } catch (error) {
-    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
+    return { threw: true, error };
   }
+}
+
+/**
+ * `call()`'s promise, the call made at once: its rejection is the caller's to handle, as is a throw
+ * before it answers, turned into a rejection; a call that answers no promise resolves to its value.
+ */
+function attempt<T>(call: () => Promise<T>): Promise<T> {
+  const answer = callNow(call);
+  if (answer.threw) return Promise.reject(answer.error instanceof Error ? answer.error : new Error(String(answer.error)));
+  return Promise.resolve(answer.value);
 }
 
 interface Host {

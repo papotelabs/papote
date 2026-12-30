@@ -76,7 +76,6 @@ describe("the Changes pane when a read fails", () => {
     await startPane(handlers);
     expect(shell.toasts()).toEqual([expect.objectContaining({ id: "git-pane-changes", tone: "danger", text: WHY, action: { label: "Retry" } })]);
     expect(shell.one("ui-empty").props.title).toBe("Repository not loaded");
-    expect(shell.all("ui-error-state")).toEqual([]);
     expect(shell.text()).not.toContain("timed out");
     expect(reds()).toEqual([]);
     broken.on = false;
@@ -146,7 +145,6 @@ describe("the Git tab when a read fails", () => {
     await startTab(handlers);
     expect(shell.toasts()).toEqual([expect.objectContaining({ id: "git-tab-changes", tone: "danger", text: WHY, action: { label: "Retry" } })]);
     expect(shell.one("ui-empty").props.title).toBe("Repository not loaded");
-    expect(shell.all("ui-error-state")).toEqual([]);
     expect(shell.text()).not.toContain("timed out");
     broken.on = false;
     await act(shell.byText("ui-button", "Retry"), "press");

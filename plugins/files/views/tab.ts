@@ -231,7 +231,7 @@ async function follow(context: Record<string, unknown>): Promise<void> {
   const keep = shown === null && hasHint(a) ? pane.current() : null;
   if (hasHint(a)) navigate({ ...(keep !== null || sent !== null ? placeOf(keep ?? sent) : { query: {} }), replace: true });
   if (a.search !== undefined) {
-    showSide("search");
+    sides.show("search", true);
     void searchSide.search(a.search);
   }
   if (a.command !== undefined) act({ action: a.command });
@@ -267,7 +267,7 @@ function act(a: Action): void {
       quickOpen.open();
       return;
     case "search-files":
-      showSide("search");
+      sides.show("search", true);
       return;
     case "go-to-symbol":
       quickOpen.open(SYMBOL_PREFIX);
@@ -410,16 +410,30 @@ onEnvironmentChange((env, changed) => {
   if (changed.includes("worktree")) void roots.show(env.worktree);
 });
 
+/**
+ * The newest address the view was given: the init's, then each `onContext`'s. The start awaits a
+ * while, and an address that comes meanwhile is the one its last `follow` shows, not the init's.
+ */
+let latest: Record<string, unknown> = {};
+
 // The promise goes back to the SDK, so a throw in `follow` fails the view instead of escaping it.
-onContext((context) => follow(context));
+onContext((context) => {
+  latest = context;
+  return follow(context);
+});
 
 onInit(async (context, init) => {
+  latest = context;
   s = strings(init.locale);
   setWorktree(typeof init.worktree === "string" ? init.worktree : null);
   const page = el("ui-stack", { gap: 2, keys: PAGE_KEYS }, [split, pathDialog.node, saveDialog.node, quickOpen.node], { key: ({ name }) => pageKey(name) });
   send(insert(ROOT_ID, 0, page), ...layout(init.size));
   relabel();
+  // The remembered Wrap lines choice, read once the header it redraws is in the shell and beside the
+  // options, so the first editor is made with both. It never rejects: a failed read leaves wrapping off.
+  const wrap = pane.extensions.restoreWrap();
   await loadOptions();
+  await wrap;
   await pane.show(null);
   const first = worktree();
   await explorer.options.restore();
@@ -428,6 +442,7 @@ onInit(async (context, init) => {
   if (worktree() !== first || roots.giving !== null) return;
   // The tabs of before the reload come back (openFiles.ts); the address still says which file is shown.
   const last = await open.restore();
-  await follow(context);
+  // `pane.show(null)` above may have cleared a file an address of meanwhile opened: show the newest.
+  await follow(latest);
   if (last !== null && pane.current() === null && open.tabs.has(last)) await showTab(last, true);
 });

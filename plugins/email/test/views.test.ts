@@ -5,6 +5,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { overviewOf, statusLook } from "../views/model.ts";
 import { FakeShell, type Handler } from "./fakeShell.ts";
+import "./loadEmail.ts";
 
 const OVERVIEW = {
   accounts: [
@@ -30,7 +31,7 @@ const rows = (): string[] => shell.one("ui-table", { label: "Mailboxes" }).child
 const hrefs = (): string[] => shell.all("ui-link").map((l) => String(l.props.href));
 const toasts = () => shell.sent("toast") as unknown as { id: string; text: string; tone?: string; action?: { label: string } }[];
 /** A failure drawn in the layout, which the tab never does. */
-const reds = () => [...shell.all("ui-error-state"), ...shell.all("ui-text", { tone: "danger" }), ...shell.all("ui-callout", { tone: "danger" })];
+const reds = () => [...shell.all("ui-text", { tone: "danger" }), ...shell.all("ui-callout", { tone: "danger" })];
 const press = async (key: string) => {
   shell.event(shell.one("ui-page-toolbar"), "press", { key });
   await shell.settle();
@@ -104,7 +105,7 @@ describe("the Email tab", () => {
   it("tells a failed first read in a toast with Retry, and shows the mailboxes as not loaded", async () => {
     let fail = true;
     await start({ overview: () => { if (fail) throw new Error("Papote is stopping"); return OVERVIEW; } });
-    expect(toasts()).toEqual([{ t: "toast", id: "email-mailboxes", text: "Could not read the mailboxes: Papote is stopping", tone: "danger", action: { label: "Retry" } }]);
+    expect(toasts()).toEqual([{ t: "toast", id: "email-mailboxes", text: "Could not read the mailboxes: Papote is stopping", tone: "danger", action: { label: "Retry" }, cause: "Papote is stopping" }]);
     expect(shell.one("ui-empty").props.title).toBe("Mailboxes not loaded");
     expect(reds()).toEqual([]);
     fail = false;

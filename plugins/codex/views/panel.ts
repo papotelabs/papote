@@ -12,11 +12,11 @@
 // setting. Each column is a `Region`, drawn again alone when its answer comes. Bundled into
 // dist/views/panel.js.
 
-import { serviceLook, servicesPanelPage, servicesPart, startPanel, swapPage, type ServicesPanelPage } from "@papote/plugin/provider";
+import { panelHeading, serviceLook, servicesPanelPage, servicesPart, sourcePart, startPanel, swapPage, type ServicesPanelPage } from "@papote/plugin/provider";
 import { el, send, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import type { CodexCli, StatusRead } from "../shared/types.ts";
-import { STATUS_PAGE, cliAbsent, failure, loading, naming, overall, reader, sentence, signInHelp, small, type Source } from "./draw.ts";
-import { cliState } from "./model.ts";
+import { STATUS_PAGE, cliAbsent, cliPlace, loading, naming, overall, reader, sentence, signInHelp, small, type Source } from "./draw.ts";
+import { cliState, isAbsence } from "./model.ts";
 import { strings, type Strings } from "./strings.ts";
 
 let s: Strings = strings("en");
@@ -33,23 +33,26 @@ const services = (): ElementNode => servicesPart(status, naming(s, "readingStatu
 function cliLines(c: CodexCli): ElementNode[] {
   const state = cliState(c);
   // Not set up, as the tab says it, in short.
-  if (state === "missing" || state === "notGranted") return cliAbsent(state, s, true);
+  if (isAbsence(state)) return cliAbsent(state, s, true);
   if (state === "problem") return [el("ui-text", { tone: "warning", size: "small" }, [sentence(s.t("problem", { problem: c.problem ?? "" }))])];
   if (state === "signedOut") return [el("ui-text", { tone: "danger" }, [s.t("signedOut")]), signInHelp(s)];
   const line = s.t("cliLine", { version: c.version ?? "" }).trim();
   return [el("ui-status", { state: "succeeded" }, [line])];
 }
 
-function codex(): ElementNode {
-  if (cli.state === "loading") return loading(s);
-  if (cli.state === "failed") return failure(sentence(s.t("cliFailed", { reason: cli.reason })));
+function cliPart(c: CodexCli): ElementNode {
   const parts: ElementNode[] = [];
   // The default level: the Dashboard's slot shifts it by 2, an `h4` under the panel's `h3` title.
-  if (!narrow()) parts.push(el("ui-heading", {}, [s.t("cliHeading")]));
-  parts.push(...cliLines(cli.value));
+  if (!narrow()) parts.push(panelHeading(s.t("cliHeading")));
+  parts.push(...cliLines(c));
   if (!narrow()) parts.push(small(s.t("limitsShort")));
   return el("ui-stack", { gap: 2 }, parts);
 }
+
+/** The CLI's column; a failed read is the toast and the muted "not loaded" with Retry, as in the tab. */
+const codex = (): ElementNode => sourcePart(cli, cliPlace(s), {
+  loading: () => loading(s), ok: cliPart, failed: (reason) => sentence(s.t("cliFailed", { reason })),
+});
 
 const build = (): ServicesPanelPage => servicesPanelPage(narrow());
 

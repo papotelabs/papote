@@ -7,7 +7,8 @@
 // conversations that need the person and those working), the bell (Bell.tsx) and the
 // Settings gear at the right end. Power plugins' views placed at `header.start` and `header.end`
 // (InjectPlace) come first and last. In a window under 44rem wide the bar has a second row for
-// Back and Forward, the workspace items and the header items (topbarLook.ts's BAR).
+// Back and Forward, a dev build's pill, the workspace items and the header items (topbarLook.ts's BAR). The nodes are
+// in the page in the order each width draws them (barLayout.ts), so Tab follows what is seen.
 
 import type { Workspace } from "@bindings/Workspace";
 import { For, Show, createMemo, createSignal } from "solid-js";
@@ -36,11 +37,13 @@ import { NewWorkspaceDialog } from "../workspace/NewWorkspaceDialog";
 import { pathEnds } from "../../state/workspaceMenu";
 import { wt } from "../../state/workspaceStrings";
 import { Agents } from "./Agents";
+import { createBarLayout } from "./barLayout";
 import { Bell } from "./Bell";
 import { DevPill } from "./DevPill";
 import { HeaderTabs } from "./HeaderTabs";
 import { HistoryNav } from "./HistoryNav";
 import { SignOutButton } from "./SignOutButton";
+import { toastsBelow } from "./toastAnchor";
 import { BAR, BAR_BREAK, HEADER_ITEMS, SWITCHER_BOX, TB_ICON, TOUCH, WORKSPACE_ITEMS } from "./topbarLook";
 import { POP_ITEM, POP_ITEM_TEXT, POP_SEP } from "../dock/look";
 import { NMAIN, NMETA } from "../look";
@@ -72,7 +75,9 @@ const GEAR = cx(
 /** The gear's dot while an update of Papote can be downloaded or installed. */
 const UPDATE_DOT = "absolute inset-bs-[4px] end-[4px] block-[8px] inline-[8px] rounded-[50%] border-2 border-surface bg-accent";
 /** The switcher's button: the compact button, less tall, its name at the tabs' size. */
-const SWITCH_BUTTON = "min-inline-0 py-[0.125rem]! text-sm! font-semibold";
+const SWITCH_BUTTON = "min-inline-0 py-[0.125rem]! text-sm! font-semibold max-[44rem]:gap-1! max-[44rem]:px-[0.4rem]!";
+/** Its name, cut with an ellipsis; under 44rem it keeps about four characters, the bar's tools on row 1 leaving that much. */
+const SWITCH_NAME = "min-inline-0 truncate max-[44rem]:min-inline-[4ch]";
 /** The ▾ beside it, which alone opens the workspace list. */
 const SWITCH_ARROW = "py-[0.125rem]! px-[0.35rem]! text-sm!";
 /** The switcher's popover, under the chip; at compact width the bar's width. */
@@ -119,18 +124,14 @@ export function Topbar(props: { workspace: Workspace | null; settings: boolean }
     const label = gearLabel();
     return label ? `${base} · ${label}` : base;
   };
-  return (
-    <header class={BAR} data-topbar="">
-      <InjectPlace place="header.start" />
-      <a class={LOGO} href="/" onClick={(e) => { followLink(e, "/"); }}>
-        <Logo size={24} />
-        <span class="sr-only">Papote, Home</span>
-      </a>
-      <DevPill />
-      <HistoryNav />
-      <span class={BAR_BREAK} aria-hidden="true" data-part="bar-break" />
-      <WorkspaceSwitcher current={props.workspace} />
-      <Show when={props.workspace?.slug}>{(slug) => <WorkspaceItems slug={slug()} />}</Show>
+  // Made once and moved between the spots below as the width changes; the plugins' views (their
+  // items, InjectPlace) stay put, for a frame moved in the page loads again.
+  const history = <HistoryNav />;
+  // The dev build's pill: after the logo; under 44rem on the second row, after Back and Forward,
+  // so the first row's room goes to the workspace's name (about 40px: "Ho…" became "Home").
+  const dev = <DevPill />;
+  const tabs = (
+    <span class="contents" data-part="bar-tabs">
       <Show
         when={props.settings}
         fallback={
@@ -140,11 +141,17 @@ export function Topbar(props: { workspace: Workspace | null; settings: boolean }
         <span class={HERE}><GearIcon class={cx(SICO_STROKE, "inline-[1rem] block-[1rem]")} /> Settings</span>
         <span class={SPACER} />
       </Show>
-      <Show when={props.workspace?.slug}>{(slug) => <HeaderItems slug={slug()} />}</Show>
+    </span>
+  );
+  const layout = createBarLayout();
+  const narrow = () => layout() === "narrow";
+  const signOut = <span class="contents"><SignOutButton /></span>;
+  const tools = (
+    <span class="contents" data-part="bar-tools">
       <PaletteOpener />
       <Agents workspace={props.workspace?.slug ?? null} />
       <Bell workspace={props.workspace?.slug ?? null} />
-      <SignOutButton />
+      <span class="contents">{narrow() ? null : signOut}</span>
       <a
         class={GEAR}
         href={gearHref()}
@@ -157,7 +164,33 @@ export function Topbar(props: { workspace: Workspace | null; settings: boolean }
         <GearIcon />
         <Show when={update()}><span class={UPDATE_DOT} aria-hidden="true" data-part="update-dot" /></Show>
       </a>
+    </span>
+  );
+  // In the order they are seen, so in the order the keyboard reaches them: regular, one row (Back
+  // and Forward after the logo, the tabs between the workspace items and the header items);
+  // compact, the tabs last on a row of their own; narrow, the first row ending with Search…the gear,
+  // the second holding Back and Forward, the plugins' items, Sign out and `header.end`, then the tabs' row.
+  return (
+    <header class={BAR} data-topbar="" ref={toastsBelow}>
+      <InjectPlace place="header.start" />
+      <a class={LOGO} href="/" onClick={(e) => { followLink(e, "/"); }}>
+        <Logo size={24} />
+        <span class="sr-only">Papote, Home</span>
+      </a>
+      <span class="contents">{narrow() ? null : dev}</span>
+      <span class="contents">{narrow() ? null : history}</span>
+      <WorkspaceSwitcher current={props.workspace} />
+      <span class="contents">{narrow() ? tools : null}</span>
+      <span class={BAR_BREAK} aria-hidden="true" data-part="bar-break" />
+      <span class="contents">{narrow() ? history : null}</span>
+      <span class="contents">{narrow() ? dev : null}</span>
+      <Show when={props.workspace?.slug}>{(slug) => <WorkspaceItems slug={slug()} />}</Show>
+      <span class="contents">{layout() === "regular" ? tabs : null}</span>
+      <Show when={props.workspace?.slug}>{(slug) => <HeaderItems slug={slug()} />}</Show>
+      <span class="contents">{narrow() ? signOut : null}</span>
+      <span class="contents">{narrow() ? null : tools}</span>
       <InjectPlace place="header.end" />
+      <span class="contents">{layout() === "regular" ? null : tabs}</span>
     </header>
   );
 }
@@ -241,18 +274,20 @@ export function WorkspaceSwitcher(props: { current: Workspace | null }) {
           class={SWITCH_BUTTON}
           id="workspace-switcher"
           aria-controls={props.current ? undefined : "ws-pop"}
-          aria-label={props.current ? wt("switcher.openCurrent", { name: label() }) : wt("switcher.openHome")}
+          aria-describedby="workspace-switcher-hint"
           onPress={onName}
           {...menuTriggers<HTMLButtonElement>(openButtonMenu)}
         >
           <Show when={props.current} fallback={<HomeIcon />}>
             {(ws) => <WorkspaceAvatar slug={ws().slug} avatar={ws().avatar} size={20} />}
           </Show>
-          <span class="min-inline-0 truncate">{label()}</span>
+          <span class={SWITCH_NAME}>{label()}</span>
           <Show when={!props.current}>
             <span class="text-[0.85em] text-muted" aria-hidden="true">▾</span>
           </Show>
         </Button>
+        {/* Its name is the name it shows (axe's label-content-name-mismatch); what it does, a description. */}
+        <span hidden id="workspace-switcher-hint">{props.current ? wt("switcher.openCurrent") : wt("switcher.openHome")}</span>
         <Show when={props.current}>
           <Button
             ref={setArrow}
@@ -273,7 +308,8 @@ export function WorkspaceSwitcher(props: { current: Workspace | null }) {
           <Glyph name="house" /> <span class={POP_ITEM_TEXT}>{wt("switcher.home")}</span>
         </a>
         <span class={POP_SEP} />
-        <h4 class="mbe-2 text-xs text-muted">{wt("switcher.heading")}</h4>
+        {/* A label over the rows, not a heading: the popover sits outside the page's outline. */}
+        <p class="m-0 mbe-2 text-xs text-muted">{wt("switcher.heading")}</p>
         <Show when={workspaces.status !== "loading"} fallback={<output class="text-xs text-muted flex items-center gap-1"><Loader size={16} decorative /> {wt("switcher.loading")}</output>}>
           <Show when={workspaces.status === "ready"} fallback={<p class="text-xs text-bad-text">{workspaces.error}</p>}>
             <For each={workspaces.list} fallback={<p class="text-xs text-muted">{wt("switcher.none")}</p>}>

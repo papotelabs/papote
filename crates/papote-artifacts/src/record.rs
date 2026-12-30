@@ -12,7 +12,9 @@
 //!   published, so a listing needs no second fetch (wiki: Updates and distribution › The index
 //!   of a source): `name`, `description`, `category`, `publisher` (the name), `keywords`, `logo`
 //!   (the target name of the logo published beside it), and `security` (a patch or security
-//!   fix, which the "patch and security only" update policy takes).
+//!   fix, which the "patch and security only" update policy takes);
+//! - `reviewed` (with `publisher`, set by `add-plugin --publisher` and `--reviewed`): Papote's
+//!   team reviewed an outside plugin. Signed like every field here.
 //!
 //! The installer and its `.sig` carry the same record, so promoting or yanking a version moves
 //! both at once.
@@ -189,6 +191,10 @@ pub struct Card {
     /// Its manifest says experimental. Absent in older records, and read as `false` unless it is
     /// the boolean true.
     pub experimental: bool,
+    /// Papote's team reviewed this plugin (an outside one, built from the commit read). Signed
+    /// with the rest of the targets metadata. Absent in older records, and read as `false`
+    /// unless it is the boolean true. A client shows it only for the Papote catalogue.
+    pub reviewed: bool,
 }
 
 impl Card {
@@ -216,11 +222,12 @@ impl Card {
             icon: text("icon"),
             mark: text("mark"),
             experimental: custom.get("experimental") == Some(&Value::Bool(true)),
+            reviewed: custom.get("reviewed") == Some(&Value::Bool(true)),
         }
     }
 
     /// The fields to write, `None` for those to remove.
-    fn fields(&self) -> [(&'static str, Option<Value>); 9] {
+    fn fields(&self) -> [(&'static str, Option<Value>); 10] {
         let text = |value: &Option<String>| value.as_deref().map(Value::from);
         let keywords = (!self.keywords.is_empty()).then(|| Value::from(self.keywords.clone()));
         [
@@ -236,6 +243,7 @@ impl Card {
                 "experimental",
                 self.experimental.then_some(Value::Bool(true)),
             ),
+            ("reviewed", self.reviewed.then_some(Value::Bool(true))),
         ]
     }
 }
@@ -320,6 +328,10 @@ impl Record {
 }
 
 #[cfg(test)]
+#[path = "record_card_tests.rs"]
+mod card_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -338,73 +350,6 @@ mod tests {
         r.write(&mut custom);
         assert!(!custom.contains_key("papote"));
         assert_eq!(Record::read(&custom).unwrap(), Some(r));
-    }
-
-    #[test]
-    fn a_plugin_card_round_trips_and_is_read_leniently() {
-        let mut custom = HashMap::new();
-        let mut r = Record::new(Channel::Stable);
-        r.card = Card {
-            name: Some("Wiki".into()),
-            description: Some("Pages".into()),
-            category: None,
-            publisher: Some("Papote".into()),
-            keywords: vec!["docs".into(), "notes".into()],
-            logo: Some("plugins/wiki/1.0.0/logo.svg".into()),
-            icon: Some("book-open".into()),
-            mark: Some(r#"{"colouring":"fig","pieces":[]}"#.into()),
-            experimental: true,
-        };
-        r.security = true;
-        r.write(&mut custom);
-        assert_eq!(custom["icon"], "book-open");
-        assert!(
-            custom["mark"].is_string(),
-            "text: signed JSON has no floats"
-        );
-        assert_eq!(custom["keywords"], serde_json::json!(["docs", "notes"]));
-        assert_eq!(custom["security"], Value::Bool(true));
-        assert_eq!(custom["experimental"], Value::Bool(true));
-        assert!(!custom.contains_key("category"));
-        assert_eq!(Record::read(&custom).unwrap(), Some(r.clone()));
-
-        r.card = Card::default();
-        r.security = false;
-        r.write(&mut custom);
-        for key in [
-            "name",
-            "description",
-            "publisher",
-            "keywords",
-            "logo",
-            "icon",
-            "mark",
-            "security",
-            "experimental",
-        ] {
-            assert!(!custom.contains_key(key), "{key} stayed");
-        }
-
-        custom.insert("name".into(), Value::from(3));
-        custom.insert("keywords".into(), serde_json::json!(["ok", 2, null]));
-        custom.insert("security".into(), Value::from("true"));
-        let read = Record::read(&custom).unwrap().unwrap();
-        assert_eq!(read.card.name, None);
-        assert_eq!(read.card.keywords, vec!["ok".to_string()]);
-        assert!(!read.security, "a security flag that is not true is false");
-        custom.insert("experimental".into(), Value::from("true"));
-        assert!(!Record::read(&custom).unwrap().unwrap().card.experimental);
-    }
-
-    #[test]
-    fn a_record_without_icon_still_reads() {
-        let mut custom = HashMap::new();
-        custom.insert("channel".into(), Value::from("stable"));
-        custom.insert("name".into(), Value::from("Wiki"));
-        let read = Record::read(&custom).unwrap().unwrap();
-        assert_eq!(read.card.icon, None);
-        assert_eq!(read.card.mark, None);
-        assert_eq!(read.card.name.as_deref(), Some("Wiki"));
     }
 
     #[test]

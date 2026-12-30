@@ -119,6 +119,15 @@ impl OriginDesk {
             .insert(host.to_owned());
     }
 
+    /// Takes back what was lent to `conversation` once: **Allow once** lasts until the end of
+    /// the turn it was given in, no longer. The hosts lent go, and the tabs shared for the turn
+    /// ([`super::TabAccess::end_turn`]); what was allowed until restart stays. Called at the end
+    /// of a top-level turn only: a nested run shares its caller's conversation and turn.
+    pub fn end_turn(&self, conversation: &ConversationId) {
+        self.lock().lent.remove(conversation);
+        self.tabs.end_turn(conversation);
+    }
+
     /// Forgets what was lent to `conversation`: it was purged, and its id is never used again.
     /// Its access to the person's tabs ends too.
     pub fn forget(&self, conversation: &ConversationId) {
@@ -234,5 +243,15 @@ mod tests {
         assert!(desk.lent(&conv("V")).is_empty());
         assert_eq!(desk.lent(&conv("W")), vec!["a.org".to_owned()]);
         assert!(!desk.lock().lent.contains_key(&conv("V")), "nothing kept");
+    }
+
+    #[test]
+    fn hosts_lent_end_with_the_turn_of_their_conversation_alone() {
+        let desk = OriginDesk::default();
+        desk.lend(&conv("V"), "docs.stripe.com");
+        desk.lend(&conv("W"), "a.org");
+        desk.end_turn(&conv("V"));
+        assert!(desk.lent(&conv("V")).is_empty());
+        assert_eq!(desk.lent(&conv("W")), vec!["a.org".to_owned()]);
     }
 }

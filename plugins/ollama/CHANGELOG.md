@@ -6,11 +6,21 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.1.8] - 2026-12-30
+
 ### Changed
 
+- Rebuilt for Papote 0.2.1.
+
+## [0.1.7] - 2026-12-29
+
+### Changed
+
+- The Dashboard panel's two parts have headings of the same kind, **Server** and **Loaded now**; the models on disk are one line ("2 models · 2.14 GB on disk"), and none loaded reads "No model is loaded." A read that failed shows a quiet line with **Retry** in its place instead of a red block, and **Refresh** tells a failure that lasts again.
 - The Ollama tab is hidden until **Show the tab** is on in the plugin's settings (off by default: the Dashboard panel shows the essentials). The panel no longer links to the tab.
 - The tab says what every provider tab says, in the same words: one **Refresh** in the header, with one time beside it, "Updated 14:49", instead of "Read at". Each loading state names what is read ("Reading Ollama's models…"), and every failure ends with a full stop.
 - Ollama not running, or not installed, is drawn as not set up and no longer as a red "Not running": one sentence says how to start it (the Ollama app, or `ollama serve`) and where to get it, with a link to ollama.com/download. The Dashboard panel says the same in one line.
+- Rebuilt for Papote 0.2.0.
 
 ### Fixed
 

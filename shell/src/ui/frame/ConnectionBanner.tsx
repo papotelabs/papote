@@ -13,6 +13,7 @@ import { Button, Dialog } from "../lib";
 import { cx } from "../lib/native";
 import { RemoteBackend } from "../settings/RemoteBackend";
 import { connectionBanner } from "./connectionText";
+import { toastsBelow } from "./toastAnchor";
 
 const STRIP = "flex flex-none items-center gap-2 border-be px-4 py-[0.35rem] text-sm";
 /** Reconnecting: the pending colours. */
@@ -39,7 +40,7 @@ export function ConnectionBanner() {
     <Show when={banner()}>
       {(b) => (
         <>
-          <div class={b().bad ? BAD : WAITING} role={b().role} data-connection={b().kind}>
+          <div class={b().bad ? BAD : WAITING} role={b().role} data-connection={b().kind} ref={toastsBelow}>
             {b().text}
             <Show when={b().retry}>
               <Button data-action="retry-connection" disabled={now() < connection.retryAt()} onPress={() => { connection.retryNow(); }}>{cnt("key.retryNow")}</Button>

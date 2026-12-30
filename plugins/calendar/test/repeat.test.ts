@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CalendarEvent } from "../views/model.ts";
 import { FakeBackend } from "./backend.ts";
 import { FakeShell, type Node } from "./fakeShell.ts";
+import "./loadTab.ts";
 
 const standup = (date: string): CalendarEvent => ({
   id: "w", title: "Standup", date, first: "2026-12-05", start: "09:00", repeat: { every: "weekly" },

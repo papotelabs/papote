@@ -83,7 +83,7 @@ const glyphOf = (el) => {
     const s = getComputedStyle(el, pseudo);
     const content = s.content;
     if (!content || content.length < 3 || (content[0] !== '"' && content[0] !== "'")) continue;
-    const text = content.slice(1, -1).replace(/\\([0-9a-fA-F]{1,6}) ?/g, (_, hex) => String.fromCodePoint(parseInt(hex, 16)));
+    const text = content.slice(1, -1).replace(/\\([0-9a-fA-F]{1,6}) ?/g, (_, hex) => String.fromCodePoint(Number.parseInt(hex, 16)));
     if (PUA.test(text)) return { glyph: text, s };
   }
   return null;
@@ -102,10 +102,10 @@ const covers = (range, cp) => {
     const m = /^u\+([0-9a-f?]+)(?:-([0-9a-f]+))?$/i.exec(p);
     if (!m) return false;
     if (m[1].includes('?')) {
-      return cp >= parseInt(m[1].replace(/\?/g, '0'), 16) && cp <= parseInt(m[1].replace(/\?/g, 'f'), 16);
+      return cp >= Number.parseInt(m[1].replace(/\?/g, '0'), 16) && cp <= Number.parseInt(m[1].replace(/\?/g, 'f'), 16);
     }
-    const lo = parseInt(m[1], 16);
-    return cp >= lo && cp <= (m[2] ? parseInt(m[2], 16) : lo);
+    const lo = Number.parseInt(m[1], 16);
+    return cp >= lo && cp <= (m[2] ? Number.parseInt(m[2], 16) : lo);
   });
 };
 // The page's own text families: a loaded text face in an icon's font list is a fallback, not proof

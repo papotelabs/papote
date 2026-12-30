@@ -7,6 +7,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ConfigHost } from "@papote/plugin-common/testing";
 import { FakeShell, type Handler, type Node } from "./fakeShell.ts";
+import "./loadUrlcheck.ts";
 
 class PanelShell extends FakeShell {
   panel(config: Record<string, unknown>, columns: number, size: string): void {
@@ -157,25 +158,56 @@ describe("the URL check panel", () => {
     expect(shell.all("ui-status")).toEqual([]);
   });
 
-  it("is down with the core's words on a timeout or a failed load, and on an answer it cannot read", async () => {
-    let fail: unknown = refusal("timeout", "browser.check: http://localhost:5173/ did not answer within 10000 ms");
-    await open({ "url.check": () => { if (fail) throw fail; return { nope: true }; } }, { url: URL });
+  it("is down with one message in plain words, the address said once and the core's words behind Details", async () => {
+    let fail: unknown = refusal("failed", "browser.check: could not open http://127.0.0.1:59999/: net::ERR_CONNECTION_REFUSED");
+    await open({ "url.check": () => { if (fail) throw fail; return { nope: true }; } }, { url: "http://127.0.0.1:59999/" });
     expect(shell.one("ui-status").props.state).toBe("failed");
-    expect(shell.one("ui-callout").props.title).toBe("Did not answer in time");
-    expect(shell.text(shell.one("ui-callout"))).toContain("did not answer within 10000 ms");
-    // The core method's name never reaches the screen.
+    const callout = () => shell.one("ui-callout");
+    expect(callout().props).toMatchObject({ tone: "danger", details: "could not open http://127.0.0.1:59999/: net::ERR_CONNECTION_REFUSED", detailsLabel: "Details" });
+    expect(callout().props.title).toBeUndefined();
+    expect(shell.all("ui-disclosure")).toEqual([]);
+    expect(shell.textOf(callout())).toBe("The connection was refused. Check that the server is running.");
+    // The address is shown once, above; the core method's name and the code are only behind Details.
+    expect(shell.text().split("127.0.0.1:59999")).toHaveLength(2);
+    expect(shell.text()).not.toContain("ERR_");
     expect(shell.text()).not.toContain("browser.check");
-    fail = refusal("failed", "browser.check: could not open http://127.0.0.1:9/: net::ERR_UNSAFE_PORT");
+    fail = refusal("timeout", "browser.check: http://localhost:5173/ did not answer within 10000 ms");
     await act(button("Check now"));
-    expect(shell.one("ui-callout").props.title).toBe("The check failed");
-    expect(shell.textOf(shell.one("ui-callout")).endsWith("could not open http://127.0.0.1:9/: net::ERR_UNSAFE_PORT")).toBe(true);
-    expect(shell.text()).not.toContain("browser.check");
-    fail = new Error("net::ERR_CONNECTION_REFUSED");
+    expect(shell.textOf(callout())).toBe("It took too long to answer. It may be busy or down: it is checked again at the next interval.");
+    fail = refusal("failed", "browser.check: could not open http://127.0.0.1:59999/: the origin rules blocked https://login.example.com/start: not listed");
     await act(button("Check now"));
-    expect(shell.text(shell.one("ui-callout"))).toContain("ERR_CONNECTION_REFUSED");
+    expect(shell.textOf(callout())).toContain("The page leads to login.example.com, a host the check may not reach.");
+    expect(shell.byText("ui-link", "Open the Browser plugin's settings").props.href).toBe("papote:settings/plugins/plugin/browser");
+    expect(callout().props.details).toContain("the origin rules blocked https://login.example.com/start");
+    fail = new Error("the browser has stopped");
+    await act(button("Check now"));
+    expect(callout().props).toMatchObject({ details: "the browser has stopped" });
+    expect(shell.textOf(callout())).toBe("The check could not finish.");
     fail = null;
     await act(button("Check now"));
-    expect(shell.text(shell.one("ui-callout"))).toContain("The check's answer could not be read.");
+    expect(shell.textOf(callout())).toBe("The check's answer could not be read.");
+    expect(callout().props.details).toBeUndefined();
+  });
+
+  it("in one column gives the message the callout's full width, the core's words in a fold under it that stays open", async () => {
+    let fail: unknown = refusal("failed", "browser.check: could not open http://127.0.0.1:59999/: net::ERR_CONNECTION_REFUSED");
+    await open({ "url.check": () => { if (fail) throw fail; return { nope: true }; } }, { url: "http://127.0.0.1:59999/" }, { columns: 1 });
+    const callout = shell.one("ui-callout");
+    expect(callout.props.details).toBeUndefined();
+    expect(shell.textOf(callout)).toBe("The connection was refused. Check that the server is running.");
+    const fold = () => shell.one("ui-disclosure");
+    expect(fold().props).toEqual({ label: "Details", open: false });
+    expect(shell.textOf(fold())).toBe("could not open http://127.0.0.1:59999/: net::ERR_CONNECTION_REFUSED");
+    expect(shell.find("ui-code", () => true)).toBeTruthy();
+    await act(fold(), "toggle", { open: true });
+    fail = refusal("timeout", "browser.check: http://localhost:5173/ did not answer within 10000 ms");
+    await act(button("Check now"));
+    expect(fold().props.open).toBe(true);
+    expect(shell.textOf(fold())).toContain("did not answer within 10000 ms");
+    // No words from the core: nothing to fold.
+    fail = null;
+    await act(button("Check now"));
+    expect(shell.all("ui-disclosure")).toEqual([]);
   });
 
   it("tries again quietly, soon, when another check of the plugin runs", async () => {

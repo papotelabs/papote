@@ -6,6 +6,23 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Changed
+
+- The Review screen in the tab is the file alone: its header (its letter and path, **Viewed**, Unified | Split, a **Show the list of files** button, and ⋯ with Hide whitespace, Open in editor and Refresh); a line with ‹ File 9 of 14 ›, the file's +/−, the two sides and "Change 2 of 2" with ↑ ↓ (a diff opens on its first change; the line says nothing of the changes until the diff has counted them); the diff filling the height, with no box; and a bar at the bottom, which stays there while a diff is read and in place of one (a binary file, a submodule, a diff too large, no change, a failure), with "8 files left to view" ("5 left in this filter" when the pane's filter leaves out files not viewed), **Skip** (`n`) while there is a file to skip to, and **Viewed, next: …** (`v`), which marks the file and shows the next one not viewed ("Viewed, the last file" on the last, then the end message). A mark is only ever of what was on screen: while the file's diff is read, **Viewed**, its switch and `v` do nothing (a binary file, a submodule, a diff too large or a folded file can be marked once that is shown), and a mark refused because the file changed since it was shown reads the review again, the file staying not viewed. With no file shown (the end message, a path the review lacks) the header has no Unified | Split, and a path the review lacks offers **Open the first file not viewed**. The list of files moves to the Review pane: once a review is open it shows **Review something else** (the compare picker, with **Back to the review**), the source's title and `base ← compare`, Refresh, Include uncommitted changes for a conversation's pair, "6 of 14 files viewed" with its bar, the total +/− and the files edited since viewed, then the filter, the chips, the list's options and the tree. A read of the same review that fails keeps the list read before, its scroll and its folders, saying "Not refreshed: this list is from the last read." with **Retry**. A row gives its name the room: the status letter stands at its end, its tooltip naming the status, the whole path and a renamed file's old one, which the row's menu also starts with and a row reached by the keyboard announces; the +/− are shown in a wider pane only; a viewed file keeps its text's contrast and has a green dot named "Viewed" for screen readers. Both follow the same marks, and the screen walks the files in the pane's filter and order while a pane answers (closed, the screen walks all the files). v, n, j (next file), k (previous file) and / (the filter) work over the whole review, never while typing; the command palette lists them. A file opened in the pane moves its own window's address, which that window's screen follows, also while the review is being read; the pane's list and its Refresh go through the backend (`review.share`, relayed as `review.shared`) tagged with the review they are about, so a window on another review is not moved by them, and each mark kept is told to every view (`review.marked`). The diff's layout and Hide whitespace are kept apart from the list's options (`review.diff`).
+- At compact width (a phone, or a narrow window beside the conversations) the Review pane, with the list of files, stands above the file, and the screen's **Show the list of files** button opens it again once it was closed. Before, the list and the file shared the tab in a stacked splitter, each a small box.
+
+### Fixed
+
+- The Review pane in a folder Git cannot read here (a linked worktree of a repository outside the workspace, not a repository…) says what it is in the pickers' place, as the tab does, instead of "Reading the branches…" for ever; branches that could not be read say "Branches not loaded" with Retry. A read the pane makes on its own (at start, back in front) that fails is said in its place, and in a toast only when the person asked for it (Refresh, Retry, a pick): opening the pane no longer toasts "Could not list the pull requests".
+
+## [0.6.5] - 2026-12-30
+
+### Changed
+
+- Rebuilt for Papote 0.2.1.
+
+## [0.6.4] - 2026-12-29
+
 ### Added
 
 - The pull request an agent opens is attached to its conversation (the core's `conversation.meta.set`): the conversation list shows `#123` as a pill coloured by its state, with **Show changes** in its menu. `git.create_pull_request` attaches it once GitHub has the pull request, or one open already for that head and base: key `pr:<owner>/<repo>#<number>`, state `open` or `draft`, its address and title, and its head and base. End → pull request attaches the same pill to the conversation being ended (the host tells the plugin which conversation it is ending: the plugin never names it), and warns in the end's toast when the core refuses it. An item still `open` or `draft` moves to `merged` or `closed` (and follows a draft marked ready) at the Dashboard's Pull requests panel's read, and when the conversation list may have been opened: the plugin's first call after it starts, then any call a minute or more after the last refresh (the core tells a backend nothing when the list opens, and there is no timer). One GraphQL request a repository (at most 5 repositories, 50 pull requests each); a failed read, a timeout or a pull request GitHub does not return keeps the state. The new `shell.command` `show-pr-changes` (handler `pull.show_changes`) opens the Review screen on the pull request's head branch against its base, as `git.show_changes` with `show: branch` does; it needs the branches in this checkout. If the core refuses the item, the tool's answer says so under `conversationItem` and the pull request stays open.
@@ -17,7 +34,7 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 - `git.show_changes` with `show: commit` shows the repository's first commit against nothing, instead of refusing it for having no parent.
 - **Push** in the Changes pane is off in a repository with no remote, with "This repository has no remote to push to." beside it; `changes` answers `hasRemote`.
-- Plainer words: a branch with no upstream is "not published" in the branch selector and the Branch panel, and Push's note says "main is not on origin yet. Publish the branch to push it there."; the overview no longer says "Discard comes later."; the Review says "viewed" everywhere the person reads it, as "1 of 3 viewed" in the pane and on the screen, and "edited since viewed" for a file changed since.
+- Plainer words: a branch with no upstream is "not published" in the branch selector and "Not published" in the Branch panel, and Push's note says "main is not on origin yet. Publish the branch to push it there."; the overview no longer says "Discard comes later."; the Review says "viewed" everywhere the person reads it, as "1 of 3 viewed" in the pane and on the screen, and "edited since viewed" for a file changed since.
 - Git's own views show an untracked file as `U` and a conflict as `!`, as Files marks them; the answers and the agent's tools keep git's letters (`?`, `UU`).
 - The branch chip of a folder Git cannot read says what it is: "No repository", "Linked worktree", else "Repository not read".
 - The branch chip keeps one width, 12 rem (from 6 to 9.5 at phone width), whatever it says: "Branch…" while it reads, then the branch, no longer pushes the tabs beside it. A longer name is cut; its tooltip starts with the whole name, for a folder Git cannot read too.
@@ -31,15 +48,27 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 - The manifest names the Papote it needs (`"papote": ">=0.2.0-beta.1"`): an older Papote, which knows neither the `conversation/item` menu place nor a route's `pane`, refuses to install or load this version instead of failing on them.
 - A full commit hash is shown by its first 7 characters in the Review's pair line, its pickers and the diff's head label.
 - The blame marks in the Files editor's gutter say what they are: a commit's tooltip and its card's title start with "Last change: ", before the commit's hash and summary.
+- Rebuilt for Papote 0.2.0.
 
 ### Fixed
 
+- A shallow clone (`git clone --depth`) no longer passes its oldest commit off as the repository's first, with every file added. The History marks it (`shallow`, with the parents its object names) and says under the list that the history stops there, that `git fetch --unshallow` in a terminal fetches what the remote holds, and that a remote cut too needs a complete one instead; opening it shows its header and message and says its changes cannot be shown because its parent was not fetched (`review.open` answers `shallow`, an older address with the empty tree too). `git.show_changes` refuses it with that way out, and `git.show` answers no files and no patch, with a note. A true first commit inside a shallow clone still opens against nothing.
+- A linked worktree of a bare repository, or of one made with `--separate-git-dir`, and the main checkout of the latter, are said with a state of their own (`git-dir-elsewhere`): the repository keeps its data in a folder that is no working folder, and the way is a regular clone; before, the advice was to set the workspace's folder to that data folder, which Git refuses.
+- History: a commit clicked again after coming back from its Review screen opens at once, not once the repository is read again.
+- A file opened from a link or the Changes pane shows its header over a spinner until the status is read again, instead of "… has no change now" for a moment.
+- At compact width, a Review address that names a file opens on that file, **All files** going back to the list; the screen's own address, Refresh and a notice leave the list where it is.
+- The Review pane's **Open the review** no longer puts `from=history` back after a link named the same commit without it.
+- A long commit message folds again when its commit is shown again after one with a short message or none.
+- The Dashboard's Branch panel starts its lines with a capital ("Up to date with origin/main", "Not published", "Detached at 4e1c2a9"), and its panels end the backend's sentences in their empty states with a period ("This repository has no remote to list pull requests of.").
 - A workspace whose folder is a linked worktree of a repository outside it is said as such, with a state of its own (`linked-worktree`): "This folder is a linked worktree", what to do (set the workspace's folder to the repository's own folder), and that folder's path. Before, it read as a repository outside what Git was granted, which a grant could not fix.
 - A review whose worktree was removed says "This worktree was removed: there is nothing left to compare." on the pane and the screen, instead of a failure toast and "Review not loaded".
 - In the Review pane's compare picker, a choice the lists lack (a branch not fetched, a worktree that is gone) is named in words, not by the picker's internal value.
 - The Git tab draws the page it moves to at once, its header over a spinner line, while it is read: a review picked in the Review pane (such as Uncommitted changes), a commit of the History, another file, a comparison. Before, the page left stayed for the seconds a review takes to read, as if nothing had happened. Refresh on the same page keeps what it shows until the answer comes.
 - A commit's diff in the Review screen names its left side "Parent 26d5e03" ("Nothing" for the first commit's files), not "Merge base".
 - The Review pane says "Pick what to review." once, in the Compare picker; the Base picker says "Pick a base".
+- Retry after a failed Mark as resolved never stages the file of another worktree: once you moved to another page or folder, it does nothing.
+- Retry on a diff that could not be read no longer leaves the page loading for ever after a change of worktree.
+- Changing Base on a pull request keeps reviewing that pull request (its header reads "dev ← Pull request #12 (fix)"), also when its branch comes from a fork or shares its name with a local branch.
 
 ### Changed
 
@@ -64,6 +93,10 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 ### Removed
 
 - The agent's tool `git.finish` and the card it left in the conversation. A conversation's own worktree is ended from the conversation's End menu, which offers the same four endings.
+
+### Security
+
+- Staging, switching a branch and amending a commit no longer run programs configured by a repository nested in the workspace's (a submodule, listed in `.gitmodules` or not). A nested repository's new commit is staged with `git update-index`; the refusal of an amend that would leave an empty commit, and the warning of commits left behind a detached HEAD, are now worded by the plugin.
 
 ## [0.6.0] - 2026-12-18
 

@@ -48,7 +48,7 @@ describe("updateView: hostile numbers", () => {
   });
 
   it("caps the percent at 100 when done passes the total, though the text still says so", () => {
-    const v = updateView(downloading(200_000_000, 100_000_000), NOW);
+    const v = updateView(downloading(200 * 2 ** 20, 100 * 2 ** 20), NOW);
     expect(v).toMatchObject({ percent: 100, size: "200 of 100 MB" });
   });
 

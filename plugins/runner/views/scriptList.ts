@@ -6,7 +6,6 @@
 
 import { el, insert, remove, send, setProp, virtualRows, type ElementNode, type SelectPayload, type VirtualRows } from "@papote/plugin/view";
 import { keyOf, type Listing } from "./model.ts";
-import { Place } from "@papote/plugin-common/place";
 import { scriptRow, type RowActions } from "./rows.ts";
 import { sameKeys } from "./selection.ts";
 import type { Strings } from "./strings.ts";
@@ -34,8 +33,6 @@ export interface ListHooks {
 export class ScriptList {
   /** The whole left side. */
   readonly node: ElementNode;
-  /** Above the list: what the right side would say, when the list is shown alone. */
-  readonly note: Place;
   private readonly list: ElementNode<"ui-list">;
   private readonly rows: VirtualRows;
   private readonly hooks: ListHooks;
@@ -65,13 +62,11 @@ export class ScriptList {
       },
     });
     this.rows.attach(this.list);
-    const note = el("ui-stack", { gap: 0 }, []);
-    this.note = new Place(note);
     const items = [{ key: "new", label: w.t("newScript"), icon: "plus" }];
     const head = el("ui-page-header", { title: w.t("scripts"), meta: w.t("keptIn", { path: hooks.listing()?.path ?? "" }) }, [
       el("ui-page-toolbar", { label: w.t("actions.list"), overflowLabel: w.t("moreActions"), items }, [], { press: () => hooks.newScript() }),
     ]);
-    this.node = el("ui-stack", { gap: 0 }, [head, el("ui-stack", { gap: 2, pad: 3 }, [note, this.list])]);
+    this.node = el("ui-stack", { gap: 0 }, [head, el("ui-stack", { gap: 2, pad: 3 }, [this.list])]);
   }
 
   /** Sends what changed: the rows, when what they show did, and the selection, when it is not `selected`. */

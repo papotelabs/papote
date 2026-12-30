@@ -34,7 +34,8 @@
     "end_run": {},
     "last_run": {},
     "list_findings": {},
-    "mark_fixed": {}
+    "mark_fixed": {},
+    "read_batch": {}
   },
   "agents": ["agents/*.md"],
   "settings": {
@@ -71,7 +72,14 @@
       "maximum": 200,
       "default": 20,
       "title": "Runs kept",
-      "description": "Older runs are deleted, with their screenshots, videos and findings. A run going on is never deleted."
+      "description": "Older runs are deleted, with their screenshots, videos and findings. A run going on is never deleted, nor one that first found a problem a kept run met again."
+    }
+  },
+  "offer": {
+    "scripts": {
+      "kind": "many",
+      "accepts": "data",
+      "context": {}
     }
   },
   "contribute": {

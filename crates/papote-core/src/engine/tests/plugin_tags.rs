@@ -205,3 +205,58 @@ fn find_answers_this_workspaces_conversations_with_the_plugins_tag_newest_first(
         Some("Dev".to_owned())
     );
 }
+
+#[test]
+fn a_conversations_workspace_is_read_as_stored() {
+    let w = world();
+    let elsewhere = block_on(w.engine.create_conversation(None, &Default::default()))
+        .unwrap()
+        .id;
+    let unknown = ConversationId::parse("c_01HZX3K9Q4M7T2B8C5D6E7F8GZ").unwrap();
+    let of = |id: &ConversationId| block_on(w.engine.conversation_workspace(id)).unwrap();
+    assert_eq!(of(&w.conv), Some(Some(w.slug.clone())));
+    assert_eq!(of(&elsewhere), Some(None), "outside any workspace");
+    assert_eq!(of(&unknown), None, "no such conversation");
+}
+
+/// The conversations whose pages a workspace's view keeps (`of_workspace`, Browser plugin
+/// decision 16): an unattended run's hidden conversation is stored in its workspace, and a
+/// nested (called) agent runs as a turn of its caller's conversation, so its tool calls, and
+/// the page they drive, are that conversation's.
+#[test]
+fn an_unattended_runs_and_a_nested_agents_pages_are_their_workspaces() {
+    use super::call_agent::{call, nested, world_with_helper};
+    use crate::plugin::browser::of_workspace;
+    let mut u = world();
+    let opened = super::unattended::open(&mut u);
+    let stored = block_on(u.engine.conversation_workspace(&opened.conversation)).unwrap();
+    assert!(of_workspace(&u.slug, stored.as_ref()), "{stored:?}");
+
+    let w = world_with_helper(false);
+    w.plugins.set_tools(vec![ToolSpec {
+        name: "demo__roll_dice".into(),
+        description: "Rolls dice.".into(),
+        input_schema: json!({ "type": "object" }),
+    }]);
+    w.plugins.push(Ok(ToolOutcome {
+        content: "Rolled 8.".into(),
+        is_error: false,
+        card: None,
+        secret_store_locked: false,
+        images: Vec::new(),
+    }));
+    let task = call("helper", "Roll two dice.", "nested");
+    w.provider.push_tool_call("t1", "papote__call_agent", task);
+    w.provider
+        .push_tool_call("t2", "demo__roll_dice", json!({}));
+    w.provider.push_text("Rolled 8.");
+    w.provider.push_text("The helper rolled 8.");
+    w.send("Get two dice rolled.");
+    assert_eq!(nested(&w).len(), 1, "the helper ran nested");
+    assert_eq!(
+        w.plugins.tool_conversations(),
+        std::slice::from_ref(&w.conv)
+    );
+    let stored = block_on(w.engine.conversation_workspace(&w.conv)).unwrap();
+    assert!(of_workspace(&w.slug, stored.as_ref()), "{stored:?}");
+}

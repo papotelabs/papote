@@ -24,6 +24,7 @@ fn source(id: &str, usable: bool, versions: Vec<ListingVersion>) -> ListingSourc
     ListingSource {
         id: sid(id),
         usable,
+        root_fingerprint: "ab".into(),
         plugins: BTreeMap::from([("notes".to_owned(), versions)]),
         yanked: BTreeMap::new(),
     }

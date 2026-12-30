@@ -8,7 +8,21 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ### Changed
 
-- When typescript-language-server is not installed, the Diagnostics panel says what to do under its title, and no longer that it was not found a second time: "Install it with TypeScript, globally: `npm install -g typescript-language-server typescript`. Then run Detect again for the TypeScript plugin (Settings › Marketplace › TypeScript), then press Try again." A tool's answer, which stands alone, says first that it was not found. No TypeScript beside the server, and `node` not found, are sentences too, and name the TypeScript plugin as Papote does.
+- The store page and the agents' guide give the largest file given to the server as 4 MB (1 KB being 1,024 bytes), as the rest of Papote writes sizes. The limit is unchanged.
+
+## [0.1.6] - 2026-12-30
+
+### Changed
+
+- Rebuilt for Papote 0.2.1.
+
+## [0.1.5] - 2026-12-29
+
+### Changed
+
+- When typescript-language-server is not installed, the Diagnostics panel says what to do under its title, and no longer that it was not found a second time: "Install it with TypeScript, globally: `npm install -g typescript-language-server typescript`. Then press Detect again under What it may touch in Settings › Plugins › TypeScript, then press Retry." A tool's answer, which stands alone, says first that it was not found. No TypeScript beside the server, and `node` not found, are sentences too, and name the TypeScript plugin as Papote does.
+- A program the plugin may not run is no longer said "not installed": with `node` not granted, or typescript-language-server not granted or blocked on the plugin's page, the Diagnostics panel says the server did not start and which button to press (**Grant again**, or **Unblock** then **Grant again**, under What it may touch). The plugin asks Papote how the server's program stands, which raises no refusal; it needs Papote 0.2.0-beta.1 or later.
+- Rebuilt for Papote 0.2.0.
 
 ### Fixed
 

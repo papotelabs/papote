@@ -3,24 +3,26 @@
 // that code gets (strings.ts), and what the window draws in place of the page.
 
 import type { TabState } from "./model.ts";
+import { netCode, netKind, type NetKind } from "./netError.ts";
 import type { Key } from "./strings.ts";
 import { securityOf, type Tab } from "./tabsModel.ts";
 
-/** The engine's code a failure's words end with ("could not open …: net::ERR_UNSAFE_PORT"), or `null`. */
-export function netCode(message: string): string | null {
-  return /\bnet::ERR_[A-Z0-9_]+$/.exec(message.trim())?.[0] ?? null;
-}
+export { netCode };
+
+const WORDS: Readonly<Record<NetKind, Key>> = {
+  refused: "errRefused",
+  noSite: "errNoSite",
+  timeout: "errTimeout",
+  offline: "errOffline",
+  certificate: "errCertificate",
+  port: "errPort",
+  blocked: "errBlocked",
+  other: "errOther",
+};
 
 /** The words for a code: the common ones in plain words, one general text for the rest. */
 export function loadWords(code: string): Key {
-  const name = code.replace(/^net::ERR_/, "");
-  if (name === "CONNECTION_REFUSED") return "errRefused";
-  if (name === "NAME_NOT_RESOLVED") return "errNoSite";
-  if (name === "TIMED_OUT" || name === "CONNECTION_TIMED_OUT") return "errTimeout";
-  if (name === "INTERNET_DISCONNECTED") return "errOffline";
-  if (name.startsWith("CERT_")) return "errCertificate";
-  if (name === "UNSAFE_PORT") return "errPort";
-  return "errOther";
+  return WORDS[netKind(code)];
 }
 
 /**

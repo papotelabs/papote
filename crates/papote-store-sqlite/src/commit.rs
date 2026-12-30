@@ -98,6 +98,7 @@ pub(crate) fn write_all(conn: &mut Connection, changes: &ChangeSet) -> Result<()
         .map_err(backend)?;
     }
     count_messages(&tx, changes)?;
+    crate::search::apply(&tx, changes)?;
     prompt_texts::write(&tx, changes, &losing)?;
     for t in &changes.turns {
         tx.execute(

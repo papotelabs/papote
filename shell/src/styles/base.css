@@ -41,9 +41,13 @@
   --glue-ico-bg: #fffafc;
   --veil: rgb(255 255 255 / 0.7);  /* hover on the rails */
   --pop-shadow: 0 8px 28px rgb(40 30 10 / 0.16);
+  /* What floats above the page and its panes (a toast): a ground apart from --bg and --surface, and
+     the step on it a hover or an inset takes (where --surface-2 is on --surface) */
+  --raised: #f4f1ec; --raised-2: #ebe7e0;
   --backdrop: rgb(31 29 26 / 0.35);
   --tip-bg: #1f1d1a; --tip-text: #ece6dc;
   --code-bg: #1f1d1a; --code-text: #ece6dc;
+  --diff-word: 13%;           /* how much of a tone's ink marks a changed word in a diff: the most every syntax colour still reads on, 4.5:1 (test/diffContrast.test.ts) */
   --tint-blue: #e8ecfb; --tint-blue-text: #2d3f8f; --tint-warm: #fdeede; --tint-warm-text: #8a4b12; --tint-green: #e6f4e4;
   /* The logo (ui/brand): plum ink, cream on dark; tangerine in both */
   --logo-ink: #2a2238; --logo-acc: #ff7043;
@@ -113,6 +117,9 @@
 @layer base {
   *, *::before, *::after { box-sizing: border-box; }
   [hidden] { display: none !important; }
+  /* The page never scrolls (its panes do): a wheel past a pane's end, chained to the root, must
+     not run Chromium's elastic overscroll, which shifts the whole app by a few px. */
+  html { overscroll-behavior: none; }
   body { margin: 0; background: var(--bg); color: var(--text); font: var(--fs-md)/1.5 var(--font-sans); }
   h1, h2, h3, h4, p { margin: 0; }
   h1, h2, h3, h4, h5, h6 { font-weight: bold; }

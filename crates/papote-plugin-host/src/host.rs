@@ -66,6 +66,9 @@ pub(crate) struct Slot {
     pub ws: WorkspaceSlug,
     pub dir: PathBuf,
     pub manifest: Manifest,
+    /// Read from a local folder, not installed: a backend file changed since its grant
+    /// recorded it is logged, not refused ([`crate::start_pin::check_pin`]).
+    pub local: bool,
     /// Held while starting, so concurrent callers wait for one start.
     pub start: tokio::sync::Mutex<()>,
     pub state: Mutex<SlotState>,
@@ -353,11 +356,16 @@ impl Inner {
             .as_ref()
             .map_err(|e| PluginError::Unavailable(e.clone()))?;
         let added = lock(&self.added);
-        if self.grant_in(&added, ws, key).is_none() {
+        let Some(grant) = self.stored_grant_in(&added, ws, key) else {
             return Err(PluginError::not_found(
                 NotFoundReason::NotAdded,
                 format!("plugin {key} is not added to workspace {ws}"),
             ));
+        };
+        if let Some(why) = self.held_back(grant) {
+            return Err(PluginError::Unavailable(format!(
+                "{key} is held back in this workspace: {why}"
+            )));
         }
         let mut slots = lock(&self.slots);
         let slot = slots
@@ -371,16 +379,6 @@ impl Inner {
         lock(&self.slots)
             .get(&(ws.clone(), key.to_owned()))
             .cloned()
-    }
-
-    /// The grant of `key` in `ws` within `added` (the locked map).
-    pub fn grant_in<'a>(
-        &self,
-        added: &'a HashMap<WorkspaceSlug, Vec<PluginGrant>>,
-        ws: &WorkspaceSlug,
-        key: &str,
-    ) -> Option<&'a PluginGrant> {
-        added.get(ws)?.iter().find(|g| g.plugin.as_str() == key)
     }
 
     /// Publishes `ops` about `slot`, unless it was removed from its workspace.
@@ -425,6 +423,10 @@ fn new_slot(ws: &WorkspaceSlug, entry: &Entry, manifest: &Manifest) -> Slot {
         ws: ws.clone(),
         dir: entry.dir.clone(),
         manifest: manifest.clone(),
+        local: matches!(
+            entry.origin,
+            papote_core::plugin::install::PluginOrigin::Local { .. }
+        ),
         start: tokio::sync::Mutex::new(()),
         state: Mutex::new(SlotState {
             phase,

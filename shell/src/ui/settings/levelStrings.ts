@@ -54,6 +54,15 @@ const EN = {
   "try.empty": "Type an act, such as program:bash.",
   "try.answer": "{state}{once}: answered by {row}.",
   "try.once": " (once a turn)",
+  // A row named in a sentence: Try it's answer, a "Never used" note (levelRowNames.ts)
+  "row.rule": "“{words}” (rule {number})",
+  "row.ruleNumber": "rule {number}",
+  "row.denied": "“{words}” in Always deny",
+  "row.alwaysDeny": "Always deny",
+  "row.locked": "the locked row “{words}”",
+  "row.lockedAny": "a locked row",
+  "never.above": "Never used: “{words}” above covers it first.",
+  "never.by": "Never used: {row} covers it first.",
   // A size (SizeChip, the size controls)
   "size.small": "small",
   "size.medium": "medium",
@@ -106,7 +115,7 @@ const EN = {
   "deny.state": "Deny",
   "deny.remove": "Remove {item} from Always deny",
   "deny.taken": "{item} is always denied already.",
-  "deny.retry": "Try again",
+  "deny.retry": "Retry",
 } as const;
 
 export type LevelKey = keyof typeof EN;

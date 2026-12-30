@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 const PAPOTE: &str = "0.5.0";
 
-fn sid(id: &str) -> SourceId {
+pub(super) fn sid(id: &str) -> SourceId {
     SourceId::parse(id).unwrap()
 }
 
@@ -13,7 +13,7 @@ fn pid(id: &str) -> PluginId {
     PluginId::parse(id).unwrap()
 }
 
-fn version(v: &str, papote: Option<&str>) -> ListingVersion {
+pub(super) fn version(v: &str, papote: Option<&str>) -> ListingVersion {
     ListingVersion {
         version: v.to_owned(),
         papote: papote.map(str::to_owned),
@@ -27,10 +27,16 @@ fn version(v: &str, papote: Option<&str>) -> ListingVersion {
     }
 }
 
-fn source(id: &str, usable: bool, plugins: &[(&str, Vec<ListingVersion>)]) -> ListingSource {
+pub(super) fn source(
+    id: &str,
+    usable: bool,
+    plugins: &[(&str, Vec<ListingVersion>)],
+) -> ListingSource {
     ListingSource {
         id: sid(id),
         usable,
+        // The key `from_source` installs with.
+        root_fingerprint: "aaaa".into(),
         plugins: plugins
             .iter()
             .map(|(p, v)| ((*p).to_owned(), v.clone()))
@@ -39,7 +45,7 @@ fn source(id: &str, usable: bool, plugins: &[(&str, Vec<ListingVersion>)]) -> Li
     }
 }
 
-fn installed(entries: &[(&str, &str, InstallOrigin)]) -> InstalledIndex {
+pub(super) fn installed(entries: &[(&str, &str, InstallOrigin)]) -> InstalledIndex {
     let mut index = InstalledIndex::default();
     for (id, v, origin) in entries {
         let record = InstalledVersion {
@@ -59,14 +65,14 @@ fn installed(entries: &[(&str, &str, InstallOrigin)]) -> InstalledIndex {
     index
 }
 
-fn from_source(id: &str) -> InstallOrigin {
+pub(super) fn from_source(id: &str) -> InstallOrigin {
     InstallOrigin::Source {
         id: id.to_owned(),
         key_fingerprint: "aaaa".into(),
     }
 }
 
-fn list(sources: &[ListingSource], index: &InstalledIndex) -> Vec<RemotePlugin> {
+pub(super) fn list(sources: &[ListingSource], index: &InstalledIndex) -> Vec<RemotePlugin> {
     remote_list(&Listing {
         sources,
         installed: index,
@@ -147,6 +153,7 @@ fn the_higher_source_wins_and_the_others_are_offers() {
             source: sid("low"),
             version: "2.0.0".into(),
             compatible: true,
+            reviewed: false,
         }]
     );
 }

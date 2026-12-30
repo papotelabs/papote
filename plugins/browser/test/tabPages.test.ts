@@ -87,6 +87,16 @@ describe("a page that did not load", () => {
     expect(retries()).toEqual([]);
   });
 
+  it("says Papote blocked a host an agent's page may not open, and links to the setting that allows it", async () => {
+    const agent = agentPage("c_abc123def", { url: "https://elsewhere.test/", loadError: "net::ERR_BLOCKED_BY_CLIENT" });
+    await start(backend(world({ tabs: [person(1), agent] })));
+    await send(strip(), "select", { key: agent.id });
+    const drawn = shell.one("ui-empty");
+    expect(String(drawn.props.text)).toMatch(/^Papote blocked elsewhere\.test: an agent's page opens only local addresses and the hosts listed in the Browser plugin's setting “Other hosts agents may open”/);
+    expect(shell.byText("ui-link", "Open the Browser plugin's settings").props.href).toBe("papote:settings/plugins/plugin/browser");
+    expect(retries()).toEqual([]);
+  });
+
   it("is the same page for an address refused before the page moved, and its Retry opens that address again", async () => {
     let refuse = true;
     await start(backend(world({ tabs: [blank()] }), { "page.open": () => { if (refuse) throw new Error("could not open http://127.0.0.1:9/: net::ERR_UNSAFE_PORT"); return {}; } }));

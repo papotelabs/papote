@@ -11,7 +11,7 @@ import { createSignal } from "solid-js";
 import { installRefusalOf } from "../api/installErrorData";
 import { messageOf, workspaces } from "./client";
 import type { AddOutcome } from "./installAdd";
-import { installedText, refusalText, undoable } from "./installStrings";
+import { heldBackText, installedText, refusalText, undoable, withSentence } from "./installStrings";
 import { undoInstall } from "./pluginInstall";
 import { newGrantsOfResult, type NewGrant } from "./pluginReload";
 import { six } from "./sourceInstallStrings";
@@ -88,7 +88,9 @@ function toastText(result: PluginInstallResult, name: string, replaced: string |
 export function afterInstall(result: PluginInstallResult, name: string, replaced: string | null, more: AfterInstall = {}): void {
   rememberName(result.plugin, name);
   askFor(result);
-  const { text, tone } = toastText(result, name, replaced, more.add);
+  const shown = toastText(result, name, replaced, more.add);
+  const text = withSentence(shown.text, heldBackText(result.heldBack, workspaceName));
+  const tone = shown.tone;
   const undo = undoable(result.kind) ? () => { void undoLast(result.plugin, name); } : null;
   const open = more.openPage;
   const action = undo ? { label: "Undo", run: undo } : toastOpen(open);
@@ -105,7 +107,8 @@ export async function undoLast(plugin: string, name: string): Promise<void> {
   try {
     const result = await undoInstall(plugin);
     askFor(result);
-    toasts.pushView(OWNER, plugin, name, { text: installedText(name, result.version, null, null), tone: "success" }, null);
+    const text = withSentence(installedText(name, result.version, null, null), heldBackText(result.heldBack, workspaceName));
+    toasts.pushView(OWNER, plugin, name, { text, tone: "success" }, null);
   } catch (error: unknown) {
     const refusal = installRefusalOf(error);
     const text = refusal ? refusalText(refusal, { picked: null, nameOf: () => name, workspaceName }) : `Undo failed: ${messageOf(error)}`;

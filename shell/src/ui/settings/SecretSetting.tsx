@@ -23,6 +23,7 @@ import { TOOL_LINK } from "../dock/look";
 import { NMAIN, NMETA } from "../look";
 import { SX_DOTS, SX_EDIT, SX_LEFT, SX_SECROW, SX_SECSET, SX_SHOWN } from "../secrets/look";
 import { createRevealWindow } from "../secrets/revealWindow";
+import { InlineMarkdown } from "./InlineMarkdown";
 import { secretSettingEntries } from "./settingsMenus";
 import { RichText } from "./WithPart";
 
@@ -146,7 +147,7 @@ export function SecretSetting(props: SecretSettingProps) {
       <div class={NMAIN}>
         <b id={`${id}-label`}>{props.title}</b>
         <span class={NMETA} id={`${id}-hint`}>
-          <Show when={props.description}>{(d) => <>{d()} </>}</Show>
+          <Show when={props.description}>{(d) => <><InlineMarkdown text={d()} />{" "}</>}</Show>
           <RichText
             text={secx("setting.where")}
             values={{ plugin: props.pluginName }}

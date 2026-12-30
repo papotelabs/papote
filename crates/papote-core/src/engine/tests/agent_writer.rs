@@ -294,9 +294,10 @@ fn without_any_tier_mapped_its_turn_waits_on_the_no_tier_card() {
         panic!("not turn-failed: {card:?}")
     };
     assert_eq!(data.reason, TurnFailedReason::NoTierMapped);
+    // The person reads it: the agent by its label.
     assert!(
         data.message
-            .starts_with("papote.agent-writer asks for the best tier"),
+            .starts_with("Agent writer asks for the best tier"),
         "{}",
         data.message
     );
@@ -350,7 +351,9 @@ fn customize_seeds_its_override_verbatim_and_the_override_then_replaces_it() {
             "files.read",
             "papote.ask",
             "papote.confirm",
-            "papote.notify"
+            "papote.notify",
+            // Offered to every list that does not deny it.
+            "papote.request_tool"
         ]
     );
 }

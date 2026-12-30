@@ -27,17 +27,15 @@ const EN = {
   unknown: "Not said",
   pluginSettings: "Settings › Plugins › Codex",
   noCli: "No Codex CLI yet",
-  // Both remedies are on the plugin's page, under What it may touch: Grant again beside a program its manifest asks for and the grant lacks, Detect again for the granted ones.
-  notGrantedText: "Install the Codex CLI with {command} (see {guide}), then press Grant again beside program:codex, or Detect again when it is already granted, under What it may touch in {settings}, and Refresh here.",
-  missingText: "Install the Codex CLI with {command} (see {guide}), then press Detect again, under What it may touch in {settings}, and Refresh here.",
-  notGrantedShort: "Install the Codex CLI, then press Grant again beside program:codex, or Detect again when it is already granted, under What it may touch in {settings}.",
-  missingShort: "Install the Codex CLI, then press Detect again, under What it may touch in {settings}.",
+  // The CLI as the shared sentences of a CLI that is not ready name it (`cliEmpty`): "Install the Codex CLI with …".
+  cliName: "the Codex CLI",
   installCommand: "npm install -g @openai/codex",
   installGuide: "github.com/openai/codex",
   cliSub: "Read by running codex --version. Papote's Codex provider is set in {providers}.",
   problem: "The Codex CLI cannot be used: {problem}",
   lookingAgain: "Running codex --version again…",
   cliFailed: "Could not read the Codex CLI's state: {reason}",
+  cliNotLoaded: "Codex CLI state not loaded",
 
   authHeading: "Sign-in",
   authLater: "Shows once the Codex CLI is found.",

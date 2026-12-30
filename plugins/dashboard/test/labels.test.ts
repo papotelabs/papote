@@ -8,6 +8,7 @@ import type { DashboardData, PanelData } from "../shared/types.ts";
 import { words, type Key } from "../views/strings.ts";
 import { FakeBackend, hashOf } from "./fakeBackend.ts";
 import { FakeShell } from "./fakeShell.ts";
+import "./loadDashboard.ts";
 
 const w = words("en");
 

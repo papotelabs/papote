@@ -24,10 +24,9 @@ export interface PickerHooks {
 }
 
 function selector(w: Words, st: PickerState, side: Side, hooks: PickerHooks): ElementNode {
-  const pull = st.pair.compare?.kind === "pr";
-  // A pull request has its own base, shown here; choosing another leaves the pull request for its branch.
-  const base = side === "base" && pull ? pullBase(st.pair, st.lists.pulls) : st.pair.base;
-  const value = side === "base" && pull ? (base === "" ? undefined : `br:${base}`) : valueOn(st.pair, side, st.lists);
+  // A pull request has its own base, shown here; choosing another reviews the same pull request against it.
+  const base = pullBase(st.pair, st.lists.pulls);
+  const value = valueOn(st.pair, side, st.lists);
   // A side the lists lack (a commit, a worktree that is gone) is shown in words, a commit by its short hash.
   const own = side === "base" ? shortRef(base) : compareLabel(w, st.pair.compare);
   const options = optionsFor(w, st.lists, side, value, own);

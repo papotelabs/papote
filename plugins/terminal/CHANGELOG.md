@@ -6,6 +6,28 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Changed
+
+- Sizes are written as the rest of Papote writes them, 1 KB being 1,024 bytes: the **Replay buffer** setting is in KB (its key, `replayKiB`, and its values are unchanged), **Scrollback lines** says about 30 MB a session, and a custom profile's argument or variable that is too long says its limit in KB, in the editor and in the backend's refusal.
+
+## [0.2.5] - 2026-12-30
+
+### Changed
+
+- Rebuilt for Papote 0.2.1.
+
+## [0.2.4] - 2026-12-29
+
+### Changed
+
+- The tab of an agent's session shows a small robot pill without the conversation's title, which is in the tab's tooltip and in the line above the screen. The strip of tabs starts at the page's edge.
+- Rebuilt for Papote 0.2.0.
+
+### Fixed
+
+- **Closing a terminal asks when Papote cannot tell whether something still runs in it.** Papote now says a session is busy, at its prompt, or that it cannot tell (its check failed, or the shell does not come back to its prompt, as with PowerShell’s `Start-Sleep` or a program inside WSL). In that last case, and when the sessions could not be listed just before closing, the ✕ asks “Something may still be running in … Close and stop it?” instead of closing at once. A session at its prompt still closes at once. The Dashboard’s **Terminals** panel says neither busy nor at the prompt for such a session.
+- The agent tool `list_sessions` describes `busy` as it is: true, false, or null when Papote cannot tell (it said `busy` named the programs running).
+
 ## [0.2.0] - 2026-12-18
 
 ### Added

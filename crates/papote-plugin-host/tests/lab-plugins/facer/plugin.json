@@ -1,0 +1,17 @@
+{
+  "$schema": "https://papote.dev/schema/plugin/1.json",
+  "id": "facer",
+  "name": "Facer",
+  "description": "A fixture of the tests: lends the Roller plugin the faces of its dice, through the slot roller.face.",
+  "category": "Examples",
+  "icon": "dice-5",
+  "version": "1.0.0",
+  "api": 1,
+  "publisher": { "name": "Papote", "url": "https://papote.dev" },
+  "keywords": ["fixture", "dice"],
+  "license": "MIT",
+  "backend": { "kind": "wasm", "component": "backend.wasm" },
+  "contribute": {
+    "roller.face": [{ "handler": "face" }]
+  }
+}

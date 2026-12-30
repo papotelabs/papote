@@ -2,23 +2,28 @@
 // what to compare with ONE compare picker, `base ← compare` (reviewPicker.ts): a conversation fills
 // both sides, or each side is a worktree's branch, a branch, the uncommitted changes of a folder or
 // an open pull request. The pick opens the review in the tab (`?view=review`, reviewDiff.ts), which
-// draws the files, their diffs and the marks; the pane keeps the pair and says how far the viewing
-// is. The review is read again on Refresh, when a notice says the repository moved, when the work
+// shows one file at a time. Once a review is open the pane is its list (reviewRail.ts): the source,
+// the progress and the tree of the changed files, until Review something else brings the picker
+// back. The review is read again on Refresh, when a notice says the repository moved, when the work
 // area comes back from elsewhere to the review, and when the pane is in front again (`onFocus`,
 // debounced). The last source picked is kept in the view's store (`viewState`), as the branch picks are.
 
-import { ROOT_ID, el, insert, navigate, onContext, onEnvironmentChange, onFocus, onInit, remove, send, viewState, type ElementNode, type MutationRecord } from "@papote/plugin/view";
-import type { BranchesOk } from "../shared/branches.ts";
+import { ROOT_ID, el, insert, navigate, onContext, onEnvironmentChange, onFocus, onInit, onViewEvent, remove, send, viewState, type ElementNode, type MutationRecord, type ViewSize } from "@papote/plugin/view";
+import type { Branches, BranchesOk } from "../shared/branches.ts";
 import type { PullsOk, Review, ReviewOk, ReviewRefused } from "../shared/review.ts";
 import type { WorktreesOk } from "../shared/worktrees.ts";
 import { Backend, type Outcome } from "./data.ts";
-import { failureOf, notLoaded, tell } from "./failures.ts";
+import { failureOf, tell } from "./failures.ts";
 import { setViewedFolder, worktreeOf } from "./folder.ts";
 import { readOnNotices } from "./parts.ts";
-import { listNotes } from "./reviewHeader.ts";
-import { FROM_HISTORY, SOURCE_KEY, defaultBase, progress, readKept, readTarget, reviewHref, sameTarget, type ReviewTarget } from "./reviewModel.ts";
-import { applyPick, pairOf, sourceOf, withUncommitted, type Lists, type Pair, type Side } from "./reviewPair.ts";
+import { KEY_EVENTS } from "./reviewKeys.ts";
+import { FROM_HISTORY, SOURCE_KEY, defaultBase, readKept, readTarget, reviewHref, sameTarget, type ReviewTarget } from "./reviewModel.ts";
+import { applyPick, conversationOf, pairOf, sourceOf, withUncommitted, type Lists, type Pair, type Side } from "./reviewPair.ts";
+import { pullStatusNodes, resultNodes, unlistedNode } from "./reviewPaneParts.ts";
 import { comparePicker } from "./reviewPicker.ts";
+import { RailReview } from "./reviewRail.ts";
+import { MARKED, SHARED, readMarked, readShared, share, tagOf } from "./reviewShare.ts";
+import { MessageFold, shownCommit, sourceLines } from "./reviewTitle.ts";
 import { words, type Words } from "./strings.ts";
 
 /** Focus events closer than this refresh the review once. */
@@ -30,10 +35,15 @@ class ReviewPane {
   private pair: Pair = { base: "", compare: null };
   /** The conversation's base was not recorded: the base shown is a guess, and the pane says so. */
   private guessed = false;
-  private pulls: Outcome<PullsOk | ReviewRefused> | "loading" | null = null;
+  private pulls: Outcome<PullsOk | ReviewRefused> | "loading" | null = null;
   private branches: BranchesOk | null = null;
+  /** The last answer about the branches: while none is listed, what the pane says in the pickers' place (still reading, not loaded, or what the folder is). */
+  private branchesRead: Outcome<Branches> | null = null;
   private trees: WorktreesOk | null = null;
+  private size: ViewSize;
   private review: Outcome<Review> | "loading" | null = null;
+  /** The last read of the review open failed: the list shows the one read before, said not refreshed. */
+  private stale = false;
   private opened: ReviewTarget | null = null;
   private current: { target: ReviewTarget | null; path: string } = { target: null, path: "" };
   /** The pair came from the address (`adopt`): the kept choice does not replace it. */
@@ -42,14 +52,43 @@ class ReviewPane {
   private fromHistory = false;
   /** `start` reached its read of the review: from then on a pair taken from the address is read at once. */
   private started = false;
+  /** Review something else: the picker is shown while the tab still shows the review open. */
+  private choosing = false;
+  /** The list of the review open (reviewRail.ts), and whether the pane last drew it. */
+  private readonly rail: RailReview;
+  private railDrawn = false;
+  /** Whether a commit's long message is unfolded, while the same commit stays. */
+  private readonly fold = new MessageFold();
   private root: ElementNode<"ui-stack"> | null = null;
   private asked = 0;
   private focusTimer: ReturnType<typeof setTimeout> | null = null;
   reading = 0;
 
-  constructor(locale: string) {
+  constructor(locale: string, size: ViewSize) {
     this.w = words(locale);
+    this.size = size;
     this.backend = new Backend(this.w.t("answerUnreadable"));
+    this.rail = new RailReview({
+      words: () => this.w,
+      backend: () => this.backend,
+      state: () => this.reviewOk(),
+      source: () => this.sourceNodes(),
+      commit: () => this.fromHistory || (this.opened !== null && this.review !== "loading" && shownCommit(this.review, this.opened) !== null),
+      refresh: () => void this.refresh(),
+      elsewhere: () => {
+        this.choosing = true;
+        this.render();
+      },
+      compact: () => this.size === "compact",
+      review: () => this.current.target,
+      open: (path) => this.openFile(path),
+      stale: () => this.stale,
+      reread: () => void this.load(true),
+      mark: (path, viewed, id) => {
+        const target = this.opened;
+        return target === null ? Promise.resolve({ ok: false as const, reason: "" }) : this.backend.reviewMark(target.source, target.folder, path, viewed, id);
+      },
+    });
   }
 
   setLocale(locale: string): void {
@@ -58,14 +97,70 @@ class ReviewPane {
     this.render();
   }
 
+  setSize(size: ViewSize): void {
+    if (size === this.size) return;
+    this.size = size;
+    if (this.railDrawn) this.rail.resized();
+  }
+
   get fingerprint(): string | null {
     return null;
+  }
+
+  /** Whether the pane is the list of the review the tab shows: its address names the pair read, and Review something else was not pressed. */
+  private inReview(): boolean {
+    return !this.choosing && this.current.target !== null && sameTarget(this.current.target, this.opened);
+  }
+
+  private reviewOk(): ReviewOk | null {
+    const r = this.review;
+    return r !== null && r !== "loading" && r.ok && r.value.state === "ok" ? r.value : null;
+  }
+
+  /** The source's lines in the list's head, and Include uncommitted changes when a conversation filled the pair. */
+  private sourceNodes(): ElementNode[] {
+    const w = this.w;
+    const target = this.opened;
+    if (target === null) return [];
+    const conversation = conversationOf(this.pair, this.lists());
+    const out = sourceLines(w, target, this.review === "loading" ? null : this.review, { fromHistory: this.fromHistory, title: conversation?.title ?? null, fold: this.fold });
+    if (conversation !== null) {
+      const c = this.pair.compare;
+      const changed = c?.kind === "branch" ? (this.trees?.worktrees.find((r) => r.slug === c.folder)?.changed ?? 0) : 0;
+      const switcher = el("ui-switch", { label: w.t("rv.cmp.uncommitted"), checked: conversation.uncommitted }, [], {
+        change: ({ checked }) => {
+          this.pair = withUncommitted(this.pair, checked);
+          this.picked();
+        },
+      });
+      out.push(el("ui-row", { gap: 2, align: "center", wrap: true }, [switcher, ...(changed > 0 ? [el("ui-text", { size: "small", emphasis: "low" }, [w.plural("rv.uncommittedFiles", changed)])] : [])]));
+    }
+    return out;
+  }
+
+  /** What the screen in the tab told (reviewShare.ts). */
+  shared(data: unknown): void {
+    const told = readShared(data);
+    if (told !== null) this.rail.heard(told);
+  }
+
+  /** The backend kept a mark. */
+  marked(data: unknown): void {
+    const m = readMarked(data);
+    if (m !== null) this.rail.marked(m);
+  }
+
+  /** `/` over the review: the filter takes the focus. */
+  keyFilter(): void {
+    if (this.inReview() && this.railDrawn) this.rail.focusFilter();
   }
 
   /** The kept source and what the pickers list; then the review of the source, when there is one. */
   async start(): Promise<void> {
     this.mount();
-    await this.restore();
+    await Promise.all([this.restore(), this.rail.restore()]);
+    // A screen already open hears the list it walks; a screen started later asks for it.
+    if (this.current.target !== null) this.rail.tell();
     await this.readSources();
     this.defaults();
     this.started = true;
@@ -76,15 +171,16 @@ class ReviewPane {
   /**
    * What the pickers list. The backend answers one call at a time and a call has 15 s from when it
    * is sent, so the order is the pane's: the pull requests first when the pair is one (the list it
-   * shows), then the branches, then the worktrees, the slowest.
+   * shows), then the branches, then the worktrees, the slowest. `asked`: the person asked for the
+   * read (Refresh, Retry), and a failure is told in a toast; a read of the pane's own is not.
    */
-  private async readSources(): Promise<void> {
-    await Promise.all([this.pair.compare?.kind === "pr" ? this.loadPulls() : Promise.resolve(), this.readLists()]);
+  private async readSources(asked = false): Promise<void> {
+    await Promise.all([this.pair.compare?.kind === "pr" ? this.loadPulls(asked) : Promise.resolve(), this.readLists()]);
   }
 
   /** The pull requests of the compare picker's group, when the pair is not one (then they were read first): behind the lists and the review, so they delay neither. */
-  private async readPullsLast(): Promise<void> {
-    if (this.pair.compare?.kind !== "pr") await this.loadPulls();
+  private async readPullsLast(asked = false): Promise<void> {
+    if (this.pair.compare?.kind !== "pr") await this.loadPulls(asked);
   }
 
   private async restore(): Promise<void> {
@@ -99,6 +195,7 @@ class ReviewPane {
 
   private async readLists(): Promise<void> {
     const [branches, trees] = await Promise.all([this.backend.branches(), this.backend.worktrees()]);
+    this.branchesRead = branches;
     this.branches = branches.ok && branches.value.state === "ok" ? branches.value : this.branches;
     this.trees = trees.ok && trees.value.state === "ok" ? trees.value : this.trees;
   }
@@ -108,14 +205,21 @@ class ReviewPane {
     if (this.branches !== null && this.pair.base === "" && this.pair.compare?.kind !== "pr") this.pair = { ...this.pair, base: defaultBase(this.branches) };
   }
 
-  private async loadPulls(): Promise<void> {
+  /** The pull requests; a failure is told in a toast only when the person asked for the read (the picker's group says it anyway). */
+  private async loadPulls(asked: boolean): Promise<void> {
     this.pulls = "loading";
-    this.render();
+    this.repaint();
     const read = await this.backend.reviewPulls();
     this.pulls = read;
     const why = failureOf(this.w, read);
-    if (why !== null) tell(this.w, "git-review-pulls", this.w.t("rv.pulls.failed", { reason: why }), () => void this.loadPulls());
-    this.render();
+    if (why !== null && asked) tell(this.w, "git-review-pulls", this.w.t("rv.pulls.failed", { reason: why }), () => void this.loadPulls(true));
+    this.repaint();
+  }
+
+  /** Draws what changed: the list of the review open in place (its tree keeps its scroll, its filter the focus), else the whole pane. */
+  private repaint(): void {
+    if (this.inReview() && this.railDrawn && this.reviewOk() !== null) this.rail.paint();
+    else this.render();
   }
 
   private lists(): Lists {
@@ -140,27 +244,34 @@ class ReviewPane {
     return source === null ? null : { source, folder: null };
   }
 
-  /** Opens the review of the target (`null`: none), asking the backend. */
-  async load(): Promise<void> {
+  /** Opens the review of the target (`null`: none), asking the backend; a failure is told in a toast when the person `asked` (a pick, Refresh, Retry), and always said in the pane. */
+  async load(asked = false): Promise<void> {
     const target = this.target();
     const seq = ++this.asked;
     if (target === null) {
       this.opened = null;
       this.review = null;
+      this.stale = false;
       this.render();
       return;
     }
     // The tree stays while it is read again for the same source: rows do not blink away.
-    if (!sameTarget(this.opened, target) || this.review === null) this.review = "loading";
+    const same = sameTarget(this.opened, target) && this.review !== null;
+    if (!same) this.review = "loading";
     this.opened = target;
-    this.render();
+    if (!same) this.render();
     this.reading += 1;
     const read = await this.backend.reviewOpen(target.source, target.folder).finally(() => (this.reading -= 1));
     if (seq !== this.asked) return;
-    this.review = read;
+    const before = this.reviewOk();
     const why = failureOf(this.w, read);
-    if (why !== null) tell(this.w, "git-review", this.w.t("rv.failed", { reason: why }), () => void this.load());
-    this.render();
+    if (why !== null && asked) tell(this.w, "git-review", this.w.t("rv.failed", { reason: why }), () => void this.load(true));
+    // The same review read again that failed keeps the list read before, said not refreshed, with Retry.
+    this.stale = why !== null && same && before !== null;
+    if (!this.stale) this.review = read;
+    // The same review read again keeps its list drawn, its tree's scroll and its filter's focus.
+    if (same && before !== null) this.repaint();
+    else this.render();
   }
 
   /** The pane came back in front: the review is opened again, once for focuses closer than FOCUS_DEBOUNCE_MS. */
@@ -176,7 +287,11 @@ class ReviewPane {
     viewState.set(SOURCE_KEY, target).catch((e: unknown) => { console.warn("git: review source not kept", e); });
   }
 
-  /** The person picked something: keeps the source, then reads its review. */
+  /**
+   * The person picked something: keeps the source, then reads its review, which the tab shows. The
+   * pane becomes its list, unless the person is choosing (Review something else): the pickers stay
+   * for the other side, Back to the review then shows the list.
+   */
   private picked(): void {
     const target = this.target();
     this.fromHistory = false;
@@ -186,7 +301,7 @@ class ReviewPane {
       this.current = { target, path: "" };
       navigate(reviewHref(target));
     }
-    void this.load();
+    void this.load(true);
   }
 
   private pick(side: Side, value: string): void {
@@ -210,10 +325,25 @@ class ReviewPane {
     const target = inReview ? readTarget(query) : null;
     const path = target !== null && Array.isArray(route.path) ? route.path.filter((s): s is string => typeof s === "string").join("/") : "";
     const returned = target !== null && this.current.target === null;
+    const was = this.inReview();
+    const before = this.current.target;
     this.current = { target, path };
-    if (target !== null && !sameTarget(target, this.target())) this.adopt(target, query.from !== FROM_HISTORY);
-    else if (returned && this.opened !== null) void this.load();
-    else this.render();
+    // Another review in this window: its screen hears this pane's list (it may have asked before the pane moved).
+    if (target !== null && !sameTarget(target, before)) this.rail.tell();
+    this.rail.setCurrent(path === "" ? null : path);
+    const fromHistory = query.from === FROM_HISTORY;
+    if (target !== null && !sameTarget(target, this.target())) {
+      this.adopt(target, !fromHistory);
+      return;
+    }
+    // The same pair, its mark changed: a link without it makes the commit the person's pick.
+    if (target !== null && fromHistory !== this.fromHistory) {
+      this.fromHistory = fromHistory;
+      if (!fromHistory) this.keep(target);
+    }
+    if (returned && this.opened !== null) void this.load();
+    // Another file of the review open: the list selected it already, nothing else is drawn.
+    else if (!(was && this.inReview() && this.railDrawn)) this.render();
   }
 
   /**
@@ -225,6 +355,7 @@ class ReviewPane {
     this.pair = pairOf(target.source);
     this.guessed = false;
     this.adopted = true;
+    this.choosing = false;
     this.fromHistory = !keep;
     if (keep) this.keep(target);
     if (this.started) void this.load();
@@ -234,26 +365,44 @@ class ReviewPane {
   // Drawing ------------------------------------------------------------------------------------
 
   private mount(): void {
-    this.root = el("ui-stack", { gap: 2, pad: 2 }, this.draw());
+    this.root = this.rootNode();
     send(insert(ROOT_ID, 0, this.root));
   }
 
   render(): void {
     if (this.root === null) return;
     const out: MutationRecord[] = [remove(ROOT_ID, 0)];
-    this.root = el("ui-stack", { gap: 2, pad: 2 }, this.draw());
+    this.root = this.rootNode();
     out.push(insert(ROOT_ID, 0, this.root));
     send(...out);
   }
 
-  private draw(): ElementNode[] {
-    return [this.sourceBox(), ...this.pullStatus(), ...this.result()];
+  /** The pane; the list of a review open is the focus scope of the review's keys, as the screen is. */
+  private rootNode(): ElementNode<"ui-stack"> {
+    this.rail.forget();
+    const state = this.inReview() ? this.reviewOk() : null;
+    this.railDrawn = state !== null;
+    if (state !== null) return el("ui-stack", { gap: 2, pad: 2, scope: "git.review" }, this.rail.draw(state));
+    if (this.inReview() && this.review === "loading") return el("ui-stack", { gap: 2, pad: 2 }, [el("ui-spinner", { label: this.w.t("rv.loading") })]);
+    const pulls = pullStatusNodes(this.w, this.pulls, this.pair.compare?.kind === "pr", () => void this.loadPulls(true));
+    const result = resultNodes(this.w, this.review, { retry: () => void this.load(true), open: () => this.openTab() });
+    return el("ui-stack", { gap: 2, pad: 2 }, [...this.backToReview(), this.sourceBox(), ...pulls, ...result]);
+  }
+
+  /** Review something else was pressed while the tab shows a review: the way back to its list. */
+  private backToReview(): ElementNode[] {
+    if (!this.choosing || this.current.target === null) return [];
+    const back = (): void => {
+      this.choosing = false;
+      this.render();
+    };
+    return [el("ui-row", {}, [el("ui-button", { size: "small", emphasis: "low", icon: "arrow-left" }, [this.w.t("rv.backToReview")], { press: back })])];
   }
 
   private sourceBox(): ElementNode {
     const w = this.w;
     const refresh = el("ui-icon-button", { icon: "refresh-cw", label: w.t("rv.refresh"), size: "small" }, [], { press: () => void this.refresh() });
-    const picker = this.branches === null ? el("ui-spinner", { label: w.t("rv.branches.loading") }) : comparePicker(w, { pair: this.pair, lists: this.lists(), guessed: this.guessed }, {
+    const picker = this.branches === null ? unlistedNode(w, this.branchesRead, () => void this.refresh()) : comparePicker(w, { pair: this.pair, lists: this.lists(), guessed: this.guessed }, {
       pick: (side, value) => this.pick(side, value),
       setUncommitted: (on) => {
         this.pair = withUncommitted(this.pair, on);
@@ -265,51 +414,26 @@ class ReviewPane {
 
   /** Refresh: what the pickers list (the pull requests, the branches, the worktrees), then the review. */
   private async refresh(): Promise<void> {
-    await this.readSources();
-    await this.load();
-    await this.readPullsLast();
+    // The screen in this window's tab reads the review again too.
+    const shown = this.current.target;
+    if (this.inReview() && shown !== null) share({ kind: "reload", review: tagOf(shown) });
+    await this.readSources(true);
+    await this.load(true);
+    await this.readPullsLast(true);
   }
 
-  /** Under the pickers, when the current source is a pull request that cannot be read: why (the failure itself was told in a toast), with Retry; when the list is cut, that. Nothing while they load or are all listed. */
-  private pullStatus(): ElementNode[] {
-    const w = this.w;
-    if (this.pulls === null || this.pulls === "loading") return [];
-    // The group in the picker says why it is empty; the pane says it only when the current source is a pull request.
-    const current = this.pair.compare?.kind === "pr";
-    if (!this.pulls.ok || failureOf(w, this.pulls) !== null) return current ? [notLoaded(w, "missing.pulls", () => void this.loadPulls())] : [];
-    const answer = this.pulls.value;
-    if (answer.state !== "ok") return !current ? [] : [el("ui-text", { tone: "warning", size: "small" }, [w.maybe(`rv.refused.${answer.reason ?? ""}`, answer.message)])];
-    return answer.more ? [el("ui-text", { emphasis: "low", size: "small" }, [w.t("rv.pulls.more")])] : [];
+  /** A file opened in the list (a click, Enter): this window's address names it, and the screen beside shows it. No other window hears it. */
+  private openFile(path: string): void {
+    const shown = this.current.target;
+    if (shown !== null) navigate({ route: reviewHref(shown, path, this.fromHistory), replace: true });
   }
 
-  /** Under the source: the counts and the tree, or why there is none. */
-  private result(): ElementNode[] {
-    const w = this.w;
-    const review = this.review;
-    // Nothing picked yet: the compare picker's own placeholder says what to do.
-    if (review === null) return [];
-    if (review === "loading") return [el("ui-spinner", { label: w.t("rv.loading") })];
-    if (!review.ok || failureOf(w, review) !== null) return [notLoaded(w, "missing.review", () => void this.load())];
-    const answer = review.value;
-    if (answer.state !== "ok") return [el("ui-text", { tone: "warning", size: "small" }, [w.maybe(`rv.state.${answer.state}`, answer.message)]), el("ui-text", { emphasis: "low", size: "small" }, [answer.message])];
-    return this.files(answer);
-  }
-
-  /** The counts, and the button that opens the review in the tab, where the files and their diffs are. */
-  private files(r: ReviewOk): ElementNode[] {
-    const w = this.w;
-    const p = progress(r.counts);
-    const facts: ElementNode[] = [el("ui-text", { emphasis: "high", size: "small" }, [w.t("rv.viewedOf", { viewed: p.reviewed, total: p.total })])];
-    if (p.modified > 0) facts.push(el("ui-text", { tone: "warning", size: "small" }, [w.t("rv.modified", { count: p.modified })]));
-    const out: ElementNode[] = [el("ui-row", { gap: 2, align: "center", wrap: true }, facts)];
-    if (r.files.length === 0) return [...out, el("ui-text", { emphasis: "low", size: "small" }, [w.t("rv.none")])];
-    out.push(...listNotes(w, r), el("ui-row", {}, [el("ui-button", { size: "small", icon: "file-check" }, [w.t("rv.openReview")], { press: () => this.openTab() })]));
-    return out;
-  }
-
-  /** Shows the review in the tab: the screen with its files and their diffs. */
+  /** Shows the review in the tab, the pane being its list again. */
   private openTab(): void {
-    if (this.opened !== null) navigate(reviewHref(this.opened, "", this.fromHistory && sameTarget(this.opened, this.target())));
+    if (this.opened === null) return;
+    this.choosing = false;
+    navigate(reviewHref(this.opened, "", this.fromHistory && sameTarget(this.opened, this.target())));
+    this.render();
   }
 }
 
@@ -317,7 +441,7 @@ let pane: ReviewPane | null = null;
 
 onInit(async (context, init) => {
   setViewedFolder(worktreeOf(init));
-  pane = new ReviewPane(init.locale);
+  pane = new ReviewPane(init.locale, init.size);
   pane.setRoute(context);
   await pane.start();
 });
@@ -328,9 +452,14 @@ onContext((context) => {
 
 onEnvironmentChange((env, changed) => {
   if (changed.includes("locale")) pane?.setLocale(env.locale);
+  if (changed.includes("size")) pane?.setSize(env.size);
   if (changed.includes("worktree") && setViewedFolder(worktreeOf(env))) void pane?.load();
 });
 
 onFocus(() => { pane?.refocus(); });
+
+onViewEvent(SHARED, (data) => { pane?.shared(data); });
+onViewEvent(MARKED, (data) => { pane?.marked(data); });
+onViewEvent(KEY_EVENTS.filter, () => { pane?.keyFilter(); });
 
 readOnNotices(() => pane);

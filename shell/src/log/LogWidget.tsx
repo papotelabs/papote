@@ -369,6 +369,7 @@ export function LogWidget(props: LogWidgetProps) {
       return Math.max(0, n - prev - 1);
     },
     timeOf: time.timeOf,
+    timeWidth: time.width,
     locale: () => props.locale,
   };
 

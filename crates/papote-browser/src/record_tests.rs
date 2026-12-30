@@ -7,11 +7,22 @@ use papote_core::ids::ConversationId;
 use papote_core::plugin::browser::screencast::FrameMeta;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-type Log = Arc<Mutex<Vec<String>>>;
+pub(super) type Log = Arc<Mutex<Vec<String>>>;
 
-struct Fake {
-    log: Log,
-    fail_draw: bool,
+pub(super) struct Fake {
+    pub(super) log: Log,
+    pub(super) fail_draw: bool,
+    /// The video's last chunk, cut when it is finished and not taken yet.
+    pub(super) last: Option<Vec<u8>>,
+}
+
+/// An encoder that cuts `c` for each take and `end` at the finish.
+pub(super) fn fake(log: Log, fail_draw: bool) -> Fake {
+    Fake {
+        log,
+        fail_draw,
+        last: None,
+    }
 }
 
 #[async_trait]
@@ -29,12 +40,17 @@ impl Encoder for Fake {
         Ok(())
     }
 
-    async fn take(&mut self) -> Result<Vec<u8>, String> {
-        Ok(b"c".to_vec())
+    async fn take(&mut self) -> Result<Taken, String> {
+        let bytes = match self.last.as_mut() {
+            Some(last) => std::mem::take(last),
+            None => b"c".to_vec(),
+        };
+        Ok(Taken { bytes, more: false })
     }
 
-    async fn finish(&mut self) -> Result<Vec<u8>, String> {
-        Ok(b"end".to_vec())
+    async fn finish(&mut self) -> Result<(), String> {
+        self.last = Some(b"end".to_vec());
+        Ok(())
     }
 
     async fn close(&mut self) {
@@ -42,7 +58,7 @@ impl Encoder for Fake {
     }
 }
 
-fn quick() -> Settings {
+pub(super) fn quick() -> Settings {
     Settings {
         cap: Duration::from_secs(30),
         interval: Duration::from_millis(5),
@@ -62,9 +78,22 @@ struct Rig {
     _dir: tempfile::TempDir,
 }
 
+/// `dir`'s real path, as the host sends a film's file: a temporary folder may be reached by a
+/// link (`/var` on macOS) or a short name (Windows).
+pub(super) fn real(dir: &tempfile::TempDir) -> PathBuf {
+    dir.path().canonicalize().expect("a real path")
+}
+
+/// The folder a film is saved in, made as the host makes it.
+fn made(dir: &tempfile::TempDir) -> PathBuf {
+    let videos = real(dir).join("videos");
+    std::fs::create_dir(&videos).expect("the folder, which the host makes");
+    videos
+}
+
 async fn rig(settings: Settings, fail_draw: bool) -> Rig {
     let dir = tempfile::tempdir().expect("a folder");
-    let path = dir.path().join("videos").join("a.webm");
+    let path = made(&dir).join("a.webm");
     let (queue, rx) = mpsc::unbounded_channel();
     let acks = Arc::new(Mutex::new(Vec::new()));
     let left = Arc::new(AtomicBool::new(false));
@@ -80,10 +109,7 @@ async fn rig(settings: Settings, fail_draw: bool) -> Rig {
             Box::new(move || left.store(true, Ordering::SeqCst))
         },
     };
-    let encoder = Box::new(Fake {
-        log: log.clone(),
-        fail_draw,
-    });
+    let encoder = Box::new(fake(log.clone(), fail_draw));
     let film = Film::start(path.clone(), encoder, feed, settings)
         .await
         .expect("a film");
@@ -98,7 +124,7 @@ async fn rig(settings: Settings, fail_draw: bool) -> Rig {
     }
 }
 
-fn frame(number: u64) -> Input {
+pub(super) fn frame(number: u64) -> Input {
     Input::Frame(Frame {
         number,
         data: Arc::from("AAAA"),
@@ -107,7 +133,7 @@ fn frame(number: u64) -> Input {
 }
 
 /// Waits until `done` holds.
-async fn until(mut done: impl FnMut() -> bool) {
+pub(super) async fn until(mut done: impl FnMut() -> bool) {
     tokio::time::timeout(Duration::from_secs(10), async {
         while !done() {
             tokio::time::sleep(Duration::from_millis(5)).await;

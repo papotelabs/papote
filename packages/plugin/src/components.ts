@@ -20,7 +20,7 @@ import type { ChoiceOption, ListboxProps, PathPicking, SelectOption } from "./ch
 import type { Tone } from "./contract.js";
 import type { AvatarProps, ChipProps, EmptyProps, GridCellProps, GridHandleProps, GridProps, PanelProps, ProgressProps, ScrollProps, TableProps } from "./display.js";
 import type { CardProps, FileIconProps, FindingsProps, ItemListProps, KvItemProps, KvProps, StatProps, TableRowProps } from "./data.js";
-import type { CalloutProps, ConfirmProps, DisclosureProps, ErrorStateProps, FormDialogProps } from "./feedback.js";
+import type { CalloutProps, ConfirmProps, DisclosureProps, FormDialogProps } from "./feedback.js";
 import type { DiffProps } from "./diff.js";
 import type { BlameProps, CommitListProps, ConflictProps } from "./git.js";
 import type { ComboboxProps, FieldNotes, IconPickerProps, KvEditorProps, MultiPickerProps, NumberFieldProps, RangeSliderProps, SliderProps, TagInputProps } from "./forms.js";
@@ -84,8 +84,12 @@ export interface ComponentProps {
    * or fill until hovered, for a secondary action beside a primary one.
    */
   "ui-button": Keyed & { tone?: Tone; size?: Size; emphasis?: Emphasis; icon?: string; disabled?: boolean; label?: string };
-  /** An icon alone: `label` is its accessible name and tooltip, and is required. */
-  "ui-icon-button": Keyed & { icon: string; label: string; tone?: Tone; size?: Size; disabled?: boolean };
+  /**
+   * An icon alone: `label` is its accessible name and tooltip, and is required. `autoFocus`:
+   * focused when it is inserted, under the rule of `ui-text-field`'s `autoFocus` (a pencil put
+   * back when an editor closes keeps the focus in the view).
+   */
+  "ui-icon-button": Keyed & { icon: string; label: string; tone?: Tone; size?: Size; disabled?: boolean; autoFocus?: boolean };
   /**
    * `href`: an in-app route (`/settings/general`), a page of the view's own workspace written
    * `papote:<route>` (`papote:settings/plugins/plugin/runner`, `papote:files/src`; see `workspaceLink`),
@@ -104,9 +108,12 @@ export interface ComponentProps {
    * (a filter at the top of a popover). `search`: a filter, a search icon at its start; Escape
    * empties it, and once empty reaches its popover or dialog. `keyHint`: a key shown at its end, a
    * hint only (`Esc`), at most 12 characters. `autoFocus`: focused, its text selected, when it is
-   * inserted, or when the `ui-dialog` it is in opens (each time); outside a dialog only when the
-   * focus is already in the view, on nothing, or within about a second of the person's key or
-   * click in the view (otherwise the field is not focused). `maxLength`: the most characters
+   * inserted, when it turns `true` again on a field already drawn (set it `false`, then `true`), or
+   * when the `ui-dialog` it is in opens (each time); outside a dialog only when the focus is already
+   * in the view, on nothing, within about a second of the person's key or click in the view, or
+   * within about a second of the person's key that ran one of the plugin's commands, for its views
+   * in a tab or a pane, unless the person moved to a text field since (otherwise the field is not
+   * focused). `maxLength`: the most characters
    * the person can type (a whole number from 1 to 10,000; any other value is none).
    */
   "ui-text-field": Keyed & FieldNotes & {
@@ -135,8 +142,11 @@ export interface ComponentProps {
   "ui-segmented": { value?: string; options: SelectOption[]; label: string; disabled?: boolean; collapse?: boolean };
   /** The shell shows a choice at once, then sends `change`; the view may set `value` back. */
   "ui-select": FieldNotes & { value?: string; options: SelectOption[]; label: string; placeholder?: string; disabled?: boolean };
-  /** `detail`: a second line under the label; `badge`: a short mark after it (`Recommended`). */
-  "ui-checkbox": { checked?: boolean; indeterminate?: boolean; label: string; disabled?: boolean; detail?: string; badge?: string };
+  /**
+   * `detail`: a second line under the label; `badge`: a short mark after it (`Recommended`).
+   * `done`: the label struck through, in the muted text colour (a done to-do); still readable.
+   */
+  "ui-checkbox": { checked?: boolean; indeterminate?: boolean; label: string; disabled?: boolean; detail?: string; badge?: string; done?: boolean };
   /**
    * One choice among a few, each shown with its label, `detail` and `badge` (a setting's options,
    * a question's answers). Arrow keys move the choice, as native radios do; the shell shows it at
@@ -149,8 +159,10 @@ export interface ComponentProps {
   /**
    * A strip of `ui-tab`s (and nothing else). `label`: its accessible name. `look` `browser`: a
    * browser's tabs, rounded on a darker strip, the current one joined to what is below, each
-   * tab shrinking as more open and the strip scrolling when they no longer fit; with `addLabel`
-   * (the "+" button's name) and a listener for `add`, a "+" follows the last tab.
+   * tab shrinking as more open and the strip scrolling when they no longer fit. On any look, with
+   * `addLabel` (the "+" button's name) and a listener for `add`, a "+" button (not a tab) stands
+   * at the strip's end, always in view, beside the picker when `collapse` has folded the strip.
+   * A strip wider than its room scrolls sideways (a vertical wheel too), its cut edges faded.
    */
   "ui-tabs": Keyed & Scoped & { label: string; reorderable?: boolean; collapse?: boolean; look?: "browser"; addLabel?: string };
   /**
@@ -409,8 +421,6 @@ export interface ComponentProps {
   "ui-empty": EmptyProps;
   /** A banner with an optional dismiss button and Details toggle; children are the message, then actions; see {@link CalloutProps}. */
   "ui-callout": CalloutProps;
-  /** An error state with Try again; children are further actions; see {@link ErrorStateProps}. */
-  "ui-error-state": ErrorStateProps;
   /** A modal question with a confirm button and Cancel; see {@link ConfirmProps}. */
   "ui-confirm": ConfirmProps;
   /** A modal form: the children are its fields; with an error line, Submit and Cancel; see {@link FormDialogProps}. */

@@ -4,8 +4,10 @@
 //! new id, so its last result follows it.
 
 use crate::model::str_of;
+use crate::paging::{PAGE, json_len, text_part, version};
 use crate::plugin::Qa;
-use crate::run_ops::{finding_count, no_scenario};
+use crate::prompt::{LABEL, label};
+use crate::run_ops::{finding_count, known_count, no_scenario};
 use crate::scenario::{Input, Scenario};
 use crate::scenario_dirs::{check_scenario_id, dir_of};
 use crate::scenario_store::Listing;
@@ -20,6 +22,7 @@ fn last_result(run: &Value, findings: &[Value]) -> Value {
         "runId": str_of(run, "id"),
         "state": str_of(run, "state"),
         "findingCount": finding_count(findings, str_of(run, "id")),
+        "knownCount": known_count(run),
         "startedAt": run["startedAt"],
     });
     if let Some(ended) = run.get("endedAt").filter(|e| e.is_u64()) {
@@ -74,12 +77,17 @@ impl Qa {
         Ok(list)
     }
 
-    /// The tool `read_scenario { id }`: one scenario whole, with its last run.
+    /// The tool `read_scenario { id, from? }`: one scenario whole, with its last run. When that
+    /// answer would be longer than [`PAGE`], or `from` is given, a part of its file's text
+    /// ([`Scenario::render`]) from character `from`: `{ id, name, script, text, from, next,
+    /// length, version }`, the parts joined giving the text back exactly while `version` (of the
+    /// whole text, [`version`]) stays the same: another one means the file was edited meanwhile.
     pub(crate) fn read_scenario(&self, args: &Value) -> Done {
         let a = Args::new(args);
-        a.only(&["id"])?;
+        a.only(&["id", "from"])?;
         let id = a.string("id")?;
         check_scenario_id(id)?;
+        let from = a.opt_int("from", 0..=u64::from(u32::MAX))?;
         let scenario = self.store.scenario(id)?.ok_or_else(|| no_scenario(id))?;
         let mut row = scenario.to_json();
         let runs = self.runs_now()?;
@@ -87,7 +95,19 @@ impl Qa {
             Some(r) => last_result(r, &self.store.findings()?),
             None => Value::Null,
         };
-        Ok(row)
+        if from.is_none() && json_len(&row) <= PAGE {
+            return Ok(row);
+        }
+        let text = scenario.render();
+        let from = from.unwrap_or_default() as usize;
+        let (name, script) = (label(&scenario.name, LABEL), label(&scenario.script, LABEL));
+        let version = version(&text);
+        text_part(&text, from, |part, next| {
+            json!({
+                "id": id, "name": name, "script": script, "text": part,
+                "from": from, "next": next, "length": text.chars().count(), "version": version,
+            })
+        })
     }
 
     /// Writes `scenario`, which replaces the file `old` when it is another (a rename). Refuses an

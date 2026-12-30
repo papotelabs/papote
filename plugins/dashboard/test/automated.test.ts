@@ -8,6 +8,7 @@ import type { DashboardData, PanelData } from "../shared/types.ts";
 import { words } from "../views/strings.ts";
 import { FakeBackend, hashOf, type FakeState } from "./fakeBackend.ts";
 import { FakeShell, type Message, type Node } from "./fakeShell.ts";
+import "./loadDashboard.ts";
 
 const w = words("en");
 /** A local time of December 2026: the tests hold in any time zone. */
@@ -117,33 +118,44 @@ describe("the automation form", () => {
     expect(has("Make it a manual note")).toBe(false);
     expect(button("Edit text").props.disabled).toBe(true);
 
-    // Each refusal is a toast, the same one (its id), and nothing of it is drawn under the fields.
-    const refused = () => shell.toasts().at(-1);
-    await press(button("Save"));
-    expect(refused()).toMatchObject({ id: "dashboard-save", tone: "danger", text: expect.stringContaining("Not saved: write the prompt") });
+    // What is wrong is said under its field, several at once, never in a toast; it goes as soon as
+    // that field is edited.
     const area = shell.one("ui-text-area", { label: "Prompt" });
-    type(area, "x".repeat(4001));
+    const error = (n: Node) => n.props.error ?? null;
+    await press(select, "change", { value: "daily" });
+    type(shell.one("ui-text-field", { label: TIME }), "7:30");
     await press(button("Save"));
-    expect(refused()?.text).toBe("Not saved: the prompt is 4,001 characters, and 4,000 are allowed at most.");
+    expect(error(area)).toBe("Write what each run asks the agent.");
+    expect(error(shell.one("ui-text-field", { label: TIME }))).toBe("Write it HH:MM, from 00:00 to 23:59.");
+    type(area, "x".repeat(4001));
+    await shell.settle();
+    expect(error(area)).toBeNull();
+    expect(error(shell.one("ui-text-field", { label: TIME }))).toBe("Write it HH:MM, from 00:00 to 23:59.");
+    type(shell.one("ui-text-field", { label: TIME }), "07:3", 2);
+    await shell.settle();
+    expect(error(shell.one("ui-text-field", { label: TIME }))).toBeNull();
+    await press(button("Save"));
+    expect(error(area)).toBe("4,001 characters: 4,000 at most.");
     expect(area.props.hint).toBe("4,001 of 4,000 characters");
     type(area, "x".repeat(2000), 2);
 
+    // Another trigger drops the time's field and its words; the hours' are said under theirs.
     await press(select, "change", { value: "every" });
     const hours = shell.one("ui-number-field", { label: "Hours between runs" });
     expect(hours.props).toMatchObject({ value: 24, min: 1, max: 168 });
     await press(hours, "change", { value: null });
     await press(button("Save"));
-    expect(refused()?.text).toBe("Not saved: the hours are a whole number from 1 to 168.");
+    expect(error(hours)).toBe("A whole number from 1 to 168.");
+    await press(hours, "change", { value: 6 });
+    expect(error(hours)).toBeNull();
 
+    // The size is the caller's check: its refusal is the one toast.
     await press(select, "change", { value: "daily" });
     expect(shell.all("ui-number-field")).toHaveLength(0);
-    type(shell.one("ui-text-field", { label: TIME }), "7:30");
+    type(shell.one("ui-text-field", { label: TIME }), "07:30", 3);
     await press(button("Save"));
-    expect(refused()?.text).toBe("Not saved: the time is written HH:MM, from 00:00 to 23:59.");
-    type(shell.one("ui-text-field", { label: TIME }), "07:30", 2);
-    await press(button("Save"));
-    expect(refused()?.text).toMatch(/Not saved: the settings are .*, and a panel keeps 1\skB at most\./);
-    expect(shell.toasts().map((t) => `${t.id}:${t.tone}`)).toEqual(new Array(5).fill("dashboard-save:danger"));
+    expect(shell.toasts().at(-1)?.text).toMatch(/Not saved: the settings are .*, and a panel keeps 1\sKB at most\./);
+    expect(shell.toasts().map((t) => `${t.id}:${t.tone}`)).toEqual(["dashboard-save:danger"]);
     expect(cell()).not.toContain("Not saved");
     expect(shell.reds()).toEqual([]);
     expect(calls("dashboard.save")).toHaveLength(0);

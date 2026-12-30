@@ -3,9 +3,10 @@
 // the form's checkbox, the mark in the head and in Allow, the live worktree runs under the head
 // with their log and Stop, their rows in History, and the panel's mark.
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeBackend, type FakeRun, type FakeScript } from "./backend.ts";
 import { FakeShell, type Node } from "./fakeShell.ts";
+import "./loadTab.ts";
 import { panelRows } from "../views/panel/runsModel.ts";
 import { asHistory } from "../views/historyModel.ts";
 import { strings } from "../views/strings.ts";
@@ -47,7 +48,14 @@ function withWorktreeRun(): FakeBackend {
   return b;
 }
 
+// Noon, so a run started an hour ago is of the same day: just after midnight its time reads
+// `Mon 11:54 PM`, not `11:54 PM`.
+beforeEach(() => {
+  vi.useFakeTimers({ now: new Date(2026, 11, 6, 12, 0), toFake: ["Date"] });
+});
+
 afterEach(() => {
+  vi.useRealTimers();
   shell.post({ t: "dispose" });
 });
 
@@ -131,7 +139,7 @@ describe("a run in an agent's worktree", () => {
     await send(shell.one("ui-tabs"), "select", { key: "history" });
     // The newest ended run opens first: the one whose worktree is gone, ended as any run.
     expect(shell.one("ui-log").props.log).toBe("run:x_3");
-    expect(shell.text()).toMatch(/Run of \d+:\d\d/);
+    expect(shell.text()).toMatch(/Run of (\S+ )?\d+:\d\d/); // An hour ago is the day before, just after midnight.
     expect(shell.text()).not.toContain("x_3");
     expect(shell.text()).toContain("worktree gone");
     await send(shell.byText("ui-button", "live · open"));

@@ -14,10 +14,10 @@
 
 [policy.rs](file:crates/papote-app/src/policy.rs) and [supervisor.rs](file:crates/papote-app/src/supervisor.rs) keep one sidecar running.
 
-- `port-in-use`, `data-folder`, `database`, `missing-server`, `api-mismatch` and `bad-output` are permanent: the app gives up and waits for **Try again**.
+- `port-in-use`, `data-folder`, `database`, `missing-server`, `api-mismatch` and `bad-output` are permanent: the app gives up and waits for **Retry**.
 - `could-not-start`, `timed-out`, `crashed` and `other` restart after 250 ms, 500 ms, 1 s, 2 s, 4 s. A run of 60 s forgives earlier failures. After 5 failures in a row the app gives up too.
 - Each restart means a new token and port.
-- [boot_status.rs](file:crates/papote-app/src/boot_status.rs) holds what the boot screen shows: the step, the count, the details and, when it could not start, the reason, with **Try again** and **Open logs**.
+- [boot_status.rs](file:crates/papote-app/src/boot_status.rs) holds what the boot screen shows: the step, the count, the details and, when it could not start, the reason, with **Retry** (busy: "Retrying…") and **Open logs** ([BootPanel.tsx](file:shell/src/ui/boot/BootPanel.tsx)).
 - The log is `papote.log`, rotated at start at 4 MiB to `papote.old.log` ([log_file.rs](file:crates/papote-app/src/log_file.rs)). It holds the boot lines and the server's stderr.
 
 ## Stopping the server
@@ -55,4 +55,4 @@ There is no file watcher, so an agent's half-done change cannot kill the app it 
 | [notify_click.rs](file:crates/papote-app/src/notify_click.rs) | A system notification whose click comes back to the shell |
 | [safe_mode.rs](file:crates/papote-app/src/safe_mode.rs) | Starts with every plugin's interface changes off |
 | [frame_protocol.rs](file:crates/papote-app/src/frame_protocol.rs) | The `papote-frame` scheme: the loader page of render frames |
-| [main_window.rs](file:crates/papote-app/src/main_window.rs) | The app's commands answer the main window's shell page only |
+| [main_window.rs](file:crates/papote-app/src/main_window.rs) | The app's commands answer the main window's shell page only: a request with an `Origin` must come from the shell's one origin for this OS (`http://tauri.localhost` on Windows, `tauri://localhost` on macOS and Linux; the dev server's too in a debug build), never the other system's |

@@ -91,6 +91,8 @@ describe("the not-found state", () => {
     const notice = failed.querySelector('[data-view-error="workspace"]');
     expect(notice?.getAttribute("role")).toBe("alert");
     expect(notice?.textContent).toBe("This workspace could not be opened: the store is locked. Go to Home");
+    // Its page's one level-one heading, read by screen readers alone.
+    expect([...failed.querySelectorAll("main h1.sr-only")].map((h1) => h1.textContent)).toEqual(["Workspace “test”"]);
   });
 
   it("stands for an unknown conversation in the panel, with a button back to the list", () => {
@@ -122,6 +124,21 @@ describe("the not-found state", () => {
       dispose?.();
     }
     expect(h.navigated).toEqual([]);
+  });
+
+  it("is the page's one main landmark where the page draws none of its own", async () => {
+    failing(codes.notFound, "no such workspace: nope");
+    const host = mount(() => createComponent(WorkspaceView, { slug: "nope" }));
+    expect(host.querySelectorAll("main")).toHaveLength(1);
+    expect(host.querySelector("main [data-empty='not-found-workspace']")).not.toBeNull();
+    dispose?.();
+    h.find = () => Promise.reject(new TopicFailure("gone", codes.notFound));
+    const entry = mount(() => createComponent(Entry, { conversation: "c_nope" }));
+    await vi.waitFor(() => { expect(entry.querySelector("main [data-empty='not-found-conversation']")).not.toBeNull(); });
+    expect(entry.querySelectorAll("main")).toHaveLength(1);
+    dispose?.();
+    // A tab not found sits in the work area's own main: no second one.
+    expect(mount(() => createComponent(WorkArea, { slug: "test", name: "Test" })).querySelectorAll("main")).toHaveLength(1);
   });
 
   it("stands for an unknown tab, leading to the workspace's first tab", () => {

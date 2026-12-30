@@ -23,12 +23,12 @@
 | State | Component | Rules |
 |---|---|---|
 | **Loading** | `ui-empty` with `title` "Reading the X…" and a `ui-spinner` (same `label`) as its child | Never a bare `ui-spinner` in the layout, never the title "Loading" alone. Shown only when there is nothing to show yet: a refresh keeps the old content and the tray tells of the work. Work over a second or two with no screen goes to the background tray. |
-| **Empty** | `ui-empty` with `icon` (the plugin's subject), `title` (what is empty), `text` (where it comes from or what fills it) and **one** `tone: primary` button as the child | A list that is empty in a pane that has other content uses `ui-empty` too, smaller, with the same words. No empty `ui-table`. |
+| **Empty** | `ui-empty` with `icon` (the plugin's subject), `title` (what is empty), `text` (where it comes from or what fills it) and **one** `tone: primary` button as the child | A list that is empty in a pane that has other content, or a state inside a card or a panel, uses `ui-empty` with `compact: true` (the icon beside the words, as tall as they are), with the same words. No empty `ui-table`. |
 | **Not set up** (no folder, tool not installed, signed out) | `ui-empty` with `icon` and a `ui-link` to the setting that fixes it (`papote:settings/...`) | It is a state, not a failure: no toast, no danger tone. |
 | **Not loaded** (a read failed) | The helper `notLoadedPage(what, retry, { hint?, more? })` of the plugin's `failures.ts`: a muted `ui-empty` "X not loaded" with **Retry** | The failure itself is a danger toast with the backend's words and Retry ([[UX guidelines › Interaction#Failures in plugin views]]). |
 | **A write failed** | A danger toast through `tell` / `tellWrite`; a form stays open with its `error` | Never a dismissible `ui-callout` for a failure. |
 
-**`ui-error-state` is retired** (decided by the person, 2026-12-26). It is not used in a new view, and the views that draw it move to the toast plus "not loaded" state above, **dashboard panels included**: a panel fails the way a tab does. The component is removed from the contract once no view uses it ([[UI consistency audit#1. A failed read or write is drawn four ways (breaks the most)]] lists them).
+**`ui-error-state` is gone** (retired by the person on 2026-12-26, removed from the contract and the shell once the last view stopped drawing it). A failure is a toast plus the "not loaded" state above, **dashboard panels included**: a panel fails the way a tab does. A view that still sets the tag is refused as an unknown component.
 
 ## Lists
 
@@ -51,6 +51,7 @@ The selection's own `ui-page-header` (title, `ui-page-meta` facts, a `ui-page-to
 - **One object, short form (up to about four fields): `ui-form-dialog`.** `title` names the act ("New page", "Settings of Release checklist"), `submitLabel` the same act ("Create page", "Save"), `cancelLabel` "Cancel", `busy` while the write runs, `submitDisabled` until the form can be sent, `error` for a refusal, which keeps the form open with what was typed.
 - **One object, long form, or one that needs the list in view: inline in the detail pane**, under its own `ui-page-header` whose title is the act ("New script"). The form is a column: the header, the fields in a `ui-scroll`, then a footer row that does not scroll, with the refusal and Cancel then the primary submit, same labels as above, so Save stays in sight in a short window (Runner's [form.ts](file:plugins/runner/views/form.ts), QA's [scenarioForm.ts](file:plugins/qa/views/scenarioForm.ts)). A required field says "Required." in its hint, and Save with it empty sends nothing and puts the message under that field. Only one form is open at a time; choosing another row closes it after asking when it holds changes.
 - **Fields:** each has a `label` (`labelHidden` only for a search field), a `hint` for what it takes, an `error` for what is wrong with it, written as what to do ("Enter a name"). Use the typed fields (`ui-number-field`, `ui-date-field`, `ui-path-field`, `ui-select`, `ui-switch`) before `ui-text-field`; a few exclusive choices are `ui-segmented` or `ui-radio-group`. Never a raw text field for a date, a number or a path.
+- **A refusal about one field is the person's input:** said under that field, which is marked invalid and takes the focus, with no **Investigate**; only a refusal that names no field is said at the bottom of the form, with **Investigate**. The shell's New workspace dialog does this with the field `workspace.create` names in its error's `data.field` ([NewWorkspaceDialog.tsx](file:shell/src/ui/workspace/NewWorkspaceDialog.tsx)).
 - **A form opened from a card in a conversation** is not a modal: it opens under the card ([[UI design]]).
 - **Plugin settings** that apply to the whole plugin are not a form in the tab: they are the plugin's settings in Settings ([[Plugin system › SDK]]). A tab keeps only what is per object or per session.
 
@@ -88,7 +89,7 @@ Dialogs are built once and opened with `open`; Escape closes and focus returns (
 ## Checklist
 
 - The tab's or panel's loading, empty, not set up and not loaded states are the `ui-empty` forms above.
-- No `ui-error-state`, no red text and no dismissible failure callout in the layout.
+- No red text and no dismissible failure callout in the layout.
 - Lists are `ui-list`, `ui-tree` or `ui-table`; a row has one status and at most two icon actions.
 - A form is a `ui-form-dialog` or inline in the detail pane, never a `ui-dialog` with hand-made buttons.
 - Deletes use `ui-confirm` with `tone: danger` and a button that names the act.

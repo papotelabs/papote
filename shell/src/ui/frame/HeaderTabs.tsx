@@ -30,15 +30,16 @@ import { menuTriggers } from "../lib/contextMenu";
 import { createRowDrag } from "../lib/rowDrag";
 import { AllTabs } from "./AllTabs";
 import { createStripView } from "./tabStrip";
+import { STRIP_FADE } from "../lib/stripScroll";
 import { TAB, TAB_ICON, TAB_LABEL, TAB_LABEL_SIZER, TAB_XP } from "./topbarLook";
 
 /**
  * The strip and its "All tabs" button, the bar's full height. At compact width a row of its own
- * under the others, the bar's full width (the mockup's `.htabs`).
+ * under the others, the bar's full width (the mockup's `.htabs`); Topbar.tsx puts it last then.
  */
 const NAV = cx(
   "-my-[0.375rem] flex min-inline-0 flex-auto items-stretch self-stretch",
-  "max-regular:order-10 max-regular:-mx-3 max-regular:mbs-1 max-regular:-mbe-1 max-regular:basis-full max-regular:border-bs max-regular:border-border max-regular:px-2",
+  "max-regular:-mx-3 max-regular:mbs-1 max-regular:-mbe-1 max-regular:basis-full max-regular:border-bs max-regular:border-border max-regular:px-2",
 );
 /**
  * The tabs: scroll sideways; nothing shown while none is. An edge with more tabs beyond it
@@ -46,10 +47,7 @@ const NAV = cx(
  */
 const STRIP = cx(
   "flex min-inline-0 items-stretch gap-[2px] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
-  "[--fade-to:to_right] rtl:[--fade-to:to_left]",
-  "data-[more=start]:[mask-image:linear-gradient(var(--fade-to),transparent,#000_1.5rem)]",
-  "data-[more=end]:[mask-image:linear-gradient(var(--fade-to),#000_calc(100%_-_1.5rem),transparent)]",
-  "data-[more=both]:[mask-image:linear-gradient(var(--fade-to),transparent,#000_1.5rem,#000_calc(100%_-_1.5rem),transparent)]",
+  STRIP_FADE,
 );
 
 const segments = (tabs: readonly PluginTab[]) => tabs.map((t) => t.segment);

@@ -10,6 +10,7 @@ import type { ProvidersView } from "@bindings/ProvidersView";
 import { createStore } from "solid-js/store";
 import { connection } from "./client";
 import { latestAnswer } from "./latest";
+import { problemOf } from "./providerProblem";
 import { pt, type ProviderStringKey } from "./providerStrings";
 
 /** The last `providers.list`; null until one answered (or while the server cannot answer it). */
@@ -28,11 +29,12 @@ export function loadProviderRows(): void {
 /** The rows again on each `hello`: the sidecar may have started with another environment. */
 connection.onReady(loadProviderRows);
 
-/** Why a row cannot run, in a few words: "no API key", "key refused", "not found". */
+/** Why a row cannot run, in a few words: "no API key", "key refused", "not found"; Ollama's "not running" or "no model". */
 export function whyUnusable(row: ProviderStatus): string {
-  if (row.problem === null) return pt("unusable.why.unknown");
-  if (row.problem === "not-found" && row.id === "ollama") return pt("unusable.why.notRunning");
-  return pt(`unusable.why.${row.problem}` satisfies ProviderStringKey);
+  const problem = problemOf(row);
+  if (problem === null) return pt("unusable.why.unknown");
+  if (problem === "not-found" && row.id === "ollama") return pt("unusable.why.notRunning");
+  return pt(`unusable.why.${problem}` satisfies ProviderStringKey);
 }
 
 /** The rows to list as unavailable in the panel's Provider row: not set up, and not offered by the engine. */

@@ -198,7 +198,7 @@ function Pending(props: {
       {installer.view()}
       <div class={ACTIONS}>
         <Button tone="primary" disabled={working() || (data().install !== null && props.workspace === null)} data-action="add" onPress={add}>
-          <Show when={installer.failed()} fallback={<>Add {data().name}</>}>Try again</Show>
+          <Show when={installer.failed()} fallback={<>Add {data().name}</>}>Retry</Show>
         </Button>
         <Button
           emphasis="low"

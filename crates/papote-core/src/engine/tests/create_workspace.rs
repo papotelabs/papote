@@ -220,7 +220,9 @@ fn after_the_move_the_same_turn_goes_on_as_the_workspaces_assistant_with_its_ove
             "papote__ask",
             "papote__confirm",
             "papote__notify",
-            "papote__guide"
+            "papote__guide",
+            // In a workspace every agent is offered it, unless its file denies it.
+            "papote__request_tool"
         ]
     );
     assert_eq!(w.conversation().agent, "assistant");

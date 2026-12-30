@@ -2,9 +2,10 @@
 // ▶ / ■, the selected script's head, Needs your OK and Allow, the form, Delete with its
 // confirmation, the empty states, the address, and that a read of the list never redraws the form.
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeBackend, type FakeScript } from "./backend.ts";
 import { FakeShell, type Node } from "./fakeShell.ts";
+import "./loadTab.ts";
 
 let shell: FakeShell;
 let backend: FakeBackend;
@@ -69,7 +70,14 @@ async function showRows(): Promise<Node[]> {
   return shell.all("ui-list-item");
 }
 
+// Noon, so a run started minutes ago is of the same day: just after midnight its time reads
+// `Mon 11:54 PM`, not `11:54 PM`.
+beforeEach(() => {
+  vi.useFakeTimers({ now: new Date(2026, 11, 6, 12, 0), toFake: ["Date"] });
+});
+
 afterEach(() => {
+  vi.useRealTimers();
   shell.post({ t: "dispose" });
 });
 
@@ -173,7 +181,7 @@ describe("the selected script", () => {
     b.scripts[0] = { ...dev, command: "pnpm dev --host" };
     await showRows();
     await send(iconButton("Start dev"));
-    expect(shell.text()).toContain("dev did not start: it needs your OK first: choose Allow.");
+    expect(shell.sent("toast").filter((m) => m.tone === "danger").map((m) => m.text)).toEqual(["dev did not start: it needs your OK first: choose Allow."]);
     expect(shell.sent("navigate").at(-1)).toMatchObject({ query: { script: "dev" } });
     expect(shell.text()).toContain("dev changed: it needs your OK again");
   });
@@ -429,7 +437,6 @@ describe("the empty states and the address", () => {
     } });
     await start(b);
     const toasts = () => shell.sent("toast").filter((m) => m.tone === "danger");
-    expect(shell.all("ui-error-state")).toEqual([]);
     expect(shell.one("ui-empty").props.title).toBe("Scripts not loaded");
     expect(toasts()).toEqual([expect.objectContaining({ text: "The scripts could not be read: the plugin stopped", action: { label: "Retry" } })]);
     // A read of the tab's own that fails the same way raises no second toast.

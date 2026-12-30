@@ -13,7 +13,7 @@
 //! that moves its conversation into a workspace (`papote.create_workspace`) takes its agent
 //! again there ([`Engine::publish_header`]), so its next step is the workspace's Assistant.
 
-use super::agent_label::option_of;
+use super::agent_label::{label_in, option_of, source_hint, unique_labels};
 use super::{Engine, EngineError};
 use crate::agent_file::{
     Agent, AgentFiles, AgentOrigin, AgentsSnapshot, FileChoice, ToolFilter, assemble_with,
@@ -105,7 +105,8 @@ impl Engine {
             None => (Vec::new(), Vec::new()),
         };
         let mut plugins = BTreeMap::new();
-        for grant in self.ports.store.added_plugins(slug).await? {
+        // A plugin held back (given to another copy) lends no agent.
+        for grant in self.added_in_force(slug).await? {
             let id = grant.plugin.as_str();
             let files = self.ports.plugins.agent_files(id).await;
             if !files.is_empty() {
@@ -179,6 +180,7 @@ impl Engine {
             .write_text(&folder, &path, &seed)
             .await
             .map_err(|e| EngineError::Invalid(format!("{path} could not be written: {e}")))?;
+        self.expect_written(&folder, &path, &seed);
         Ok(path)
     }
 
@@ -223,12 +225,27 @@ impl Engine {
             }
             _ => None,
         };
-        options.agents = agents
-            .iter()
-            .filter(|a| a.entry.loaded())
-            .map(|a| option_of(&a.entry, plugin_name(a)))
-            .collect();
+        options.agents = unique_labels(
+            agents
+                .iter()
+                .filter(|a| a.entry.loaded())
+                .map(|a| {
+                    let name = plugin_name(a);
+                    (option_of(&a.entry, name), source_hint(&a.entry, name))
+                })
+                .collect(),
+        );
         Ok((agents, options))
+    }
+
+    /// The label the person reads for agent `name` in `slug` ([`label_in`]): what the chip
+    /// lists, so a card names the agent as the agent list does.
+    pub(super) async fn agent_label(
+        &self,
+        slug: Option<&WorkspaceSlug>,
+        name: &str,
+    ) -> Result<String, EngineError> {
+        Ok(label_in(&self.choice_options_in(slug).await?, name))
     }
 
     /// The agent file step of a new conversation of `agent` in `slug`: its model (exact or a
@@ -249,25 +266,6 @@ impl Engine {
             }
             Err(e) => Err(e),
         }
-    }
-
-    /// What `turn` runs with when its agent is `agent`: [`Engine::run_agent`], its tools
-    /// bounded by those of each agent the turn was handed over from
-    /// ([`crate::conversation::Turn::handed_from`]), so a handoff never widens the caller's
-    /// tools (wiki: Agent protocol › Calling another agent). The bound is read from the files
-    /// as they are now: an agent no longer loaded leaves only the always-present tools.
-    pub(super) async fn turn_agent(
-        &self,
-        slug: Option<&WorkspaceSlug>,
-        turn: &crate::conversation::Turn,
-        agent: &str,
-    ) -> Result<RunAgent, EngineError> {
-        let mut own = self.run_agent(slug, agent).await?;
-        for from in &turn.handed_from {
-            let caller = self.run_agent(slug, from).await?;
-            own.handed.push(caller.own);
-        }
-        Ok(own)
     }
 
     /// What a turn of `agent` in `slug` (`None`: outside any workspace) runs with. The teacher

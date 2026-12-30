@@ -7,7 +7,7 @@ import { cx } from "../lib/native";
 export const TOUCH = "max-regular:min-block-[44px]";
 
 /**
- * The bar's icon buttons (Back, Forward, Search, the bell, the gear) from regular width: 1.75rem,
+ * The bar's icon buttons (Back, Forward, a header item's, Search, the robot, the bell, the gear) from regular width: 1.75rem,
  * which keeps the bar about 40px high. Below it the library's 44px touch target holds.
  */
 export const TB_ICON = "regular:inline-[1.75rem] regular:block-[1.75rem]";
@@ -39,16 +39,16 @@ export const TAB_XP = "inline-flex items-center justify-center text-bad-text [&_
  * width the header tabs wrap to a row of their own (HeaderTabs.tsx), the rows touching (their 44px
  * targets space them). Under 44rem the first row cannot hold everything, so it keeps what never
  * changes (the logo, the switcher, whose name is cut, then Search, the robot, the bell, Sign out
- * in a signed-in browser tab, and the gear) and a second row holds Back and Forward, the workspace items and the header items
- * (BAR_BREAK and the `order`s below): nothing overlaps or leaves at 390px.
+ * in a signed-in browser tab, and the gear) and a second row holds Back and Forward, a dev build's pill, the workspace items and the header items
+ * (BAR_BREAK; Topbar.tsx moves the nodes, no CSS `order`, so focus follows the eye): nothing overlaps or leaves at 390px.
  */
-export const BAR = "topbar relative z-30 flex flex-none items-center gap-3 border-be border-border bg-surface px-4 py-[0.375rem] max-wide:gap-2 max-regular:flex-wrap max-regular:gap-x-1 max-regular:gap-y-0 max-regular:px-3 max-regular:py-1";
+export const BAR = "topbar relative z-30 flex flex-none items-center gap-3 border-be border-border bg-surface px-4 py-[0.375rem] max-wide:gap-2 max-regular:flex-wrap max-regular:gap-x-1 max-[44rem]:gap-x-0 max-regular:gap-y-0 max-regular:px-3 max-regular:py-1";
 
 /** Under 44rem: ends the bar's first row, before Back and Forward (an empty line, no height). */
-export const BAR_BREAK = "hidden basis-full max-[44rem]:order-4 max-[44rem]:block";
+export const BAR_BREAK = "hidden basis-full max-[44rem]:block";
 
 /** Back and Forward (HistoryNav.tsx): after the logo; under 44rem, first on the bar's second row. */
-export const HISTORY_NAV = "-ms-1 max-regular:ms-0 max-[44rem]:order-5";
+export const HISTORY_NAV = "-ms-1 max-regular:ms-0";
 
 /** The switcher's buttons; under 44rem they take what the first row leaves, the name cut with an ellipsis. */
 export const SWITCHER_BOX = "inline-flex flex-none items-center max-[44rem]:min-inline-0 max-[44rem]:flex-[1_1_0%]";
@@ -62,12 +62,20 @@ export const SWITCHER_BOX = "inline-flex flex-none items-center max-[44rem]:min-
  * drawn over the next item. Under 44rem they are on the second row, after Back and Forward.
  */
 export const WORKSPACE_ITEMS = cx(
-  "-ms-1 inline-flex min-inline-0 flex-none items-center gap-1 max-regular:ms-0 max-regular:flex-[1_1_0%] max-[44rem]:order-6",
+  "-ms-1 inline-flex min-inline-0 flex-none items-center gap-1 max-regular:ms-0 max-regular:flex-[1_1_0%]",
   "max-regular:[&_[data-status]]:min-inline-0 max-regular:[&_[data-status]]:shrink max-regular:[&_.remote-view]:min-inline-0 max-regular:[&_.remote-root]:min-inline-0",
   "max-regular:[&_.remote-root]:overflow-clip max-regular:[&_.remote-root]:[overflow-clip-margin:3px]",
 );
 /**
  * The items plugins lend the header; no box while there is none, or its gap would take the chip's
- * room. Under 44rem they end the second row.
+ * room. Under 44rem they end the second row. Spaced as the bar spaces its own (BAR's gap; at least
+ * 0.25rem, for an item with no padding of its own), so they and Search, the robot and the bell are
+ * one evenly spaced group. A view's medium icon button (the Screenshot plugin's camera) is drawn as
+ * the bar's own: the 1.75rem box from regular width (TB_ICON; the library's 44px below it) and a
+ * 1.15rem icon; no fill at rest, the library's on hover, as theirs.
  */
-export const HEADER_ITEMS = "inline-flex flex-none items-center gap-1 empty:hidden max-[44rem]:order-7 max-[44rem]:ms-auto";
+export const HEADER_ITEMS = cx(
+  "inline-flex flex-none items-center gap-3 empty:hidden max-wide:gap-2 max-regular:gap-1 max-[44rem]:ms-auto",
+  "regular:[&_.ui-icon-button:not([data-size])]:inline-[1.75rem] regular:[&_.ui-icon-button:not([data-size])]:block-[1.75rem]",
+  "[&_.ui-icon-button:not([data-size])_.ui-icon]:inline-[1.15rem] [&_.ui-icon-button:not([data-size])_.ui-icon]:block-[1.15rem]",
+);

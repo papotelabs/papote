@@ -15,11 +15,9 @@
 
 ### 1. A failed read or write is drawn four ways (breaks the most)
 
-The rule ([[UX guidelines › Interaction#Failures in plugin views]]) is a danger toast plus a muted "… not loaded" with Retry. Git, Wiki, QA, Mockups, Map and Calendar follow it through their `failures.ts`. The others do not, and all of the following move to it:
+The rule ([[UX guidelines › Interaction#Failures in plugin views]]) is a danger toast plus a muted "… not loaded" with Retry. Git, Wiki, QA, Mockups, Map, Calendar, Runner and Docker follow it through their `failures.ts`. The others do not, and all of the following move to it:
 
-- **Runner:** its tab tells a failed read in a toast plus the "not loaded" state. What remains is the tab's dismissible `ui-callout` for a failed Start, Stop, Restart, Allow or Delete (`callout` in [detail.ts](file:plugins/runner/views/detail.ts), used in [tab.ts](file:plugins/runner/views/tab.ts)), the callouts of [quickstart.ts](file:plugins/runner/views/panel/quickstart.ts), and `ui-error-state` in its dashboard panels ([runs.ts](file:plugins/runner/views/panel/runs.ts)).
 - **Security:** errors drawn in the pane as a `ui-callout` with Details ([status.ts](file:plugins/security/views/status.ts) line 21; `actionError` and `readError` in [tab.ts](file:plugins/security/views/tab.ts)), and `ui-error-state` in its panel ([panel/findings.ts](file:plugins/security/views/panel/findings.ts)).
-- **Docker:** a stored `error` with a "Details" fold drawn in the layout, its title a literal ("Docker did not answer", [tab.ts](file:plugins/docker/views/tab.ts) line 55).
 - **Dashboard panels:** `ui-error-state` in the dashboard frame ([frame.ts](file:plugins/dashboard/views/frame.ts)); the Dashboard tab already uses the toast helper elsewhere, so it is mixed. Panels contributed by other plugins (Runner, Security, Terminal: [sessions.ts](file:plugins/terminal/views/panel/sessions.ts)) are in the list above or below.
 - **Anthropic, Codex, Ollama and Email** views: `ui-error-state` ([anthropic draw.ts](file:plugins/anthropic/views/draw.ts), [codex draw.ts](file:plugins/codex/views/draw.ts), [ollama draw.ts](file:plugins/ollama/views/draw.ts), [email.ts](file:plugins/email/views/email.ts)).
 

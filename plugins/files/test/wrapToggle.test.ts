@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { WRAP_KEY } from "../views/editorExtensions.ts";
 import { strings } from "../views/strings.ts";
 import { FakeShell } from "./fakeShell.ts";
+import "./loadTab.ts";
 
 const s = strings("en");
 const LIVE = { liveDebounceMs: 450, liveMaxKB: 64 };
@@ -14,8 +15,14 @@ const texts: Record<string, string> = { "a.rs": "fn a() {}\n", "README.md": "# R
 
 let shell: FakeShell;
 
+/** How a view starts besides the store and the options: a store that cannot be read, a file in the address. */
+interface Setup {
+  readFails?: boolean;
+  context?: Record<string, unknown>;
+}
+
 /** A new view; `kept` is what the store held for the wrap choice, `options` what `editor.options` answers. */
-async function start(kept?: boolean, options: unknown = LIVE): Promise<void> {
+async function start(kept?: boolean, options: unknown = LIVE, setup?: Setup): Promise<void> {
   shell = new FakeShell({
     "tree.list": ({ path }) => ({ path, entries: [{ name: "README.md", dir: false, size: 10 }, { name: "a.rs", dir: false, size: 10 }] }),
     "file.info": ({ path }) => ({ path, size: 10, binary: false, tooLarge: false, maxOpenMB: 8 }),
@@ -23,11 +30,12 @@ async function start(kept?: boolean, options: unknown = LIVE): Promise<void> {
     "editor.open": ({ path }) => ({ version: "v1", size: 10, lines: 1, eol: "\n", encoding: "utf-8", mode: "buffer", text: texts[String(path)] }),
   });
   if (kept !== undefined) shell.state.set(WRAP_KEY, kept);
+  shell.stateReadFails = setup?.readFails === true;
   shell.install();
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.resetModules();
   await import("../views/tab.ts");
-  shell.init();
+  shell.init(setup?.context);
   await shell.settle();
 }
 
@@ -105,6 +113,26 @@ describe("the Wrap lines toggle", () => {
     shell.post({ t: "view-event", name: "options", data: { liveDebounceMs: 0, liveMaxKB: 2048 } });
     await shell.settle();
     expect(editor().props.options).toEqual({ liveDebounceMs: 0, liveMaxKB: 2048, wrap: true });
+  });
+
+  it("is read once the tab's page is in the shell, so a file in the address at the start opens wrapped", async () => {
+    await start(true, LIVE, { context: { tab: "files", path: ["a.rs"], query: {} } });
+    const kinds = shell.messages.map((m) => (m as { t: string }).t);
+    expect(kinds.indexOf("state-get")).toBeGreaterThan(kinds.indexOf("mutations"));
+    expect(editor().props.options).toEqual({ ...LIVE, wrap: true });
+    expect(wrapItem()?.pressed).toBe(true);
+  });
+
+  it("a store that cannot be read leaves wrapping off and the pane working", async () => {
+    await start(true, LIVE, { readFails: true });
+    expect(console.warn).toHaveBeenCalledWith("files: the wrap choice was not read", expect.anything());
+    await open("a.rs");
+    expect(editor().props.options).toEqual(LIVE);
+    expect(wrapItem()?.pressed).toBe(false);
+    await press();
+    expect(editor().props.options).toEqual({ ...LIVE, wrap: true });
+    expect(wrapItem()?.pressed).toBe(true);
+    expect(shell.sent("error")).toEqual([]);
   });
 
   it("turned off with no live options empties the options", async () => {

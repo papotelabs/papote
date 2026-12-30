@@ -6,6 +6,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { FakeShell, type Handler, type Node } from "@papote/plugin-common/testing";
+import "./loadDiagnostics.ts";
 import { SHOWN, asAnswer, problemHref, problemKey, stateLook, strings, type PanelAnswer, type Problem, type ServerState } from "@papote/plugin-common/diagnostics";
 
 const SERVER = "typescript-language-server";
@@ -140,30 +141,38 @@ describe("the panel", () => {
     expect(shell.all("ui-list-item")).toHaveLength(0);
   });
 
-  it("says the server is not installed as a state and no failure: what to do with its command as code, Try again, the plugin's settings", async () => {
+  it("says the server is not installed as a state and no failure: what to do with its command as code, Retry, the plugin's settings", async () => {
     const reason = "Install it with TypeScript, globally (`npm install -g typescript-language-server typescript`)";
     await open(handlers(() => answer({ state: "missing", reason }), () => answer({ state: "missing", reason })));
-    expect(shell.one("ui-empty").props).toEqual({ title: "typescript-language-server is not installed", icon: "package" });
+    expect(shell.one("ui-empty").props).toEqual({ title: "typescript-language-server is not installed", icon: "package", compact: true });
     expect(pieces(shell.find("ui-text", (n) => shell.textOf(n).startsWith("Install it")))).toEqual([
       "Install it with TypeScript, globally (", "ui-code:npm install -g typescript-language-server typescript", ").",
     ]);
-    expect(shell.byText("ui-link", "Open the plugin's settings").props.href).toBe("/settings/plugins/plugin/typescript?ws=dev");
-    await press(shell.byText("ui-button", "Try again"));
+    expect(shell.byText("ui-link", "Settings › Plugins › TypeScript").props.href).toBe("/settings/plugins/plugin/typescript?ws=dev#plugin-grants");
+    await press(shell.byText("ui-button", "Retry"));
     expect(shell.calls.map((c) => c.handler)).toEqual(["diagnosticsPanel", "startServer"]);
     expect(shell.one("ui-status").props.state).toBe("warning");
-    expect(shell.all("ui-error-state")).toEqual([]);
   });
 
-  it("says why it did not start, without the error state, and starts it again on Try again", async () => {
+  it("says why it did not start, without the error state, and starts it again on Retry", async () => {
     const reason = "typescript-language-server was found inside the workspace";
     let starts = 0;
     await open(handlers(() => answer({ state: "failed", reason: null }), () => { starts += 1; return answer({ state: "failed", reason }); }));
-    expect(shell.one("ui-empty").props).toEqual({ title: "typescript-language-server did not start", icon: "triangle-alert" });
-    expect(shell.all("ui-error-state")).toEqual([]);
+    expect(shell.one("ui-empty").props).toEqual({ title: "typescript-language-server did not start", icon: "triangle-alert", compact: true });
     expect(shell.text()).not.toContain("inside the workspace");
-    await press(shell.byText("ui-button", "Try again"));
+    await press(shell.byText("ui-button", "Retry"));
     expect(starts).toBe(1);
     expect(shell.text()).toContain("typescript-language-server was found inside the workspace.");
+  });
+
+  it("draws the permission item the reason names to grant as code, and Retry with the settings link at the start, with the words", async () => {
+    const reason = "node is not granted to TypeScript: press Grant again beside program:node under What it may touch in Settings › Plugins › TypeScript (Unblock first if it is blocked).";
+    await open(handlers(() => answer({ state: "failed", reason })));
+    expect(pieces(shell.find("ui-text", (n) => shell.textOf(n).startsWith("node is not granted")))).toEqual([
+      "node is not granted to TypeScript: press Grant again beside ", "ui-code:program:node", " under What it may touch in Settings › Plugins › TypeScript (Unblock first if it is blocked).",
+    ]);
+    const stack = [...shell.walk(shell.one("ui-empty").id)].find((n) => n.tag === "ui-stack");
+    expect(stack?.props.align).toBe("start");
   });
 
   it("tells in a toast why the diagnostics could not be read, with the backend's own words, and reads again on Retry", async () => {
@@ -171,7 +180,7 @@ describe("the panel", () => {
     await open(handlers(() => { if (fail) throw fail; return answer(); }));
     expect(told()).toHaveLength(1);
     expect(told()[0]).toMatch(/^The diagnostics could not be read: .+\.$/);
-    expect(shell.one("ui-empty").props).toEqual({ title: "Diagnostics not loaded" });
+    expect(shell.one("ui-empty").props).toEqual({ title: "Diagnostics not loaded", compact: true });
     fail = null;
     await press(shell.byText("ui-button", "Retry"));
     expect(shell.one("ui-status").props.state).toBe("succeeded");

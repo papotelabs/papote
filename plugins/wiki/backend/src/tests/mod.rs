@@ -11,6 +11,7 @@ mod hostile_tests;
 mod integrity_tests;
 mod layout_tests;
 mod orphan_tests;
+mod palette_tests;
 mod protocol_tests;
 mod rpc_tests;
 mod search_tests;

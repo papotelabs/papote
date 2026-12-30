@@ -120,18 +120,17 @@ fn the_answer_says_the_row_the_key_place_the_models_and_the_tiers() -> Result<()
 
 #[test]
 fn with_no_key_or_a_refused_one_the_built_in_list_is_said_with_the_problem() -> Result<(), String> {
-    for found in [KeyFound::None, KeyFound::Locked, KeyFound::Secret] {
+    for (found, problem, said) in [
+        (KeyFound::None, ProviderProblem::NoKey, "no-key"),
+        (KeyFound::Locked, ProviderProblem::Locked, "locked"),
+        (KeyFound::Secret, ProviderProblem::BadKey, "bad-key"),
+    ] {
         let refused = found == KeyFound::Secret;
         let check = KeyedCheck {
             key: found,
             listed: None,
             list_failed: refused.then(|| "authentication failed: Unauthorized".to_owned()),
             key_refused: refused,
-        };
-        let problem = if refused {
-            ProviderProblem::BadKey
-        } else {
-            ProviderProblem::NoKey
         };
         let row = row(ProviderState::NotConfigured, Some(problem));
         let option = option(vec![model("mistral-large-latest", "Mistral Large")]);
@@ -148,7 +147,6 @@ fn with_no_key_or_a_refused_one_the_built_in_list_is_said_with_the_problem() -> 
         assert_eq!(status.models_from, ModelsFrom::BuiltIn);
         assert_eq!(status.key.found, found);
         let wire = serde_json::to_value(&status).map_err(|e| e.to_string())?;
-        let said = if refused { "bad-key" } else { "no-key" };
         assert_eq!(wire["problem"], said);
         assert_eq!(wire["modelsFrom"], "built-in");
         assert_eq!(wire["listFailed"], json!(check.list_failed));

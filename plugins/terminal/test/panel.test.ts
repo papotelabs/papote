@@ -10,6 +10,7 @@ import { sessionsOf } from "../views/model.ts";
 import { columnsOf, narrow, panelList, panelSessions, unknownProfiles } from "../views/panel/sessionsModel.ts";
 import { strings } from "../views/strings.ts";
 import { Backend, type Row } from "./rig.ts";
+import "./loadSessions.ts";
 
 let shell: FakeShell;
 let backend: Backend;
@@ -71,6 +72,8 @@ describe("the panel's model", () => {
       { session: "b", profile: "", state: "ended", exitCode: 3 },
       { session: "c", profile: "x", state: "ended" },
       { session: "d", profile: "x", state: "running", busy: true, lastOutputAgoS: -1 },
+      { session: "e", profile: "x", state: "running", busy: null },
+      { session: "f", profile: "x", state: "running", busy: false },
     ]);
     const { rows, more } = panelList(list, [], w, 100_500);
     expect(rows.map((r) => [r.state, r.stateText, r.busy, r.printedAt])).toEqual([
@@ -78,6 +81,8 @@ describe("the panel's model", () => {
       ["failed", "Exited 3", null, null],
       ["stopped", "Ended", null, null],
       ["running", "Running", true, null],
+      ["running", "Running", null, null],
+      ["running", "Running", false, null],
     ]);
     expect(rows[1]?.detail).toBe("Terminal · opened by you");
     expect(rows[1]?.name).toBe("b");
@@ -114,6 +119,18 @@ describe("the Terminals panel", () => {
     const links = shell.all("ui-link").map((n) => n.props.href);
     expect(links).toEqual(["papote:terminal?session=t_1", "papote:terminal?session=t_2", "papote:terminal?session=t_3", "papote:terminal?session=t_4", "papote:terminal?session=t_5", "papote:terminal"]);
     expect(shell.text()).not.toContain("more");
+  });
+
+  it("says neither busy nor at the prompt of a running session the core cannot tell about (busy null)", async () => {
+    await start((b) => {
+      b.add("pwsh", { busy: null });
+      b.add("cmd", { busy: false });
+    });
+    expect(rowText("t_1")).toContain("Running");
+    expect(rowText("t_1")).not.toContain("busy");
+    expect(rowText("t_1")).not.toContain("at the prompt");
+    expect(rowText("t_2")).toContain("at the prompt");
+    expect(shell.all("ui-badge")).toEqual([]);
   });
 
   it("shows the tabs a Papote restart ended, in the strip's order", async () => {
@@ -203,24 +220,27 @@ describe("the Terminals panel", () => {
     expect(shell.one("ui-list-item", { key: "t_1" }).props.detail).toBe("pwsh · opened by you");
   });
 
-  it("offers Try again when the listing fails, and says an answer it cannot read", async () => {
+  it("offers Retry when the listing fails, and says an answer it cannot read", async () => {
     let fail = true;
     await start((b) => {
       b.add("pwsh");
       const handlers = b.handlers.bind(b);
       b.handlers = () => ({ ...handlers(), list_sessions: () => { if (fail) throw new Error("refused"); return { sessions: b.sessions }; } });
     });
-    const error = shell.one("ui-error-state");
-    expect(error.props.title).toContain("refused");
+    // A toast with the reason and a muted "not loaded" with Retry, never a failure drawn in the layout.
+    expect(shell.sent("toast").filter((m) => m.tone === "danger").map((m) => String(m.text)).join("\n")).toContain("refused");
+    expect(shell.one("ui-empty").props.title).toBe("Sessions not loaded");
+    const retry = shell.one("ui-button");
     fail = false;
-    await post({ t: "event", node: error.id, name: "retry", payload: null });
-    expect(shell.all("ui-error-state")).toHaveLength(0);
+    await post({ t: "event", node: retry.id, name: "press", payload: null });
+    expect(shell.all("ui-empty")).toHaveLength(0);
     expect(rows()).toHaveLength(1);
     await start((b) => {
       const handlers = b.handlers.bind(b);
       b.handlers = () => ({ ...handlers(), list_sessions: () => ({ nothing: true }) as unknown as { sessions: Row[] } });
     });
-    expect(shell.one("ui-error-state").props.title).toContain("could not be read");
+    expect(shell.sent("toast").map((m) => String(m.text)).join("\n")).toContain("could not be read");
+    expect(shell.one("ui-empty").props.title).toBe("Sessions not loaded");
   });
 
   it("leaves out when it last printed in a one-column compact panel, and follows the context and the environment", async () => {

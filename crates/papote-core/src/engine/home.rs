@@ -34,7 +34,9 @@ impl Engine {
         self.publish_conversation(&run.conv);
         if run.agent.outside && run.conv.workspace.is_some() {
             let slug = run.conv.workspace.as_ref();
-            run.agent = self.turn_agent(slug, &run.turn, &run.choice.agent).await?;
+            run.agent = self
+                .turn_agent(slug, &run.conv, &run.turn, &run.choice.agent)
+                .await?;
         }
         Ok(())
     }

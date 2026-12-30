@@ -17,6 +17,7 @@ use crate::limits::Limits;
 use crate::pr_states::{self, Pace};
 use crate::pull_request;
 use crate::pulls;
+use crate::review;
 use crate::show;
 use crate::show_tool;
 use crate::tools;
@@ -122,6 +123,11 @@ impl GitPlugin {
 
     /// A handler of the Git tab, its git commands sharing the call's time.
     fn call_handler(&mut self, method: &str, params: &Value, out: &mut Outbox) -> Result<Value, String> {
+        // The Review pane and the tab are two views: what one tells the other goes through here.
+        if method == review::SHARE {
+            out.event(review::SHARED, review::share(params)?);
+            return Ok(serde_json::json!({ "state": "ok" }));
+        }
         let deadline = handlers::deadline(method);
         let workspace = match self.workspace_path(Some(deadline)) {
             Ok(path) => path,
@@ -129,6 +135,10 @@ impl GitPlugin {
         };
         let mut git = handlers::git_for(self.host.as_mut(), &workspace, self.limits.timeout_read_ms, deadline);
         let answer = handlers::call(&mut git, &workspace, &self.limits, &mut self.handlers, method, params)?;
+        // A mark kept: the Review pane and the screen both follow it, whichever of them marked.
+        if method == review::MARK && answer["state"] == "ok" {
+            out.event(review::MARKED, answer.clone());
+        }
         if method == "changes"
             && let Some(data) = handlers::notice(&git, &mut self.handlers, &answer)
         {

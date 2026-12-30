@@ -34,7 +34,10 @@ pub const WAIT_CONVERSATION_DESCRIPTION: &str = "Waits for a conversation you st
 papote__call_agent (mode `start`, or one it started) to stop working: its turn ends, or it \
 needs the person's answer on a card. Returns its state and its last message, cut at 8000 \
 characters; at `timeoutSeconds` (default 120, at most 600) it returns the state it is in then, \
-still `working`. Only for conversations you started: any other id is refused. No card.";
+still `working`. You are told anyway, in a message from Papote, when a conversation you started \
+changes state (and woken if you are idle), so do not poll with it and keep the timeout short \
+unless you cannot go on without the answer; a call that waits on it is not told twice. Only for \
+conversations you started: any other id is refused. No card.";
 
 /// Description of `papote.stop_conversation`.
 pub const STOP_CONVERSATION_DESCRIPTION: &str = "Stops the turn running in a conversation you \

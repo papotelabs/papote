@@ -150,6 +150,16 @@ export function pressBinding(press: Press, mac: boolean): string | null {
   return [...mods, key].join("+");
 }
 
+/**
+ * Whether a canonical binding is a key that types one character in a field: a letter, a digit or
+ * punctuation, with Shift at most. `Space`, `Enter`, the arrows and the F keys are not.
+ */
+export function typesCharacter(binding: string): boolean {
+  const parts = binding.split("+");
+  const key = parts.pop() ?? "";
+  return key.length === 1 && parts.every((p) => p === "Shift");
+}
+
 /** Whether a binding has a modifier that lets it fire from a text field (`Mod`, `Ctrl` or `Alt`). */
 export function firesInText(binding: string): boolean {
   const parts = binding.split("+");

@@ -11,6 +11,8 @@ import { Card as LibCard, FileIcon as LibFileIcon, Findings as LibFindings, Kv a
 import { ITEM_LIST } from "../lib/data/dataLook";
 import { compareSortKeys, findingGroupsOf, itemSortOf, itemSortOptionsOf, sortKeyOf, trendOf } from "../lib/data/dataModel";
 import { Icon } from "../lib/Icon";
+import { marksOf } from "../lib/marks";
+import { MarkedText } from "../lib/MarkedText";
 import { SelectList } from "../lib/SelectList";
 import type { SortOption, SortState } from "../lib/listOrder";
 import { cx } from "../lib/native";
@@ -192,7 +194,7 @@ function ItemContent(props: { row: ElementNode; ctx: Ctx }) {
       >
         <div class={ITEM_LIST.line}>
           <Show when={icon()}>{(name) => <Icon name={name()} />}</Show>
-          <span class={ITEM_LIST.label}>{label()}</span>
+          <span class={ITEM_LIST.label}><MarkedText text={label()} marks={marksOf(props.row.props.marks, label())} /></span>
         </div>
       </Show>
       <Show when={detail()}>{(d) => <span class={ITEM_LIST.detail}>{d()}</span>}</Show>

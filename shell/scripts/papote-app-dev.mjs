@@ -25,9 +25,10 @@
 //    succeeds goes back to tauri dev without that variable.
 //
 // Vite does not watch either: with that variable set, vite.config.ts turns off its file watcher
-// and HMR (scripts/dev-server-options.mjs), so a half-done edit never reloads the open window.
-// Shell changes arrive when the loop restarts; a manual reload may still serve Vite's cached
-// transforms of the files it served before.
+// and HMR (scripts/dev-server-options.mjs), so a half-done edit never reloads the open window, and
+// serves every shell source from the copy it read at its start (scripts/dev-source-snapshot.mjs),
+// so a module first asked for late (a lazy page) is of the same version as the rest. Shell changes
+// arrive when the loop restarts, Vite with it; a manual reload serves the start's files again.
 //
 // Ctrl+C, or the Runner stopping the script, stops the children it started by their PIDs
 // (`taskkill /PID <pid> /T /F` on Windows), never by name. Lines of its own start `[dev-loop]`.

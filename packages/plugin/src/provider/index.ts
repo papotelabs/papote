@@ -10,6 +10,8 @@ export * from "./model.js";
 export * from "./strings.js";
 export * from "./shared.js";
 export * from "./draw.js";
+export * from "./layout.js";
+export * from "./failed.js";
 export * from "./cliCard.js";
 export * from "./status.js";
 export * from "./refresher.js";

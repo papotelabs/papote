@@ -26,6 +26,8 @@ import { cx } from "../lib/native";
 import { copyText } from "../lib/textMenu";
 import { activityRowEntries } from "./frameMenus";
 import { RIGHT_PANE } from "./Layout";
+import { Splitter } from "./PanelChrome";
+import { anchorToasts } from "./toastAnchor";
 import { Icon } from "../lib/Icon";
 import { EmptyState } from "../brand/EmptyState";
 import { et } from "../../state/emptyStrings";
@@ -115,7 +117,7 @@ export function ActivityPane(props: { slug: string; settings: WorkspaceSettings;
   const nameOf = (id: string): string => plugins().data?.plugins[id]?.name ?? id;
   const filtered = () => plugin() !== null || outcome() !== "all";
   // A filter covers the whole log, not the live window alone: its first older page is asked for
-  // as it is chosen (the server filters). A failure stays told, with Try again: it is not retried here.
+  // as it is chosen (the server filters). A failure stays told, with Retry: it is not retried here.
   createEffect(() => {
     if (filtered() && canLoadOlder() && older.status() === "idle" && older.extra().length === 0) older.load();
   });
@@ -133,7 +135,8 @@ export function ActivityPane(props: { slug: string; settings: WorkspaceSettings;
 
   return (
     <aside class={cx(DOCK, RIGHT_PANE)} id="pane-activity" aria-label="Activity" data-pane="activity">
-      <div class={DOCK_HEAD}>
+      <Splitter />
+      <div class={DOCK_HEAD} ref={anchorToasts}>
         <h2>Activity</h2>
         <Show when={refused() > 0}>
           <span class={BADGE_BAD} data-activity-count="refused">{counted(refused(), moreOf("refused"))} refused</span>
@@ -266,7 +269,7 @@ function outcomeGlyph(outcome: string): string {
 /** The older-entries button's words: its load under way, or its last failure. */
 function loadOlderLabel(loading: boolean, error: string | null): string {
   if (loading) return "Loading…";
-  return error === null ? "Load older" : "Try again";
+  return error === null ? "Load older" : "Retry";
 }
 
 /** ✓, ⊘ or ! for a use; a key for a grant change, neutral whether given or revoked. */

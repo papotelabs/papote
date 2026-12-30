@@ -1,6 +1,7 @@
 //! A wasm plugin's component is compiled when the plugin is added (or loaded as added), by the
 //! runner's compile-only mode, before any start; starts then load the compiled code. The grant
-//! records the backend kind and the component's hash; a changed component is an update.
+//! records the backend kind and the component's hash; a changed component starts when read
+//! from a local folder, and an installed one does not until its digest is recorded again.
 
 // Test helpers panic on a broken setup: that is a failing test, as an unwrap in a #[test] is.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -131,7 +132,31 @@ async fn a_wasm_grant_without_a_component_hash_does_not_start() {
 }
 
 #[tokio::test]
-async fn a_component_changed_since_it_was_added_starts_as_an_update() {
+async fn an_installed_component_changed_since_its_grant_recorded_it_does_not_start() {
+    let lab = Lab::new();
+    let host = lab.host_installed(built_runner(), |g| {
+        g.component_sha256 = Some("0".repeat(64));
+    });
+    let err = host
+        .call_tool(&ws(), &id(), "count", &json!({}))
+        .await
+        .unwrap_err();
+    let PluginError::Unavailable(why) = err else {
+        panic!("{err:?}");
+    };
+    assert!(
+        why.contains("changed since its grant recorded them")
+            && why.contains("Reload it in Settings › Plugins"),
+        "{why}"
+    );
+    // Recorded again, as an update or a Reload records it, it starts.
+    let host = lab.host_installed(built_runner(), |_| {});
+    assert_eq!(count(&host, &ws()).await, "1");
+}
+
+#[tokio::test]
+async fn a_local_component_rebuilt_since_its_grant_recorded_it_starts() {
+    // The dev loop rebuilds a local folder's plugins in place: logged, never refused.
     let lab = Lab::new();
     let host = lab.host_with(built_runner(), None, slow_timeouts(), |g| {
         g.component_sha256 = Some("0".repeat(64));

@@ -21,7 +21,7 @@ const EN = {
   "notFound.text": "No plugin with this id was found in the plugin folder when Papote started.",
   "refused.lead": "Its plugin.json was refused, so it is not loaded.",
   failed: "This plugin could not be shown: {message}",
-  retry: "Try again",
+  retry: "Retry",
   legend: "What {name} says about itself, needs, adds and asks for comes from its {file}.",
   // The header
   by: "by {publisher}",

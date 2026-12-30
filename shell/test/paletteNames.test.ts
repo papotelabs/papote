@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-// The Ctrl K palette finds workspaces and conversations by name (state/paletteNames.ts,
-// ui/keys/Palette.tsx): from the lists the shell holds, nothing for an empty query, a few of each,
-// the most recently active conversations first; the arrows, the default row and Enter cover them,
-// and they lead where the switcher's and the agents menu's rows lead. The shell's own commands say
-// no " · Papote" after their title; a plugin's keeps its name.
+// The Ctrl K palette finds workspaces and conversations by name (state/paletteNames.ts, their
+// kinds in state/paletteNameHits.ts, drawn by ui/keys/Palette.tsx): from the lists the shell
+// holds, nothing for an empty query, a few of each listed but all of them counted, the most
+// recently active conversations first; the arrows, the default row and Enter cover them, and they
+// lead where the switcher's and the agents menu's rows lead. The shell's own commands say no
+// "Papote" after their title; a plugin's keeps its name.
 
 import type { Conversation } from "@bindings/Conversation";
 import { createComponent } from "solid-js";
@@ -18,7 +19,8 @@ const h = vi.hoisted(() => ({
 }));
 const WORKSPACES = h.workspaces;
 vi.mock("../src/state/client", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../src/state/client")>()),
+  // Connected (paletteMocks.ts), with the lists of this test.
+  ...(await import("./paletteMocks")).clientMock(await importOriginal<typeof import("../src/state/client")>()),
   workspaces: { status: "ready", error: null, list: h.workspaces },
   useTopic: (name: () => string | null) => () => {
     h.asked.add(name());
@@ -29,7 +31,6 @@ vi.mock("../src/state/router", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/state/router")>()),
   navigate: (to: string) => { h.navigated.push(to); },
 }));
-
 const { setKeyPlace } = await import("../src/state/keymap");
 const { closePalette, openPalette, paletteOpen } = await import("../src/state/palette");
 const { NAME_LIMIT, nameHref, nameRows } = await import("../src/state/paletteNames");
@@ -45,7 +46,7 @@ const CONVERSATIONS = {
 
 describe("the names the palette finds", () => {
   it("finds nothing for an empty query", () => {
-    expect(nameRows("  ", WORKSPACES, CONVERSATIONS)).toEqual({ workspaces: [], conversations: [] });
+    expect(nameRows("  ", WORKSPACES, CONVERSATIONS)).toEqual({ workspaces: [], conversations: [], totals: { workspaces: 0, conversations: 0 } });
   });
 
   it("matches every word, case and accents ignored: workspaces that start with it first, conversations by last activity", () => {
@@ -59,12 +60,27 @@ describe("the names the palette finds", () => {
     expect(nameRows("untitled", WORKSPACES, CONVERSATIONS).conversations).toMatchObject([{ id: "c_3", title: "Untitled conversation", detail: "Diet" }]);
   });
 
-  it("keeps a few of each", () => {
+  it("keeps a few of each, or as many as asked, and counts them all", () => {
     const many = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`c_${String(i)}`, conv(`c_${String(i)}`, `Note ${String(i)}`, null, i)]));
     const spaces = Array.from({ length: 20 }, (_, i) => ({ slug: `n${String(i)}`, name: `Notes ${String(i)}` }));
     const found = nameRows("note", spaces, many);
     expect(found.workspaces).toHaveLength(NAME_LIMIT);
     expect(found.conversations.map((r) => r.id)).toEqual(["c_19", "c_18", "c_17", "c_16", "c_15", "c_14"]);
+    expect(found.totals).toEqual({ workspaces: 20, conversations: 20 });
+    expect(nameRows("note", spaces, many, 100).conversations).toHaveLength(20);
+  });
+
+  it("keeps the best title matches before the cut, in their own order, so an older exact match is found", () => {
+    const newer = Array.from({ length: 8 }, (_, i) => conv(`m_${String(i)}`, `Main ${String(i)}`, null, 100 + i));
+    const many = Object.fromEntries([...newer, conv("m_exact", "Main", null, 1), conv("m_in", "Domain", null, 50)].map((c) => [c.id, c]));
+    const found = nameRows("main", WORKSPACES, many);
+    expect(found.conversations).toHaveLength(NAME_LIMIT);
+    // The exact match is listed; the newest prefix matches fill the rest, most recent first.
+    expect(found.conversations.map((r) => r.id)).toEqual(["m_7", "m_6", "m_5", "m_4", "m_3", "m_exact"]);
+    expect(found.totals.conversations).toBe(10);
+    // Workspaces the same: "Main" after eight others that start with it, in Home's order.
+    const spaces = [...Array.from({ length: 8 }, (_, i) => ({ slug: `w${String(i)}`, name: `Main ${String(i)}` })), { slug: "main", name: "Main" }];
+    expect(nameRows("main", spaces, undefined).workspaces.map((r) => r.id)).toEqual(["w0", "w1", "w2", "w3", "w4", "main"]);
   });
 
   it("leads where the switcher's row and the agents menu's row lead", () => {
@@ -105,39 +121,40 @@ describe("the palette, drawn", () => {
   const key = (el: Element, k: string) => { el.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true })); };
   const chosen = (input: HTMLInputElement) => document.getElementById(input.getAttribute("aria-activedescendant") ?? "")?.dataset.row;
 
-  it("lists the commands alone for an empty query, the shell's own without “ · Papote”", () => {
+  const text = (row: string) => document.querySelector(`[data-row="${row}"]`)?.textContent ?? "";
+
+  it("lists the commands alone for an empty query, the shell's own without “Papote”", () => {
     const { rows } = opened();
-    expect(rows()).toEqual(["papote.settings | Open Settings↵", "files.find | Find in files · Files"]);
-    expect(document.querySelector("[data-group]")).toBeNull();
+    expect(rows()).toEqual(["commands:papote.settings | Open Settings↵", "commands:files.find | Find in filesFiles"]);
+    expect(document.querySelector("[data-section=best]")).toBeNull();
     // The conversations' list is read while the palette is open, and given up with it.
     expect(h.asked.has("conversations")).toBe(true);
     closePalette();
     expect(h.asked.has(null)).toBe(true);
   });
 
-  it("adds the Workspaces and Conversations groups for what is typed; the arrows and Enter cover their rows", () => {
+  it("finds workspaces and conversations for what is typed, saying where each conversation is; the arrows and Enter cover their rows", () => {
     const { input, type, rows } = opened();
     type("bench");
-    expect(Array.from(document.querySelectorAll("[data-group]"), (g) => g.querySelector(".pal-group")?.textContent)).toEqual(["Workspaces", "Conversations"]);
-    expect(rows()).toEqual([
-      "workspace:test | Test bench↵",
-      "workspace:wb | Workbench",
-      "conversation:c_2 | Workbench plan · Outside any workspace",
-      "conversation:c_1 | Bench notes · Test bench",
-    ]);
-    expect(chosen(input)).toBe("workspace:test");
+    // Best match by how the title matches, whatever the kind; then the rest of each kind.
+    expect(Array.from(document.querySelectorAll("[data-section]"), (s) => s.getAttribute("data-section"))).toEqual(["best", "kind"]);
+    expect(rows().map((r) => r.split(" | ")[0])).toEqual(["conversations:c_1", "workspaces:test", "workspaces:wb", "conversations:c_2"]);
+    expect(text("conversations:c_1")).toContain("Conversation · Test bench");
+    expect(text("workspaces:test")).toContain("Workspace");
+    expect(text("conversations:c_2")).toContain("Outside any workspace");
+    expect(chosen(input)).toBe("conversations:c_1");
     key(input, "ArrowUp");
-    expect(chosen(input)).toBe("conversation:c_1");
-    expect(document.querySelector('[data-row="conversation:c_1"]')?.getAttribute("aria-selected")).toBe("true");
+    expect(chosen(input)).toBe("conversations:c_2");
+    expect(document.querySelector('[data-row="conversations:c_2"]')?.getAttribute("aria-selected")).toBe("true");
     key(input, "Enter");
-    expect(h.navigated).toEqual(["/w/test?c=c_1"]);
+    expect(h.navigated).toEqual(["/?c=c_2"]);
     expect(paletteOpen()).toBe(false);
   });
 
   it("opens a workspace on a click of its row", () => {
     const { type } = opened();
     type("diet");
-    document.querySelector<HTMLElement>('[data-row="workspace:diet"]')?.click();
+    document.querySelector<HTMLElement>('[data-row="workspaces:diet"]')?.click();
     expect(h.navigated).toEqual(["/w/diet"]);
     expect(paletteOpen()).toBe(false);
   });

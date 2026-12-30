@@ -15,8 +15,9 @@ import { grantNewPermissions, reloadPlugin } from "../../state/plugins";
 import { defaultDeclined, toggled } from "../../state/requests";
 import { grantFailureOf, grantKey, reloadErrorText, replaceGrants, type GrantFailure, type NewGrant } from "../../state/pluginReload";
 import { rl } from "../../state/pluginReloadStrings";
+import { heldBackText } from "../../state/installStrings";
 import { GrantList } from "../plugins/GrantList";
-import { Button, Dialog } from "../lib";
+import { Button, Dialog, DialogFooter } from "../lib";
 import { BADGE_NON } from "./look";
 import { PLUG_PLAN } from "./marketLook";
 
@@ -29,6 +30,8 @@ interface Reloaded {
   error: string | null;
   /** Its new answer asked for nothing new anywhere: its entries are gone, and this says why. */
   nothingNew: boolean;
+  /** Where its new answer says it does not run now (`heldBack`), as a sentence; "" when it runs everywhere. */
+  held: string;
 }
 
 export function GrantNewDialog(props: { grants: readonly NewGrant[]; nameOf: (id: string) => string; onClose: (left: NewGrant[]) => void }) {
@@ -67,7 +70,7 @@ export function GrantNewDialog(props: { grants: readonly NewGrant[]; nameOf: (id
 
   const reloadAgain = async (plugin: string) => {
     if (state.reloaded[plugin]?.busy === true) return;
-    setState("reloaded", plugin, { busy: true, error: null, nothingNew: false });
+    setState("reloaded", plugin, { busy: true, error: null, nothingNew: false, held: "" });
     try {
       const result = await reloadPlugin(plugin);
       setState(produce((s) => {
@@ -75,10 +78,10 @@ export function GrantNewDialog(props: { grants: readonly NewGrant[]; nameOf: (id
         // Its entries start over: what is shown now is the new answer.
         for (const key of Object.keys(s.entries)) if (key.startsWith(`${plugin}\n`)) s.entries[key] = { kind: "open" };
         s.declined = Object.fromEntries(Object.entries(s.declined).filter(([key]) => !key.startsWith(`${plugin}\n`)));
-        s.reloaded[plugin] = { busy: false, error: null, nothingNew: result.ungranted.length === 0 };
+        s.reloaded[plugin] = { busy: false, error: null, nothingNew: result.ungranted.length === 0, held: heldBackText(result.heldBack, wsName, [props.nameOf(plugin)]) };
       }));
     } catch (error: unknown) {
-      setState("reloaded", plugin, { busy: false, error: reloadErrorText(error, props.nameOf(plugin)), nothingNew: false });
+      setState("reloaded", plugin, { busy: false, error: reloadErrorText(error, props.nameOf(plugin)), nothingNew: false, held: "" });
     }
   };
 
@@ -153,15 +156,17 @@ export function GrantNewDialog(props: { grants: readonly NewGrant[]; nameOf: (id
             <Show when={r.nothingNew}>
               <output class="block text-xs" data-nothing-new={plugin}>{rl("dlg.nothingNew", { plugin: props.nameOf(plugin) })}</output>
             </Show>
+            <Show when={r.held}>
+              {(held) => <output class="block text-xs" data-held-back={plugin}>{held()}</output>}
+            </Show>
           </>
         )}
       </For>
-      <div class="flex items-center gap-2">
-        <span class="flex-1" />
+      <DialogFooter>
         <Button size="large" emphasis={allSettled() ? undefined : "low"} tone={allSettled() ? "primary" : undefined} data-action="close-grant-new" onPress={close}>
           {allSettled() ? rl("dlg.done") : rl("dlg.notNow")}
         </Button>
-      </div>
+      </DialogFooter>
     </Dialog>
   );
 }

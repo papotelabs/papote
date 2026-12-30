@@ -4,6 +4,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeShell, type Handler } from "./fakeShell.ts";
+import "./loadViews.ts";
 
 const NOW = Date.now();
 /** Where a Mistral account makes its API keys. */
@@ -59,7 +60,7 @@ function sentence(start: string): string[] {
   return text.children.map((id) => shell.nodes.get(id)!).map((n) => (n.kind === "text" ? n.data : n.tag));
 }
 
-const errors = (): string => shell.all("ui-error-state").map((n) => String(n.props.title)).join("\n");
+const errors = (): string => [...shell.sent("toast").filter((m) => m.tone === "danger").map((m) => String(m.text))].join("\n");
 const hrefs = (): string[] => shell.all("ui-link").map((l) => String(l.props.href));
 const rowsOf = (label: string): string[] => shell.one("ui-table", { label }).children.map((id) => shell.textOf(shell.nodes.get(id)!));
 
@@ -123,10 +124,10 @@ describe("the Mistral tab", () => {
   it("says where to set a missing key: the variable or the plugin's settings", async () => {
     await start("mistral", backend(NO_KEY));
     const t = shell.text();
-    // One fact, one badge: "Not set up" on the provider, never in the danger tone, and the backend's sentence left out.
-    expect(shell.all("ui-status").map((n) => [shell.textOf(n), n.props.state])).toEqual([["Not set up", "warning"], ["Not the default provider", "idle"]]);
+    // One fact, one badge: "No key found" on the provider, never in the danger tone, and the backend's sentence left out.
+    expect(shell.all("ui-status").map((n) => [shell.textOf(n), n.props.state])).toEqual([["No key found", "warning"], ["Not the default provider", "idle"]]);
     expect(t).not.toContain("No Mistral API key: set");
-    expect(shell.one("ui-empty").props).toEqual({ title: "No Mistral API key yet", icon: "key-round" });
+    expect(shell.one("ui-empty").props).toEqual({ title: "No Mistral API key yet", icon: "key-round", compact: true });
     // The one sentence ends with the page where a key is made.
     expect(sentence("Set ")).toEqual(["Set ", "ui-code", " before starting Papote, or type the key in ", "ui-link", ", then press Refresh. Get a key in ", "ui-link", "."]);
     expect(shell.all("ui-text", { tone: "danger" })).toEqual([]);
@@ -205,6 +206,22 @@ describe("the Mistral tab", () => {
     expect(hrefs()).toContain("https://status.mistral.ai");
   });
 
+  it("says where to allow a host the sandbox refused, with no toast until the person asks again", async () => {
+    let refusal = "refused by the Papote sandbox: https://api.mistral.ai:443 is not in the plugin's network grant";
+    await start("mistral", backend(STATUS, { "status.read": () => { throw new Error(refusal); } }));
+    expect(errors()).toBe("");
+    expect(sentence("Mistral is not allowed")).toEqual(["Mistral is not allowed to reach api.mistral.ai. To allow it, press Grant again beside it under What it may touch in ", "ui-link", "."]);
+    expect(shell.byText("ui-link", "Settings › Plugins › Mistral")).toBeTruthy();
+    expect(hrefs()).toContain("papote:settings/plugins/plugin/mistral#plugin-grants");
+    shell.event(shell.byText("ui-button", "Retry"), "press");
+    await shell.settle();
+    expect(errors()).toContain("is not in the plugin's network grant");
+    refusal = "refused by the Papote sandbox: blocked by the person: network:https://api.mistral.ai";
+    shell.event(shell.byText("ui-button", "Retry"), "press");
+    await shell.settle();
+    expect(shell.text()).toContain("Mistral is blocked from reaching api.mistral.ai. To allow it, press Unblock beside it, then Grant again");
+  });
+
   it("refuses an answer that is not a status", async () => {
     await start("mistral", backend({ provider: "mistral" }));
     expect(errors()).toContain("the plugin's backend answered something else");
@@ -236,7 +253,7 @@ describe("the Mistral panel", () => {
 
   it("says where to set a missing key, stacked at one column", async () => {
     await start("panel", backend(NO_KEY), { columns: 1 });
-    expect(shell.all("ui-status").map((n) => [shell.textOf(n), n.props.state])).toEqual([["Not set up", "warning"]]);
+    expect(shell.all("ui-status").map((n) => [shell.textOf(n), n.props.state])).toEqual([["No key found", "warning"]]);
     expect(sentence("Set the key")).toEqual(["Set the key in ", "ui-link", "."]);
     expect(shell.one("ui-kv").props.layout).toBe("stacked");
   });
@@ -263,6 +280,15 @@ describe("the Mistral panel", () => {
     await start("panel", backend(STATUS, { "status.read": () => { throw new Error("timed out"); } }), { columns: 1 });
     expect(errors()).toBe("Could not read the Mistral provider's state: timed out.");
     expect(hrefs()).not.toContain("papote:mistral");
+  });
+
+  it("says where to allow a host the sandbox refused, muted and with no toast", async () => {
+    const refusal = "refused by the Papote sandbox: https://api.mistral.ai:443 is not in the plugin's network grant";
+    await start("panel", backend(STATUS, { "status.read": () => { throw new Error(refusal); } }), { columns: 1 });
+    expect(errors()).toBe("");
+    expect(shell.find("ui-text", (n) => shell.textOf(n).startsWith("Mistral is not allowed")).props).toEqual({ emphasis: "low", size: "small" });
+    expect(hrefs()).toContain("papote:settings/plugins/plugin/mistral#plugin-grants");
+    expect(shell.byText("ui-button", "Retry")).toBeTruthy();
   });
 
   it("never asks for a Detect, and redraws at another width", async () => {

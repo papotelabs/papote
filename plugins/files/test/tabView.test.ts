@@ -5,6 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { strings } from "../views/strings.ts";
 import { FakeShell } from "./fakeShell.ts";
+import "./loadTab.ts";
 
 const s = strings("en");
 
@@ -106,14 +107,16 @@ describe("the Files tab's sides", () => {
 
   it("keeps the search, its options and its results across a switch", async () => {
     await showSide("search");
-    shell.event(shell.find("ui-checkbox", (n) => n.props.label === s.t("matchCase")), "change", { checked: true });
+    shell.event(shell.find("ui-toolbar", (n) => n.props.label === s.t("searchOptions")), "press", { key: "case" });
+    await shell.settle();
     await searchFor("main");
-    expect(shell.rows(searchList())).toEqual(["src/main.rs", "README.md"]);
+    expect(shell.rows(searchList())).toEqual(["main.rs", "README.md"]);
     await showSide("explorer");
     await showSide("search");
-    expect(shell.rows(searchList())).toEqual(["src/main.rs", "README.md"]);
+    expect(shell.rows(searchList())).toEqual(["main.rs", "README.md"]);
     expect(shell.find("ui-text-field", (n) => n.props.label === s.t("searchLabel")).props.value).toBe("main");
-    expect(shell.find("ui-checkbox", (n) => n.props.label === s.t("matchCase")).props.checked).toBe(true);
+    const items = shell.find("ui-toolbar", (n) => n.props.label === s.t("searchOptions")).props.items as { key: string; pressed: boolean }[];
+    expect(items.map((i) => [i.key, i.pressed])).toEqual([["case", true], ["regex", false]]);
     expect(shell.refused).toEqual([]);
   });
 
@@ -174,7 +177,8 @@ describe("the side's insets", () => {
     expect(toolbar.children.map((id) => shell.nodes.get(id)?.props.icon)).toEqual(["file-plus", "folder-plus", "locate", "settings", "refresh-cw"]);
     expect(padded(parentOf(header.id)!)).toBe(false);
     await showSide("search");
-    const fieldBox = parentOf(shell.find("ui-text-field", (n) => n.props.label === s.t("searchLabel")).id);
-    expect(fieldBox?.props).toMatchObject({ padInline: 3, padBlock: 1 });
+    const fieldRow = parentOf(shell.find("ui-text-field", (n) => n.props.label === s.t("searchLabel")).id);
+    expect(fieldRow?.tag).toBe("ui-row");
+    expect(parentOf(fieldRow!.id)?.props).toMatchObject({ padInline: 3, padBlock: 1 });
   });
 });

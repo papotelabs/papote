@@ -14,7 +14,8 @@ import type { PluginTab } from "../../state/plugins";
 import { conversationParam, navigate, viewWorktree } from "../../state/router";
 import { tabPlaceHref } from "../../state/tabPlaces";
 import { tabt } from "../../state/tabStrings";
-import { Button, IconButton, Popover, SelectList } from "../lib";
+import { Button, Popover, SelectList } from "../lib";
+import { iconButtonLook } from "../lib/Button";
 import { contextMenu } from "../lib/contextMenu";
 import { Icon, LucideIcon } from "../lib/Icon";
 import type { ReorderTarget } from "../lib/listOrder";
@@ -135,7 +136,8 @@ export function AllTabs(props: AllTabsProps) {
       {/* The popover sets the button's aria-haspopup and aria-expanded. */}
       <Popover open={open()} anchor={button()} placement="bottom-end" label={tabt("all.list")} id="all-tabs-pop" class={LIST_POP} onClose={close}>
        <div class={LIST_BOX} style={{ "max-block-size": `${String(room())}px` }} data-part="all-tabs-box">
-        <h4 class={POP_LABEL}>{tabt("all.list")}</h4>
+        {/* Its title: the popover is named so already, so not a heading of the page's outline. */}
+        <p class={cx(POP_LABEL, "m-0")} aria-hidden="true">{tabt("all.list")}</p>
         <span class="sr-only" id={keysHintId}>{tabt("all.keys")}</span>
         <Switch>
           <Match when={props.status === "loading" && props.tabs.length === 0}>
@@ -187,19 +189,20 @@ export function AllTabs(props: AllTabsProps) {
                       </Show>
                       <Show when={off()}><span class={ROW_NOTE}>{tabt("all.hidden")}</span></Show>
                     </span>
-                    {/* For the pointer: an option holds no control, so the keyboard's way is Space on the row. */}
-                    <IconButton
-                      size="small"
-                      icon={off() ? "eye-off" : "eye"}
-                      label={off() ? tabt("all.show", { title }) : tabt("all.hide", { title })}
-                      tabindex={-1}
+                    {/* For the pointer alone, so no button: an option holds no control, and the keyboard's way is Space on the row. */}
+                    <span
+                      class={iconButtonLook("small")}
+                      title={off() ? tabt("all.show", { title }) : tabt("all.hide", { title })}
                       aria-hidden="true"
+                      data-control=""
                       data-action={off() ? "show-tab" : "hide-tab"}
-                      onPress={(e) => {
+                      onClick={(e) => {
                         e.stopPropagation();
                         props.onHide(t.segment, !off());
                       }}
-                    />
+                    >
+                      <Icon name={off() ? "eye-off" : "eye"} />
+                    </span>
                   </span>
                 );
               }}

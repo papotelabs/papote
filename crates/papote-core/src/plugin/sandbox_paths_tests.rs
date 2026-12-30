@@ -49,10 +49,12 @@ fn config(read: &[&str], write: &[&str]) -> Result<StartConfig, GrantError> {
         program_checks: Vec::new(),
         backend: super::manifest::BackendKind::Wasm,
         component_sha256: None,
+        pins_updates: true,
         added_at: Timestamp(1),
         allowed_tools: Default::default(),
         items: Default::default(),
         power: false,
+        place: None,
     };
     start_config(&grant, &inputs())
 }
@@ -237,10 +239,12 @@ fn config_grant() -> PluginGrant {
         program_checks: Vec::new(),
         backend: super::manifest::BackendKind::Wasm,
         component_sha256: None,
+        pins_updates: true,
         added_at: Timestamp(1),
         allowed_tools: Default::default(),
         items: Default::default(),
         power: false,
+        place: None,
     }
 }
 

@@ -1,352 +1,159 @@
-// The Ctrl K palette (mockups: generic/app-shell-workspace.html #palette, files/search.html
-// #cmdk-pal): a search field over the commands (the shell's and the plugins' `shell.command`),
-// the workspaces and the conversations whose name holds what is typed (state/paletteNames.ts, on
-// Home as in a workspace),
-// then each `shell.search` provider's groups (Files: "Files", then decision 18's "Search" rows).
-// A combobox with its listbox: the arrows choose, Enter runs, Esc closes; a result's `shortcut`
-// runs it from anywhere in the palette. A modal <dialog>: the page behind is inert meanwhile.
+// The header search, the Ctrl K palette (mockups search/redo 1 to 5): a modal <dialog> dropping
+// from the top (a sheet the window's width under regular), its field (with the kind narrowed to,
+// as a token), the kinds (PaletteKinds.tsx), the list (PaletteList.tsx) and the footer
+// (PaletteNotes.tsx). A combobox driving its listbox: ↑↓ choose, Enter runs (settling the list
+// first: it runs what is drawn), Tab and Shift+Tab go to the next and previous kind, Backspace in
+// an empty field goes back to All, Esc closes; a result's own `shortcut` runs it from anywhere.
+// Once plugin code ran in the window, Enter, a shortcut and a click on a row run something only
+// when they are the person's own press (ui/lib/trustedPress.ts); `data-palette` makes the dialog a
+// press zone, where the document's guard drops a script's events first.
 
-import { For, Show, createEffect, createMemo, createSignal, on, type JSX } from "solid-js";
+import { Show, createEffect, createMemo, on } from "solid-js";
 import { pressBinding, sameKeys } from "../../keys/chord";
-import { matchCommands, type CommandMatch } from "../../keys/commandMatch";
-import type { ConversationsSnapshot } from "@bindings/ConversationsSnapshot";
-import { PAPOTE, keysOf } from "../../keys/keymap";
-import { SEARCH_DEFAULTS } from "../../keys/paletteSearch";
-import { groupAnswers, type SearchResult } from "../../keys/searchResults";
-import { keyLabel, onMac } from "../../plugins/keys";
-import { connection, useTopic, workspaces } from "../../state/client";
-import { keyPlace, overrides, type RunnableCommand } from "../../state/keymap";
-import { closePalette, paletteAnswers, paletteContext, paletteOpen, palettePending, paletteQuery, runResult, setPaletteQuery } from "../../state/palette";
-import { nameHref, nameRows, type NameRow } from "../../state/paletteNames";
+import { chipCount } from "../../keys/kindResults";
+import { onMac } from "../../plugins/keys";
+import { keyPlace } from "../../state/keymap";
+import {
+  closePalette, movePaletteSelection, narrowPalette, narrowPaletteBy, paletteFound, paletteKinds, paletteNarrowed, paletteOpen,
+  paletteQuery, paletteRows, paletteSelected, setPaletteQuery, settleForEnter,
+} from "../../state/palette";
+import { workspaceName } from "../../state/paletteNameHits";
+import { runHit } from "../../state/paletteRun";
 import { ps } from "../../state/paletteStrings";
-import { currentAddress, framedWorkspace, navigate } from "../../state/router";
-import { IconButton } from "../lib/Button";
-import { LucideIcon } from "../lib/Icon";
-
-/** English for now, in one place (wiki: UI component guidelines, "Until the layer exists"). */
-const T = {
-  label: "Search or run a command",
-  results: "Commands and results",
-  commands: "Commands",
-  close: "Close",
-  nothing: (q: string) => `Nothing matches “${q}”.`,
-  searching: "Searching…",
-  offline: "Not connected: plugins' results and commands wait for the connection.",
-  noWorkspace: "Open a workspace to search its plugins too.",
-  foot: "↑↓ choose · ↵ run or open · Esc close",
-  from: (name: string) => `from ${name}`,
-  more: (n: number) => `${n} more not shown`,
-} as const;
-
-type Row =
-  | { key: string; kind: "command"; match: CommandMatch<RunnableCommand> }
-  | { key: string; kind: "name"; name: NameRow }
-  | { key: string; kind: "result"; result: SearchResult };
-
-/** The groups of names, in the order drawn. */
-const NAME_GROUPS = ["workspaces", "conversations"] as const;
-
-/** A DOM id for a row: its key may hold any character. */
-const rowId = (index: number) => `palette-row-${index}`;
+import { IconButton, LucideIcon } from "../lib";
+import { pressCounts } from "../lib/trustedPress";
+import { DIALOG, FIELD_ROW, INPUT, PANEL, TOKEN } from "./paletteLook";
+import { PaletteKinds } from "./PaletteKinds";
+import { PaletteList, rowId } from "./PaletteList";
+import { PaletteFoot } from "./PaletteNotes";
 
 export function Palette() {
   const mac = onMac();
   let dialog: HTMLDialogElement | undefined;
   let input: HTMLInputElement | undefined;
   let returnTo: Element | null = null;
-  const [chosen, setChosen] = createSignal<string | null>(null);
 
-  const commands = createMemo(() => matchCommands(keyPlace().commands, paletteQuery()));
-  const groups = createMemo(() => groupAnswers(paletteAnswers(), SEARCH_DEFAULTS.total));
-  const commandRows = createMemo(() => commands().map((match): Row => ({ key: `c\n${match.item.def.owner}.${match.item.def.id}`, kind: "command", match })));
-  // The command rows are drawn by key, a string <For> keeps from one keystroke to the next: each
-  // row reads its match (the marked part of its title) again, rather than being drawn anew.
-  const commandKeys = createMemo(() => commandRows().map((r) => r.key));
-  const commandRowOf = createMemo(() => new Map(commandRows().map((r) => [r.key, r])));
-  /** The row of `key` now; the last one known while the list drops it. */
-  const commandRow = (key: string): (() => Row) => {
-    let kept: Row | undefined;
-    return () => {
-      kept = commandRowOf().get(key) ?? kept;
-      if (kept === undefined) throw new Error(`no palette row ${key}`);
-      return kept;
-    };
+  const narrowedKind = createMemo(() => paletteKinds().find((k) => k.id === paletteNarrowed()) ?? null);
+  /** The row Enter runs, by key: a fresher copy of the same row (a late detail) is the same. */
+  const selectedKey = createMemo(() => paletteSelected()?.key);
+  const selectedIndex = createMemo(() => {
+    const key = selectedKey();
+    return key === undefined ? -1 : paletteRows().findIndex((h) => h.key === key);
+  });
+  /** What a screen reader hears when the kind changes: the kind and what it found. */
+  const kindNews = () => {
+    const k = narrowedKind();
+    if (k === null) return ps("live.all");
+    const c = chipCount(paletteFound().get(k.id), paletteQuery());
+    if (c.count === null) return ps("live.kind", { kind: k.label });
+    return ps(c.atLeast ? "chip.countAtLeast" : "chip.count", { kind: k.label, count: c.count });
   };
-  // The conversations' headers (Home's topic: every workspace's), held only while the palette is open.
-  const headers = useTopic<ConversationsSnapshot>(() => (paletteOpen() ? "conversations" : null));
-  const names = createMemo(() => nameRows(paletteQuery(), workspaces.list, headers().data?.conversations));
-  /** The workspaces, then the conversations, found by name: each group that has a row. */
-  const nameGroups = createMemo(() =>
-    NAME_GROUPS.map((id) => ({
-      id,
-      rows: names()[id].map((name): Row => ({ key: `n\n${name.kind}\n${name.id}`, kind: "name", name })),
-    })).filter((g) => g.rows.length > 0),
-  );
-  const rows = createMemo<Row[]>(() => [
-    ...commandRows(),
-    ...nameGroups().flatMap((g) => g.rows),
-    ...groups().flatMap((g) => g.results.map((result): Row => ({ key: `r\n${result.key}`, kind: "result", result }))),
-  ]);
-  /** The default: the first row that is not `secondary` (decision 18: a Search row never is). */
-  const fallback = () => rows().find((r) => r.kind !== "result" || !r.result.secondary)?.key ?? null;
-  /** Each row's index by key, built once per list: each row asks for its own at every keystroke. */
-  const rowIndex = createMemo(() => {
-    const index = new Map<string, number>();
-    rows().forEach((r, i) => { if (!index.has(r.key)) index.set(r.key, i); });
-    return index;
-  });
-  const indexOf = (key: string | null) => (key === null ? -1 : rowIndex().get(key) ?? -1);
-  const selected = createMemo(() => {
-    const c = chosen();
-    return c !== null && rowIndex().has(c) ? c : fallback();
-  });
-  const more = () => paletteAnswers().reduce((n, a) => n + a.more, 0);
-  const pluginName = (id: string) => keyPlace().providers.find((p) => p.plugin.id === id)?.plugin.name ?? id;
+  const focusField = () => { input?.focus(); };
+  const placeholder = () => {
+    const ws = keyPlace().workspace;
+    return ws === null ? ps("placeholder.none") : ps("placeholder", { workspace: workspaceName(ws) });
+  };
 
   createEffect(on(paletteOpen, (isOpen) => {
     if (!dialog) return;
     if (isOpen && !dialog.open) {
       returnTo = document.activeElement;
-      setChosen(null);
       dialog.showModal();
-      input?.focus();
+      focusField();
     } else if (!isOpen && dialog.open) {
       dialog.close();
       if (returnTo instanceof HTMLElement && returnTo.isConnected) returnTo.focus();
       returnTo = null;
     }
   }));
-  // The chosen row stays in view.
-  createEffect(on(selected, (key) => {
-    const i = indexOf(key);
+  // The chosen row stays in view: when it moves, and when another row takes its place (a new list
+  // replacing a scrolled one, its first row chosen at the same index).
+  createEffect(on([selectedIndex, selectedKey], ([i]) => {
     if (i >= 0) document.getElementById(rowId(i))?.scrollIntoView({ block: "nearest" });
   }));
 
-  const run = (row: Row) => {
-    if (row.kind === "result") {
-      void runResult(row.result);
-      return;
-    }
-    if (row.kind === "name") {
-      // Where the switcher's row, or the agents menu's, leads.
-      const to = nameHref(row.name, currentAddress(), framedWorkspace());
-      closePalette();
-      navigate(to);
-      return;
-    }
-    const context = paletteContext();
-    closePalette();
-    void row.match.item.run(context, "palette");
+  // A row chosen on a list the new text replaced runs only when the new list holds it.
+  const runSelected = () => {
+    const hit = settleForEnter();
+    if (hit) void runHit(hit);
   };
-  const move = (by: number) => {
-    const list = rows();
-    if (list.length === 0) return;
-    const at = indexOf(selected());
-    setChosen(list[nextIndex(at, by, list.length)]?.key ?? null);
-  };
-  const onKey = (e: KeyboardEvent) => {
+  /** Whether a key on the field is the person's own (ui/lib/trustedPress.ts): a script's runs nothing. */
+  const pressed = (e: KeyboardEvent) => input !== undefined && pressCounts(e, input);
+  const onKey = (e: KeyboardEvent & { currentTarget: HTMLInputElement }) => {
     if (e.isComposing) return;
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    const plain = !e.altKey && !e.ctrlKey && !e.metaKey;
+    if ((e.key === "ArrowDown" || e.key === "ArrowUp") && plain) {
       e.preventDefault();
-      move(e.key === "ArrowDown" ? 1 : -1);
-      return;
-    }
-    if (e.key === "Enter" && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+      movePaletteSelection(e.key === "ArrowDown" ? 1 : -1);
+    } else if (e.key === "Enter" && plain && !e.shiftKey) {
       e.preventDefault();
-      const row = rows()[indexOf(selected())];
-      if (row) run(row);
-      return;
-    }
-    // A result's own key (`Alt+Enter`: find in the open file) runs it wherever the selection is.
-    const press = pressBinding(e, mac);
-    if (press === null) return;
-    const hit = rows().find((r) => r.kind === "result" && r.result.shortcut !== null && sameKeys(r.result.shortcut, press, mac));
-    if (hit) {
+      if (pressed(e)) runSelected();
+    } else if (e.key === "Tab" && plain) {
       e.preventDefault();
-      run(hit);
+      narrowPaletteBy(e.shiftKey ? -1 : 1);
+    } else if (e.key === "Backspace" && plain && e.currentTarget.value === "" && paletteNarrowed() !== null) {
+      e.preventDefault();
+      narrowPalette(null);
+    } else {
+      // A result's own key (`Alt+Enter`: find in the open file) runs it wherever the selection is.
+      const press = pressBinding(e, mac);
+      if (press === null) return;
+      const hit = paletteRows().find((h) => h.ref.type === "result" && h.keys !== null && sameKeys(h.keys, press, mac));
+      if (hit) {
+        e.preventDefault();
+        if (pressed(e)) void runHit(hit);
+      }
     }
   };
-
-  const rowView = (row: () => Row, index: () => number): JSX.Element => {
-    const isSel = () => selected() === row().key;
-    const secondary = () => { const r = row(); return r.kind === "result" && r.result.secondary; };
-    const dataRow = () => {
-      const r = row();
-      if (r.kind === "command") return `${r.match.item.def.owner}.${r.match.item.def.id}`;
-      return r.kind === "name" ? `${r.name.kind}:${r.name.id}` : r.result.key.replace(/\n/g, ":");
-    };
-    const match = () => { const r = row(); return r.kind === "command" ? r.match : null; };
-    const name = () => { const r = row(); return r.kind === "name" ? r.name : null; };
-    const result = () => { const r = row(); return r.kind === "result" ? r.result : null; };
-    return (
-      <div
-        id={rowId(index())}
-        role="option"
-        tabIndex={-1}
-        class="pal-row"
-        classList={{ sel: isSel(), secondary: secondary() }}
-        aria-selected={isSel()}
-        data-row={dataRow()}
-        // The field keeps focus: a press chooses, it does not blur.
-        onPointerDown={(e) => { e.preventDefault(); }}
-        onPointerMove={() => { if (!isSel()) setChosen(row().key); }}
-        onClick={() => { run(row()); }}
-      >
-        <Show when={match()} fallback={<Show when={name()} fallback={<ResultLine result={result()} />}>{(n) => <NameLine name={n()} />}</Show>}>
-          {(m) => <CommandLine match={m()} />}
-        </Show>
-        <Show when={isSel()}><kbd class="pal-enter" aria-hidden="true">↵</kbd></Show>
-      </div>
-    );
-  };
-
-  const CommandLine = (p: { match: CommandMatch<RunnableCommand> }) => {
-    const def = () => p.match.item.def;
-    const first = () => keysOf(def(), overrides())[0];
-    return (
-      <>
-        <span class="pal-ico"><LucideIcon name={def().icon ?? null} /></span>
-        <span class="t">
-          <Marked text={def().title} mark={p.match.mark} />
-          {/* A plugin's command says whose it is; the shell's own needs no "Papote" after it. */}
-          <Show when={def().owner !== PAPOTE}><span class="pal-from"> · {def().ownerName}</span></Show>
-        </span>
-        <Show when={first()}>{(k) => <kbd class="kbd">{keyLabel(k(), mac)}</kbd>}</Show>
-      </>
-    );
-  };
-
-  /** A workspace or a conversation found by name: its title, then a conversation's workspace in quiet text. */
-  const NameLine = (p: { name: NameRow }) => (
-    <>
-      <span class="pal-ico"><LucideIcon name={p.name.kind === "workspace" ? "layout-dashboard" : "message-square"} /></span>
-      <span class="t">
-        <Marked text={p.name.title} mark={p.name.mark} />
-        <Show when={p.name.detail}>{(d) => <span class="pal-from"> · {d()}</span>}</Show>
-      </span>
-    </>
-  );
-
-  const ResultLine = (p: { result: SearchResult | null }) => (
-    <Show when={p.result}>
-      {(r) => (
-        <>
-          <span class="pal-ico"><LucideIcon name={r().icon} /></span>
-          <span class="t">
-            <Marked text={r().title} mark={markOf(r().title, paletteQuery())} />
-            <Show when={r().detail}>{(d) => <span class="pal-from"> · {d()}</span>}</Show>
-          </span>
-          <Show when={r().shortcut}>{(k) => <kbd class="kbd">{keyLabel(k(), mac)}</kbd>}</Show>
-        </>
-      )}
-    </Show>
-  );
-
   return (
     <dialog
       ref={dialog}
-      class="pal-dialog"
+      class={DIALOG}
       data-palette
       data-key-scope="palette"
-      aria-label={T.label}
+      aria-label={ps("label")}
       onCancel={(e) => {
         e.preventDefault();
         closePalette();
       }}
       onClick={(e) => { if (e.target === e.currentTarget) closePalette(); }}
     >
-      <div class="palette" id="palette">
-        <div class="palette-in">
+      <div class={PANEL} id="palette">
+        <div class={FIELD_ROW}>
           <LucideIcon name="search" />
+          <Show when={narrowedKind()}>
+            {(k) => (
+              <span class={TOKEN} data-part="kind-token">
+                <LucideIcon name={k().icon} />
+                {k().label}
+                <IconButton icon="x" size="small" label={ps("kind.remove")} tabindex={-1} data-action="all-kinds" onPress={() => { narrowPalette(null); focusField(); }} />
+              </span>
+            )}
+          </Show>
           <input
             ref={input}
+            class={INPUT}
             type="text"
             role="combobox"
-            aria-label={T.label}
+            aria-label={ps("label")}
             aria-expanded={paletteOpen()}
             aria-controls="palette-list"
             aria-autocomplete="list"
-            aria-activedescendant={indexOf(selected()) >= 0 ? rowId(indexOf(selected())) : undefined}
+            aria-activedescendant={selectedIndex() >= 0 ? rowId(selectedIndex()) : undefined}
             autocomplete="off"
             spellcheck={false}
-            placeholder={T.label}
+            placeholder={placeholder()}
             value={paletteQuery()}
-            onInput={(e) => {
-              setChosen(null);
-              setPaletteQuery(e.currentTarget.value);
-            }}
+            onInput={(e) => { setPaletteQuery(e.currentTarget.value); }}
             onKeyDown={onKey}
           />
-          <IconButton icon="x" label={T.close} data-action="close-palette" onPress={() => { closePalette(); }} />
+          <IconButton icon="x" label={ps("close")} data-action="close-palette" onPress={() => { closePalette(); }} />
         </div>
-        <div class="palette-list" id="palette-list" role="listbox" aria-label={T.results}>
-          <Show when={commands().length > 0}>
-            <div role="group" aria-labelledby="pal-g-commands">
-              <div class="pal-group" id="pal-g-commands">{T.commands}</div>
-              <For each={commandKeys()}>{(key) => rowView(commandRow(key), () => indexOf(key))}</For>
-            </div>
-          </Show>
-          <For each={nameGroups()}>
-            {(g) => (
-              <div role="group" aria-labelledby={`pal-g-${g.id}`} data-group={g.id}>
-                <div class="pal-group" id={`pal-g-${g.id}`}>{ps(`group.${g.id}`)}</div>
-                <For each={g.rows}>{(row) => rowView(() => row, () => indexOf(row.key))}</For>
-              </div>
-            )}
-          </For>
-          <For each={groups()}>
-            {(g, gi) => (
-              <div role="group" aria-labelledby={`pal-g-${gi()}`} data-group={g.title}>
-                <div class="pal-group" id={`pal-g-${gi()}`}>
-                  {g.title} <span class="pal-from">{T.from(pluginName(g.plugin))}</span>
-                </div>
-                <For each={g.results}>{(result) => {
-                  const row: Row = { key: `r\n${result.key}`, kind: "result", result };
-                  return rowView(() => row, () => indexOf(row.key));
-                }}</For>
-              </div>
-            )}
-          </For>
-          <Show when={rows().length === 0 && palettePending() === 0}>
-            <output class="pal-note block">{T.nothing(paletteQuery().trim())}</output>
-          </Show>
-        </div>
-        <div class="palette-foot">
-          <span>{T.foot}</span>
-          <Show when={palettePending() > 0}><output>{T.searching}</output></Show>
-          <Show when={more() > 0}><span>{T.more(more())}</span></Show>
-          <Show when={connection.status().kind !== "ready"}><output>{T.offline}</output></Show>
-          <Show when={keyPlace().workspace === null && paletteQuery().trim() !== ""}><span>{T.noWorkspace}</span></Show>
-        </div>
+        <PaletteKinds onPicked={focusField} />
+        <output class="sr-only" aria-live="polite" data-part="kind-news">{kindNews()}</output>
+        <PaletteList onPicked={focusField} />
+        <PaletteFoot />
       </div>
     </dialog>
-  );
-}
-
-/** The row an arrow lands on from `at` (-1: none selected yet), wrapping at both ends. */
-function nextIndex(at: number, by: number, count: number): number {
-  if (at >= 0) return (at + by + count) % count;
-  return by > 0 ? 0 : count - 1;
-}
-
-/** Where `query` stands in `title`, case ignored; null when it does not. */
-function markOf(title: string, query: string): { start: number; end: number } | null {
-  const q = query.trim().toLocaleLowerCase();
-  if (q === "") return null;
-  const at = title.toLocaleLowerCase().indexOf(q);
-  return at >= 0 && title.length === title.toLocaleLowerCase().length ? { start: at, end: at + q.length } : null;
-}
-
-function Marked(props: { text: string; mark: { start: number; end: number } | null }) {
-  return (
-    <Show when={props.mark} fallback={props.text}>
-      {(m) => (
-        <>
-          {props.text.slice(0, m().start)}
-          <mark>{props.text.slice(m().start, m().end)}</mark>
-          {props.text.slice(m().end)}
-        </>
-      )}
-    </Show>
   );
 }

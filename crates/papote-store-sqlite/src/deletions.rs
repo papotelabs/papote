@@ -100,6 +100,7 @@ impl SqliteStore {
             }
             // The instruction texts only its messages named go with it.
             crate::prompt_texts::forget_conversation(&tx, &id)?;
+            crate::search::forget_conversation(&tx, &id)?;
             tx.execute("DELETE FROM conversations WHERE id = ?1", [&id])
                 .map_err(backend)?;
             tx.commit().map_err(backend)

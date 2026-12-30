@@ -34,9 +34,17 @@ export interface Formats {
 /** The most characters a table row's secondary text takes (an owner, what a process runs): a row is one line, and the details say it whole. */
 export const ROW_TEXT_MAX = 28;
 
-/** `text` in at most `max` characters, the last an ellipsis when it was cut. */
+/** Splits a text into what a reader sees as characters; made at the first use, then kept. */
+let graphemes: Intl.Segmenter | null = null;
+
+/**
+ * `text` in at most `max` characters, the last an ellipsis when it was cut. A character is a
+ * grapheme cluster, so a cut never splits an emoji with its skin tone or a letter from its accent.
+ */
 export function clip(text: string, max = ROW_TEXT_MAX): string {
-  const chars = Array.from(text);
+  if (text.length <= max) return text;
+  graphemes ??= new Intl.Segmenter(undefined, { granularity: "grapheme" });
+  const chars = Array.from(graphemes.segment(text), (s) => s.segment);
   return chars.length > max ? `${chars.slice(0, max - 1).join("")}…` : text;
 }
 

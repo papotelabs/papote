@@ -14,7 +14,8 @@ import { listFilterOf } from "../src/state/conversationFilter";
 import { navigate } from "../src/state/router";
 
 const { ConversationList, StateChip } = await import("../src/ui/dock/Dock");
-const { ListTools } = await import("../src/ui/dock/ListTools");
+const { ListTools, SearchToggle } = await import("../src/ui/dock/ListTools");
+const { createListSearch } = await import("../src/ui/dock/listSearch");
 const { taskUnsent } = await import("../src/ui/dock/suggestion");
 const { clear: clearListFilters, appliedQuery: listAppliedQuery, filtered: listFiltered, query: listQuery, states: listStates, tags: listTags } = listFilterOf(null);
 
@@ -63,10 +64,12 @@ function mount(frame: string | null) {
     host,
     one,
     /** The rows drawn, by id (the list's own order is its sort's: conversationOrder.test.ts). */
-    shown: () => [...host.querySelectorAll<HTMLElement>("[role=option]")].map((el) => el.dataset.key).sort(),
+    shown: () => [...host.querySelectorAll<HTMLElement>("[role=row][data-key]")].map((el) => el.dataset.key).sort(),
     chip: (state: string) => one(`[data-filter="${state}"]`),
     pressed: () => [...host.querySelectorAll<HTMLElement>('[data-filter][aria-pressed="true"]')].map((el) => el.dataset.filter),
     search: (text: string) => {
+      // The field shows once the header's magnifying glass opened it.
+      if (!document.querySelector('[data-part="conversation-search"]')) one('[data-action="toggle-conversation-search"]').click();
       const field = one('[data-part="conversation-search"]');
       if (!(field instanceof HTMLInputElement)) throw new Error("the search is not an input");
       field.value = text;
@@ -99,7 +102,7 @@ describe("a row's tags", () => {
     await settle();
     expect(listTags()).toEqual(["pill"]);
     expect(shown()).toEqual(["a", "c"]);
-    expect(host.querySelector('[role=option][aria-selected="true"]')).toBeNull();
+    expect(host.querySelector('[role=row][aria-selected="true"]')).toBeNull();
     // A second click, and a double click, pick nothing more.
     one('[data-key="a"] [data-tag="pill"]').click();
     one('[data-key="a"] [data-tag="pill"]').dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
@@ -123,7 +126,7 @@ describe("a row's tags", () => {
     await settle();
     expect(listTags()).toEqual(["pill", "ui"]);
     expect(shown()).toEqual(["a"]);
-    expect(host.querySelector('[role=option][aria-selected="true"]')).toBeNull();
+    expect(host.querySelector('[role=row][aria-selected="true"]')).toBeNull();
   });
 
   it("filter a workspace's list by its own filter, which leaves Home's alone; the list stays flat", async () => {
@@ -283,15 +286,24 @@ describe("the search and Clear", () => {
     document.body.append(host);
     vi.useFakeTimers();
     try {
-      dispose = render(() => createComponent(ListTools, {
-        get filter() { return listFilterOf(place()); },
-        counts: { all: 0, "needs-you": 0, "your-turn": 0, working: 0, done: 0, ended: 0 }, tags: [], shown: 0, total: 0, onFocusList: () => undefined,
-      }), host);
-      const field = host.querySelector<HTMLInputElement>('[data-part="conversation-search"]');
-      const type = (text: string) => { if (field) field.value = text; field?.dispatchEvent(new InputEvent("input", { bubbles: true })); };
+      dispose = render(() => {
+        const search = createListSearch(() => listFilterOf(place()));
+        return [createComponent(SearchToggle, { search }), createComponent(ListTools, {
+          get filter() { return listFilterOf(place()); },
+          search,
+          counts: { all: 0, "needs-you": 0, "your-turn": 0, working: 0, done: 0, ended: 0 }, tags: [], shown: 0, total: 0, onFocusList: () => undefined,
+        })];
+      }, host);
+      const toggle = host.querySelector<HTMLElement>('[data-action="toggle-conversation-search"]');
+      const field = () => host.querySelector<HTMLInputElement>('[data-part="conversation-search"]');
+      const type = (text: string) => { const el = field(); if (el) el.value = text; el?.dispatchEvent(new InputEvent("input", { bubbles: true })); };
+      toggle?.click();
       type("diet");
+      // Home's query is empty: its field is closed, "w"'s open state not carried over.
       setPlace(null);
-      expect(field?.value).toBe("");
+      expect(field()).toBeNull();
+      toggle?.click();
+      expect(field()?.value).toBe("");
       type("pill");
       // The place changed while "diet" waited: it was applied to "w" at once, before "pill" was typed here.
       expect(listFilterOf("w").appliedQuery()).toBe("diet");

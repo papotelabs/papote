@@ -4,7 +4,15 @@ All notable changes to the Browser plugin are listed here. The format follows [K
 
 The store page (`releaseNotes` in `plugin.json`) holds the notes of the current version only, at most 5,000 characters (wiki: Plugin manifest › Store page); this file holds all versions, newest first.
 
-## [0.3.0] - Unreleased
+## [Unreleased]
+
+## [0.3.4] - 2026-12-30
+
+### Changed
+
+- Rebuilt for Papote 0.2.1.
+
+## [0.3.3] - 2026-12-29
 
 ### Added
 
@@ -23,12 +31,16 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 - **A page that does not load shows the plugin's own page**, never the engine's branded one: "This page did not load", what happened and what to do in plain words (connection refused, no such site, timed out, no internet, a certificate that is not valid, a port browsers do not open, and one general text), **Retry**, and the engine's code as a small detail. It reads the `loadError` the core gives each tab and goes away by itself when the page loads; an address refused before the page moves (`net::ERR_UNSAFE_PORT`) draws the same page, whose Retry opens that address again. An agent's tab shows it without Retry. Back, Reload and the address bar keep working over it. Failures that are not a page's load (the tab list not read) stay a notice.
 - **The new-tab page** is an empty state with the recent sites: the address is typed in the toolbar's bar, the only one, which takes the focus when a new tab is shown. Each recent site has a **Remove** ("Remove {host}"), which holds until the Browser tab is loaded again, even with a tab open on that host; an address that failed to load is not kept as a recent site.
 - **URL check panel**, in plainer words: the status code is said once ("Up", then "Status code 200"; no row when there is none), "Leads to" for a page that sends elsewhere, "error messages", "script errors", "files that did not load" and "files from hosts not allowed" for the page's problems; its form ends with Cancel, then Save.
+- Rebuilt for Papote 0.2.0.
 
 ### Fixed
 
 - The new-tab page no longer sits 20 px inside the tab while a loaded page runs edge to edge: the strip and the toolbar stay where they are when a page opens. The window's changing parts (notice, banner, page, menu, dialog) have no box of their own any more, so an empty one takes no room from the page.
 - The URL check panel no longer says "Last checked" for a host that is not allowed: it was refused, never checked, and the notice says so.
 - The **URL check** panel shows its wide layout (the facts inline, the thumbnail beside them) from two columns, at Half and Three quarters width too, not at Full width only; a failed check's words no longer start with the core method's name (`browser.check: `), which agents' answers keep.
+- The **URL check** panel says why a check is down in plain words, as the tab's error page does (connection refused, no such site, too slow, no internet, a certificate not valid, a port browsers do not open, a page that leads to a host the check may not reach, with the way to the setting), in one message under "Down" that does not repeat the address; the core's words and the engine's code are behind **Details**. A page that does not finish loading in time is a timeout for the backend too (`url.check`'s `kind`), not a failure.
+- **A host Papote blocked on an agent's page** (`net::ERR_BLOCKED_BY_CLIENT`) has its own words on the error page: Papote blocked it, an agent's page opens only local addresses and the hosts of the setting "Other hosts agents may open", with a link to that setting. It said "could not be reached. Check the address" before.
+- The share dialog offers only this workspace's conversations: a conversation known only from a share label on a tab (possibly another workspace's) is no longer offered as a new reader. Existing shares stay shown on the tab and can still be stopped.
 
 ## [0.2.0] - 2026-12-18
 

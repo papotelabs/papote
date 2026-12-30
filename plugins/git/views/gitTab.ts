@@ -20,7 +20,9 @@ import { failedState, failureOf, notLoaded, notLoadedPage, repositoryNotLoaded, 
 import { changesOf, defaultLayout, diffHref, diffSides, editorHref, isWhitespace, letterTone, onDisk, overviewHref, pickChange, samePage, viewHref, type Place } from "./model.ts";
 import { branchFacts, letterMeaning, pageHead, shownLetter, stateNotice, worktreeBanner, type HeadBar, type Page } from "./parts.ts";
 import { ReferencesDialog } from "./references.ts";
-import { reviewHead } from "./reviewTitle.ts";
+import type { ReviewKey } from "./reviewKeys.ts";
+import { shortRef } from "./reviewModel.ts";
+import type { MarkedFile, Shared } from "./reviewShare.ts";
 import type { WorktreeRow } from "../shared/worktrees.ts";
 import { fallBack, forgetGone, goneFolder, lookAt, viewedFolder } from "./folder.ts";
 import { rowOf } from "./worktreeModel.ts";
@@ -47,6 +49,8 @@ export class GitTab {
   /** Files over `maxDiffKB` whose diff the person asked for anyway. */
   private readonly forced = new Set<string>();
   private root: ElementNode<"ui-stack"> | null = null;
+  /** The index just past the root's last node of the page: the header and the body's nodes. */
+  private rootEnd = 2;
   private diff: ElementNode<"ui-diff"> | null = null;
   /** The dialog of a diff's Find references answer, the last child of the root while it is open. */
   private readonly references = new ReferencesDialog();
@@ -85,7 +89,19 @@ export class GitTab {
     if (this.layout === null && this.diff) send(setProp(this.diff, "layout", defaultLayout(size)));
     const mode = this.mode();
     if (mode === "compare") this.compare.resized();
-    if (mode === "review") this.review.resized();
+  }
+
+  /** What the Review pane told (reviewShare.ts), a mark the backend kept, a key of the review: the Review screen's. */
+  reviewHeard(told: Shared | null): void {
+    if (told !== null) this.review.heard(told);
+  }
+
+  reviewMarked(m: MarkedFile | null): void {
+    if (m !== null) this.review.marked(m);
+  }
+
+  reviewKey(key: ReviewKey): void {
+    if (this.mode() === "review" && !this.pending) this.review.key(key);
   }
 
   /**
@@ -111,19 +127,25 @@ export class GitTab {
     this.file = null;
     this.blame.reset();
     this.conflict.reset();
+    if (this.mode() === "overview") this.history.revisit();
     this.pending = true;
     this.render();
   }
 
-  /** The header of a review or a comparison being read, over a spinner; null for the other pages, which draw their own. */
+  /**
+   * The header of a review, a comparison or a file being read, over a spinner; null for the
+   * overview, which draws the history it holds, and a blame, which draws its own. A file waits for
+   * the status read again: the one held may not list it yet.
+   */
   private pendingPage(): Page | null {
     const w = this.w;
     const target = this.place.review ?? null;
     const mode = this.mode();
     if (mode === "review" && target !== null) {
-      const head = reviewHead(w, target, null, { current: null, fromHistory: this.place.fromHistory, reload: () => void this.load() });
-      return { head, body: [el("ui-spinner", { label: w.t("rv.loading") })] };
+      const title = this.place.fromHistory === true && target.source.kind === "branches" ? w.t("rv.commit.title", { short: shortRef(target.source.head) }) : w.t("rv.diff.title");
+      return { head: pageHead({ title }), body: [el("ui-spinner", { label: w.t("rv.loading") })] };
     }
+    if (mode === "diff" || mode === "conflict") return { head: pageHead({ title: this.place.path, truncate: "middle" }), body: [el("ui-spinner", { label: w.t("loading") })] };
     if (mode !== "compare") return null;
     const head = pageHead(this.place.path === "" ? { title: w.t("cmp.title") } : { title: this.place.path, truncate: "middle" });
     return { head, body: [el("ui-spinner", { label: w.t("cmp.loading") })] };
@@ -206,7 +228,8 @@ export class GitTab {
       const read = await this.backend.file(path, change.side, change.row.from, this.whitespace);
       if (seq !== this.asked) return;
       this.file = read;
-      if (!read.ok) tell(this.w, "git-file", this.w.t("fileFailed", { path, reason: read.reason }), () => void this.loadFile(++this.asked));
+      // Retry reads through `load`: the toast outlives the folder, and a read of its own would cancel the next folder's without replacing it.
+      if (!read.ok) tell(this.w, "git-file", this.w.t("fileFailed", { path, reason: read.reason }), () => void this.load());
     }
     if (seq !== this.asked) return;
     this.pending = false;
@@ -227,7 +250,11 @@ export class GitTab {
     this.compare.forget();
     this.review.forget();
     const page = this.draw();
-    this.root = el("ui-stack", { gap: 0 }, [page.head, el("ui-stack", { gap: 3, pad: 3 }, page.body)]);
+    // The Review screen's file reaches the page's edges, its diff filling the room; it is the focus scope of the review's keys.
+    const body = page.flush === true ? page.body : [el("ui-stack", { gap: 3, pad: 3 }, page.body)];
+    this.root = el("ui-stack", { gap: 0, ...(this.mode() === "review" ? { scope: "git.review" } : {}) }, [page.head, ...body]);
+    this.rootEnd = 1 + body.length;
+    page.placed?.(this.root, this.rootEnd);
     out.push(insert(ROOT_ID, 0, this.root));
     send(...out);
   }
@@ -235,7 +262,10 @@ export class GitTab {
   /** The page, under the banner of the worktree looked at, or the note that it was gone. */
   private draw(): Page {
     const page = this.drawPage();
-    return { head: page.head, body: [...this.folderNotes(), ...page.body] };
+    const notes = this.folderNotes();
+    // A flush page pads its notes itself, in a row: a stack there would share the diff's room.
+    if (page.flush === true && notes.length > 0) return { ...page, body: [el("ui-row", { padInline: 3, padBlock: 2 }, notes), ...page.body] };
+    return { ...page, body: [...notes, ...page.body] };
   }
 
   private folderNotes(): ElementNode[] {
@@ -268,10 +298,7 @@ export class GitTab {
       const page = this.compare.draw();
       return { head: page.head, body: [...notes, ...page.body] };
     }
-    if (this.mode() === "review") {
-      const page = this.review.draw();
-      return { head: page.head, body: [...notes, ...page.body] };
-    }
+    if (this.mode() === "review") return this.review.draw();
     if (this.changes.operation) notes.push(el("ui-text", { tone: "warning" }, [w.t("operation", { operation: this.changes.operation })]));
     if (this.place.path === "") {
       const page = this.overview(this.changes);
@@ -396,7 +423,7 @@ export class GitTab {
     const w = this.w;
     const path = this.place.path;
     if (this.file === null) return [el("ui-spinner", { label: w.t("loading") })];
-    if (!this.file.ok) return [notLoaded(w, "missing.diff", () => void this.loadFile(++this.asked))];
+    if (!this.file.ok) return [notLoaded(w, "missing.diff", () => void this.load())];
     const f = this.file.value;
     const option = w.t(`ws.${isWhitespace(f.whitespace) ? f.whitespace : "all"}`);
     if (f.submodule) return [el("ui-text", { emphasis: "low" }, [w.t("submoduleFile", { path })])];
@@ -437,7 +464,7 @@ export class GitTab {
     this.diff = el("ui-diff", { path: f.path, layout: this.layout ?? defaultLayout(this.size), a, b, mode: "view", whitespace: isWhitespace(f.whitespace) ? f.whitespace : "all" }, [], {
       // The IDE layer of the working copy found a place: Files' tab opens it, as the editor's own does.
       navigate: ({ path, line }) => { navigate({ route: editorHref(path, line) }); },
-      references: (found) => { this.references.show(this.w, this.root, found); },
+      references: (found) => { this.references.show(this.w, this.root, this.rootEnd, found); },
     });
     return this.diff;
   }

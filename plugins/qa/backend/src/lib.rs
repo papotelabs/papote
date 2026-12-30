@@ -14,15 +14,18 @@
 const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
 
 mod batch_ops;
+mod batch_read;
 pub mod evidence;
 mod evidence_check;
 pub mod model;
 mod ops;
+pub mod paging;
 pub mod plugin;
 pub mod prompt;
 pub mod prompt_batch;
 mod run_ops;
 pub mod run_watch;
+pub mod runner_scripts;
 pub mod scenario;
 mod scenario_dir_ops;
 pub mod scenario_dirs;
@@ -55,4 +58,5 @@ papote_plugin_sdk::export_plugin!(plugin::Qa => plugin::Qa::new(
         }),
     },
 )
-.with_conversations(Box::new(host::HostConversations)));
+.with_conversations(Box::new(host::HostConversations))
+.with_slots(Box::new(host::HostSlots)));

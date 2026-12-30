@@ -18,12 +18,30 @@ const CODE_FILE = /^[\w.@\\/:-]*\.(?:rs|tsx?|js|mjs|cjs)$/i;
 /** A token longer than this is no path. */
 const TOKEN_MAX = 300;
 
+const isDigit = (c: string): boolean => c >= "0" && c <= "9";
+
+/**
+ * `token` without the `:line:col` it ends with, then without its last full stops and colons: what
+ * `.replace(/(?::\d+)+$/, "").replace(/[.:]+$/, "")` gives, read from the end in linear time.
+ */
+export function withoutPosition(token: string): string {
+  let end = token.length;
+  for (;;) {
+    let start = end;
+    while (start > 0 && isDigit(token.charAt(start - 1))) start--;
+    if (start === end || start === 0 || token.charAt(start - 1) !== ":") break;
+    end = start - 1;
+  }
+  while (end > 0 && (token.charAt(end - 1) === "." || token.charAt(end - 1) === ":")) end--;
+  return token.slice(0, end);
+}
+
 /** The paths of source files in `text`: its tokens that end in a code extension, once a `:line:col` or a full stop is cut off. */
 function codePaths(text: string): string[] {
   const found = new Set<string>();
   for (const token of text.split(SEPARATORS)) {
     if (token.length > TOKEN_MAX) continue;
-    const path = token.replace(/(?::\d+)+$/, "").replace(/[.:]+$/, "");
+    const path = withoutPosition(token);
     if (CODE_FILE.test(path)) found.add(path);
   }
   return [...found];

@@ -3,20 +3,22 @@
 // Read-only, no tool. Each source is read on its own (`cli.inspect`, `quota.read`, `status.read`)
 // and drawn when its answer comes, so one failing never hides the others. Refresh, the header's
 // one action, asks the core to detect Claude Code again (about 10 s) and reads all three again.
+// A quota whose reading still runs is asked again by itself while the tab is shown (pending.ts).
 // Bundled into dist/views/claude.js.
 
 import { drawSource, drawStatusSource, fact, foundCli, refreshItems, section, startTab, statusDetail, swapPage, tabActions } from "@papote/plugin/provider";
-import { el, send, type ElementNode, type MutationRecord } from "@papote/plugin/view";
-import type { ClaudeCli, PlanUsage, StatusRead } from "../shared/types.ts";
+import { el, onDispose, onVisibilityChange, send, type ElementNode, type MutationRecord } from "@papote/plugin/view";
+import type { ClaudeCli, StatusRead } from "../shared/types.ts";
 import {
-  Region, cliAbsent, meter, naming, overall, reader, sentence, service, signInHelp, small, STATUS_PAGE, type Source,
+  Region, cliAbsent, cliPlace, followQuota, meter, naming, overall, quotaPlace, reader, sentence, service, signInHelp, slowQuota, small, STATUS_PAGE,
+  updatingLine, type Quota, type Source,
 } from "./draw.ts";
 import { cliState, meters, planName } from "./model.ts";
 import { strings, type Strings } from "./strings.ts";
 
 let s: Strings = strings("en");
 let cli: Source<ClaudeCli> = { state: "loading" };
-let quota: Source<PlanUsage | null> = { state: "loading" };
+let quota: Source<Quota> = { state: "loading" };
 let status: Source<StatusRead> = { state: "loading" };
 let page: ReturnType<typeof build> | null = null;
 
@@ -78,11 +80,15 @@ function drawSignIn(): ElementNode {
   return el("ui-stack", { gap: 3 }, [el("ui-row", {}, [el("ui-status", { state: "succeeded" }, [s.t("signedIn")])]), el("ui-kv", { label: s.t("authHeading") }, facts)]);
 }
 
-function drawQuota(plan: PlanUsage | null) {
+function drawQuota(q: Quota) {
+  const slow = slowQuota(q, s);
+  if (slow) return slow;
+  const plan = q.plan;
   if (plan === null) return el("ui-empty", { title: s.t("noTurn"), text: s.t("noTurnText"), icon: "bot" });
   const t = now();
   const parts: ElementNode[] = [];
   if (typeof plan.reportedAt === "number") parts.push(el("ui-text", { emphasis: "low" }, [s.t("asOf", { age: s.ago(plan.reportedAt, t) })]));
+  if (q.pending) parts.push(updatingLine(s));
   const list = meters(plan, t);
   for (const m of list) parts.push(meter(m, s, t, { short: false, withTime: true }));
   if (list.length === 0) parts.push(small(s.t("noWindow")));
@@ -96,9 +102,9 @@ const drawStatus = (read: StatusRead) =>
 
 /** Claude Code's card and the sign-in's, which the same answer draws. */
 const drawCliRegion = (): MutationRecord[] => (page
-  ? [...drawSource(page.cliBody, cli, s, drawCli, (r) => sentence(s.t("cliFailed", { reason: r }))), ...page.authBody.fill(drawSignIn())]
+  ? [...drawSource(page.cliBody, cli, s, drawCli, (r) => sentence(s.t("cliFailed", { reason: r })), cliPlace(s)), ...page.authBody.fill(drawSignIn())]
   : []);
-const drawQuotaRegion = () => (page ? drawSource(page.quotaBody, quota, naming(s, "readingQuota"), drawQuota, (r) => sentence(s.t("quotaFailed", { reason: r }))) : []);
+const drawQuotaRegion = () => (page ? drawSource(page.quotaBody, quota, naming(s, "readingQuota"), drawQuota, (r) => sentence(s.t("quotaFailed", { reason: r })), quotaPlace(s)) : []);
 const drawStatusRegion = () => (page ? drawStatusSource(page, status, naming(s, "readingStatus"), drawStatus, STATUS_PAGE) : []);
 
 function drawPage(): MutationRecord[] {
@@ -109,12 +115,15 @@ function drawPage(): MutationRecord[] {
   return out;
 }
 
-/** The three sources, each drawn as its answer comes, an overtaken answer dropped. */
+/** The three sources, each drawn as its answer comes, an overtaken answer dropped; a quota still read is asked again (pending.ts). */
 const reads = reader({
   cli: (v) => { cli = v; send(...drawCliRegion()); },
-  quota: (v) => { quota = v; send(...drawQuotaRegion()); },
+  quota: (v) => { quota = follow.seen(v); send(...drawQuotaRegion()); },
   status: (v) => { status = v; send(...drawStatusRegion()); },
 });
+const follow = followQuota(() => void reads.quota(), () => s);
+onVisibilityChange((shown) => { follow.setVisible(shown); });
+onDispose(() => { follow.dispose(); });
 
 /** Refresh has the core detect Claude Code again and reads the three sources again, the quota once more when Claude Code is known. */
 const { looking, readAll, refreshNow } = tabActions({ page: () => page, strings: () => s, reads, readExtra: reads.quota, drawCli: () => drawCliRegion() });

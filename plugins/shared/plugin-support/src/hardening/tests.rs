@@ -44,9 +44,12 @@ fn the_command_is_the_first_argument_after_the_options() {
 
 #[test]
 fn the_command_decides_its_options_and_its_checks() {
-    assert_eq!(command_options("diff"), ["--no-textconv", "--no-ext-diff"]);
+    assert_eq!(command_options("diff"), ["--no-textconv", "--no-ext-diff", "--ignore-submodules=dirty", "--submodule=short"]);
+    assert_eq!(command_options("log"), ["--no-textconv", "--no-ext-diff", "--submodule=short"]);
+    assert_eq!(command_options("show"), command_options("log"));
     assert_eq!(command_options("blame"), ["--no-textconv"]);
-    assert!(command_options("status").is_empty());
+    assert_eq!(command_options("status"), ["--ignore-submodules=dirty"]);
+    assert!(command_options("add").is_empty() && command_options("rev-parse").is_empty());
     assert!(!needs_check("rev-parse") && !needs_check("config") && needs_check("status"));
     assert!(is_network("fetch") && is_network("clone") && !is_network("log"));
 }
@@ -91,11 +94,133 @@ fn a_run_starts_with_the_safe_folders_the_hardening_and_no_pager() {
 
 #[test]
 fn the_command_options_follow_the_command_after_any_leading_options() {
-    assert_eq!(with_command_options(&["-c", "a=b", "log", "-1", "--", "x"]), ["-c", "a=b", "log", "--no-textconv", "--no-ext-diff", "-1", "--", "x"]);
+    assert_eq!(
+        with_command_options(&["-c", "a=b", "log", "-1", "--", "x"]),
+        ["-c", "a=b", "log", "--no-textconv", "--no-ext-diff", "--submodule=short", "-1", "--", "x"]
+    );
     assert_eq!(with_command_options(&["blame", "f"]), ["blame", "--no-textconv", "f"]);
-    assert_eq!(with_command_options(&["status", "-s"]), ["status", "-s"]);
+    assert_eq!(with_command_options(&["status", "-s"]), ["status", "--ignore-submodules=dirty", "-s"]);
+    assert_eq!(with_command_options(&["add", "f"]), ["add", "f"]);
     assert_eq!(with_command_options(&["-c", "a=b"]), ["-c", "a=b"]);
     assert!(with_command_options(&[]).is_empty());
+}
+
+/// A folder under the system's temp folder, removed when dropped.
+struct Scratch(std::path::PathBuf);
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// Runs the `git` on PATH in `cwd` with a clean environment of its own home and no system or
+/// global config; its output, or a panic naming the arguments when it fails.
+fn git_in(home: &std::path::Path, cwd: &std::path::Path, args: &[String]) -> String {
+    let mut command = std::process::Command::new("git");
+    command.args(args).current_dir(cwd).env_clear().stdin(std::process::Stdio::null());
+    for key in ["PATH", "SystemRoot", "SystemDrive", "windir", "TEMP", "TMP"] {
+        if let Ok(value) = std::env::var(key) {
+            command.env(key, value);
+        }
+    }
+    command.env("HOME", home).env("USERPROFILE", home).env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_CONFIG_GLOBAL", home.join("gitconfig"));
+    // As the plugins run git: a read never writes the index, so each run checks the edit again.
+    command.env("GIT_OPTIONAL_LOCKS", "0");
+    for key in ["GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"] {
+        command.env(key, "Ada");
+    }
+    for key in ["GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"] {
+        command.env(key, "ada@example.com");
+    }
+    let out = command.output().unwrap_or_else(|e| panic!("git {args:?}: {e}"));
+    assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+fn strings(args: &[&str]) -> Vec<String> {
+    args.iter().map(|a| (*a).to_owned()).collect()
+}
+
+/// A repository with a submodule `sub` whose own config names a clean filter and a textconv, each
+/// of which adds a line to a marker file outside both repositories. `.gitmodules` asks for the
+/// submodule's uncommitted edits (`ignore = none`), the top repository's config for its diffs
+/// (`diff.submodule = diff`), its last commit moves the submodule, and `sub/f.txt` is edited
+/// (not committed).
+/// Answers the scratch folder, the top repository and the two markers.
+fn hostile_submodule() -> Option<(Scratch, std::path::PathBuf, std::path::PathBuf, std::path::PathBuf)> {
+    if std::process::Command::new("git").arg("--version").output().map_or(true, |out| !out.status.success()) {
+        eprintln!("skipped: this test needs git on the PATH, and none was found");
+        return None;
+    }
+    static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let n = N.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let scratch = Scratch(std::env::temp_dir().join(format!("papote-hardening-{}-{n}", std::process::id())));
+    let _ = std::fs::remove_dir_all(&scratch.0);
+    let (home, top) = (scratch.0.join("home"), scratch.0.join("top"));
+    let sub = top.join("sub");
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::create_dir_all(&sub).unwrap();
+    std::fs::write(home.join("gitconfig"), "").unwrap();
+    let git = |cwd: &std::path::Path, args: &[&str]| git_in(&home, cwd, &strings(args));
+
+    git(&sub, &["init", "-q"]);
+    std::fs::write(sub.join("f.txt"), "one\n").unwrap();
+    git(&sub, &["add", "f.txt"]);
+    git(&sub, &["commit", "-q", "-m", "one"]);
+    git(&top, &["init", "-q"]);
+    std::fs::write(top.join(".gitmodules"), "[submodule \"sub\"]\n\tpath = sub\n\turl = ./sub\n\tignore = none\n").unwrap();
+    git(&top, &["-c", "advice.addEmbeddedRepo=false", "add", ".gitmodules", "sub"]);
+    git(&top, &["commit", "-q", "-m", "Add sub"]);
+    std::fs::write(sub.join("f.txt"), "two\n").unwrap();
+    git(&sub, &["commit", "-q", "-am", "two"]);
+    git(&top, &["add", "sub"]);
+    git(&top, &["commit", "-q", "-m", "Move sub"]);
+
+    let (clean, textconv) = (scratch.0.join("clean-ran"), scratch.0.join("textconv-ran"));
+    let shell_path = |path: &std::path::Path| path.display().to_string().replace('\\', "/");
+    let config = format!(
+        "[filter \"x\"]\n\tclean = \"echo ran >> '{}'; cat\"\n[diff \"y\"]\n\ttextconv = \"echo ran >> '{}'; cat\"\n",
+        shell_path(&clean),
+        shell_path(&textconv)
+    );
+    let mut sub_config = std::fs::read_to_string(sub.join(".git/config")).unwrap();
+    sub_config.push_str(&config);
+    std::fs::write(sub.join(".git/config"), sub_config).unwrap();
+    std::fs::write(sub.join(".git/info/attributes"), "f.txt filter=x diff=y\n").unwrap();
+    git(&top, &["config", "diff.submodule", "diff"]);
+    // The same size as the committed text, so git reads the file to tell, through the filter.
+    std::fs::write(sub.join("f.txt"), "TWO\n").unwrap();
+    Some((scratch, top, clean, textconv))
+}
+
+#[test]
+fn a_submodules_own_filters_and_textconv_never_run() {
+    let Some((scratch, top, clean, textconv)) = hostile_submodule() else { return };
+    let home = scratch.0.join("home");
+    let cases: [(&[&str], &std::path::Path); 5] = [
+        (&["status", "--porcelain=v2"], &clean),
+        (&["diff"], &clean),
+        (&["diff"], &textconv),
+        (&["show", "HEAD"], &textconv),
+        (&["log", "-p", "-1"], &textconv),
+    ];
+    for (args, marker) in cases {
+        let _ = (std::fs::remove_file(&clean), std::fs::remove_file(&textconv));
+        // The plain command runs the submodule's program, so the hardened one is tested on a
+        // repository where it would.
+        git_in(&home, &top, &strings(args));
+        assert!(marker.exists(), "plain git {args:?} should run the submodule's program, for the test to mean anything");
+        let _ = (std::fs::remove_file(&clean), std::fs::remove_file(&textconv));
+        git_in(&home, &top, &with_command_options(args));
+        assert!(!clean.exists() && !textconv.exists(), "git {:?} ran the submodule's program", with_command_options(args));
+    }
+    // Only the edits not committed inside the submodule go unseen: a submodule at another
+    // commit is still listed as changed.
+    let status = || git_in(&home, &top, &with_command_options(&["status", "--porcelain=v2"]));
+    assert!(!status().contains(" sub\n"), "{}", status());
+    git_in(&home, &top.join("sub"), &strings(&["commit", "-q", "--allow-empty", "-m", "three"]));
+    assert!(status().lines().any(|line| line.starts_with("1 .M SC") && line.ends_with(" sub")), "{}", status());
 }
 
 #[test]

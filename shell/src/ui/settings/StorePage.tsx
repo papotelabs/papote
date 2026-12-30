@@ -23,12 +23,10 @@ import { InvestigateError } from "../InvestigateButton";
 import { formatDay } from "../../state/format";
 import { currentLocale } from "../../state/locale";
 import { marketItems } from "../../state/marketplace";
-import { onExternalClick } from "../../state/external";
 import { usePluginDetails } from "../../state/pluginDetails";
 import { nameIn } from "../../state/pluginAdmin";
 import { usePlugins } from "../../state/plugins";
 import { followLink, marketplaceHref, pluginSettingsHref, searchParam, showAddedParam, workspaceHref } from "../../state/router";
-import { safeHttpsUrl } from "../../state/storePage";
 import { foundFacts, type RemoteFacts } from "../../state/marketRemote";
 import { watchSources } from "../../state/pluginSources";
 import { remoteOf, watchRemote } from "../../state/remotePlugins";
@@ -38,11 +36,13 @@ import { SourceValue, StoreSourceRows } from "./StoreSourceRows";
 import { PluginChangeButton } from "./PluginChangeButton";
 import { RequiredByNote } from "./RequiredByNote";
 import { ProcessLine } from "./ProcessLine";
+import { FailedReason } from "./FailedReason";
 import { optionalPrograms } from "../../state/programs";
 import { StorePrograms } from "./StorePrograms";
 import { StoreUsage } from "./StoreUsage";
 import { PluginLogo } from "./PluginLogo";
 import { OriginBadge, ShadowNotice } from "./OriginBadge";
+import { StorePublisher } from "./StorePublisher";
 import { UninstallButton } from "./UninstallButton";
 import { IF_PATH } from "./installLook";
 import { storePageUnusable } from "../../state/unusable";
@@ -52,7 +52,6 @@ import { StoreCrumbs, type Crumb } from "./StoreCrumbs";
 import { mp } from "./storeStrings";
 import { RichText } from "./WithPart";
 import { Badge, Button, ButtonLink, Glyph } from "../lib";
-import { TOOL_LINK } from "../dock/look";
 import { LOADING_LINE, NOTICE_BAD } from "../look";
 import { BADGE_NON, SETTINGS_MAIN } from "./look";
 import { MK_EMPTY } from "./marketLook";
@@ -169,7 +168,7 @@ function Loaded(props: { details: PluginDetails; snapshot: WorkspaceSnapshot }) 
   };
   const remote = createMemo(() => {
     const r = remoteOf(props.details.id);
-    return r === null ? null : foundFacts(origin(), r);
+    return r === null ? null : foundFacts(origin(), r, props.details.version);
   });
   const facts: OriginFacts = {
     get plugins() { return plugins().data; },
@@ -237,7 +236,6 @@ function Header(props: { details: PluginDetails; snapshot: WorkspaceSnapshot; fa
     const tab = item()?.tab;
     return tab ? workspaceHref(slug(), null, tab) : null;
   };
-  const publisherUrl = () => safeHttpsUrl(props.details.publisher?.url);
   const wsName = () => props.snapshot.workspace.name;
   const nameOf = (id: string) => nameIn(props.facts.plugins, id);
   const change = (mode: "add" | "remove") => ({
@@ -259,35 +257,7 @@ function Header(props: { details: PluginDetails; snapshot: WorkspaceSnapshot; fa
       <div class={MP_ID}>
         <h1 id="mp-name" class={MP_NAME}>{props.details.name}</h1>
         <span class={MP_BY}>
-          <Show when={props.details.publisher}>
-            {(p) => (
-              <>
-                <RichText
-                  text={mp("by")}
-                  parts={{
-                    publisher: () => (
-                      <Show when={publisherUrl()} fallback={<span>{p().name}</span>}>
-                        {(href) => (
-                          <a
-                            class={TOOL_LINK}
-                            href={href()}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            title={href()}
-                            data-link="publisher"
-                            onClick={(e) => { onExternalClick(e, href()); }}
-                            onAuxClick={(e) => { onExternalClick(e, href()); }}
-                          >
-                            {p().name}
-                          </a>
-                        )}
-                      </Show>
-                    ),
-                  }}
-                />{" "}
-              </>
-            )}
-          </Show>
+          <StorePublisher publisher={props.details.publisher} remote={props.facts.remote} />
           <OriginBadge origin={props.facts.origin} />
         </span>
         <div class={MP_FACTS}>
@@ -364,6 +334,10 @@ function Header(props: { details: PluginDetails; snapshot: WorkspaceSnapshot; fa
           />
         </Show>
       </div>
+      {/* Its own line across the header: a long reason never narrows the name's column. */}
+      <Show when={item()?.added && item()?.state === "failed"}>
+        <FailedReason error={item()?.error} />
+      </Show>
       <p class={MP_SHORT}>{props.details.description}</p>
     </header>
   );

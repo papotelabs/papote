@@ -121,7 +121,7 @@ export function RunLines(props: { conversation: ProviderOf }) {
     <div class={ran() || notice() ? L.RUN_LINES : L.RUN_LINES_EMPTY} data-run-lines>
       <Show when={ran()}>{(r) => <span class={L.RUN_RAN} data-run="model">{r()}</span>}</Show>
       <output class={L.RUN_NOTICE} data-run="notice">
-        <Show when={notice()}>{(m) => m()}</Show>
+        <Show when={notice()}>{(m) => <>{m()}</>}</Show>
       </output>
     </div>
   );

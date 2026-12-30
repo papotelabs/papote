@@ -1,3 +1,0 @@
-node_modules/
-# The bundled views: `pnpm build` makes them from views/ and cards/.
-dist/

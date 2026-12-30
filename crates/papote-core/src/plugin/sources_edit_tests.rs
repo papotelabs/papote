@@ -54,6 +54,21 @@ fn a_source_is_added_last_with_an_id_from_its_name_and_never_checked() {
 }
 
 #[test]
+fn a_new_source_never_takes_the_id_an_installed_plugin_names_as_its_origin() {
+    // `globex-plugins` was removed, but a plugin installed from it still names it: a grant
+    // given to that copy would fit a copy installed from a new source of the same id.
+    let mut file = SourcesFile::default();
+    let named = SourceId::parse("globex-plugins").unwrap();
+    let id = file.add_avoiding(globex(), &[named]).unwrap();
+    assert_eq!(id.as_str(), "globex-plugins-2");
+    // Nothing installed names it: the source gets its own name's id.
+    let mut file = SourcesFile::default();
+    assert_eq!(
+        file.add_avoiding(globex(), &[]).unwrap().as_str(),
+        "globex-plugins"
+    );
+}
+#[test]
 fn a_reserved_name_takes_no_reserved_id_and_reserved_labels_are_refused() {
     let mut file = SourcesFile::default();
     let named = |name: &str| NewSource {

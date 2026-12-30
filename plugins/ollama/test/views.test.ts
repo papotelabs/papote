@@ -3,6 +3,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { FakeShell, type Handler } from "./fakeShell.ts";
+import "./loadViews.ts";
 
 const NOW = Date.now();
 const iso = (ms: number) => new Date(NOW + ms).toISOString();
@@ -38,7 +39,9 @@ async function start(view: "ollama" | "panel", handlers: Record<string, Handler>
 }
 
 const text = () => nbsp(shell.text());
-const errors = (): string => shell.all("ui-error-state").map((n) => String(n.props.title)).join("\n");
+/** The props of a place's muted "… not loaded" line. */
+const MUTED = { emphasis: "low", size: "small" };
+const errors = (): string => [...shell.sent("toast").filter((m) => m.tone === "danger").map((m) => String(m.text))].join("\n");
 /** Each row of the table named `label`, its cells' texts. */
 const rows = (label: string): string[][] => {
   const table = shell.one("ui-table", { label });
@@ -90,7 +93,7 @@ describe("the Ollama tab", () => {
   it("says Ollama is not running as not set up and no failure: how to start it, where to get it, and no list", async () => {
     await start("ollama", backend(DOWN));
     expect(shell.all("ui-status")).toEqual([]);
-    expect(shell.one("ui-empty").props).toEqual({ title: "Ollama is not running", icon: "cpu" });
+    expect(shell.one("ui-empty").props).toEqual({ title: "Ollama is not running", icon: "cpu", compact: true });
     const t = text();
     expect(t).toContain("Open the Ollama app, or run ollama serve in a terminal; if it is not installed, get it from ollama.com/download. Papote looks for it at http://127.0.0.1:11434.");
     expect(shell.all("ui-code").map((c) => shell.textOf(c))).toEqual(["ollama serve"]);
@@ -113,6 +116,11 @@ describe("the Ollama tab", () => {
     await start("ollama", backend({ ...UP, models: null, modelsError: "Ollama's /api/tags answered HTTP 500" }));
     expect(errors()).toBe("Could not read the local models: Ollama's /api/tags answered HTTP 500.");
     expect(rows("The models loaded now")).toHaveLength(1);
+    // In its place, muted, what is missing and Retry: never the error state.
+    expect(shell.byText("ui-text", "Local models not loaded").props).toEqual(MUTED);
+    await start("ollama", backend({ ...UP, running: null, runningError: "HTTP 500" }));
+    expect(shell.byText("ui-text", "Models in memory not loaded").props).toEqual(MUTED);
+    expect(rows("The models on this computer")).toHaveLength(2);
   });
 
   it("says when no model is pulled and none is loaded", async () => {
@@ -126,6 +134,11 @@ describe("the Ollama tab", () => {
   it("says when the backend could not be asked", async () => {
     await start("ollama", { "state.read": failing("the plugin stopped") });
     expect(errors()).toBe("Could not ask the plugin's backend: the plugin stopped.");
+    expect(shell.byText("ui-text", "Ollama's state not loaded").props).toEqual(MUTED);
+    // Refresh asks again: the same failure is told again.
+    shell.event(shell.one("ui-page-toolbar"), "press", { key: "refresh" });
+    await shell.settle();
+    expect(shell.sent("toast").filter((m) => m.tone === "danger")).toHaveLength(2);
   });
 
   it("reads again on Refresh, the button disabled meanwhile", async () => {
@@ -154,7 +167,7 @@ describe("the Ollama panel", () => {
     expect(shell.one("ui-status").props.state).toBe("succeeded");
     const t = text();
     expect(t).toContain("v0.5.7");
-    expect(nbsp(shell.textOf(shell.one("ui-kv-item", { label: "Models" })))).toBe("2 models · 2.14 GB");
+    expect(t).toContain("2 models · 2.14 GB on disk");
     expect(t).toContain("Loaded now");
     expect(t).toContain("llama3.2:latest 3.56 GB · 100% GPU");
     expect(shell.all("ui-grid")).toHaveLength(0);
@@ -167,24 +180,12 @@ describe("the Ollama panel", () => {
     expect(shell.one("ui-grid").props).toMatchObject({ columns: 2, fold: false });
   });
 
-  it("stacks the summary's label over its value at one column, so the size never breaks before its unit, and sets them inline from two", async () => {
-    await start("panel", backend(UP), { columns: 1 });
-    expect(shell.one("ui-kv").props).toMatchObject({ label: "Server", layout: "stacked" });
-    for (const columns of [2, 4]) {
-      await start("panel", backend(UP), { columns });
-      expect(shell.one("ui-kv").props).toMatchObject({ label: "Server", layout: "inline" });
-    }
-    await start("panel", backend(UP), { columns: 2 });
-    shell.context({ columns: 1 });
-    await shell.settle();
-    expect(shell.one("ui-kv").props.layout).toBe("stacked");
-  });
-
-  it("heads the models loaded now at the default level, which the Dashboard's slot puts under the panel's h3 title", async () => {
+  it("heads both columns alike, at the default level, which the Dashboard's slot puts under the panel's h3 title", async () => {
     for (const columns of [1, 2]) {
       await start("panel", backend(UP), { columns });
-      // The panel sends no level: the Dashboard's `headingOffset` of 2 makes it an h4.
-      expect(shell.all("ui-heading").map((h) => `${String(h.props.level ?? "default")} ${shell.textOf(h)}`)).toEqual(["default Loaded now"]);
+      // The panel sends no level: the Dashboard's `headingOffset` of 2 makes them h4. No small label beside a heading.
+      expect(shell.all("ui-heading").map((h) => `${String(h.props.level ?? "default")} ${shell.textOf(h)}`)).toEqual(["default Server", "default Loaded now"]);
+      expect(shell.all("ui-kv")).toEqual([]);
     }
   });
 
@@ -198,9 +199,20 @@ describe("the Ollama panel", () => {
     expect(t).not.toContain("Loaded now");
   });
 
-  it("says None when no model is loaded", async () => {
+  it("says in a sentence when no model is loaded", async () => {
     await start("panel", backend({ ...UP, running: [] }), { columns: 1 });
-    expect(text()).toContain("Loaded now None");
+    expect(text()).toContain("Loaded now No model is loaded.");
+  });
+
+  it("says the backend could not be asked in its place, muted with Retry, and reads again on Retry", async () => {
+    let fail = true;
+    await start("panel", { "state.read": () => { if (fail) throw new Error("the plugin stopped"); return UP; } }, { columns: 2 });
+    expect(errors()).toBe("Could not ask the plugin's backend: the plugin stopped.");
+    expect(shell.byText("ui-text", "Ollama's state not loaded").props).toEqual(MUTED);
+    fail = false;
+    shell.event(shell.byText("ui-button", "Retry"), "press");
+    await shell.settle();
+    expect(text()).toContain("2 models · 2.14 GB on disk");
   });
 
   it("redraws when the dashboard gives it another width", async () => {

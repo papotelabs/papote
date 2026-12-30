@@ -27,6 +27,7 @@ pub mod boot_out;
 pub mod builtin_source;
 pub mod catalogue;
 pub(crate) mod catalogue_mirrors;
+mod claude_reading;
 mod claude_status;
 mod command_methods;
 pub mod commands;
@@ -58,10 +59,12 @@ mod global_settings;
 pub mod http;
 mod hub;
 pub mod idle_write;
+mod install_local_copy;
 mod install_methods;
 mod install_pending;
 mod install_rpc;
 pub mod installed_methods;
+mod joined_task;
 mod keys_methods;
 mod late_app;
 mod learn_methods;
@@ -104,6 +107,7 @@ mod pty_input;
 pub mod pty_methods;
 mod pty_rpc;
 mod pty_sender;
+pub mod push;
 mod queue_methods;
 pub mod rate_limit;
 mod remote_methods;
@@ -113,6 +117,7 @@ mod rpc;
 pub mod rtk;
 mod screencast_methods;
 mod screencast_rpc;
+pub mod search_index;
 pub mod seats;
 mod secret_methods;
 pub mod session_http;
@@ -216,20 +221,17 @@ pub fn app(
         provider_status::link(s, stores.store.clone(), &providers);
         // A runner's `browser.*` (the Browser plugin's core requests): one engine for the
         // server, on Papote's own profile under the data folder, started on first use.
-        let engine = papote_browser::EngineConfig::new(&s.app_data);
         // The plugin's `browser` setting (a program to run) is per workspace but the engine is
-        // one: each request offers its workspace's value, and the request that starts the
+        // one: each request carries its workspace's value, and the request that starts the
         // engine decides until its idle stop.
-        let choice = engine.choice.clone();
+        let engine = papote_browser::EngineConfig::new(&s.app_data);
         let browser = Arc::new(papote_browser::Browser::new(
             papote_browser::BrowserService::with_owners(engine, stores.owners.clone())
                 .with_background(background.clone()),
         ));
         screencasts = screencast_methods::Streams::new(browser.screencasts());
         pages = browser.clone();
-        s.browser = BrowserLink::new(browser)
-            .with_origins(origins.clone())
-            .with_program(Arc::new(move |program| choice.offer(program)));
+        s.browser = BrowserLink::new(browser).with_origins(origins.clone());
         // A runner's `terminal.*`: one registry per workspace and plugin, kept by the app for
         // the widgets' wire too.
         let t = papote_plugin_host::Terminals::new(ids.clone()).with_owners(stores.owners.clone());
@@ -257,10 +259,19 @@ pub fn app(
     ));
     // A plugin's refusals reach the engine's desk too: in a tool call they become the turn's
     // `permission-refused` cards; outside any turn, a `notice` on the hub.
+    // Web Push to a remote backend's browsers: off until a front door with a public origin
+    // serves (`serve_front`); every new bell entry is offered to it through the bell's sink.
+    let push = push::Push::new(
+        stores.push,
+        stores.secrets.clone(),
+        stores.store.clone(),
+        clock.clone(),
+        ids.clone(),
+    );
     // The bell: the engine raises into it; a plugin's notice reaches it through the desk.
     let bell = Arc::new(Notifications::new(
         stores.notifications,
-        hub.clone(),
+        Arc::new(push::PushTap::new(hub.clone(), push.clone())),
         clock.clone(),
         ids.clone(),
     ));
@@ -318,6 +329,7 @@ pub fn app(
     let account_host = host.clone(); // its `account.*` reads the accounts' service, bound below
     let host = Arc::new(host);
     late_facts.bind(&host); // weakly: the host's sink holds the desk
+    (stores.installed.iter()).for_each(|i| i.local.bind(&host)); // what shadows, live
     let host: Arc<dyn PluginHost> = host;
     let settings = SettingsService::new(stores.store.clone(), host.clone(), stores.approvals)
         .with_folders(stores.local_settings, Arc::new(folder_probe::DiskFolders));
@@ -455,6 +467,7 @@ pub fn app(
         view_state,
         providers,
         notifications: bell,
+        push,
         secrets,
         links: links.methods,
         accounts,

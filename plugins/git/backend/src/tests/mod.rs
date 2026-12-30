@@ -26,6 +26,8 @@ mod handler_tests;
 mod hostile_tests;
 mod linechange_tests;
 mod merge_tests;
+mod nested_repo_tests;
+mod nested_stage_tests;
 mod parse_tests;
 mod paths_tests;
 mod pr_meta_tests;
@@ -40,8 +42,10 @@ mod repo_tests_more;
 mod review_commit_tests;
 mod review_fold_tests;
 mod review_list_tests;
+mod review_pull_base_tests;
 mod review_tests;
 mod review_worktree_tests;
+mod shallow_tests;
 mod show_exact_tests;
 mod show_tests;
 mod show_tool_tests;
@@ -214,6 +218,10 @@ impl Host for NativeHost {
 
     fn exists(&self, path: &str) -> bool {
         self.map(path).is_some_and(|p| p.exists())
+    }
+
+    fn is_link(&self, path: &str) -> bool {
+        self.map(path).is_some_and(|p| p.is_symlink())
     }
 
     fn read(&self, path: &str) -> Option<Vec<u8>> {

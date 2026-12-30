@@ -69,9 +69,20 @@ export function formatHour(hour: number, locale?: string): string {
   return formatTime(new Date(2000, 0, 1, hour).getTime(), locale);
 }
 
-/** A time of day with seconds, the locale's medium form (the Activity pane): `9:46:08 PM`, `21:46:08`. */
+const withSeconds = new Map<string, Intl.DateTimeFormat>();
+
+/**
+ * A time of day with seconds, the locale's medium form (the Activity pane, the log's time column):
+ * `9:46:08 PM`, `21:46:08`. One formatter per locale, kept: a log writes one per drawn line.
+ */
 export function formatTimeSeconds(ms: number, locale?: string): string {
-  return new Date(ms).toLocaleTimeString(locale ?? currentLocale(), { timeStyle: "medium" });
+  const loc = locale ?? currentLocale();
+  let f = withSeconds.get(loc);
+  if (!f) {
+    f = new Intl.DateTimeFormat(loc, { timeStyle: "medium" });
+    withSeconds.set(loc, f);
+  }
+  return f.format(ms);
 }
 
 /**
@@ -121,16 +132,29 @@ export function toolName(name: string): string {
   return name.replace("__", ".");
 }
 
+/** The core's own tools' owner, in tool names (`papote.ask`). */
+const CORE_TOOLS = "papote";
+
 /**
- * A tool as the person reads it: its plugin, first letter up, and the tool in words
- * (`files.read` → "Files · read", `demo.roll_dice` → "Demo · roll dice"). A name with no plugin
- * part stays as it is; the raw id goes in a tooltip beside it.
+ * A tool as the person reads it: its owner's name, then the tool in words (`typescript.definition`
+ * → "TypeScript · definition"). The owner is "Papote" for the core's tools, else its display name as
+ * `nameOf` gives it (the workspace's plugin, a linked MCP server); unknown, its id with the first
+ * letter up (`demo.roll_dice` → "Demo · roll dice"). A name with no owner part stays as it is; the
+ * raw id goes in a tooltip beside it.
  */
-export function toolWords(name: string): string {
+export function toolWords(name: string, nameOf: (owner: string) => string | undefined = () => undefined): string {
   const dotted = toolName(name);
   const dot = dotted.indexOf(".");
   if (dot <= 0 || dot === dotted.length - 1) return dotted;
-  const plugin = dotted.slice(0, dot).replaceAll(/[-_]+/g, " ");
+  const owner = dotted.slice(0, dot);
   const tool = dotted.slice(dot + 1).replaceAll(/[-_.]+/g, " ").trim();
-  return tt("tool.words", { plugin: `${plugin.charAt(0).toUpperCase()}${plugin.slice(1)}`, tool });
+  return tt("tool.words", { plugin: ownerWords(owner, nameOf), tool });
+}
+
+function ownerWords(owner: string, nameOf: (owner: string) => string | undefined): string {
+  if (owner === CORE_TOOLS) return tt("tool.core");
+  const named = nameOf(owner)?.trim();
+  if (named) return named;
+  const words = owner.replaceAll(/[-_]+/g, " ");
+  return `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
 }

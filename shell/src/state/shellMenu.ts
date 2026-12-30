@@ -12,6 +12,8 @@ import { unwrap } from "solid-js/store";
 import { readPluginError } from "../api/errorData";
 import { isRecord } from "../api/patch";
 import { RpcFailure, codes } from "../api/rpc";
+import { personActedFor } from "../api/trustedInput";
+import { GESTURE_MS, noteCommandInput } from "../capture/grant";
 import { linkOwners, deliverViewEvent, pluginTabs, viewersFor, type MenuItem } from "./plugins";
 import { callPlugin } from "./plugins";
 import { keepShellParams, tabHref } from "./pluginAddress";
@@ -137,6 +139,9 @@ export async function runCommand(
   source: CommandSource = "palette",
   capture?: string,
 ): Promise<void> {
+  // The person's press that ran it is an input of this plugin's views, which did not hear it: a
+  // capture the command opens ("Take a screenshot" from the palette or its shortcut) may start.
+  if (personActedFor(plugin.id, GESTURE_MS)) noteCommandInput(plugin.id);
   if (command.event !== undefined) {
     deliverViewEvent(workspace, plugin.id, command.event, commandViewEvent(source, capture));
     return;

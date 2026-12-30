@@ -69,6 +69,42 @@ pub(crate) fn resolve_field(
     Ok(target)
 }
 
+/// Removes the entry at `path` itself, never what it leads to: a file, a link (to a file or a
+/// folder, dangling or not, a junction) or an empty folder. Nothing there is done.
+fn remove_entry(path: &Path) -> std::io::Result<()> {
+    let meta = match std::fs::symlink_metadata(path) {
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
+        meta => meta?,
+    };
+    if meta.is_dir() {
+        return std::fs::remove_dir(path);
+    }
+    // A link to a folder and a junction are removed as a folder on Windows; elsewhere a link is
+    // a file. Neither call follows the link.
+    std::fs::remove_file(path).or_else(|e| std::fs::remove_dir(path).map_err(|_| e))
+}
+
+/// A new file at `path`, made with a create-new open, which follows no link at the last name:
+/// what was there (a leftover, a link planted to lead the write elsewhere) is removed first,
+/// which removes a link, never its target. Write a file through it, then rename it over the
+/// target: a rename replaces a link at the target, it does not follow it.
+pub(crate) fn fresh(path: &Path) -> std::io::Result<std::fs::File> {
+    let open = || {
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)
+    };
+    for _ in 0..2 {
+        match open() {
+            // Windows answers a folder or a junction at the name with "access denied".
+            Err(_) if std::fs::symlink_metadata(path).is_ok() => remove_entry(path)?,
+            opened => return opened,
+        }
+    }
+    open()
+}
+
 /// `target` as the workspace-relative path the answer gives, `/`-separated; `None` when it is
 /// not under `folder`.
 pub(crate) fn relative_text(folder: &Path, target: &Path) -> Option<String> {

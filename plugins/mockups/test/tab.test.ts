@@ -4,6 +4,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeShell, type Handler } from "./fakeShell.ts";
+import "./loadTab.ts";
 
 let shell: FakeShell;
 
@@ -116,7 +117,7 @@ describe("the listing's cards", () => {
 });
 
 describe("the live page", () => {
-  it("holds the mockup in one box, laid out at its own width, the page around it scrolling up and down", async () => {
+  it("holds the mockup in one box laid out at its own width, which the shell scrolls both ways when it is taller than the room left", async () => {
     await start({ list: () => listing("auth/Sign in"), get: () => ({ ...mockup("auth/Sign in"), source: SOURCE }) }, ["auth", "Sign in"]);
     expect(shell.all("ui-scroll")).toHaveLength(1);
     expect(shell.one("ui-scroll", { label: "Sign in at its own width" }).props.contentWidth).toBe(960);

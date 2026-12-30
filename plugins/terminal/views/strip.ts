@@ -22,7 +22,7 @@ export interface TabView {
   key: string;
   label: string;
   icon: string;
-  /** The pill after the label (an agent's session: `bot` and the conversation's title). */
+  /** The pill after the label (an agent's session: `bot`, its `label` naming the conversation). */
   mark?: TabMark;
   current: boolean;
   /** The session has a name of its own: the menu then offers Reset name. */

@@ -62,7 +62,7 @@ pub fn kind_of(message: &str) -> &'static str {
         "busy"
     } else if message.contains(" is not checked: ") || message.contains(" is a private network address") {
         "host"
-    } else if message.contains("did not answer within") {
+    } else if message.contains("did not answer within") || message.contains("did not finish loading within") {
         "timeout"
     } else {
         "failed"

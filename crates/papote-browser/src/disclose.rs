@@ -169,7 +169,7 @@ fn documents_only() -> Value {
 pub(crate) fn telling(access: &PageAccess, window: &AgentWindow) -> bool {
     match access {
         PageAccess::Limited(rules) => rules.tells_sites(),
-        PageAccess::Lent { tell_sites } => *tell_sites && window.is_open(),
+        PageAccess::Lent { tell_sites, .. } => *tell_sites && window.is_open(),
         PageAccess::Unrestricted => false,
     }
 }

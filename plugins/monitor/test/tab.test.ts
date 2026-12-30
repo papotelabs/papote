@@ -3,6 +3,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeShell, type Handler, type Node } from "./fakeShell.ts";
+import "./loadTab.ts";
 import { ALERTS, backend, processesAnswer } from "./fixtures.ts";
 
 let shell: FakeShell;
@@ -66,6 +67,10 @@ describe("the header", () => {
     expect(tips).toContain("This computer: 16 cores · 32 GB");
     expect(tips).toContain("Sampled every 2 s");
     expect(tips.some((t) => t.startsWith("Started "))).toBe(true);
+    // The tooltips hang on text no key reaches: the start and the period are said under the page too.
+    const about = shell.find("ui-text", (n) => shell.textOf(n).startsWith("papote-server started "));
+    expect(shell.textOf(about)).toMatch(/^papote-server started .+ · sampled every 2 s$/);
+    expect(about.props).toMatchObject({ size: "small", emphasis: "low" });
   });
 
   it("says a first read once, by the spinner's label alone, and the badge in full", async () => {

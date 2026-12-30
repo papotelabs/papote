@@ -66,10 +66,17 @@ tokio-rustls.workspace = true
 # The OS randomness of the session ids, and of `IdGen::secret_bytes` (the go-ahead token of `conversation.start`).
 getrandom.workspace = true
 base64.workspace = true
+# Web Push (src/push): the VAPID signature (ECDSA P-256), the payload's encryption (ECDH,
+# HKDF-SHA256, AES-128-GCM, RFC 8291) and the access key's fingerprint (HMAC). Already in the
+# lock: rustls's provider.
+aws-lc-rs.workspace = true
 async-trait.workspace = true
 futures-util.workspace = true
-# The times a source's check reads (RFC 3339 in its index, an expiry), as milliseconds.
-jiff.workspace = true
+# The times a source's check reads (RFC 3339 in its index, an expiry), as milliseconds; and the
+# Web Push quiet hours in each browser's time zone, from jiff's own copy of the time zone
+# database: a Docker image (debian-slim) has no /usr/share/zoneinfo, and a server whose host
+# lacks it must still know every browser's zone.
+jiff = { workspace = true, features = ["tzdb-bundle-always"] }
 # `papote.lock`: one server per data folder (src/data_lock.rs).
 fs4.workspace = true
 # `hello`'s `host`: the machine the server runs on, for the shell to name it.
@@ -86,6 +93,12 @@ tokio-tungstenite.workspace = true
 trash.workspace = true
 ts-rs.workspace = true
 ulid.workspace = true
+# A Web Push endpoint read and checked as the dial reads it (src/push/endpoint.rs); in the lock.
+url.workspace = true
+
+[build-dependencies]
+# VCRUNTIME linked statically (build.rs): the server starts without the Visual C++ Redistributable.
+static_vcruntime.workspace = true
 
 [dev-dependencies]
 papote-plugin-host.workspace = true
@@ -94,7 +107,6 @@ papote-plugin-host.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 # source_check_ws makes a repository with papote-publish's operations: a throwaway signing key and
 # a plugin zip.
-aws-lc-rs.workspace = true
 zip.workspace = true
 tempfile.workspace = true
 papote-core = { workspace = true, features = ["fakes"] }

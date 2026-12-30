@@ -7,14 +7,16 @@
 //! agent's: it loads `about:blank` and runs only the script below, so nothing a site says
 //! reaches it. Each frame is drawn into a `<canvas>` whose `captureStream(0)` feeds a
 //! `MediaRecorder` (VP8: the cheapest of the codecs to encode live) that cuts a chunk each
-//! second; the recorder pulls the chunks and appends them to the file, so what is held is a
-//! second of video, and a crash loses at most that.
+//! second; the film pulls the chunks and appends them to the file, so what is held is a second
+//! of video, and a crash loses at most that. One pull answers [`TAKE_MAX`] bytes at most, the
+//! rest waiting for the next, so no answer nears what a message may carry, however much the page
+//! holds (the end of a film drains it in as many answers as it takes).
 //!
 //! The page is a window of its own, as every page of the engine is, so the browser does not
 //! hide it and throttle its timers.
 
 use crate::client::{CALL_TIMEOUT, CdpClient};
-use crate::record::Encoder;
+use crate::record::{Encoder, TAKE_MAX, Taken};
 use async_trait::async_trait;
 use base64::Engine as _;
 use serde_json::{Value, json};
@@ -26,8 +28,10 @@ const BITS_PER_SECOND: u32 = 1_500_000;
 /// The milliseconds of video the `MediaRecorder` cuts a chunk at.
 const SLICE_MS: u32 = 1000;
 
-/// The encoder page's script: `window.__film`, which draws a frame, draws the last again, and
-/// gives the chunks cut so far as base64 (`take`, and `finish`, which ends the recording first).
+/// The encoder page's script: `window.__film`, which draws a frame, draws the last again, gives
+/// the chunks cut so far as base64, `max` bytes at most and whether more waits (`take`), and
+/// ends the recording, its last chunk left for `take` (`finish`). `blobs` holds what was cut and
+/// not taken.
 /// The canvas is made at the first frame, at its size within [`MAX_SIDE`]; a later frame of
 /// another size is fitted in it, so the video keeps one size.
 fn script() -> String {
@@ -52,6 +56,7 @@ fn script() -> String {
     track.requestFrame();
   }};
   window.__film = {{
+    blobs,
     async draw(data) {{
       const blob = await (await fetch('data:image/jpeg;base64,' + data)).blob();
       const bitmap = await createImageBitmap(blob);
@@ -74,10 +79,20 @@ fn script() -> String {
       paint();
     }},
     repeat() {{ if (last) paint(); }},
-    async take() {{ return blobs.length ? encoded(new Blob(blobs.splice(0))) : ''; }},
+    async take(max) {{
+      const parts = [];
+      let size = 0;
+      while (blobs.length && size < max) {{
+        const blob = blobs.shift(), room = max - size;
+        if (blob.size > room) {{ blobs.unshift(blob.slice(room)); parts.push(blob.slice(0, room)); }}
+        else parts.push(blob);
+        size += Math.min(blob.size, room);
+      }}
+      return {{ data: parts.length ? await encoded(new Blob(parts)) : '', more: blobs.length > 0 }};
+    }},
     async finish() {{
       if (rec && rec.state !== 'inactive') {{ rec.stop(); await ended; }}
-      return this.take();
+      return 'ended';
     }},
   }};
   return 'ready';
@@ -172,14 +187,16 @@ impl Encoder for PageEncoder {
         self.eval("window.__film.repeat()".into()).await.map(|_| ())
     }
 
-    async fn take(&mut self) -> Result<Vec<u8>, String> {
-        let value = self.eval("window.__film.take()".into()).await?;
-        Self::chunks(&value)
+    async fn take(&mut self) -> Result<Taken, String> {
+        let value = self.eval(format!("window.__film.take({TAKE_MAX})")).await?;
+        Ok(Taken {
+            bytes: Self::chunks(value.get("data").unwrap_or(&Value::Null))?,
+            more: value.get("more").and_then(Value::as_bool).unwrap_or(false),
+        })
     }
 
-    async fn finish(&mut self) -> Result<Vec<u8>, String> {
-        let value = self.eval("window.__film.finish()".into()).await?;
-        Self::chunks(&value)
+    async fn finish(&mut self) -> Result<(), String> {
+        self.eval("window.__film.finish()".into()).await.map(|_| ())
     }
 
     async fn close(&mut self) {
@@ -217,3 +234,7 @@ fn text(value: &Value, key: &str) -> Result<String, String> {
         .map(str::to_owned)
         .ok_or_else(|| format!("the browser's answer has no {key}"))
 }
+
+#[cfg(test)]
+#[path = "record_encoder_tests.rs"]
+mod tests;

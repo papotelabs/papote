@@ -34,6 +34,22 @@ After `hello`, each request runs in its own task ([connection.rs](file:crates/pa
 
 Limits work by backpressure: a connection queues at most 1024 requests per lane (`MAX_QUEUED`) and runs at most 1024 at once (`MAX_IN_FLIGHT`); past either, the server stops reading the socket, so every request is still answered. The terminal streams' lanes answer `-32003` once full ([stream_lanes.rs](file:crates/papote-server/src/stream_lanes.rs)).
 
+## conversation.search
+
+The header search's conversations of one workspace, found by title and by message text ([rpc_conversation.rs](file:crates/papote-server/src/rpc_conversation.rs), [conversation_search/mod.rs](file:crates/papote-core/src/conversation_search/mod.rs)). It only reads, runs while turns run, and is meant to be called at every pause in typing. **Built 2026-12-28.**
+
+| | |
+|---|---|
+| Params | `{ workspace, query, limit }`; any other field is `-32602` |
+| `workspace` | Searches what its list shows: ended conversations too, never one pending deletion nor an automation's hidden run. Unknown: `-32001` |
+| `query` | Plain text, no operators. Every word must be in the title or in one same message, as a substring, case and accents ignored. Read up to 200 characters (`QUERY_MAX_CHARS`); one with no word answers no hit, never an error |
+| `limit` | A whole number from 0 to 4294967295 (`u32`), read as the nearest from 1 to 100 (`LIMIT_MAX`); a negative, fractional or larger number is `-32602` |
+| Answer | `{ results, total, partial }`: at most `limit` hits `{ id, title, state, lastActivity, snippet }`; `total`, how many match in all; `partial`, true when a query of short words alone used up its 24 MiB before reading every conversation its title does not match, so that `total` is a lower bound, else false |
+| Order | Title matches first, then message-only matches; newest activity first in each |
+| `snippet` | `null` when only the title matched; else `{ text, start, end }`: up to 140 characters around the first match of the newest matching message (for a query of short words alone past its 24 MiB, the matching message the scan found), on one line, offsets in UTF-16 units |
+
+What is searched is the person's messages and the agents' prose (a nested run's too), up to 100,000 characters a message; never tool calls, tool results, reasoning or attachments, and a message still streaming only once it ends ([text.rs](file:crates/papote-core/src/conversation_search/text.rs)). The index behind it is in [[Backend › Storage#Search index]].
+
 ## Errors
 
 | Code | Meaning |
@@ -47,4 +63,4 @@ Limits work by backpressure: a connection queues at most 1024 requests per lane 
 | `-32008` | An experimental feature is off |
 | `-32602`, `-32603` | Invalid params; internal |
 
-The `data` types are in [error_data.rs](file:crates/papote-server/src/error_data.rs). A plugin handler's error `data` is kept only if it is an object of at most 4096 bytes.
+The `data` types are in [error_data.rs](file:crates/papote-server/src/error_data.rs); for instance a `-32602` of `workspace.create` about its name or folder carries `WorkspaceCreateFieldData` (`field`: `name` or `folder`, `name` when both are wrong), so the client says it under that field. A plugin handler's error `data` is kept only if it is an object of at most 4096 bytes.

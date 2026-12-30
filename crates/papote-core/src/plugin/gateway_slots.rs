@@ -5,6 +5,7 @@
 //! [`super::super::slot_route`]).
 
 use super::super::PluginError;
+use super::super::in_force::InForce;
 use super::super::manifest::Manifest;
 use super::super::slot_route::route_of;
 use super::{GatewayError, PluginGateway};
@@ -177,13 +178,15 @@ impl PluginGateway {
             .into());
         };
         let added = self.store.added_plugins(workspace).await?;
-        if !added.iter().any(|g| g.plugin.as_str() == plugin) {
+        let Some(grant) = added.iter().find(|g| g.plugin.as_str() == plugin) else {
             return Err(PluginError::not_found(
                 NotFoundReason::NotAdded,
                 format!("plugin {plugin} in {workspace}"),
             )
             .into());
-        }
+        };
+        // A plugin held back (given to another copy) fills no slot: it says why.
+        self.host.check_in_force(grant)?;
         Ok(manifest.clone())
     }
 }

@@ -170,21 +170,62 @@ pub(crate) fn entry_for(reach: Reach, plain: bool, host: &str, port: u16) -> Str
     }
 }
 
-/// Copies both ways until both sides close, one fails or nothing moves for
-/// [`IDLE`](crate::tunnel::IDLE), then reports the connection with the bytes moved (those of a
-/// connection that failed too).
+/// Where one connection goes, as [`open`] checked it: what [`revoked`] checks again.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Target<'a> {
+    pub(crate) reach: Reach,
+    /// A plain HTTP request, not a `CONNECT` nor SOCKS5 ([`entry_for`]).
+    pub(crate) plain: bool,
+    pub(crate) host: &'a str,
+    pub(crate) port: u16,
+}
+
+/// Resolves once `target` is no longer granted under `grant`'s credential: its hosts changed
+/// ([`Credentials::set_network`]) to a list that no longer names it, or the credential was
+/// withdrawn, revoked or replaced by a new start's. Never resolves while it stays granted, so
+/// a connection racing it ends with the revoke, not with the next one.
+pub(crate) async fn revoked(grant: &Grant, target: Target<'_>) -> String {
+    let mut hosts = grant.hosts.clone();
+    loop {
+        if hosts.changed().await.is_err() {
+            return format!("ended: the credential of {} was withdrawn", grant.plugin);
+        }
+        let now = Grant {
+            network: hosts.borrow_and_update().clone(),
+            ..grant.clone()
+        };
+        let Target {
+            reach,
+            plain,
+            host,
+            port,
+        } = target;
+        if granted_host(&now, reach, plain, host, port).is_none() {
+            return format!(
+                "ended: {host}:{port} is no longer in the network grant of {}",
+                grant.plugin
+            );
+        }
+    }
+}
+
+/// Copies both ways until both sides close, one fails, nothing moves for
+/// [`IDLE`](crate::tunnel::IDLE) or the target is no longer granted ([`revoked`]), then
+/// reports the connection with the bytes moved (those of a connection that failed too).
 pub(crate) async fn tunnel<A, B>(
     a: &mut A,
     b: &mut B,
     grant: &Grant,
-    target: String,
+    target: Target<'_>,
     report: &Report,
 ) where
     A: AsyncRead + AsyncWrite + Unpin,
     B: AsyncRead + AsyncWrite + Unpin,
 {
-    let (bytes, reason) = crate::tunnel::copy_both(a, b, crate::tunnel::IDLE).await;
-    finish(grant, target, bytes, reason, report);
+    let ended = revoked(grant, target);
+    let (bytes, reason) = crate::tunnel::copy_both(a, b, crate::tunnel::IDLE, ended).await;
+    let named = format!("{}:{}", target.host, target.port);
+    finish(grant, named, bytes, reason, report);
 }
 
 /// Reports a connection that went through.

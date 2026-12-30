@@ -414,7 +414,7 @@
     {
       "id": "6ac74691-a64c-4862-bdff-bd54f25c53b9",
       "name": "Backend › Transport",
-      "description": "How a client and the backend talk: one WebSocket with JSON-RPC 2.0, the version handshake, per-view topic subscriptions with seq-numbered patches, concurrent requests with bounded queues, and the error codes.",
+      "description": "How a client and the backend talk: one WebSocket with JSON-RPC 2.0, the version handshake, per-view topic subscriptions with seq-numbered patches, concurrent requests with bounded queues, the conversation.search method, and the error codes.",
       "dir": "backend/design",
       "sources": [
         {
@@ -440,6 +440,14 @@
         {
           "kind": "file",
           "path": "crates/papote-server/src/stream_lanes.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/rpc_conversation.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/conversation_search/mod.rs"
         }
       ],
       "page": "wiki/backend/design/backend-transport.md"
@@ -447,7 +455,7 @@
     {
       "id": "4fdacdbb-bf2a-4939-ab9f-b124e003a5f0",
       "name": "Backend › Topics and notifications",
-      "description": "The eleven topics a view can subscribe to (including the instance-wide `background` topic and its `background.*` methods), the server notifications that are events rather than state, and the bell (saved notification entries, their kinds, retention and read state).",
+      "description": "The eleven topics a view can subscribe to (including the instance-wide `background` topic and its `background.*` methods), the server notifications that are events rather than state, the bell (saved notification entries, their kinds, retention and read state), and Web Push: the `push.*` methods, the payload, the front-device lease, the rules and the background sender.",
       "dir": "backend/design",
       "sources": [
         {
@@ -493,6 +501,46 @@
         {
           "kind": "file",
           "path": "crates/papote-server/src/background_methods.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/push/mod.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/push/tap.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/push/methods.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/push/wire.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/push/payload.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/push/devices.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/push/rules.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/push/sender.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/pushFront.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/notificationRules.ts"
         }
       ],
       "page": "wiki/backend/design/backend-topics-and-notifications.md"
@@ -500,7 +548,7 @@
     {
       "id": "546377fc-f6ae-478d-9a85-7fb18d923cb8",
       "name": "Backend › Storage",
-      "description": "Where the backend keeps its data (workspace files, one SQLite database, the secret store), how a damaged row and newer data are handled, conversations outside a workspace, and conversation.export with its redaction.",
+      "description": "Where the backend keeps its data (workspace files, one SQLite database, the secret store), how a damaged row and newer data are handled, the conversation search index, conversations outside a workspace, and conversation.export with its redaction.",
       "dir": "backend/design",
       "sources": [
         {
@@ -534,6 +582,22 @@
         {
           "kind": "file",
           "path": "crates/papote-core/src/tools.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-store-sqlite/src/search/mod.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-store-sqlite/src/search/backfill.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-store-sqlite/src/search/find.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/search_index.rs"
         }
       ],
       "page": "wiki/backend/design/backend-storage.md"
@@ -832,7 +896,7 @@
     {
       "id": "321b5bfc-5a76-4a63-89fd-3f515d46dad2",
       "name": "Plugin grants",
-      "description": "What a plugin grant is: the Granted and Blocked items kept per plugin per workspace, the item form and kinds with their sizes, where an item comes from, what Blocked does, when a change applies and what happens on a missing item. Checked against the code on 2026-12-18.",
+      "description": "What a plugin grant is: the Granted and Blocked items kept per plugin per workspace, the item form and kinds with their sizes, how a run-time request is sized, where an item comes from, what Blocked and Always deny do, when a change applies and what happens on a missing item. Checked against the code on 2026-12-28.",
       "dir": "security",
       "sources": [
         {
@@ -2056,7 +2120,7 @@
     {
       "id": "99c85070-50df-4382-8c61-be6d07c745b1",
       "name": "Notifications and the bell",
-      "description": "Bell entries, toasts, sounds and desktop notices and what reaches the person; and the top bar's Agents button, which lists the conversations that need the person or are working.",
+      "description": "Bell entries, toasts, sounds and system notifications and what reaches the person; Notifications on this device (Web Push to a phone or browser of a remote Papote); and the top bar's Agents button, which lists the conversations that need the person or are working.",
       "dir": "features",
       "sources": [
         {
@@ -2098,6 +2162,42 @@
         {
           "kind": "file",
           "path": "shell/src/ui/frame/Topbar.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/settings/NotificationDevice.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/push.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/pushSupport.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/pushWords.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/pushLive.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/notifications.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/notificationStrings.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/push/note.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/push/click.ts"
         }
       ],
       "page": "wiki/features/notifications-and-the-bell.md"
@@ -2502,7 +2602,7 @@
     {
       "id": "7910f0e2-eb50-4d9b-9b75-4fa8b69c5a90",
       "name": "Command palette and shortcuts",
-      "description": "The Ctrl K palette that searches and runs commands, how plugins add results to it, and the person's own keyboard shortcuts kept per computer.",
+      "description": "The Ctrl K header search: its kinds and keys, Recent, Best match, Show all and Look further, what it says while searching or when something is missing, how rows keep their place; and the person's own keyboard shortcuts kept per computer.",
       "dir": "features",
       "sources": [
         {
@@ -2512,6 +2612,42 @@
         {
           "kind": "file",
           "path": "shell/src/keys/paletteSearch.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/keys/kindResults.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/keys/searchLayout.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/keys/searchRank.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/paletteSources.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/paletteNameHits.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/searchRecent.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/paletteStrings.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/keys/Palette.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/keys/PaletteNotes.tsx"
         },
         {
           "kind": "file",
@@ -2617,7 +2753,7 @@
     {
       "id": "3f6c1d0a-8b52-4e7a-9c41-5d2e7a90b6f3",
       "name": "Remote backend",
-      "description": "Running papote-server on another machine or in a container, and reaching it from the desktop app or a browser: flags, Docker, sign-in, the security model, tests and limits. 1 backend = 1 person. Checked against the code on 2026-12-25.",
+      "description": "Running papote-server on another machine or in a container, and reaching it from the desktop app or a browser: flags, Docker, sign-in, the security model, Web Push to its browsers, tests and limits. 1 backend = 1 person. Checked against the code on 2026-12-25; the Web Push part on 2026-12-28.",
       "dir": "backend",
       "sources": [
         {
@@ -2799,6 +2935,66 @@
         {
           "kind": "file",
           "path": "deploy/remote/compose.caddy.yaml"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/push/mod.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/push/key.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/push/endpoint.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/push/transport.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/push/devices.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/push/store.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/secret_store/mod.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-store-sqlite/src/push.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-store-sqlite/src/schema.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/push/sw.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/pushLive.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/pushRecord.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/public/manifest.webmanifest"
+        },
+        {
+          "kind": "file",
+          "path": "shell/public/view-prelude.js"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/plugins/workerPrelude.ts"
         }
       ],
       "page": "wiki/backend/remote-backend.md"
@@ -3582,6 +3778,116 @@
         }
       ],
       "page": "wiki/ui-design-2.md"
+    },
+    {
+      "id": "d02febbf-3c1a-4a58-a9b1-197b9adedd59",
+      "name": "Remote marketplace",
+      "description": "Design of the remote marketplace, decided 2026-12-28 and not built: a curated Papote catalogue served as static files, holding Papote's own plugins and reviewed outside plugins built from pinned source, with the milestone \"catalogue live end to end\" split into tasks.",
+      "dir": "design",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/catalogue.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/remote_read.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/source_gate.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/sources.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-artifacts/src/ops_plugin.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-artifacts/src/client/index.rs"
+        },
+        {
+          "kind": "file",
+          "path": "tools/release/README.md"
+        },
+        {
+          "kind": "file",
+          "path": "tools/release-plugins/README.md"
+        },
+        {
+          "kind": "text",
+          "text": "Decisions of 2026-12-28: publishers curated, Papote team only, also projects outside papotelabs' git after review; static files only; no website now; first milestone: catalogue live end to end; list in this repository; outside plugins built from pinned source; shown as their author's, reviewed by Papote."
+        }
+      ],
+      "page": "wiki/design/remote-marketplace.md"
+    },
+    {
+      "id": "1cf5aa95-46e5-452a-b34b-a7347b2463cb",
+      "name": "Files search redesign",
+      "description": "Build spec, decided 2026-12-28 (slices 1 and 2 built, slice 3 not), for the Search side of the Files tab (Ctrl ⇧ F): search as you type, compact controls, file name first, highlighted matches, include and exclude filters, and designed empty, searching, no-result, error and too-many states. Three pull requests: view only, match highlight, filters and whole word.",
+      "dir": "design",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "plugins/files/views/searchSide.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/files/views/searchModel.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/files/views/strings.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/files/shared/types.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/files/backend/src/plugin_util.rs"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/files/backend/src/search.rs"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/files/backend/src/rg.rs"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/files/backend/src/find.rs"
+        },
+        {
+          "kind": "file",
+          "path": "packages/plugin/src/componentSpecs.ts"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/mockups/files/search-redo/1 Results (recommended).html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/mockups/files/search-redo/3 Filters open (recommended).ui.json"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/mockups/files/search-redo/4 States (recommended).ui.json"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/mockups/files/search-redo/5 Results at 280 px (recommended).html"
+        },
+        {
+          "kind": "text",
+          "text": "Decided by the person on 2026-12-28: build the recommended design (mockups 1, 3, 4, 5), in three pull requests one after another (view only, then match highlight, then filters and whole word); the designer writes this spec and an engineering conversation builds it."
+        }
+      ],
+      "page": "wiki/design/files-search-redesign.md"
     }
   ]
 }

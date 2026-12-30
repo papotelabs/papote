@@ -168,7 +168,7 @@ export function Spinner(props: { label?: string }) {
         class="ui-spinner-dot inline-[0.8rem] block-[0.8rem] animate-spin rounded-[50%] border-2 border-border-strong border-bs-accent motion-reduce:animate-none"
         aria-hidden="true"
       />
-      <Show when={props.label} fallback={<span class="sr-only">{lib("spinner.loading")}</span>}>{(l) => l()}</Show>
+      <Show when={props.label} fallback={<span class="sr-only">{lib("spinner.loading")}</span>}>{(l) => <>{l()}</>}</Show>
     </output>
   );
 }

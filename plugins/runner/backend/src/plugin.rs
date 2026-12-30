@@ -16,6 +16,7 @@
 //! | `history` | `name` | `{ runs, runsProblem? }`: the script's runs, newest first ([`crate::history`]) |
 //! | `deleteLog` | `run` | `{ run }`: an ended run's stored log removed |
 //! | `tail` | `run` | `{ run, lines: [{ text, stream }] }`: the last error lines ([`crate::tail`]) |
+//! | `scriptNames` | the core's `{ workspace, slot, args }` | `{ names }`: QA's slot `qa.scripts` (`plugin_names.rs`); reads the file only |
 //!
 //! **Who allows.** `save` and `allow` record the script's digest as the person's ([`Approvals`]);
 //! handlers are reached only from the plugin's own views (the tab, and the conversation's `allow`
@@ -120,6 +121,10 @@ impl Runner {
     /// Answers handler `method`. Each call sets the pump's timer: a tick with nothing to store
     /// stops it.
     pub fn handle(&mut self, method: &str, params: &Value, out: &mut Outbox) -> Result<Value, RpcError> {
+        // QA's slot reads the file alone: no timer, no core (`plugin_names.rs`).
+        if method == names::HANDLER {
+            return self.script_names();
+        }
         self.pump.arm(out);
         let args = Args::new(params);
         let only = |known: &[&str]| args.only_for(known, method).map_err(RpcError::invalid_params);
@@ -442,6 +447,9 @@ mod read;
 
 #[path = "plugin_worktree.rs"]
 mod worktree_runs;
+
+#[path = "plugin_names.rs"]
+mod names;
 
 #[cfg(test)]
 #[path = "plugin_tools_tests.rs"]

@@ -35,6 +35,10 @@ sha1.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
 ts-rs.workspace = true
+# Canonical decomposition, to match text with accents ignored (`conversation_search`). Pure, no IO.
+unicode-normalization.workspace = true
+# Grapheme boundaries, so a search excerpt is cut between drawn characters. Pure, no IO.
+unicode-segmentation.workspace = true
 # The Browser plugin's origin rules read an address as the browser does (WHATWG). Pure, no IO.
 url.workspace = true
 

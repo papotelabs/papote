@@ -3,6 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import { MAX_DEPTH, MAX_INDENT, MAX_MARKDOWN, MAX_MARKERS, MAX_RUN, renderableMarkdown, tame, type MdBlock, type MdInline } from "../src/state/markdown";
+import { linearSteps, movedItems, parserSteps } from "./steps";
 
 /** Every inline of a tree, depth first. */
 function inlinesOf(blocks: MdBlock[]): MdInline[] {
@@ -162,19 +163,32 @@ describe("size and depth", () => {
     expect(depth).toBeLessThanOrEqual(MAX_DEPTH + 1);
   });
 
-  it("parses what the parser is slow on in well under a second: nested markers, deep indents, long * runs", () => {
-    for (const md of [
-      "> - ".repeat(5000),
-      "- ".repeat(10_000),
-      `${"*".repeat(10_000)}x${"*".repeat(10_000)}`,
-      `${"_".repeat(10_000)}x`,
-      Array.from({ length: 140 }, (_, i) => `${" ".repeat(i * 2)}- x`).join("\n"),
-      `${"\t".repeat(5000)}- x`,
-    ]) {
-      const start = performance.now();
-      renderableMarkdown(md);
-      // Untamed, the first took 30 s and the third 5.6 s; the budget is generous for slow CI.
-      expect(performance.now() - start, md.slice(0, 20)).toBeLessThan(1500);
+  it("parses what the parser is slow on in linear steps: nested markers, deep indents, long * runs", () => {
+    // Work counted, not timed (steps.ts). Untamed, the first took 30 s and the third 5.6 s. Each is
+    // parsed at a k-th of its size, then whole: tamed, the steps grow no faster than the text, where
+    // untamed the nested markers and the indents take far more token reads (the ladder 7 times for
+    // twice the lines) and the `*` runs, matched one pair at a time, move the event list about
+    // k * k times (token reads do not see that: each name is read a few times). The parser is linear
+    // on `- `, `_` and tabs even untamed; they stay, so a slower parse of them fails too. The ladder's
+    // lines grow until MAX_INDENT, so it grows by 2, the others by 8. The large parse stops at its
+    // budget, so a quadratic one fails at once.
+    const floods: [(n: number) => string, number, number][] = [
+      [(n) => "> - ".repeat(n), 5000, 8],
+      [(n) => "- ".repeat(n), 10_000, 8],
+      [(n) => `${"*".repeat(n)}x${"*".repeat(n)}`, 10_000, 8],
+      [(n) => `${"_".repeat(n)}x`, 10_000, 8],
+      [(n) => Array.from({ length: n }, (_, i) => `${" ".repeat(i * 2)}- x`).join("\n"), 140, 2],
+      [(n) => `${"\t".repeat(n)}- x`, 5000, 8],
+    ];
+    for (const [of, size, k] of floods) {
+      const small = of(size / k);
+      const md = of(size);
+      const name = md.slice(0, 20);
+      const steps = parserSteps(() => renderableMarkdown(small)) * linearSteps(k);
+      const moved = movedItems(() => { renderableMarkdown(small); }) * linearSteps(k);
+      expect(steps, name).toBeGreaterThan(0);
+      expect(parserSteps(() => renderableMarkdown(md), { compare: false, limit: steps }), name).toBeLessThanOrEqual(steps);
+      expect(movedItems(() => { renderableMarkdown(md); }, moved), name).toBeLessThanOrEqual(moved);
     }
   });
 

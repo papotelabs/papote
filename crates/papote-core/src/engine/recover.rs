@@ -40,7 +40,7 @@ impl Engine {
                     .settle_call_card(&turn, AgentCallEnd::Interrupted)
                     .await?;
                 cards.extend(card);
-                self.commit(ChangeSet {
+                self.commit_quiet(ChangeSet {
                     turns: vec![turn],
                     cards: cards.clone(),
                     ..Default::default()
@@ -84,7 +84,8 @@ impl Engine {
             conv.state = ConversationState::NeedsYou;
             conv.updated_at = self.ports.clock.now();
             cards.push(card);
-            self.commit(ChangeSet {
+            // Recovery raises no notification: the parent hears of nothing at startup.
+            self.commit_quiet(ChangeSet {
                 messages: cut.clone(),
                 turns: vec![turn],
                 cards: cards.clone(),

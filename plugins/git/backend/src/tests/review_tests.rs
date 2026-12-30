@@ -152,6 +152,28 @@ fn a_mark_is_refused_when_the_file_changed_since_it_was_shown() {
 }
 
 #[test]
+fn a_mark_kept_is_told_to_the_views_and_a_share_is_relayed_as_it_came() {
+    let lab = lab();
+    let mut p = plugin(&lab);
+    let told = |p: &mut super::Rig, name: &str| p.outbox().messages().iter().filter(|m| m.contains(&format!("\"name\":\"{name}\""))).count();
+    mark(&mut p, branches(), "a.txt", true);
+    let marked = p.outbox().messages().iter().find(|m| m.contains("\"name\":\"review.marked\"")).cloned().unwrap_or_default();
+    assert!(marked.contains("\"key\":\"branches:main...feature\"") && marked.contains("\"review\":\"reviewed\""), "{marked}");
+    // A refused mark tells nothing.
+    handler(&mut p, "review.mark", json!({ "source": branches(), "path": "a.txt", "reviewed": true, "id": "0".repeat(40) })).unwrap();
+    assert_eq!(told(&mut p, "review.marked"), 1);
+
+    let shared = json!({ "list": { "filter": { "text": "src", "chip": "all" } } });
+    assert_eq!(handler(&mut p, review::SHARE, json!({ "list": shared["list"], "folder": null })).unwrap()["state"], "ok");
+    let relayed = p.outbox().messages().iter().find(|m| m.contains("\"name\":\"review.shared\"")).cloned().unwrap_or_default();
+    assert!(relayed.contains("\"text\":\"src\"") && !relayed.contains("folder"), "{relayed}");
+    // Too much, or not an object, is refused and relays nothing.
+    assert!(handler(&mut p, review::SHARE, json!({ "list": "x".repeat(review::SHARE_MAX) })).is_err());
+    assert!(review::share(&json!("text")).is_err());
+    assert_eq!(told(&mut p, "review.shared"), 1);
+}
+
+#[test]
 fn paths_with_quotes_or_backslashes_are_quoted_for_hash_object() {
     use crate::review_marks::stdin_path;
     assert_eq!(stdin_path("plain.txt"), "plain.txt");
@@ -278,7 +300,7 @@ fn github_pull_requests_are_listed_with_number_title_author_and_branches() {
 
 #[test]
 fn sources_are_parsed_and_bad_ones_refused() {
-    assert_eq!(parse_source(&json!({ "kind": "pr", "number": 12 })), Ok(Source::Pull { number: 12, remote: None }));
+    assert_eq!(parse_source(&json!({ "kind": "pr", "number": 12 })), Ok(Source::Pull { number: 12, remote: None, base: None }));
     assert_eq!(parse_source(&branches()), Ok(Source::Branches { base: "main".to_owned(), head: "feature".to_owned(), uncommitted: false }));
     assert_eq!(parse_source(&json!({ "kind": "folder", "base": "main" })), Ok(Source::Folder { base: "main".to_owned() }));
     for bad in [

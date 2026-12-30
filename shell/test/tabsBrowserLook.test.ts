@@ -24,7 +24,7 @@ describe("ui-tabs look: browser", () => {
   });
 
   it("left-aligns the title after the icon", () => {
-    expect(tabsSource).toContain('"flex-1 justify-start text-start"');
+    expect(tabsSource).toContain('"min-inline-0 flex-1 justify-start text-start"');
     expect(tabsSource).toContain('"flex-1 text-start"');
   });
 

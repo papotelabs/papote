@@ -17,6 +17,7 @@ const hooks = vi.hoisted(() => ({
   called: [] as string[],
   settings: null as Error | { refreshMinutes: number } | null,
   pollers: [] as { opts: { read(): Promise<unknown>; onError(e: unknown): void; everyMs(): number }; start: number; stop: number }[],
+  failed: [] as { text: string; options: unknown }[],
 }));
 
 vi.mock("../src/view/index.js", async (importActual) => {
@@ -47,7 +48,10 @@ vi.mock("../src/view/index.js", async (importActual) => {
   };
 });
 
-vi.stubGlobal("postMessage", () => undefined);
+// The view's toasts, as `fail` posts them.
+vi.stubGlobal("postMessage", (m: { t?: string; id?: string; text?: string; action?: unknown }) => {
+  if (m.t === "toast") hooks.failed.push({ text: m.text ?? "", options: { id: m.id, action: m.action } });
+});
 vi.stubGlobal("addEventListener", () => undefined);
 
 const { el, Region } = await import("../src/view/index.js");
@@ -79,6 +83,7 @@ beforeEach(() => {
   hooks.called.length = 0;
   hooks.settings = null;
   hooks.pollers.length = 0;
+  hooks.failed.length = 0;
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -127,7 +132,6 @@ describe("small pieces", () => {
   it("draw the line, the spinner, the failure, the overall line and a service", () => {
     expect(draw.small("x").tag).toBe("ui-text");
     expect(draw.loading(s)).toMatchObject({ tag: "ui-spinner", props: { label: "Reading the thing…" } });
-    expect(draw.failure("bad").props).toEqual({ title: "bad" });
     expect(draw.overallRow({ state: "succeeded" }, "fine").tag).toBe("ui-row");
   });
 
@@ -180,10 +184,13 @@ describe("services part", () => {
   const overall = () => { line = el("ui-text", {}, ["overall"]); return line; };
   const options = { narrow: false, overall, look, statusPage: "https://fallback.example/" };
 
-  it("shows reading and failed", () => {
+  it("shows reading, and a failed read as a toast in the plugin's words and a muted line with Retry", () => {
     expect(servicesPart({ state: "loading" }, s, options).tag).toBe("ui-spinner");
-    const failed = servicesPart({ state: "failed", reason: "nope" }, s, options);
-    expect(failed.props).toEqual({ title: "Failed: nope" });
+    const failed = JSON.stringify(servicesPart({ state: "failed", reason: "nope" }, s, options));
+    expect(failed).toContain("Service status not loaded");
+    expect(failed).toContain("Retry");
+    expect(failed).not.toMatch(/ui-error-state|Failed: nope/);
+    expect(hooks.failed).toMatchObject([{ text: "Failed: nope.", options: { id: "read:status", action: { label: "Retry" } } }]);
   });
 
   it("shows the overall line only when narrow", () => {
@@ -264,7 +271,9 @@ describe("tab pieces", () => {
   it("draws the status into the services body, with the failure in the plugin's words and the aside once read", () => {
     const p = { ...page(), statusBody: new Region() };
     const done = (v: unknown) => el("ui-text", {}, [String(v)]);
-    expect(JSON.stringify(drawStatusSource(p, { state: "failed", reason: "nope" }, s, done, "https://fb/"))).toContain("Failed: nope");
+    const failed = JSON.stringify(drawStatusSource(p, { state: "failed", reason: "boom" }, s, done, "https://fb/"));
+    expect(failed).toContain("Service status not loaded");
+    expect(hooks.failed.at(-1)).toMatchObject({ text: "Failed: boom." });
     const records = drawStatusSource(p, ok(statusRead() as never), s, done, "https://fb/");
     expect(records.map((r) => r.op)).toEqual(["remove", "insert", "insert", "prop"]);
   });

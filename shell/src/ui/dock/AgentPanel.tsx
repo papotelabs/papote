@@ -83,13 +83,13 @@ export function AgentPanel(props: {
   };
   // The chip's Popover is the dialog (its name, id, focus and way out); this is its body.
   return (
-    <div aria-busy={busy()} ref={(el) => { agentMenu(el, () => props.value.agent, () => props.workspace); }}>
+    <div aria-busy={busy()} data-press-zone="" ref={(el) => { agentMenu(el, () => props.value.agent, () => props.workspace); }}>
       <Show when={choices.status !== "loading" || options() !== null} fallback={<output class={cx(L.PP_WHY, "block")}>Loading the choices…</output>}>
         <Show when={options()} fallback={
           <div class={L.PP_SEC}>
             <p class={cx(FORM_ERROR, L.PP_ERROR)} role="alert">The choices could not be listed: {choices.error ?? "unknown error"}.</p>
             <InvestigateError class={L.PP_INVESTIGATE} surface="conversation-panel" area="Agent section: choices" message={`The choices could not be listed: ${choices.error ?? "unknown error"}.`} />
-            <Button class={L.PP_BUTTON} onPress={() => { loadChoices(); }}>Try again</Button>
+            <Button class={L.PP_BUTTON} onPress={() => { loadChoices(); }}>Retry</Button>
           </div>
         }>
           {(opts) => (

@@ -6,6 +6,7 @@ import type { AlertEvent } from "../views/shared/answers.ts";
 import { eventRows } from "../views/pages/alerts/model.ts";
 import { formats } from "../views/shared/format.ts";
 import { FakeShell, type Handler, type Node } from "./fakeShell.ts";
+import "./loadTab.ts";
 import { ALERTS, AT, backend } from "./fixtures.ts";
 
 describe("the events", () => {
@@ -71,6 +72,18 @@ const OFF = {
     disk: { ...ALERTS.settings.disk, on: false },
   },
 };
+
+describe("the Overview's top processes", () => {
+  it("keeps each row on one line: the name is cut, never wrapped beside what it runs", async () => {
+    await start(backend());
+    const rows = [...shell.walk(shell.one("ui-table", { label: "The processes holding the most memory" }).id)].filter((n) => n.tag === "ui-table-row");
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) {
+      const texts = [...shell.walk(row.id)].filter((n) => n.tag === "ui-text");
+      expect(texts.every((t) => t.props.truncate === true)).toBe(true);
+    }
+  });
+});
 
 describe("the Overview's alerts", () => {
   it("puts the tile whose alert holds in alert, says each bar, draws the CPU line and lists the events", async () => {

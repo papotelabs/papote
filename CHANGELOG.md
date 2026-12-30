@@ -6,21 +6,81 @@ Plugins keep their own release notes in their folders (for example `plugins/file
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-30
+
+### Changed
+
+- The 25 bundled plugins are rebuilt for Papote 0.2.1: Anthropic API 0.1.7, Browser 0.3.4, Calendar 0.1.5, Claude 0.1.21, Dashboard 0.2.5, Diagrams 0.1.20, Docker 0.0.22, Files 0.15.9, Gemini 0.1.7, Git 0.6.5, Mammouth 0.1.6, Map 0.1.5, Mistral 0.1.6, Mockups 0.1.20, Monitor 0.1.20, Ollama 0.1.8, OpenAI 0.1.4, Runner 0.2.5, Rust 0.1.6, Screenshot 1.0.20, Security 0.1.6, Terminal 0.2.5, TypeScript 0.1.6, Web search 0.1.4 and Wiki 0.3.20.
+
+### Fixed
+
+- Papote starts on a freshly installed Windows. 0.2.0 needed the Microsoft Visual C++ runtime, which Windows does not include, and stopped with "its server stopped while starting (exit code: 0xc0000135)" on a computer where no other program had installed it. If you have that message, download and install this version over the old one.
+- When a Windows component Papote needs is missing, it says so, with what to do, instead of trying again and showing a code.
+- When Settings cannot be opened, the error is shown in its place, with **Reload**, and the conversation stays on screen. Both went blank before.
+
+## [0.2.0] - 2026-12-29
+
 ### Added
 
+- **Remote backend** (experimental, Settings › Experimental): run Papote's server on another machine and reach it from the app or a browser, a phone's included, with push notifications in the browser.
+- **Web search**, a new bundled plugin (experimental): agents search the web through the Brave Search API, with your own key.
+- **Map** and **Calendar**, two new bundled plugins (experimental): the workspace's places on an OpenStreetMap map, and its events, repeating ones included, by month, week or agenda, each with a Dashboard panel.
+- **Browser** (experimental): several tabs, and a tab shared with an agent to read or to control. Agents can ask for a tab, check a page's layout and record a video.
+- **Git**: a Review screen that compares any two branches, worktrees or conversations, one file at a time, and **See diff** in a conversation's menu.
+- **Files**: PDF documents, open tabs that come back after a reload, and an editor with the language features the Rust and TypeScript plugins lend.
+- **Dashboard**: twelve new panels across the plugins.
+- **Search (Ctrl K)** is redesigned: results by kind, a best match, recent items, and conversations found by the text of their messages.
+- **Conversations**: agents can start conversations that run at once, on their own budget, and show you files in a card; a button beside the bell lists the conversations working or waiting for you.
+- **Question cards**: paste or drop images into an answer, and leave a question unanswered.
+- **Marketplace** (experimental): plugins made outside Papote, built from a reviewed commit, with a **Reviewed by Papote** mark.
+- **Home** hands a new workspace to an agent that sets it up with you.
 - **OpenAI** as a provider: Papote calls OpenAI's API itself with an API key (`OPENAI_API_KEY`, else the key typed in the OpenAI plugin's settings, kept in Papote's secret store), offers the chat models the API lists with their effort, and maps the tiers to GPT-5 mini, GPT-5.1 and GPT-5.2. A new bundled plugin, **OpenAI** (experimental), shows its state, key, models and prices on a tab and a Dashboard panel. Built from OpenAI's documentation and not yet tried against the real API.
 
 ### Changed
 
+- A review of every screen: clearer words, failures told in notifications, and better use on a phone and with a keyboard.
+- Conversations and long lists open faster.
+- Notifications stand at the top right, where they no longer cover the newest lines of a reply.
+- Any agent may ask you for a tool it is missing.
+- **Agents ask you less than before: check your approval level.** The approval level says when an agent must stop and ask you on a card. Two of the four built-in levels ask less after this update, in every workspace where you had not edited them. Rows that **Always allow** added do not count as an edit.
+  - **Only most important** (the level you have if you never chose one) no longer asks before an agent uses a medium tool (a Git commit, reading an email), uses a plugin's tool for the first time, calls another agent, opens a web page, changes an ordinary setting, gives a plugin a small or medium permission, or adds a small or medium tool to its conversation. When an agent asks for your go-ahead by itself, it now gets it at once. This level still asks before a large tool (a Git push, deleting a file), a large permission for a plugin, adding a large tool, adding a plugin, deleting a workspace, a message to another conversation, a change of the security settings or to a level that asks less, and a command that reaches a new host.
+  - **Never ask** now shows no card for any of these. It used to ask before a large permission for a plugin, adding a large tool, adding a plugin, deleting a workspace, a message to another conversation, a change of the security settings or to a level that asks less, and a command that reaches a new host. What you put on **Always deny** is still refused.
+  - **To be asked as before:** if you used *Only most important*, choose **Ask for shells**. It asks before all of the above except opening a web page, and also before shells and build tools. For web pages too, add a rule to it in Settings › Agents & models › Approval levels: *Open a page*, `*`, *Ask*. If you used *Never ask*, choose **Only most important**, which also asks before large tools. You choose a conversation's level in its agent chip, and the level new conversations start with in Settings › Agents & models › Agent defaults.
+  - **A level you edited, or made yourself, keeps its rows.** If none of them asks, it gets three new ones at the top, so that it still asks before a large permission for a plugin, deleting a workspace and adding a large tool, as it did in 0.1.17. It then also asks before a large tool that none of its rows allows. If you want that level to ask nothing, remove the three rows; you may have to do so if you made it in a 0.2.0 beta.
+- **Files saves by itself:** a file you edit in the Files tab is saved a second after you stop typing, and at once when you leave it. This is on for everyone after the update, even if you had chosen *Off*. To turn it off, choose *Off* in Settings › Plugins › Files › **Auto save**, in each workspace.
+- **No limit on how many Claude Code processes run at once.** The limit was 4, and further conversations waited for their turn; now they all start at once, which can use more memory. The same goes for Codex and Gemini. A workspace whose limit was 4 now has none, even if you had typed that 4 yourself; any other limit you set is kept. To set one, use **Processes at once** in Settings › Workspace › Limits.
 - A conversation's worktree item in its right-click menu now reads **Switch to branch / worktree**.
 - Test runs cost agents far fewer tokens. A Vitest run is summed up however it was started (`npm test`, `pnpm test`, `node …`): a few lines when it passes; when it fails, the counts, then each distinct error with one example test, its place and how many tests share it. `papote.trim_log` puts real failures first and joins repeated lines. Colour codes no longer reach the model; the saved output keeps them.
 - A test command that exits with an error is never shown to an agent as a pass, even when the test summary names no failure.
 - A Markdown document (a README in Files, a wiki page) draws the common HTML GitHub READMEs use (centred blocks, images with a size, links, `<details>`, `<kbd>`, simple tables) and GitHub's alerts (`> [!NOTE]`), instead of showing the tags as text. Scripts, styles, frames and any other tag still show as text, and web images still load only on a click.
+- The permissions you give a plugin stay with the copy you gave them to. Another copy with the same id (from another folder, another source or another file), or a plugin that gained a backend since, does not run until you remove it from the workspace and add it again; its page says why. A plugin is not installed while a local folder already provides it.
+- The 25 bundled plugins are rebuilt for Papote 0.2.0: Anthropic API 0.1.6, Browser 0.3.3, Calendar 0.1.4, Claude 0.1.20, Dashboard 0.2.4, Diagrams 0.1.19, Docker 0.0.21, Files 0.15.8, Gemini 0.1.6, Git 0.6.4, Mammouth 0.1.5, Map 0.1.4, Mistral 0.1.5, Mockups 0.1.19, Monitor 0.1.19, Ollama 0.1.7, OpenAI 0.1.3, Runner 0.2.4, Rust 0.1.5, Screenshot 1.0.19, Security 0.1.5, Terminal 0.2.4, TypeScript 0.1.5, Web search 0.1.3 and Wiki 0.3.19.
 
 ### Fixed
 
+- The cost shown for Claude Opus 5.6 was four times too high.
+- A conversation opens at its last message, and a small scroll up from its end stays where you put it.
+- An agent that sends a message to another conversation and waits for the answer now gets it even when the message is read, or its reading fails to save the first time, just as the agent looks: it is no longer told that the conversation is gone or that the message was taken back.
+- On macOS and Linux, when the disk cannot confirm a change to the secret store, Papote keeps the change and its key and says that it may not survive a power cut. Before, moving from a master password to the system's keychain could lose every secret, and a changed master password could come back.
+- The workspace configurator now says when a timer it builds really runs: only while Papote is open and, after a restart, only once the workspace's plugin has been started again. It used to promise that the timer runs whenever Papote is open.
 - With Claude Code, Codex or Gemini, the tools an agent gains during a turn reach it at its next step, as the call's result says, instead of with the person's next message: a plugin added with no card (approval level Never ask), a plugin read again from its folder or restarted whose tools changed, and what an agent it called added. The call's result waits until that plugin has started, the compile of its component included, and Stop ends the wait. A call that changes no tool starts no new model call.
+- **Reviewed by Papote** shows on a plugin you have only when that copy came from the Papote catalogue, at a version that was reviewed: no longer on a local folder or a file that uses the same id. The catalogue's own offer beside it keeps the mark.
+- Installing or updating a plugin from a source names the publisher the source signed for, not the one the package claims, and says that the publisher is not verified when the source names none. Before you install a file or a folder, the publisher it claims is marked as not verified.
 - A plugin's long call that reports its progress is no longer ended as silent when a report came in time but Papote, on a busy computer, read it just after the time limit.
+- A conversation with the Gemini CLI whose session the CLI no longer has starts a new one from the saved messages, instead of waiting for ever.
+- **Allow once** on a browser tab now ends with the turn even when the turn is stopped, fails or pauses at its cap.
+- An agent given one of your browser tabs reads only what the shared site logged there, not what sites visited before did.
+- The Browser tab shows, closes and copies only its own workspace's agent pages, and a new tab, when no browser runs yet, starts the one that workspace chose.
+- A long video of a page that never stops moving is saved, instead of being lost at the end.
+- A browser recording or screenshot saved in the workspace never writes through a link planted at its file's name.
+- Pages agents open can no longer use WebRTC, which could reveal the computer's addresses, except briefly in a new window such a page opens, until Papote closes it. In your own tabs, a video call now needs a relay server.
+
+### Security
+
+- Ways a plugin could get out of its sandbox, or an action could get past the approval level, are closed. Updating is recommended.
+- Staging, switching a branch and amending a commit in the Git plugin no longer run programs configured by a repository nested in the workspace's.
+- The Gemini CLI now runs in a folder of Papote's own, not in the workspace's folder, so a repository's files no longer configure it. An older Gemini conversation starts a new session of the CLI at its next message, from the saved messages.
+- Git's status, diffs and history no longer look inside a repository nested in the workspace's with that repository's own configuration. A nested repository's edits that are not committed no longer mark it as changed; one at another commit still shows.
 
 ## [0.1.17] - 2026-12-18
 

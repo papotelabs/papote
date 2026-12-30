@@ -155,7 +155,7 @@ describe("refusals in words", () => {
     expect(refusalText({ reason: "not-offered", source: "official", plugin: "focus", version: null }, src)).toBe("Official does not offer focus.");
     expect(refusalText({ reason: "yanked", source: "official", plugin: "focus", version: "1.0.0" }, src)).toContain("was withdrawn by Official");
     expect(refusalText({ reason: "package-mismatch", expected: "focus 1.0.0", found: "focus 1.0.1" }, src)).toContain("expected focus 1.0.0, but it holds focus 1.0.1");
-    expect(refusalText({ reason: "too-large", limit: 536870912 }, ctx())).toBe("This plugin is too large: over 512 MiB once unpacked.");
+    expect(refusalText({ reason: "too-large", limit: 536870912 }, ctx())).toMatch(/^This plugin is too large: over 512\sMB once unpacked\.$/);
     expect(refusalText({ reason: "unsafe-entry", entry: "x", kind: "link" }, ctx())).toBe("This zip was refused: its entry “x” is a link.");
     expect(refusalText({ reason: "unsafe-entry", entry: "x", kind: "link" }, ctx("folder"))).toBe("This folder was refused: its entry “x” is a link.");
   });
@@ -168,8 +168,36 @@ describe("refusals in words", () => {
   });
 
   it("sizes a cap", () => {
-    expect(sizeWords(536870912)).toBe("512 MiB");
-    expect(sizeWords(2048)).toBe("2 KiB");
+    // As every size is written: 1 KB = 1024 bytes, never KiB.
+    expect(sizeWords(536870912)).toMatch(/^512\sMB$/);
+    expect(sizeWords(2048)).toMatch(/^2\sKB$/);
+  });
+});
+
+describe("a local folder that already holds the plugin's id", () => {
+  const folder = String.raw`C:\p\dash`;
+  const said = String.raw`The local folder C:\p\dash already provides it. Turn off or remove that local folder source, then try again.`;
+  const localCopy = { kind: "local-copy", plugin: { id: "focus", name: "Focus timer" }, folder } as const;
+
+  it("is read off the wire, with no range, and refused when malformed", () => {
+    expect(readInstallProblem({ kind: "local-copy", plugin: { id: "focus", name: "Focus timer" }, folder })).toEqual(localCopy);
+    expect(readInstallProblem({ kind: "local-copy", plugin: { id: "focus" }, folder: 3 })).toBeNull();
+    expect(readInstallProblem({ kind: "local-copy", folder })).toBeNull();
+    expect(readInstallProblem({ kind: "local-copy", plugin: "focus", folder })).toBeNull();
+    expect(readInstallRefusal({ reason: "problems", plugin: "focus", problems: [localCopy] })).toEqual({ reason: "problems", plugin: "focus", problems: [localCopy] });
+  });
+
+  it("says which folder holds it and what to do, alone and after a refusal's lead", () => {
+    expect(problemText(localCopy)).toBe(said);
+    expect(refusalText({ reason: "problems", plugin: "focus", problems: [localCopy] }, ctx())).toBe(`Focus timer cannot be installed: ${said}`);
+  });
+
+  it("is not said to break other plugins when an Undo is refused for it", () => {
+    expect(refusalText({ reason: "undo-breaks", plugin: "focus", version: "1.0.3", problems: [localCopy] }, ctx())).toBe(`Focus timer cannot go back to 1.0.3: ${said}`);
+    const breaks = { kind: "breaks-dependent", plugin: { id: "agenda" }, range: "^1.0" } as const;
+    expect(refusalText({ reason: "undo-breaks", plugin: "focus", version: "1.0.3", problems: [localCopy, breaks] }, ctx())).toBe(
+      `Going back to Focus timer 1.0.3 would break other plugins: agenda requires it at ^1.0, which this version does not meet. ${said}`,
+    );
   });
 });
 

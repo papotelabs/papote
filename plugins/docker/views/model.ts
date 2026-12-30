@@ -21,11 +21,12 @@ export type Containers =
   | { state: "available"; containers: Container[] }
   | { state: "missing"; command: string; message: string }
   | { state: "unavailable"; message: string };
-export interface UpRun { file: string; state: string; startedAt: number; endedAt?: number | null; output: string; message?: string | null }
-/** An engine start or stop, or containers started or stopped, run in the background (`actions`). */
-export interface Action { kind: "engineStart" | "engineStop" | "start" | "stop"; ids: string[]; state: string; startedAt: number; endedAt: number | null; message: string | null }
+/** A compose up. `noticed`: its failure was told by the backend's bell entry and its toast, so the tab does not tell it. */
+export interface UpRun { file: string; state: string; startedAt: number; endedAt?: number | null; output: string; message?: string | null; noticed?: boolean }
+/** An engine start or stop, or containers started or stopped, run in the background (`actions`); `noticed` as an up's. */
+export interface Action { kind: "engineStart" | "engineStop" | "start" | "stop"; ids: string[]; state: string; startedAt: number; endedAt: number | null; message: string | null; noticed?: boolean }
 export interface Link { from: string; to: string; source: "env" | "dependsOn" | "observed"; port?: number | null; keys: string[] }
-export interface Scan { project: string; state: string; method: string; passes: number; until: number; seen: { from: string; to: string; port: number; passes: number }[]; notes: string[]; message?: string | null }
+export interface Scan { project: string; state: string; method: string; passes: number; startedAt: number; until: number; seen: { from: string; to: string; port: number; passes: number }[]; notes: string[]; message?: string | null }
 export interface Svc { name: string; image?: string | null; state?: string | null; health?: string | null }
 export type Connections =
   | { state: "available"; projects: string[]; project: string | null; services: Svc[]; links: Link[]; notes: string[]; scan?: Scan | null }

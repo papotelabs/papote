@@ -112,7 +112,7 @@ class Frame {
   ) {}
 
   draw(request: DrawRequest): Promise<string> {
-    if (request.source.length > MAX_FENCE_SOURCE) return Promise.reject(new Error("The block is over 256 KiB."));
+    if (request.source.length > MAX_FENCE_SOURCE) return Promise.reject(new Error("The block is over 256 KB."));
     const place = ++this.asked;
     const run = async () => {
       // Asked before a start failed: it waited on that start, and fails with it rather than start again.
@@ -285,20 +285,34 @@ export function mountIframe(url: string, onMessage: (data: unknown) => void): Fr
   iframe.dataset.renderFrame = "";
   // Laid out (Mermaid measures its text) but never seen nor hit.
   iframe.style.cssText = "position:fixed;inset-inline-start:-20000px;inset-block-start:0;inline-size:1600px;block-size:1200px;border:0;visibility:hidden;pointer-events:none;";
-  const listener = frameListener(() => iframe.contentWindow, onMessage);
+  // The frame loads once, the loader's document. A second `load` means it navigated away (a plugin's
+  // script did it): from then on it hears nothing more and is not heard. Best effort, not a wall:
+  // the page cannot see a sandboxed frame navigate before its `load`, and the new document keeps
+  // the same window and the opaque origin "null", so what it posts, and what is posted to it,
+  // between the navigation and that `load` still goes through. What holds whatever document is
+  // there is the sandbox (scripts only, never the shell's origin) and the frame's being the
+  // plugin's own renderer: it is sent only the plugin's module and the block's text.
+  let loads = 0;
+  let navigatedAway = false;
+  iframe.addEventListener("load", () => {
+    loads += 1;
+    if (loads > 1) navigatedAway = true;
+  });
+  const listener = frameListener(() => iframe.contentWindow, (data) => { if (!navigatedAway) onMessage(data); });
   window.addEventListener("message", listener);
   iframe.src = url;
   document.body.appendChild(iframe);
-  return {
+  const frame: FramePort = {
     // The frame's origin is opaque, and an opaque origin has no name to target: postMessage(m,
     // "null") throws a SyntaxError, so "*" is the only target that reaches it. The message goes to
-    // this iframe's window alone, whose sandbox (attribute and the loader's CSP) holds across any
-    // navigation, so whatever document is in it is as untrusted as the plugin already is. What is
-    // sent is the plugin's own module and the block's text, nothing of the page's.
+    // this iframe's window alone, whose sandbox attribute holds across any navigation. What is sent
+    // is the plugin's own module and the block's text, nothing of the page's.
     post: (m) => { iframe.contentWindow?.postMessage(m, "*"); },
     remove: () => {
       window.removeEventListener("message", listener);
       iframe.remove();
     },
   };
+  // Once its navigation away is seen (above, best effort) it gets nothing more.
+  return { ...frame, post: (m) => { if (!navigatedAway) frame.post(m); } };
 }

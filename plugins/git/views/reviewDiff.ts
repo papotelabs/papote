@@ -1,30 +1,34 @@
-// The Git tab's Review screen (`/w/<ws>/git/…?view=review&kind=…`): under the source the rail's
-// pane picked, a summary bar, the tree of the changed files on the left and ONE file's diff on the
-// right (as `review.file` gives it, in `ui-diff`, drawn by fileDiff.ts). The tab reads the review
-// itself (`review.open`) and keeps the marks (`review.mark`): a file is viewed, not viewed, or
-// edited since it was viewed. The person's choices (Unified | Split, Hide whitespace, the list's
-// options) are kept for the whole plugin in `viewState` (`OPTIONS_KEY`). Opening a file, marking
-// one and filtering draw only the part that changed, so the tree keeps its scroll and the filter
-// field its focus. Its sides are read through `side.open`: a commit's blob, the working folder's
-// file (a Folder source), or nothing. At compact width the list and the file come one at a time
-// (reviewFrame.ts).
+// The Git tab's Review screen (`/w/<ws>/git/…?view=review&kind=…`): ONE file of the review the
+// address names, as `review.file` gives it, in a `ui-diff` that fills the page (fileDiff.ts), under
+// its header, the line and above the bar (reviewColumn.ts). The list of files, its filter and options
+// are the Review pane's, in the rail (review.ts, reviewRail.ts): the pane tells this screen its list
+// (reviewShare.ts, reviewPaneList.ts) and opens a file by moving its window's address, and this
+// screen walks the files in the pane's order. The screen reads the review itself (`review.open`) and
+// keeps the marks (`review.mark`), which the backend tells every view. A mark is only ever of what
+// was on screen: while the file's diff is read, Viewed and `v` do nothing. The address follows the
+// file shown (reviewAddress.ts). The diff's choices (Unified | Split, Hide whitespace) are kept for
+// the whole plugin (reviewDiffChoices.ts). The keys v, n, j and k are the manifest's commands
+// (`shell.command`, scope `git.review`), sent to every view of the plugin.
 
-import { el, navigate, viewState, type DiffLayout, type ElementNode, type Outcome, type ViewSize } from "@papote/plugin/view";
-import type { Review, ReviewFile, ReviewFolded, ReviewOk, ReviewRefused, ReviewRow } from "../shared/review.ts";
+import { el, navigate, send, setProp, type ElementNode, type Outcome, type ViewSize } from "@papote/plugin/view";
+import type { Review, ReviewFile, ReviewFolded, ReviewMark, ReviewOk, ReviewRefused, ReviewRow } from "../shared/review.ts";
 import type { Backend } from "./data.ts";
-import { failureOf, notLoaded, tell } from "./failures.ts";
+import { failureOf, tell } from "./failures.ts";
 import { FileDiff } from "./fileDiff.ts";
-import { editorHref, type Place } from "./model.ts";
+import { editorHref, overviewHref, type Place } from "./model.ts";
 import { pageHead, type Page } from "./parts.ts";
 import { FollowedAddress } from "./reviewAddress.ts";
-import { foldedNote } from "./reviewFolded.ts";
-import { fileHeader, listNotes, noFile, noFiles, summaryBar } from "./reviewHeader.ts";
-import { ReviewFrame } from "./reviewFrame.ts";
-import { reconcileRow, recount, sameTarget, type ReviewTarget } from "./reviewModel.ts";
-import { reviewSides } from "./reviewSides.ts";
-import { MessageFold, commitBody, reviewHead, shownCommit } from "./reviewTitle.ts";
-import { ReviewList } from "./reviewTree.ts";
-import { DEFAULT_OPTIONS, OPTIONS_KEY, allFolders, allViewed, fileOrder, filterFiles, firstShown, foldersAbove, isViewed, neighbour, nextUnviewed, readOptions, summarize, viewedFolders, type ListFilter, type ReviewOptions } from "./reviewTreeModel.ts";
+import { FileColumn } from "./reviewColumn.ts";
+import { DiffChoices } from "./reviewDiffChoices.ts";
+import { fileHead, type HeadAction } from "./reviewFile.ts";
+import { noFile, noFiles } from "./reviewHeader.ts";
+import { type ReviewKey } from "./reviewKeys.ts";
+import { markAnswered } from "./reviewMarking.ts";
+import { reconcileRow, recount, reviewHref, sameTarget, type ReviewTarget } from "./reviewModel.ts";
+import { PaneList } from "./reviewPaneList.ts";
+import { sameReview, share, tagOf, type MarkedFile, type Shared } from "./reviewShare.ts";
+import { shownCommit } from "./reviewTitle.ts";
+import { allViewed, firstShown, isViewed, neighbour, nextUnviewed } from "./reviewTreeModel.ts";
 import type { Words } from "./strings.ts";
 
 /** What the page needs from the tab. */
@@ -46,66 +50,52 @@ export class ReviewSection {
   /** Counts the review loads, and `reads` the file reads: each invalidates only its own kind of answer. */
   private loads = 0;
   private reads = 0;
-  /** The files whose mark by the key is on its way to the backend. */
+  /** The files whose mark by `v` is on its way to the backend. */
   private readonly marking = new Set<string>();
   /** The folded file whose diff the person asked for; it stays loaded while the screen stays on that file. */
   private loaded: string | null = null;
-  private options: ReviewOptions = DEFAULT_OPTIONS;
-  private optionsRead = false;
-  private filter: ListFilter = { text: "", chip: "all" };
-  private readonly collapsed = new Set<string>();
-  private seeded = false;
-  /** The summary, the list and the file, side by side or one at a time (reviewFrame.ts). */
-  private readonly frame: ReviewFrame;
-  /** The file's diff: the person's choices, its controls and the `ui-diff` (fileDiff.ts). */
+  /** The pane's list, as it last told it: the order the files are walked in. */
+  private readonly list = new PaneList(() => { if (this.active) this.column.paintChrome(); });
   private readonly diff: FileDiff;
-  private readonly list: ReviewList;
+  /** The line, the file's part and the bar. */
+  private readonly column: FileColumn;
+  /** The diff's choices (layout, Hide whitespace), this screen's own. */
+  private readonly choices: DiffChoices;
   /** The address follows the file shown (reviewAddress.ts). */
   private readonly address = new FollowedAddress();
-  /** Whether the commit's long message is unfolded (reviewTitle.ts). */
-  private readonly message = new MessageFold();
   /** The file a new address asks for, until a load shows it; null: none, the load keeps the file shown. */
   private asked: string | null = null;
-  /** Whether the tab shows this screen: once it left, nothing here writes the address. */
+  /** Whether the tab shows this screen: once it left, nothing here writes the address nor acts on a key. */
   private active = false;
+  /** The header's Viewed switch, as last drawn. */
+  private viewedSwitch: ElementNode<"ui-switch"> | null = null;
 
   constructor(host: ReviewHost) {
     this.host = host;
-    this.diff = new FileDiff({ size: () => host.size(), redraw: () => this.frame.paintFile(), reread: () => void this.show(this.current), showAll: () => this.hideWhitespace(false) });
-    this.list = new ReviewList({
+    this.diff = new FileDiff({ size: () => host.size(), redraw: () => this.paintFile(), reread: () => void this.show(this.current), showAll: () => this.hideWhitespace(false) });
+    this.choices = new DiffChoices(this.diff);
+    this.column = new FileColumn({
       words: () => host.words(),
-      locale: () => host.words().locale,
-      files: () => this.files(),
+      file: () => this.file,
       current: () => this.current,
-      options: () => this.options,
-      collapsed: () => this.collapsed,
-      filter: () => this.filter,
-      setFilter: (filter) => this.redrawList(() => { this.filter = filter; }),
-      setOptions: (patch) => this.setOptions(patch),
-      foldAll: (open) => this.foldAll(open),
-      toggleFolder: (key, open) => {
-        if (open) this.collapsed.delete(key);
-        else this.collapsed.add(key);
-        this.list.redraw();
+      files: () => this.files(),
+      target: () => this.target(),
+      isCommit: () => this.isCommit(),
+      order: () => this.order(),
+      folded: (path) => this.foldedOf(path),
+      nextUnviewed: (from) => this.nextUnviewed(from),
+      markable: () => this.markable(),
+      goTo: (path) => this.goTo(path),
+      reshow: (path, load) => {
+        if (load) this.loaded = path;
+        void this.show(path);
       },
-      open: (path) => this.openFromList(path),
-      mark: (path, viewed) => void this.mark(path, viewed),
-      editor: (path) => navigate({ route: editorHref(path) }),
-      act: (action) => this.act(action),
-    });
-    this.frame = new ReviewFrame({
-      words: () => host.words(),
-      size: () => host.size(),
-      redraw: () => host.redraw(),
-      summary: () => this.summaryNode(),
-      list: () => this.list.draw(),
-      file: () => this.rightNode(),
-      forgetFile: () => this.diff.forget(),
-      hasFile: () => this.current !== null,
-    });
+      skip: () => this.key("skip"),
+      viewedNext: () => this.viewedNext(),
+    }, this.diff);
   }
 
-  /** Another folder is looked at: drops the review and the file, and invalidates the reads under way. */
+  /** Another folder is looked at: drops the review, the file and the marks on their way, and invalidates the reads under way. */
   reset(): void {
     this.loads += 1;
     this.reads += 1;
@@ -113,8 +103,7 @@ export class ReviewSection {
     this.file = null;
     this.current = null;
     this.loaded = null;
-    this.seeded = false;
-    this.collapsed.clear();
+    this.marking.clear();
   }
 
   private target(): ReviewTarget | null {
@@ -129,9 +118,14 @@ export class ReviewSection {
     return this.ok()?.files ?? [];
   }
 
+  private row(path: string | null): ReviewRow | undefined {
+    return path === null ? undefined : this.files().find((f) => f.path === path);
+  }
+
   /**
    * Reads the review the address names, then the file to show: the one a new address asked for
-   * (`told`), else the one shown (Refresh, a notice), else the first not viewed.
+   * (`told`), else the one shown (Refresh, a notice), else the first not viewed. Another review
+   * asks the pane for its list.
    */
   async load(place: Place): Promise<void> {
     const seq = ++this.loads;
@@ -147,15 +141,13 @@ export class ReviewSection {
     if (!sameTarget(target, before.review ?? null)) {
       this.review = null;
       this.current = null;
-      this.seeded = false;
-      this.collapsed.clear();
-      this.frame.reset();
+      this.askPane(true);
     }
     const read = await this.host.backend().reviewOpen(target.source, target.folder, this.asked ?? this.current);
     if (seq !== this.loads) return;
     // A file the address named and the review lacks stays said until the person moves: no read swaps it for
     // another. Looked at once the review is read: the person may have picked a file while it was.
-    const missing = this.ok() !== null && this.current !== null && !this.files().some((f) => f.path === this.current) ? this.current : null;
+    const missing = this.ok() !== null && this.current !== null && this.row(this.current) === undefined ? this.current : null;
     this.review = read;
     this.file = null;
     const w = this.host.words();
@@ -163,15 +155,9 @@ export class ReviewSection {
     if (why !== null) tell(w, "git-review", w.t("rv.failed", { reason: why }), () => this.host.reload());
     const state = this.ok();
     if (state === null) return;
-    if (!this.seeded) {
-      this.seeded = true;
-      for (const key of viewedFolders(state.files, this.options.compact)) this.collapsed.add(key);
-    }
-    this.current = firstShown(state.files, fileOrder(state.files, this.options, w.locale), this.asked ?? missing, this.current);
+    this.current = firstShown(state.files, this.order(), this.asked ?? missing, this.current);
     this.asked = null;
     this.follow();
-    // The file may sit in a folder seeded as closed: open it, so that the tree has its row selected.
-    this.reveal(this.current);
     await this.readFile(++this.reads);
   }
 
@@ -183,9 +169,11 @@ export class ReviewSection {
 
   /**
    * The shell told the tab's address. False when nothing is to be read for it: it is this screen's
-   * own write, or names the file it shows (reviewAddress.ts). Any other address of a review is
-   * read, on the file it names. An address of another page: what is under way here is dropped, so
-   * that no late answer writes this screen's address and brings the person back to it.
+   * own write, names the file it shows (reviewAddress.ts), or names another file of the review read
+   * (a click in this window's Review pane, a link), shown at once. Any other address of a review is
+   * read, on the file it names, and kept as the file to open while a load is under way. An address
+   * of another page: what is under way here is dropped, so that no late answer writes this screen's
+   * address and brings the person back to it.
    */
   told(place: Place): boolean {
     if (place.view !== "review") {
@@ -194,6 +182,7 @@ export class ReviewSection {
       this.reads += 1;
       this.asked = null;
       this.address.forget();
+      this.list.stop();
       return true;
     }
     const same = this.active && sameTarget(place.review ?? null, this.target());
@@ -203,194 +192,200 @@ export class ReviewSection {
     // The address came back to the file shown (Back): a link still being read no longer says which file to open.
     if (heard === "shown") this.asked = null;
     if (heard !== "read") return false;
+    if (same && place.path !== "" && this.row(place.path) !== undefined) {
+      this.pick(place.path);
+      return false;
+    }
     this.asked = place.path === "" ? null : place.path;
     return true;
   }
 
-  /** The person chose `path` (the tree, Previous, Next, the next not viewed): it wins over the file of a link still being read. */
+  // What the pane tells, and the keys --------------------------------------------------------
+
+  /** A pane of this review told its list, or its Refresh; a message about another review (another window's) is dropped. */
+  heard(told: Shared): void {
+    if (!sameReview(told.review, this.target())) return;
+    if (told.kind === "list") {
+      const before = this.order().join("\n");
+      this.list.heard(told.filter, told.options);
+      if (this.active && this.order().join("\n") !== before) this.column.paintChrome();
+    } else if (told.kind === "reload" && this.active) {
+      this.host.reload();
+    }
+  }
+
+  /** The backend kept a mark (this screen's, or the pane's): the row and the counts follow; all viewed, the end screen. */
+  marked(m: MarkedFile): void {
+    const state = this.ok();
+    if (state === null || state.key !== m.key) return;
+    this.apply(state, m.path, m.review);
+  }
+
+  /** A key of the review (the manifest's commands): only while the tab shows it. */
+  key(action: ReviewKey): void {
+    if (!this.active || this.ok() === null) return;
+    if (action === "viewed") this.viewedNext();
+    else if (action === "skip") this.goTo(this.nextUnviewed(this.current));
+    else if (action === "next" || action === "previous") this.goTo(neighbour(this.order(), this.current, action === "next" ? 1 : -1));
+  }
+
+  /** Asks the pane of this review for its list (reviewPaneList.ts): at a new review, and on a move while a filter is on. */
+  private askPane(always = false): void {
+    const target = this.target();
+    if (target !== null) this.list.ask(() => share({ kind: "ask", review: tagOf(target) }), always);
+  }
+
+  // Moving -------------------------------------------------------------------------------------
+
+  /** The person chose `path` (the pane's list, ‹ ›, a key, Skip): it wins over the file of a link still being read. */
   private pick(path: string): void {
     this.asked = null;
     void this.show(path);
-  }
-
-  /** A file opened in the tree (a click, Enter): shown, and, one at a time, in the list's place. */
-  private openFromList(path: string): void {
-    const moved = this.frame.opened();
-    this.pick(path);
-    if (moved) this.host.redraw();
-  }
-
-  /** Reads the file shown; true when the answer changed the file's row (its id or review state). */
-  private async readFile(seq: number): Promise<boolean> {
-    const target = this.target();
-    const path = this.current;
-    const row = this.files().find((f) => f.path === path);
-    if (target === null || path === null || row === undefined || this.foldedOf(path) !== undefined) return false;
-    const loads = this.loads;
-    const from = row.from;
-    const read = await this.host.backend().reviewFile(target.source, target.folder, path, from, this.diff.whitespace);
-    if (seq !== this.reads || loads !== this.loads) return false;
-    this.file = read;
-    const w = this.host.words();
-    const why = failureOf(w, read);
-    if (why !== null) tell(w, "git-review-file", w.t("fileFailed", { path, reason: why }), () => void this.show(path));
-    return reconcileRow(this.ok(), path, read);
-  }
-
-  /** Why `path` is shown folded (its diff not read yet), undefined when its diff is to be read. */
-  private foldedOf(path: string): ReviewFolded | undefined {
-    return this.loaded === path ? undefined : this.files().find((f) => f.path === path)?.folded;
-  }
-
-  /** Shows `path` (null: none): the tree's selection and the file's pane change, nothing else is drawn. */
-  private async show(path: string | null): Promise<void> {
-    const seq = ++this.reads;
-    if (path !== this.current) this.loaded = null;
-    this.current = path;
-    this.follow();
-    this.file = null;
-    this.reveal(path);
-    this.frame.paintFile();
-    const changed = await this.readFile(seq);
-    if (seq !== this.reads) return;
-    if (changed) {
-      this.frame.paintSummary();
-      this.list.redraw();
-    }
-    this.frame.paintFile();
-  }
-
-  /** Draws the list again; the file's header steps (Previous, Next) follow its order, so they are drawn again when they moved. */
-  private redrawList(change: () => void): void {
-    const before = this.steps();
-    change();
-    this.list.redraw();
-    if (this.steps() !== before) this.frame.paintFile();
-  }
-
-  private steps(): string {
-    const order = this.order();
-    const at = this.current;
-    return at === null ? "" : `${neighbour(order, at, -1)}|${neighbour(order, at, 1)}|${order.includes(at)}`;
-  }
-
-  /** Opens the folders above `path`, so that its row shows, and selects it. */
-  private reveal(path: string | null): void {
-    const opened = path !== null && foldersAbove(path, this.options.compact, this.files()).filter((k) => this.collapsed.delete(k)).length > 0;
-    if (opened) this.list.redraw();
-    else this.list.select(path);
-  }
-
-  // Options ------------------------------------------------------------------------------------
-
-  private async restoreOptions(): Promise<void> {
-    if (this.optionsRead) return;
-    this.optionsRead = true;
-    try {
-      this.options = readOptions(await viewState.get(OPTIONS_KEY));
-    } catch (e) {
-      // Without a store (no workspace) the choices live as long as the view.
-      console.warn("git: review options not read", e);
-    }
-    this.diff.setLayout(this.layout());
-    this.applyWhitespace();
-  }
-
-  /** Hide whitespace is the whitespace option the diff reads; off, the setting applies until the person first chooses (kept in `whitespaceChosen`). */
-  private applyWhitespace(): void {
-    this.diff.whitespace = this.options.hideWhitespace ? "ignore-all" : this.options.whitespaceChosen ? "all" : null;
-  }
-
-  /** The person's choice of Hide whitespace (the switch, or Show all on a file with no change under it): kept, shown on the switch, and the file read again. */
-  private hideWhitespace(hide: boolean): void {
-    this.options = { ...this.options, hideWhitespace: hide, whitespaceChosen: true };
-    this.applyWhitespace();
-    this.keep();
-    this.frame.paintSummary();
-    void this.show(this.current);
-  }
-
-  private keep(): void {
-    viewState.set(OPTIONS_KEY, this.options).catch((e: unknown) => { console.warn("git: review options not kept", e); });
-  }
-
-  private setOptions(patch: Partial<ReviewOptions>): void {
-    this.redrawList(() => { this.options = { ...this.options, ...patch }; });
-    this.keep();
-  }
-
-  private foldAll(open: boolean): void {
-    this.collapsed.clear();
-    if (!open) for (const key of allFolders(this.files(), this.options.compact)) this.collapsed.add(key);
-    this.list.redraw();
-  }
-
-  // Marks and steps ----------------------------------------------------------------------------
-
-  private order(): string[] {
-    return fileOrder(filterFiles(this.files(), this.filter, this.options), this.options, this.host.words().locale);
-  }
-
-  private act(action: "toggle" | "next"): void {
-    const current = this.current;
-    const row = this.files().find((f) => f.path === current);
-    if (action === "toggle" && row !== undefined) this.toggle(row);
-    if (action === "next") this.goTo(nextUnviewed(this.order(), new Map(this.files().map((f) => [f.path, f])), current));
-  }
-
-  /**
-   * The key's mark: unviewing waits for the backend; viewing moves on to the next file at once,
-   * counting the marks still on their way as viewed, so a quick second press marks the next file
-   * rather than the same one again. A press on a file whose mark is on its way does nothing.
-   */
-  private toggle(row: ReviewRow): void {
-    if (this.marking.has(row.path)) return;
-    if (isViewed(row)) {
-      void this.mark(row.path, false);
-      return;
-    }
-    this.marking.add(row.path);
-    const pending = new Map(this.files().map((f) => [f.path, this.marking.has(f.path) ? { ...f, review: "reviewed" as const } : f]));
-    const next = nextUnviewed(this.order(), pending, row.path);
-    if (next !== null) this.pick(next);
-    void this.mark(row.path, true).finally(() => this.marking.delete(row.path));
   }
 
   private goTo(path: string | null): void {
     if (path !== null) this.pick(path);
   }
 
+  /** Reads the file shown; true when the answer changed the file's row (its id or review state). */
+  private async readFile(seq: number): Promise<boolean> {
+    const target = this.target();
+    const path = this.current;
+    const row = this.row(path);
+    if (target === null || path === null || row === undefined || this.foldedOf(path) !== undefined) return false;
+    const loads = this.loads;
+    const read = await this.host.backend().reviewFile(target.source, target.folder, path, row.from, this.diff.whitespace);
+    if (seq !== this.reads || loads !== this.loads) return false;
+    this.file = read;
+    const w = this.host.words();
+    const why = failureOf(w, read);
+    if (why !== null) tell(w, "git-review-file", w.t("fileFailed", { path, reason: why }), () => { if (this.active && sameTarget(target, this.target()) && this.files().some((f) => f.path === path)) void this.show(path); });
+    return reconcileRow(this.ok(), path, read);
+  }
+
+  /** Why `path` is shown folded (its diff not read yet), undefined when its diff is to be read. */
+  private foldedOf(path: string): ReviewFolded | undefined {
+    return this.loaded === path ? undefined : this.row(path)?.folded;
+  }
+
+  /** Shows `path` (null: none): another file draws the page again (its header is another), the same one only its diff. */
+  private async show(path: string | null): Promise<void> {
+    const seq = ++this.reads;
+    const moved = path !== this.current;
+    if (moved) this.loaded = null;
+    this.current = path;
+    this.follow();
+    this.file = null;
+    if (moved && path !== null) this.askPane();
+    if (moved) this.host.redraw();
+    else this.paintFile();
+    await this.readFile(seq);
+    if (seq !== this.reads) return;
+    this.paintFile();
+    this.column.paintChrome();
+  }
+
+  private order(): string[] {
+    return this.list.order(this.files(), this.host.words().locale);
+  }
+
+  /** The next file not viewed after `from` in the list's order, the marks on their way counted as kept. */
+  private nextUnviewed(from: string | null): string | null {
+    const pending = new Map(this.files().map((f) => [f.path, this.marking.has(f.path) ? { ...f, review: "reviewed" as const } : f]));
+    return nextUnviewed(this.order(), pending, from);
+  }
+
+  // Marks --------------------------------------------------------------------------------------
+
   /**
-   * Marks or unmarks a file: the backend keeps the mark, then the counts and the rows follow its
-   * answer. All viewed: the end message.
+   * Whether the file shown may be marked: what the screen shows of it is on screen, its diff or what
+   * stands in its place (a binary file, a submodule, a diff too large, a folded file's note), the
+   * row's id then being the one of what was shown. Not while it is read, nor when it could not be.
+   */
+  private markable(): boolean {
+    const path = this.current;
+    if (path === null || this.row(path) === undefined) return false;
+    if (this.foldedOf(path) !== undefined) return true;
+    return this.file !== null && this.file.ok && "a" in this.file.value;
+  }
+
+  /**
+   * `v` and the main button: the file is marked and the screen moves on to the next not viewed at
+   * once, counting the marks still on their way as viewed, so a quick second press marks the next
+   * file rather than the same one again. A file viewed already: only the move. A press on a file
+   * whose mark is on its way, or whose diff is still being read, does nothing.
+   */
+  private viewedNext(): void {
+    const row = this.row(this.current);
+    if (row === undefined || this.marking.has(row.path)) return;
+    if (isViewed(row)) {
+      this.goTo(this.nextUnviewed(row.path));
+      return;
+    }
+    if (!this.markable()) return;
+    this.marking.add(row.path);
+    const next = this.nextUnviewed(row.path);
+    if (next !== null) this.pick(next);
+    void this.mark(row.path, true).finally(() => this.marking.delete(row.path));
+  }
+
+  /**
+   * Marks or unmarks a file: the backend keeps the mark and tells the views, this one too; a mark not
+   * kept is told in a toast, and one refused because the file changed since it was shown reads the
+   * review again (reviewMarking.ts), the file staying not viewed.
    */
   private async mark(path: string, viewed: boolean): Promise<void> {
     const target = this.target();
-    const review = this.review;
     const state = this.ok();
-    const row = state?.files.find((f) => f.path === path);
+    const row = this.row(path);
     if (target === null || state === null || row === undefined) return;
     const done = await this.host.backend().reviewMark(target.source, target.folder, path, viewed, row.id);
-    // Another source opened meanwhile: the answer is about the old one.
-    if (this.review !== review) return;
-    const w = this.host.words();
-    // The mark not kept is told in a toast; the row stays as the backend last said it.
-    if (!done.ok) tell(w, "git-review-mark", w.t("rv.markFailed", { path, reason: done.reason }));
-    else if (done.value.state !== "ok") tell(w, "git-review-mark", w.t("rv.markFailed", { path, reason: done.value.message }));
-    else {
-      state.counts = recount(state.counts, row.review, done.value.review);
-      row.review = done.value.review;
-      if (viewed && allViewed(state.files)) {
-        this.reads += 1;
-        this.current = null;
-        this.follow();
-        this.file = null;
-      }
+    markAnswered(this.host.words(), path, done, {
+      // The answer is about the review it was asked of: another one opened meanwhile ignores it.
+      kept: (review) => { if (this.ok() === state) this.apply(state, path, review); },
+      changed: () => {
+        this.syncSwitch();
+        if (this.active && this.ok() === state) this.host.reload();
+      },
+    });
+  }
+
+  /** The row of `path` is in `review` now (said twice, by the answer and by the notice: the second changes nothing). */
+  private apply(state: ReviewOk, path: string, review: ReviewMark): void {
+    const row = state.files.find((f) => f.path === path);
+    if (row === undefined || row.review === review) return;
+    state.counts = recount(state.counts, row.review, review);
+    row.review = review;
+    // The tab shows another page: the row is kept for the return, nothing is drawn.
+    if (!this.active) return;
+    if (review === "reviewed" && allViewed(state.files) && this.current !== null) {
+      void this.show(null);
+      return;
     }
-    this.frame.paintSummary();
-    this.reveal(this.current);
-    this.list.redraw();
-    this.frame.paintFile();
+    if (path === this.current) this.syncSwitch();
+    this.column.paintChrome();
+  }
+
+  /** The Viewed switch says the file shown's state, and is on while it may be marked or unmarked. */
+  private syncSwitch(): void {
+    const row = this.row(this.current);
+    if (this.viewedSwitch === null || row === undefined) return;
+    send(setProp(this.viewedSwitch, "checked", isViewed(row)), setProp(this.viewedSwitch, "disabled", !isViewed(row) && !this.markable()));
+  }
+
+  // Options ------------------------------------------------------------------------------------
+
+  /** The diff's choices, and the list's options until the pane tells its own. */
+  private async restoreOptions(): Promise<void> {
+    const kept = await this.choices.restore();
+    if (kept?.list) this.list.kept(kept.list);
+  }
+
+  /** The person's choice of Hide whitespace (the ⋯ menu, or Show all on a file with no change under it): kept, and the page drawn again. */
+  private hideWhitespace(hide: boolean): void {
+    this.choices.setHideWhitespace(hide);
+    this.host.redraw();
+    void this.show(this.current);
   }
 
   // Drawing ------------------------------------------------------------------------------------
@@ -398,18 +393,8 @@ export class ReviewSection {
   /** The page is being redrawn: the nodes drawn before are gone from the tree, so they are no longer written to. */
   forget(): void {
     this.diff.forget();
-    this.list.forget();
-    this.frame.forget();
-  }
-
-  /** The layout of the diff: the remembered choice, Unified until one is made; the width never decides. */
-  private layout(): DiffLayout {
-    return this.options.layout ?? "inline";
-  }
-
-  /** The view's width changed: the diff keeps its layout, but the list and the file sit side by side or come one at a time by the width. */
-  resized(): void {
-    this.frame.resized();
+    this.column.forget();
+    this.viewedSwitch = null;
   }
 
   draw(): Page {
@@ -417,67 +402,55 @@ export class ReviewSection {
     this.forget();
     const target = this.target();
     if (target === null) return { head: pageHead({ title: w.t("rv.diff.title") }), body: [el("ui-text", {}, [w.t("rv.diff.needSource")])] };
-    const head = reviewHead(w, target, this.ok(), { current: this.current, fromHistory: this.place.fromHistory, reload: () => this.host.reload() });
-    return { head, body: [...commitBody(w, shownCommit(this.ok(), target), this.message), ...this.screen(w)] };
-  }
-
-  private screen(w: Words): ElementNode[] {
-    const state = this.ok();
-    if (state === null || state.files.length === 0) return noFiles(w, this.review, () => this.host.reload());
-    return [...listNotes(w, state), ...this.frame.draw()];
-  }
-
-  private summaryNode(): ElementNode {
-    const state = this.ok();
-    if (state === null) return el("ui-stack", { gap: 0 }, []);
-    return summaryBar(this.host.words(), summarize(state.files), {
-      layout: this.layout(),
-      hideWhitespace: this.options.hideWhitespace,
-      setLayout: (layout) => {
-        this.options = { ...this.options, layout };
-        this.diff.setLayout(layout);
-        this.keep();
+    const commit = shownCommit(this.review, target);
+    const row = this.row(this.current) ?? null;
+    const { head, viewed } = fileHead(w, {
+      row,
+      title: commit === null ? w.t("rv.diff.title") : w.t("rv.commit.title", { short: commit.short }),
+      meta: commit?.subject ?? null,
+      viewed: row !== null && isViewed(row),
+      markable: this.markable(),
+      layout: this.choices.layout(),
+      hideWhitespace: this.choices.hideWhitespace,
+      history: this.place.fromHistory === true || commit !== null,
+    }, {
+      setViewed: (on) => {
+        // Only what is on screen is marked: the switch is off while the diff is read.
+        if (row === null || (on && !this.markable())) this.syncSwitch();
+        else void this.mark(row.path, on);
       },
-      setHideWhitespace: (hide) => this.hideWhitespace(hide),
+      setLayout: (layout) => this.choices.setLayout(layout),
+      press: (key) => this.pressed(key, target),
     });
-  }
-
-  /** The right side: the file's header and its diff, or the end message once every file is viewed. */
-  private rightNode(): ElementNode {
-    const w = this.host.words();
+    this.viewedSwitch = viewed;
     const state = this.ok();
-    if (state === null) return el("ui-stack", { gap: 2 }, []);
-    const row = this.current === null ? undefined : state.files.find((f) => f.path === this.current);
-    if (row === undefined) return noFile(w, state, this.current, this.target()?.source);
-    const order = this.order();
-    const at = order.indexOf(row.path);
-    const head = fileHeader(w, row, {
-      viewed: isViewed(row),
-      hasPrevious: at > 0,
-      hasNext: at >= 0 && at < order.length - 1,
-      deleted: row.letter.startsWith("D"),
-      setViewed: (on) => void this.mark(row.path, on),
-      openEditor: () => navigate({ route: editorHref(row.path) }),
-      previous: () => this.goTo(neighbour(order, row.path, -1)),
-      next: () => this.goTo(neighbour(order, row.path, 1)),
-    });
-    return el("ui-stack", { gap: 2 }, [head, ...this.body(w, row.path)]);
+    const padded = (nodes: ElementNode[]): Page => ({ head, body: [el("ui-stack", { gap: 3, pad: 3 }, nodes)], flush: true });
+    if (state === null || state.files.length === 0) return padded(noFiles(w, this.review, () => this.host.reload()));
+    if (row === null) {
+      const first = this.nextUnviewed(null);
+      return padded([noFile(w, state, this.current, target.source, first === null ? null : () => this.pick(first))]);
+    }
+    // The line, the file and the bar are the body's three nodes: the page tells where it put them.
+    return { head, body: this.column.nodes(row), flush: true, placed: (parent, end) => this.column.placed(parent, end) };
   }
 
-  private body(w: Words, path: string): ElementNode[] {
-    const folded = this.foldedOf(path);
-    if (folded !== undefined) return foldedNote(w, folded, () => { this.loaded = path; void this.show(path); });
-    if (this.file === null) return [el("ui-spinner", { label: w.t("loading") })];
-    // The failure was told in a toast (readFile): here, what is missing.
-    if (!this.file.ok || failureOf(w, this.file) !== null) return [notLoaded(w, "missing.diff", () => void this.show(path))];
-    const f = this.file.value;
-    if (!("a" in f)) return [el("ui-text", { tone: "warning" }, [w.maybe(`rv.state.${f.state}`, f.message)]), el("ui-text", { size: "small" }, [f.message])];
-    const instead = this.diff.instead(w, path, f);
-    if (instead !== null) return instead;
+  private pressed(key: HeadAction, target: ReviewTarget): void {
+    if (key === "history") navigate(overviewHref());
+    else if (key === "files") navigate(reviewHref(target, this.current ?? "", this.place.fromHistory === true));
+    else if (key === "whitespace") this.hideWhitespace(!this.choices.hideWhitespace);
+    else if (key === "editor" && this.current !== null) navigate({ route: editorHref(this.current) });
+    else if (key === "refresh") this.host.reload();
+  }
+
+  /** The diff, or what stands in its place, again; the Viewed switch follows whether the file may now be marked. */
+  private paintFile(): void {
+    this.column.paintFile();
+    this.syncSwitch();
+  }
+
+  /** One commit, its left side is its parent, not a merge base. */
+  private isCommit(): boolean {
     const target = this.target();
-    // One commit, its left side is its parent, not a merge base.
-    const commit = target !== null && (this.place.fromHistory === true || shownCommit(this.ok(), target) !== null);
-    const { a, b } = reviewSides(w, f, target, commit);
-    return this.diff.draw(f, a, b);
+    return target !== null && (this.place.fromHistory === true || shownCommit(this.review, target) !== null);
   }
 }

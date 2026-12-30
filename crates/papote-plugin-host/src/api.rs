@@ -6,8 +6,7 @@
 use crate::assets::{agent_names, agent_texts, read as read_image};
 use crate::calls::ViewCall;
 use crate::catalog::Entry;
-use crate::compile::component_of;
-use crate::files::{read_text, sha256_file};
+use crate::files::read_text;
 use crate::host::{Host, lock};
 use crate::lifecycle::reset;
 use crate::sandbox::{locate, path_exts};
@@ -333,14 +332,20 @@ impl PluginHost for Host {
         crate::versions::version_outputs(programs, crate::versions::VERSION_TIMEOUT).await
     }
 
-    /// Reads the component off the async threads.
+    /// The digest of the backend files a grant pins (a wasm component, the files of the plugin
+    /// a native backend runs: [`crate::start_pin::backend_digest`]), read off the async threads.
     async fn component_digest(&self, plugin: &str) -> Option<String> {
         let (entry, m) = self.entry_of(plugin).ok()?;
-        let path = component_of(&entry.dir, &m)?;
-        tokio::task::spawn_blocking(move || sha256_file(&path).ok())
+        let dir = entry.dir.clone();
+        tokio::task::spawn_blocking(move || crate::start_pin::backend_digest(&dir, &m).ok())
             .await
             .ok()
             .flatten()
+            .flatten()
+    }
+
+    fn place_of(&self, plugin: &str) -> Option<papote_core::plugin::grant_place::GrantPlace> {
+        self.inner.place_of(plugin)
     }
 
     fn set_added(&self, ws: &WorkspaceSlug, added: Vec<PluginGrant>) {

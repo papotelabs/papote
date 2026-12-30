@@ -125,7 +125,7 @@ impl Custom {
             return Err(format!("args: at most {ARGS_MAX} arguments"));
         }
         if let Some(i) = self.args.iter().position(|a| a.len() > ARG_MAX_BYTES || a.contains('\0')) {
-            return Err(format!("args[{i}]: at most {} KiB and no NUL", ARG_MAX_BYTES / 1024));
+            return Err(format!("args[{i}]: at most {} KB and no NUL", ARG_MAX_BYTES / 1024));
         }
         if self.cwd.as_ref().is_some_and(|c| c.len() > PATH_MAX_BYTES || c.contains('\0')) {
             return Err(format!("cwd: at most {PATH_MAX_BYTES} bytes and no NUL"));
@@ -194,7 +194,7 @@ fn check_env(name: &str, value: &str) -> Result<(), String> {
         return Err(format!("env: {name:?}: names starting with PAPOTE_ are Papote's"));
     }
     if value.len() > ENV_VALUE_MAX_BYTES || value.contains('\0') {
-        return Err(format!("env.{name}: at most {} KiB and no NUL", ENV_VALUE_MAX_BYTES / 1024));
+        return Err(format!("env.{name}: at most {} KB and no NUL", ENV_VALUE_MAX_BYTES / 1024));
     }
     Ok(())
 }

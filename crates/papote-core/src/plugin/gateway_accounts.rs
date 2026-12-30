@@ -4,7 +4,6 @@
 //! workspace (Settings' **Used by**), as the [`AccountGrants`] port of
 //! [`crate::accounts::AccountService`]; and the hook told of every account grant change.
 
-use super::grant::grant_in;
 use super::hold::Hold;
 use super::{GatewayError, PluginGateway};
 use crate::accounts::{AccountError, AccountGrants, AccountKey, GrantsReservation, ProviderId};
@@ -40,7 +39,7 @@ impl PluginGateway {
         self.check(workspace).await?;
         let _hold = self.hold(workspace)?;
         let mut added = self.store.added_plugins(workspace).await?;
-        let grant = grant_in(&mut added, workspace, plugin)?;
+        let grant = self.grant_to_widen(&mut added, workspace, plugin)?;
         let changed = grant
             .grant_account(item.clone(), scopes.to_vec(), origin)
             .map_err(PluginError::Invalid)?;
@@ -58,7 +57,10 @@ impl PluginGateway {
 
     /// The workspace's plugins held for one change, waiting (up to [`HOLD_WAIT_MS`]) while
     /// another change of them is under way: a sign-out must not fail half done for it.
-    async fn hold_waiting(&self, workspace: &WorkspaceSlug) -> Result<Hold, GatewayError> {
+    pub(super) async fn hold_waiting(
+        &self,
+        workspace: &WorkspaceSlug,
+    ) -> Result<Hold, GatewayError> {
         let held = self.hold_when_free(workspace);
         let Some(timer) = &self.timer else {
             return Ok(held.await);

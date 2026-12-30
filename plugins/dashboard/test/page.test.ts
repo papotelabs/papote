@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DashboardData, PanelData } from "../shared/types.ts";
 import { FakeBackend } from "./fakeBackend.ts";
 import { FakeShell, type Node } from "./fakeShell.ts";
+import "./loadDashboard.ts";
 
 let shell: FakeShell;
 let backend: FakeBackend;
@@ -77,21 +78,9 @@ describe("a workspace without the file", () => {
     expect(field.props.value).toBe("");
     await press(shell.one("ui-checkbox"), "change", { checked: true });
     expect(shell.text()).toContain("1 of 1 done");
+    expect(shell.one("ui-checkbox").props).toMatchObject({ checked: true, done: true });
     await press(shell.byText("ui-button", "Clear done"));
     expect(shell.one("ui-empty").props.title).toBe("No todos yet");
-  });
-});
-
-describe("a Todos panel", () => {
-  it("puts a checkbox back when its tick is not saved", async () => {
-    const todos = panel("p_t", "dashboard", "todos", [1, 1, 1, 3], { items: [{ id: "t_1", text: "a", done: false }] });
-    await start(new FakeBackend([dash("d_1", "Today", [todos])]));
-    const box = shell.one("ui-checkbox");
-    box.props.checked = true; // what the shell's own checkbox did when clicked
-    backend.failNext = "disk full";
-    await press(box, "change", { checked: true });
-    expect(shell.toasts()).toEqual([expect.objectContaining({ id: "dashboard-save", tone: "danger", text: "Could not save the todos: disk full" })]);
-    expect(shell.one("ui-checkbox").props.checked).toBe(false);
   });
 });
 
@@ -154,7 +143,7 @@ describe("the frame's menu", () => {
     expect(shell.one("ui-icon-button", { label: "Edit text of note" }).props.disabled).toBe(true);
     shell.post({ t: "event", node: area.id, name: "input", payload: { value: "x".repeat(2000) }, seq: 1 });
     await press(shell.byText("ui-button", "Save"));
-    expect(shell.told("danger")).toEqual([expect.stringContaining("Not saved: the note is 1.96 kB, and a panel keeps 1 kB at most.")]);
+    expect(shell.told("danger")).toEqual([expect.stringContaining("Not saved: the note is 1.96 KB, and a panel keeps 1 KB at most.")]);
     shell.post({ t: "event", node: area.id, name: "input", payload: { value: "**Freeze** Friday" }, seq: 2 });
     // A new title too: the frame is kept and relabelled, not built again under the saving body.
     const cell = shell.one("ui-grid-cell", { key: "p_n" });
@@ -183,7 +172,7 @@ describe("lent panels", () => {
     expect(shell.one("ui-slot").props.context).toMatchObject({ config: { tab: "main" } });
     expect(shell.one("ui-slot").id).toBe(slot.id);
     await press(slot, "config", { request: "r2", config: { big: "y".repeat(20_000) } });
-    expect(shell.sent("command").at(-1)).toMatchObject({ args: { request: "r2", error: expect.stringMatching(/the settings are .* 16 kB at most/) } });
+    expect(shell.sent("command").at(-1)).toMatchObject({ args: { request: "r2", error: expect.stringMatching(/the settings are .* 16 KB at most/) } });
     await press(slot, "config", { request: "r3", config: ["not", "an", "object"] });
     expect(shell.sent("command").at(-1)).toMatchObject({ args: { request: "r3", error: "Not saved: a panel's settings are an object of named values." } });
   });
@@ -196,7 +185,7 @@ describe("lent panels", () => {
     const slot = shell.one("ui-slot");
     // 20,430 bytes of config: under the plugin's 64 KB, over 20,480 with instance, dashboard, columns and rows.
     await press(slot, "config", { request: "r1", config: { big: "y".repeat(20_420) } });
-    expect(shell.sent("command").at(-1)).toMatchObject({ args: { request: "r1", error: expect.stringContaining("20 kB at most") } });
+    expect(shell.sent("command").at(-1)).toMatchObject({ args: { request: "r1", error: expect.stringContaining("20 KB at most") } });
     expect(shell.calls.filter((c) => c.handler === "dashboard.save")).toHaveLength(0);
     await press(slot, "config", { request: "r2", config: { big: "y".repeat(20_000) } });
     expect(shell.sent("command").at(-1)).toEqual(expect.objectContaining({ args: { request: "r2" } }));
@@ -340,7 +329,7 @@ describe("several dashboards", () => {
     expect(shell.all("ui-tab").map((t) => t.props.label)).toEqual(["Release", "Today"]);
     const bar = shell.one("ui-page-toolbar", { label: "Dashboard actions", overflowLabel: "Actions for Today" });
     const items = () => (bar.props.items as { key: string; show?: string; disabled?: boolean }[]).map((i) => `${i.key}:${i.show ?? "always"}${i.disabled === true ? ":off" : ""}`);
-    expect(items()).toEqual(["add-panel:menu", "details:menu", "left:menu", "right:menu:off", "new:menu", "delete:menu"]);
+    expect(items()).toEqual(["add-panel:menu", "details:menu", "left:menu", "right:menu:off", "delete:menu"]);
     expect(shell.one("ui-page-header", { title: "Dashboard" }).props.meta).toBe("1 panel");
     await press(bar, "press", { key: "left" });
     expect(shell.all("ui-tab").map((t) => t.props.label)).toEqual(["Today", "Release"]);

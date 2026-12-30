@@ -79,13 +79,24 @@ async fn powershell(script: &str) -> Vec<String> {
 /// The browser's process tree on Windows, and every TCP socket listening in it, as
 /// `address:port pid`; with the count of listening sockets on the whole machine, so an empty
 /// answer is known to come from a query that works.
+///
+/// A process names its parent by id only, and ids are reused: a system process whose parent
+/// ended at boot (`wininit`'s) names an id a browser helper may hold now. A child is never older
+/// than its parent, so a process older than the tree member its parent id names is left out;
+/// without that the walk took in the machine's services and their sockets.
 async fn tree_and_listeners(pid: u32) -> (Vec<u32>, Vec<String>, usize) {
     let script = format!(
-        "$all = Get-CimInstance Win32_Process | Select-Object ProcessId, ParentProcessId; \
-         $tree = @({pid}); \
-         do {{ $more = @($all | Where-Object {{ $tree -contains $_.ParentProcessId -and \
-         $tree -notcontains $_.ProcessId }} | ForEach-Object {{ $_.ProcessId }}); \
-         $tree += $more }} while ($more.Count -gt 0); \
+        "$all = Get-CimInstance Win32_Process | \
+         Select-Object ProcessId, ParentProcessId, CreationDate; \
+         $born = @{{}}; \
+         $all | Where-Object {{ $_.ProcessId -eq {pid} }} | \
+         ForEach-Object {{ $born[$_.ProcessId] = $_.CreationDate }}; \
+         do {{ $more = @($all | Where-Object {{ $born.ContainsKey($_.ParentProcessId) -and \
+         -not $born.ContainsKey($_.ProcessId) -and \
+         $_.CreationDate -ge $born[$_.ParentProcessId] }}); \
+         $more | ForEach-Object {{ $born[$_.ProcessId] = $_.CreationDate }} \
+         }} while ($more.Count -gt 0); \
+         $tree = @({pid}) + @($born.Keys | Where-Object {{ $_ -ne {pid} }}); \
          'tree ' + ($tree -join ','); \
          $listening = @(Get-NetTCPConnection -State Listen); \
          'all ' + $listening.Count; \

@@ -10,6 +10,7 @@ All notable changes to the QA plugin are listed here. The format follows [Keep a
 - Scenarios in folders (backend): a scenario file may sit in sub-folders of `.papote/qa/scenarios/` (`auth/login/sign-in.md`), and its id is then its path without `.md` (`auth/login/sign-in`; each part lower case letters, digits and `-`, at most 8 parts). Top-level ids are unchanged. The list answer gains `dirs` (every folder, empty ones too) and each scenario a `dir`. `saveScenario` and `save_scenario` take an optional `dir`; new `moveScenario` / tool `move_scenario` (move and/or rename, the runs follow the new id), `createScenarioDir`, `renameScenarioDir` and `deleteScenarioDir` (empty folders only).
 - Batch run: the backend's `createBatch` makes one pending run per scenario (2 or more, all with the same `batch` id) and one task for a single `qa.tester` conversation that sets up one environment (one worktree, one app start, one browser) for all of them.
 - The scenario list takes several selected scenarios (Ctrl/Cmd+click, Shift+click, Ctrl/Cmd+A) and a right-click menu (Run, Edit, Delete) that acts on the selection; two or more scenarios, and Run all, run in ONE conversation with one environment through `createBatch`, one scenario keeps its own conversation.
+- The form's **Runner script** field offers the workspace's Runner scripts as you type, read again each time the form opens, and still takes a name typed in full (the Runner not added, or a script not written yet). QA offers a slot, `qa.scripts` (`many`, data), which the Runner fills with its scripts' names; the backend's new handler `runnerScripts` asks it through the core's `slot.call`. No new permission: QA still never reads `.papote/runner`. Without the Runner, or when the call fails, the field offers nothing and nothing is said.
 - Batch task: each scenario is given by its run id, scenario id, Runner script, tags and file path instead of its whole text; the tester reads its goal, steps and expected with `qa.read_scenario` when it plays it, which keeps the agent's context small. Children of a split batch get ids too.
 
 ### Changed
@@ -29,6 +30,15 @@ All notable changes to the QA plugin are listed here. The format follows [Keep a
 - **Name** and **Runner script** say they are required and take at most 120 and 60 characters, as the backend does. Save with one of them empty sends nothing and says what to enter under that field, until it is typed in, instead of "script must be 1 to 60 characters".
 
 - A run no longer shows **Running** for ever when its agent's turn ended without `end_run` (a crash, a stop, a closed or deleted conversation, a batch that skipped some of its runs): it is shown stopped, with a note, once its conversation (the one that called `begin_run`, else the one attached) is listed with no turn in progress, or with a turn started after its agent last acted on the run. When that cannot be checked (no grant, a deleted conversation, an automation's hidden one), after 24 hours with no act of its agent. The tab reads again on `conversations.changed` while a run goes on. An agent that comes back to such a run (`add_finding`, `mark_fixed`, `end_run`) finds it running again, and pruning keeps it a week for that.
+
+- **Run** and **Run all** no longer delete old runs before you say yes: a cancelled start deletes nothing, and older runs go only as the new ones really begin.
+- A scenario that still fails on a problem already in the list shows **Failed**, not **Passed**; its results list that problem as **Already known**. The older run that first found it is kept as long as a newer one refers to it.
+- When a batch is shared out, a test that waits for your answer is no longer ended as failed, and the app it uses is not stopped under it.
+- Shift and click over a long list selects every scenario in between, also those off screen.
+- With several scenarios selected, **Run** and **Delete** always act on the ones selected now, also when two have the same name.
+- A **Run all** of any size, and a scenario of any length, reach the agent whole: a large batch is read page by page with the new tool `read_batch { batch, from? }`, and `read_scenario` gives a long scenario in parts (`from`).
+
+- A scenario with no goal, steps or expected result no longer draws an empty panel above Results.
 
 - The scenario list is a `ui-tree`, not a `ui-list`: only a tree draws a folder's open/close arrow and opens and closes it with Right and Left, so folders can now be collapsed.
 

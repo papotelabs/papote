@@ -10,7 +10,7 @@ use papote_core::plugin::install::InstallOrigin;
 use papote_core::plugin::install_package::InstallFromMode;
 use papote_core::plugin::install_plan::{InstallKind, InstallPlan};
 use papote_core::plugin::names::PluginId;
-use papote_core::plugin::reload::UngrantedPermissions;
+use papote_core::plugin::reload::{HeldBackIn, UngrantedPermissions};
 use papote_core::time::Timestamp;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -48,7 +48,9 @@ pub struct PluginInstallPlanResult {
     pub plan: InstallPlan,
     /// The package's store page, as `plugin.details` gives one for a plugin found: name,
     /// version, publisher, description, permissions, requires (each with whether it is met).
-    /// Its images other than the logo cannot be fetched: the plugin is not found yet.
+    /// Its images other than the logo cannot be fetched: the plugin is not found yet. Read from
+    /// the package itself: its `publisher` is the package's own word, unverified (a plan from a
+    /// source names the signed one in `source.publisher`).
     pub details: PluginDetails,
     /// The logo `details.logo` names, read now; `null` when there is none or it is unusable.
     pub logo: Option<PluginAssetResult>,
@@ -80,6 +82,13 @@ pub struct PluginInstallResult {
     /// there: confirm each with `plugin.grantNew`, as after a Reload. Empty when a local
     /// plugin of its id shadows it (nothing it runs changed).
     pub ungranted: Vec<UngrantedPermissions>,
+    /// The workspaces where the version active now does not run under the grant there, each
+    /// with why and what to do: the grant was given to the copy installed from another place
+    /// ([`PluginReload::held_back`](papote_core::plugin::reload::PluginReload::held_back)).
+    /// Always sent; optional in TypeScript only so older callers type.
+    #[serde(default)]
+    #[ts(as = "Option<Vec<HeldBackIn>>", optional)]
+    pub held_back: Vec<HeldBackIn>,
     /// What could not be cleaned up (removed at the next start).
     pub warnings: Vec<String>,
 }

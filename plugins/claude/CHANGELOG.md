@@ -6,12 +6,26 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Fixed
+
+- The plan quota no longer reads "not loaded" when Claude Code is slow to report it. While Papote is still reading it (`claude -p /usage`), the tab and the Dashboard panel show the last quota known with a quiet "Being updated" line, or, with none yet, say that Claude Code is slow to answer and the quota is still being read; they ask again by themselves every few seconds while shown, one ask at a time, for about a minute. Then, or when the reading ends with no quota, the quota is not loaded, with **Retry**, as before. `quota.read` and `cli.inspect` pass on the core's `planPending: true` (left out otherwise); a Papote that does not send it changes nothing. No new permission.
+
+## [0.1.21] - 2026-12-30
+
 ### Changed
 
+- Rebuilt for Papote 0.2.1.
+
+## [0.1.20] - 2026-12-29
+
+### Changed
+
+- The Dashboard panel's **Services** block (its heading, its pill and its link to status.claude.com) is the one of the Codex and Gemini panels, with the plan quota beside or under it; the tab's overall state is the same pill. A read that failed (Claude Code, the plan quota, the services) shows a quiet line with **Retry** in its place instead of a red block, and a refusal of Papote's sandbox explains itself with no notification.
 - The Dashboard panel is titled **Claude** instead of **Status**, as the other provider plugins' panels carry their provider's name: in the Dashboard's chooser and on a panel added from now on. A panel already placed keeps the title saved with it.
 - The Claude tab is hidden until **Show the tab** is on in the plugin's settings (off by default: the Dashboard panel shows the essentials). The panel no longer links to the tab.
 - The tab is laid out as the Codex and Gemini tabs are: **Claude Code**, **Sign-in** (a card of its own), **Plan quota**, **Service status**. One **Refresh** in the header detects Claude Code again and reads everything again (**Look again** is gone), with one "Updated" time beside it instead of "Status read at", "Detected" and "asked every … minutes". Links and words name **Settings › Agents & models › Providers**.
 - Claude Code not found is drawn as not set up, with the one thing to do, instead of a red "Not found" (on the panel too); the sign-in then waits for Claude Code instead of showing as not signed in. Each loading state names what is read.
+- Rebuilt for Papote 0.2.0.
 
 ### Fixed
 

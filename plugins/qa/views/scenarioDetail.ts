@@ -19,15 +19,16 @@ export interface ScenarioActions {
 
 const heading = (text: string): WireElement => el("ui-text", { emphasis: "high", size: "small" }, [text]);
 
-/** The goal, the numbered steps and the expected result; a part the file leaves empty is left out. */
-function spec(s: Strings, scenario: ScenarioRow): WireElement {
+/** The goal, the numbered steps and the expected result in a panel; a part the file leaves empty is left out, and with all three empty there is no panel. */
+function spec(s: Strings, scenario: ScenarioRow): WireElement[] {
   const parts: WireElement[] = [];
   if (scenario.goal.trim() !== "") parts.push(heading(s.t("goal")), el("ui-text", {}, [scenario.goal]));
   if (scenario.steps.length > 0) {
     parts.push(heading(s.t("steps")), ...scenario.steps.map((step, i) => el("ui-text", {}, [`${i + 1}. ${step}`])));
   }
   if (scenario.expected.trim() !== "") parts.push(heading(s.t("expectedResult")), el("ui-text", {}, [scenario.expected]));
-  return el("ui-panel", { label: s.t("specTitle") }, [el("ui-stack", { gap: 2, pad: 3 }, parts)]);
+  if (parts.length === 0) return [];
+  return [el("ui-panel", { label: s.t("specTitle") }, [el("ui-stack", { gap: 2, pad: 3 }, parts)])];
 }
 
 /** The head: the name, with the script and the tags as facts, and the actions. */
@@ -59,7 +60,7 @@ export function scenarioDetail(
     head(s, scenario, a),
     el("ui-stack", { gap: 3, pad: 4 }, [
       ...(scenario.proposed ? [el("ui-text", { size: "small", emphasis: "low" }, [s.t("proposedNote")])] : []),
-      spec(s, scenario),
+      ...spec(s, scenario),
       ...resultsView(s, runs, findings, a),
     ]),
   ]);

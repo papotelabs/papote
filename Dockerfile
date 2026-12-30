@@ -60,6 +60,9 @@ ENV CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=x86_64-linux-gnu-gcc \
 # the build goes on and the Marketplace says "not configured". The pattern makes it optional.
 COPY Cargo.toml Cargo.lock catalogue-root.jso[n] ./
 COPY crates ./crates
+# Compiled into papote-core (include_str!, crates/papote-core/src/housekeeping.rs): the pages
+# of its `workspaces` guide. Without them the build fails.
+COPY docs/use-cases ./docs/use-cases
 
 # The registry and the target folder are BuildKit caches (one target per arch), so a rebuild
 # compiles only what changed; the binaries are copied out of the cache, which the image never

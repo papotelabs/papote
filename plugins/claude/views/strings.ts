@@ -40,6 +40,7 @@ const EN = {
   problem: "Claude Code cannot be used: {problem}",
   lookingAgain: "Looking for Claude Code again: this takes up to 10 seconds.",
   cliFailed: "Could not read Claude Code's state: {reason}",
+  cliNotLoaded: "Claude Code's state not loaded",
 
   quotaHeading: "Plan quota",
   quotaHeadingPlan: "Plan quota · {plan}",
@@ -61,6 +62,11 @@ const EN = {
   limitReached: "Limit reached: Claude Code turns stop until it resets.",
   overage: "Paid extra usage is in use.",
   quotaFailed: "Could not read the plan quota: {reason}",
+  quotaNotLoaded: "Plan quota not loaded",
+  quotaSlow: "Claude Code is slow to answer: the plan quota is still being read…",
+  quotaUpdating: "Being updated: Claude Code is reading the quota again.",
+  quotaTooSlow: "Claude Code did not answer within a minute",
+  quotaNone: "Claude Code gave no plan quota",
 
   svcHeading: "Service status",
   svcLink: "status.claude.com",

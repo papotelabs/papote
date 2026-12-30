@@ -15,9 +15,6 @@
 
 use crate::card_text::{code_span, cut};
 use crate::confirm::{ConfirmSource, ConfirmWhy, ConfirmationData};
-use crate::ids::WorkspaceSlug;
-use crate::permission_outcome::{Gap, gaps_text};
-use crate::plugin::folder_sources::FolderRead;
 use crate::plugin::granted_roots::is_network_path;
 use crate::plugin::manifest::Manifest;
 use crate::plugin::names::PluginId;
@@ -25,7 +22,6 @@ use crate::plugin::permissions::HostOs;
 use crate::plugin::sources::{check_name, is_reserved_label};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
 use std::path::{Component, Path};
 
 /// Dotted name of the add tool.
@@ -57,7 +53,8 @@ asks for beyond its grant in this workspace with your next step: what \
 papote__request_permission would do with it at your approval level (add it at once, or ask the \
 person on a card), or that only the person can add it (your level refuses, or they blocked \
 it). Nothing is granted by the reload itself: until an item is granted the plugin runs without \
-it.";
+it. Your approval level judges the reload: small for a sandboxed plugin, large for one with a \
+native backend, which then asks the person on a card at every level that asks at all.";
 
 /// Most characters of the folder on the card's one-line `action`, so it stays within
 /// [`crate::confirm::ACTION_MAX`] with the words around it.
@@ -335,106 +332,20 @@ pub fn already_a_source(id: &str) -> String {
     )
 }
 
-/// The result of the source `id` added for `plan`, whose first read is `read`; an error when
-/// the plan's plugin was not read (refused, or another plugin found).
-pub fn added(id: &str, plan: &AddPlan, read: &FolderRead) -> (String, bool) {
-    let mut text = format!(
-        "Added the source {id} (\"{}\") reading {}.",
-        plan.name, plan.folder
-    );
-    let offered = read.plugins.iter().find(|p| p.plugin == plan.plugin);
-    match offered {
-        Some(p) => text.push_str(&format!(
-            " It offers: {} {}. Propose it now with papote__propose_plugin {{ \"id\": \"{}\" }}; \
-             papote__search_plugins finds it from now on.",
-            p.plugin, p.version, p.plugin
-        )),
-        None => text.push_str(&format!(
-            " But its plugin {} was not read, so it is not offered.",
-            plan.plugin
-        )),
-    }
-    push_refused(&mut text, &read.refused);
-    if offered.is_none() {
-        text.push_str(&format!(
-            " Fix the plugin, then read it again with papote__reload_plugin_source {{ \
-             \"source\": \"{id}\" }}."
-        ));
-    }
-    (text, offered.is_none())
+/// The refusal when a plugin with the id `plugin` is already there (installed, or read from
+/// another source): one id names one plugin, and the folder's copy would take its place, held
+/// back in every workspace where the other was added ([`crate::plugin::grant_place`]).
+pub fn id_taken(plugin: &str) -> String {
+    format!(
+        "A plugin with the id {plugin} is already installed or offered by another source, so \
+         this folder cannot be added as a source: its plugin.json would take that plugin's id. \
+         Give its plugin.json another id, then call this again."
+    )
 }
 
-/// The result of the source `id` read again from a conversation of the workspace `here`: each
-/// plugin with its version, then what it asks for beyond its grants; an error when a plugin
-/// folder was refused.
-///
-/// `gaps` holds, by plugin id, the items a plugin asks for that its grant in `here` lacks, each
-/// with what `papote.request_permission` would come to at the conversation's level
-/// ([`crate::permission_outcome`]): the result says that next step item by item, so the agent
-/// asks rather than send the person to the plugin's settings. What only the person's page can
-/// confirm there (an optional item, a tool folder) and what is missing in other workspaces,
-/// which no call from this one can grant, are said as such.
-pub fn reloaded(
-    id: &str,
-    read: &FolderRead,
-    here: &WorkspaceSlug,
-    gaps: &BTreeMap<String, Vec<Gap>>,
-) -> (String, bool) {
-    let mut text = match read.plugins.as_slice() {
-        [] => format!("Read the source {id} again: no plugin was read."),
-        plugins => {
-            let list: Vec<String> = plugins
-                .iter()
-                .map(|p| format!("{} {}", p.plugin, p.version))
-                .collect();
-            format!("Read the source {id} again: {}.", list.join(", "))
-        }
-    };
-    for p in &read.plugins {
-        let plugin = p.plugin.as_str();
-        let listed = gaps.get(plugin).and_then(|g| gaps_text(plugin, g));
-        if let Some(lines) = &listed {
-            text.push('\n');
-            text.push_str(lines);
-        } else if p.ungranted.iter().any(|u| u.workspace == *here) {
-            text.push_str(&format!(
-                "\n{plugin} asks for more than it is granted in this workspace (an optional \
-                 item, or a tool folder of a program): the person confirms that in the \
-                 plugin's settings; until then it runs with what was granted."
-            ));
-        }
-        let elsewhere: Vec<String> = p
-            .ungranted
-            .iter()
-            .filter(|u| u.workspace != *here)
-            .map(|u| u.workspace.to_string())
-            .collect();
-        if !elsewhere.is_empty() {
-            text.push_str(&format!(
-                "\n{plugin} asks for more than it is granted in {}: nothing you call here \
-                 grants it there; a conversation of that workspace asks for it, or the person \
-                 confirms it in the plugin's settings there.",
-                match elsewhere.as_slice() {
-                    [one] => format!("the workspace {one}"),
-                    many => format!("the workspaces {}", many.join(", ")),
-                }
-            ));
-        }
-    }
-    push_refused(&mut text, &read.refused);
-    (text, !read.refused.is_empty())
-}
-
-/// `refused` plugin folders, with why, after `text`.
-fn push_refused(text: &mut String, refused: &[String]) {
-    if refused.is_empty() {
-        return;
-    }
-    text.push_str(" Refused:");
-    for why in refused {
-        text.push_str(&format!("\n- {why}"));
-    }
-}
+#[path = "add_plugin_source_results.rs"]
+mod results;
+pub use results::{added, reloaded};
 
 /// The refusal when no source reads the workspace's `.papote/plugin` (`folder`).
 pub fn no_default_source(folder: &str) -> String {

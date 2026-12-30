@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { asProcesses, type History, type Point, type Proc, type Processes } from "../views/shared/answers.ts";
 import { byteMax, changeOf, chartScale, consumers, shareOf, stackKinds, stackPeak, ticks, uncountedKinds } from "../views/pages/memory/model.ts";
 import { FakeShell, type Handler } from "./fakeShell.ts";
+import "./loadTab.ts";
 import { ALERTS, AT, backend, processesAnswer } from "./fixtures.ts";
 
 const MB = 1024 ** 2;
@@ -189,6 +190,16 @@ describe("the page", () => {
     expect(shell.textOf(chip("Agents"))).toContain("none");
     expect(text).toContain("This computer");
     expect(text).toContain("32 GB of memory");
+  });
+
+  it("keeps each consumer on one line: its name is cut, never wrapped beside what it is", async () => {
+    await start(memoryBackend());
+    const rows = [...shell.walk(shell.one("ui-table", { label: "The processes holding the most memory, each opening in Processes" }).id)].filter((n) => n.tag === "ui-table-row");
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) {
+      const name = [...shell.walk(row.id)].find((n) => n.tag === "ui-text");
+      expect(name?.props.truncate).toBe(true);
+    }
   });
 
   it("hides a kind when its chip is pressed, and shows it again", async () => {

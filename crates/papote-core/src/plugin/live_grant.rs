@@ -16,7 +16,9 @@
 
 use super::added::PluginGrant;
 use super::refused::Addition;
-use super::sandbox::{GrantError, GrantedProgram, NetworkEntry, network_entries, programs};
+use super::sandbox::{
+    GrantError, GrantedProgram, NetworkEntry, blocked_programs, network_entries, programs,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -33,6 +35,10 @@ pub struct LiveGrant {
     pub network: Vec<NetworkEntry>,
     /// The programs it may run, with their recorded paths.
     pub programs: Vec<GrantedProgram>,
+    /// The program items of its Blocked list, as [`super::sandbox::StartConfig`] has them: a
+    /// program blocked or unblocked while it runs changes the state the runner answers at once.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub blocked_programs: Vec<crate::permission_items::Item>,
     /// The ids of the secrets it may read.
     pub secrets: Vec<String>,
 }
@@ -43,6 +49,7 @@ impl LiveGrant {
         Ok(Self {
             network: network_entries(grant)?,
             programs: programs(grant)?,
+            blocked_programs: blocked_programs(grant),
             secrets: grant
                 .permissions
                 .secrets
@@ -142,10 +149,12 @@ mod tests {
             program_checks: Vec::new(),
             backend: BackendKind::Wasm,
             component_sha256: Some("00".into()),
+            pins_updates: true,
             added_at: Timestamp(0),
             allowed_tools: Default::default(),
             items: Default::default(),
             power: false,
+            place: None,
         }
     }
 
