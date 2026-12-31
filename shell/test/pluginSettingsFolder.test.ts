@@ -1,5 +1,5 @@
 ﻿// @vitest-environment jsdom
-// A plugin settings page, drawn (second half): a folder of this computer, whose Save asks for a grant,
+// A plugin settings page, drawn (second half): a folder of this computer, whose save asks for a grant,
 // and a list of text. The first half is pluginSettingsPage.test.ts; both share the same setup.
 // (ui/settings/PluginSettings.tsx)
 
@@ -53,6 +53,7 @@ vi.mock("../src/ui/InvestigateButton", () => ({ InvestigateError: () => null }))
 import { RpcFailure, codes } from "../src/api/rpc";
 import { st } from "../src/ui/settings/pluginSettingsStrings";
 import { PluginSettingsPage } from "../src/ui/settings/PluginSettings";
+import { sst } from "../src/ui/settings/saveStatusStrings";
 
 const snapshot = { workspace: { slug: "w1", name: "Docs", folder: "/work/docs" } } as unknown as WorkspaceSnapshot;
 const SCHEMA: Record<string, SettingSchema> = {
@@ -116,12 +117,9 @@ function type(el: HTMLInputElement, value: string): void {
   el.value = value;
   el.dispatchEvent(new InputEvent("input", { bubbles: true }));
 }
-const saveButton = (host: ParentNode) => q<HTMLButtonElement>(host, '[data-action="save-plugin-settings"]');
-const form = (host: ParentNode) => q<HTMLFormElement>(host, "#plugin-settings");
 async function loaded(host: HTMLElement): Promise<void> {
   await vi.waitFor(() => { expect(host.querySelector("#plugin-settings")).not.toBeNull(); });
 }
-const said = (host: ParentNode) => q(host, ".block.text-xs.text-muted").textContent;
 
 const needsGrant = () => new RpcFailure({
   code: codes.conflict, message: "needs grant", data: { reason: "needs-grant", item: "files.write:/home/me/repos", size: "large" },
@@ -130,7 +128,7 @@ const FOLDER: Record<string, SettingSchema> = { repos: { type: "string", format:
 /** The grant question, while it is open: the dialog's shell stays in the page when it is shut. */
 const dialog = () => (document.querySelector("[data-grant-item]") === null ? null : document.querySelector('[data-dialog="folder-grant"]'));
 
-/** A page with a machine folder, its path typed and checked, ready for Save. */
+/** A page with a machine folder, its path typed and left: saved, once the check ends. */
 async function typedFolder(over: PageOver = {}): Promise<HTMLElement> {
   handlers.set("plugin.settings", () => page({ schema: FOLDER, values: {}, ...over }));
   const host = open();
@@ -138,12 +136,12 @@ async function typedFolder(over: PageOver = {}): Promise<HTMLElement> {
   const field = input(host, "repos");
   type(field, "/home/me/repos");
   field.dispatchEvent(new FocusEvent("blur"));
-  // The path is committed, as the draft, once the check ends.
   expect(host.querySelector("[data-path-field] > output")).not.toBeNull();
   await vi.waitFor(() => { expect(host.querySelector("[data-path-field] > output")).toBeNull(); });
   expect(sent("fs.stat")).toHaveLength(1);
   return host;
 }
+const status = (host: ParentNode) => q(host, 'output[data-save-status="plugin-settings"]').textContent;
 
 describe("a folder of this computer", () => {
   it("says it is kept in Papote, not in the file", async () => {
@@ -159,14 +157,13 @@ describe("a folder of this computer", () => {
       return page({ schema: FOLDER, values: { repos: p.value } });
     });
     const host = await typedFolder();
-    form(host).requestSubmit();
     await vi.waitFor(() => { expect(dialog()).not.toBeNull(); });
     expect(dialog()?.querySelector("[data-grant-item]")?.textContent).toBe("files.write:/home/me/repos");
     expect(dialog()?.textContent).toContain(st("grant.write", { plugin: "Demo", folder: "/home/me/repos" }));
     expect(sent("plugin.settings.set")).toHaveLength(1);
 
     q(document.body, '[data-action="folder-grant-confirm"]').click();
-    await vi.waitFor(() => { expect(said(host)).toBe(st("page.saved")); });
+    await vi.waitFor(() => { expect(status(host)).toBe(sst("saved")); });
     expect(sent("plugin.settings.set")[1]).toEqual({ workspace: "w1", plugin: "demo", key: "repos", value: "/home/me/repos", grant: true });
     expect(q(host, '[data-stub="grants"]').dataset.refresh).toBe("1");
     await vi.waitFor(() => { expect(dialog()).toBeNull(); });
@@ -175,11 +172,10 @@ describe("a folder of this computer", () => {
   it("saves nothing and says so when the grant is cancelled", async () => {
     handlers.set("plugin.settings.set", () => { throw needsGrant(); });
     const host = await typedFolder();
-    form(host).requestSubmit();
     await vi.waitFor(() => { expect(dialog()).not.toBeNull(); });
     q(document.body, '[data-action="folder-grant-cancel"]').click();
     await vi.waitFor(() => { expect(text(host, '[data-setting="repos"] [role="alert"]')).toBe(st("grant.declined")); });
-    expect(said(host)).toBe(st("page.fix"));
+    expect(status(host)).toBe("");
     expect(sent("plugin.settings.set")).toHaveLength(1);
     expect(q(host, '[data-stub="grants"]').dataset.refresh).toBe("0");
   });
@@ -187,23 +183,21 @@ describe("a folder of this computer", () => {
   it("names the blocked folder on the field when its item is blocked", async () => {
     handlers.set("plugin.settings.set", () => { throw new RpcFailure({ code: codes.conflict, message: "blocked", data: { reason: "blocked" } }); });
     const host = await typedFolder();
-    form(host).requestSubmit();
     await vi.waitFor(() => { expect(text(host, '[data-setting="repos"] [role="alert"]')).toBe(st("field.blocked", { folder: "/home/me/repos", plugin: "Demo" })); });
     expect(dialog()).toBeNull();
   });
 
-  it("stays editable and saveable when the file cannot be written", async () => {
+  it("stays editable and saves when the file cannot be written", async () => {
     handlers.set("plugin.settings.set", (p) => page({ schema: FOLDER, values: { repos: p.value } }));
     const host = await typedFolder({ readOnly: "noFolder" });
-    expect(saveButton(host).disabled).toBe(false);
-    form(host).requestSubmit();
-    await vi.waitFor(() => { expect(said(host)).toBe(st("page.saved")); });
+    expect(input(host, "repos").disabled).toBe(false);
+    await vi.waitFor(() => { expect(status(host)).toBe(sst("saved")); });
+    expect(sent("plugin.settings.set")).toHaveLength(1);
   });
 
   it("drops a grant question left open when the page is left", async () => {
     handlers.set("plugin.settings.set", () => { throw needsGrant(); });
     const host = await typedFolder();
-    form(host).requestSubmit();
     await vi.waitFor(() => { expect(dialog()).not.toBeNull(); });
     dispose?.();
     dispose = undefined;
@@ -215,15 +209,14 @@ describe("a folder of this computer", () => {
 describe("a list of text on the page", () => {
   const LIST: Record<string, SettingSchema> = { tags: { type: "array", title: "Tags", items: { type: "string" } } };
 
-  it("sends the list with the entry added", async () => {
+  it("sends the list with the entry added at once", async () => {
     handlers.set("plugin.settings", () => page({ schema: LIST, values: { tags: ["a"] } }));
     handlers.set("plugin.settings.set", (p) => page({ schema: LIST, values: { tags: p.value } }));
     const host = open();
     await loaded(host);
     type(q<HTMLInputElement>(host, '[data-part="add-entry"]'), "b");
     q(host, '[data-action="add-entry"]').click();
-    form(host).requestSubmit();
-    await vi.waitFor(() => { expect(said(host)).toBe(st("page.saved")); });
+    await vi.waitFor(() => { expect(status(host)).toBe(sst("saved")); });
     expect(sent("plugin.settings.set")).toEqual([{ workspace: "w1", plugin: "demo", key: "tags", value: ["a", "b"] }]);
     expect([...host.querySelectorAll("[data-entry]")].map((e) => e.getAttribute("data-entry"))).toEqual(["a", "b"]);
   });

@@ -1,7 +1,8 @@
 ﻿// @vitest-environment jsdom
 // A plugin's settings page, drawn (ui/settings/PluginSettings.tsx): what it shows while the page
 // loads, when it cannot, for a plugin not added, without settings, with a file that cannot be read
-// or written; what Save, Reset to default and Approve send, and where a refusal is shown.
+// or written; what Reset to default and Approve send, and where a failure is shown. What a typed
+// setting sends as it is left is pluginSettingsPageSaves.test.ts.
 
 import type { SettingSchema } from "@bindings/SettingSchema";
 import type { SettingsPage } from "@bindings/SettingsPage";
@@ -50,7 +51,6 @@ vi.mock("../src/ui/settings/PluginGrants", async () => {
 });
 vi.mock("../src/ui/InvestigateButton", () => ({ InvestigateError: () => null }));
 
-import { RpcFailure, codes } from "../src/api/rpc";
 import { st } from "../src/ui/settings/pluginSettingsStrings";
 import { PluginSettingsPage } from "../src/ui/settings/PluginSettings";
 
@@ -74,7 +74,6 @@ function page(over: PageOver = {}): SettingsPage {
   } as unknown as SettingsPage;
 }
 const sent = (method: string) => request.mock.calls.filter(([m]) => m === method).map(([, p]) => p);
-const invalid = (message: string) => new RpcFailure({ code: codes.invalidParams, message });
 
 let dispose: (() => void) | undefined;
 beforeAll(() => {
@@ -111,12 +110,10 @@ function type(el: HTMLInputElement, value: string): void {
   el.value = value;
   el.dispatchEvent(new InputEvent("input", { bubbles: true }));
 }
-const saveButton = (host: ParentNode) => q<HTMLButtonElement>(host, '[data-action="save-plugin-settings"]');
 const form = (host: ParentNode) => q<HTMLFormElement>(host, "#plugin-settings");
 async function loaded(host: HTMLElement): Promise<void> {
   await vi.waitFor(() => { expect(host.querySelector("#plugin-settings")).not.toBeNull(); });
 }
-const said = (host: ParentNode) => q(host, ".block.text-xs.text-muted").textContent;
 
 describe("the page before its settings are known", () => {
   it("says the settings are loading, naming the plugin", () => {
@@ -203,13 +200,23 @@ describe("the page with its settings", () => {
   it.each([
     ["noFolder", "page.noFolder"],
     ["folderGone", "page.folderGone"],
-  ] as const)("turns Save and the fields off when the file is read-only (%s)", async (readOnly, key) => {
+  ] as const)("says why and turns the fields off when the file is read-only (%s)", async (readOnly, key) => {
     handlers.set("plugin.settings", () => page({ readOnly }));
     const host = open();
     await loaded(host);
     expect(text(host, `[data-read-only="${readOnly}"]`)).toBe(st(key));
-    expect(saveButton(host).disabled).toBe(true);
+    expect(host.querySelector('[data-action="save-plugin-settings"]')).toBeNull();
     expect(input(host, "title").disabled).toBe(true);
+    expect(q<HTMLSelectElement>(host, '[data-setting="mode"] select').disabled).toBe(true);
+  });
+
+  it("does not submit the form around the fields", async () => {
+    const host = open();
+    await loaded(host);
+    const submit = new Event("submit", { bubbles: true, cancelable: true });
+    form(host).dispatchEvent(submit);
+    expect(submit.defaultPrevented).toBe(true);
+    expect(sent("plugin.settings.set")).toHaveLength(0);
   });
 
   it("reads another plugin's page, and forgets what was typed, when the plugin changes", async () => {
@@ -226,120 +233,6 @@ describe("the page with its settings", () => {
   });
 });
 
-describe("Save", () => {
-  it("says there is nothing to save when nothing was edited", async () => {
-    const host = open();
-    await loaded(host);
-    form(host).requestSubmit();
-    await vi.waitFor(() => { expect(said(host)).toBe(st("page.unchanged")); });
-    expect(sent("plugin.settings.set")).toHaveLength(0);
-  });
-
-  it("says there is nothing to save when a value is typed back to what it was", async () => {
-    const host = open();
-    await loaded(host);
-    type(input(host, "title"), "other");
-    type(input(host, "title"), "Hello");
-    form(host).requestSubmit();
-    await vi.waitFor(() => { expect(said(host)).toBe(st("page.unchanged")); });
-    expect(sent("plugin.settings.set")).toHaveLength(0);
-  });
-
-  it("sends each changed setting alone and shows the page it answers", async () => {
-    handlers.set("plugin.settings.set", (p) => page({ values: { title: p.key === "title" ? p.value : "Hello", limit: p.key === "limit" ? p.value : 5, mode: "fast" }, overridden: [String(p.key)] }));
-    const host = open();
-    await loaded(host);
-    type(input(host, "title"), "New title");
-    type(input(host, "limit"), "7");
-    form(host).requestSubmit();
-    await vi.waitFor(() => { expect(said(host)).toBe(st("page.saved")); });
-    expect(sent("plugin.settings.set")).toEqual([
-      { workspace: "w1", plugin: "demo", key: "title", value: "New title" },
-      { workspace: "w1", plugin: "demo", key: "limit", value: 7 },
-    ]);
-    expect(saveButton(host).textContent).toBe(st("page.save"));
-    expect(host.querySelector('[data-action="reset-setting"]')).not.toBeNull();
-  });
-
-  it("sends a choice as the value it stands for", async () => {
-    handlers.set("plugin.settings.set", () => page({ values: { mode: "slow" } }));
-    const host = open();
-    await loaded(host);
-    const select = q<HTMLSelectElement>(host, '[data-setting="mode"] select');
-    select.value = '"slow"';
-    select.dispatchEvent(new Event("change", { bubbles: true }));
-    form(host).requestSubmit();
-    await vi.waitFor(() => { expect(sent("plugin.settings.set")).toHaveLength(1); });
-    expect(sent("plugin.settings.set")[0]).toMatchObject({ key: "mode", value: "slow" });
-  });
-
-  it("is busy while it sends: Savingâ€¦, Save off, a second press ignored", async () => {
-    let finish: ((p: SettingsPage) => void) | undefined;
-    handlers.set("plugin.settings.set", () => new Promise((resolve) => { finish = resolve; }));
-    const host = open();
-    await loaded(host);
-    type(input(host, "title"), "New title");
-    form(host).requestSubmit();
-    await vi.waitFor(() => { expect(saveButton(host).textContent).toBe(st("page.saving")); });
-    expect(saveButton(host).disabled).toBe(true);
-    expect(input(host, "title").disabled).toBe(true);
-    form(host).requestSubmit();
-    finish?.(page());
-    await vi.waitFor(() => { expect(said(host)).toBe(st("page.saved")); });
-    expect(sent("plugin.settings.set")).toHaveLength(1);
-  });
-
-  it("refuses a number that is no whole number on the field without sending", async () => {
-    const host = open();
-    await loaded(host);
-    type(input(host, "limit"), "");
-    form(host).requestSubmit();
-    await vi.waitFor(() => { expect(said(host)).toBe(st("page.fix")); });
-    expect(text(host, '[data-setting="limit"] [role="alert"]')).toBe("Type a number.");
-    expect(sent("plugin.settings.set")).toHaveLength(0);
-  });
-
-  it("clears the field's error once it is edited again", async () => {
-    const host = open();
-    await loaded(host);
-    type(input(host, "limit"), "");
-    form(host).requestSubmit();
-    await vi.waitFor(() => { expect(host.querySelector('[data-setting="limit"] [role="alert"]')).not.toBeNull(); });
-    type(input(host, "limit"), "3");
-    expect(host.querySelector('[data-setting="limit"] [role="alert"]')).toBeNull();
-    expect(said(host)).toBe("");
-  });
-
-  it("shows the core's refusal of a value on its field and carries on with the others", async () => {
-    handlers.set("plugin.settings.set", (p) => {
-      if (p.key === "limit") throw invalid("limit must be 1 or more");
-      return page({ values: { title: "New title", limit: 5, mode: "fast" } });
-    });
-    const host = open();
-    await loaded(host);
-    type(input(host, "limit"), "0");
-    type(input(host, "title"), "New title");
-    form(host).requestSubmit();
-    await vi.waitFor(() => { expect(said(host)).toBe(st("page.fix")); });
-    expect(text(host, '[data-setting="limit"] [role="alert"]')).toBe("limit must be 1 or more");
-    expect(sent("plugin.settings.set").map((p) => p.key)).toEqual(["limit", "title"]);
-    expect(host.querySelector("[data-save-error]")).toBeNull();
-  });
-
-  it("shows any other failure under Save and stops there", async () => {
-    handlers.set("plugin.settings.set", () => { throw new Error("disk full"); });
-    const host = open();
-    await loaded(host);
-    type(input(host, "title"), "a");
-    type(input(host, "limit"), "9");
-    form(host).requestSubmit();
-    await vi.waitFor(() => { expect(text(host, "[data-save-error]")).toBe("disk full"); });
-    expect(said(host)).toBe(st("page.fix"));
-    expect(sent("plugin.settings.set")).toHaveLength(1);
-    expect(saveButton(host).disabled).toBe(false);
-  });
-});
-
 describe("Reset to default and Approve", () => {
   it("sends Reset to default for the setting and shows the page it answers", async () => {
     handlers.set("plugin.settings", () => page({ overridden: ["title"] }));
@@ -348,6 +241,7 @@ describe("Reset to default and Approve", () => {
     await loaded(host);
     type(input(host, "title"), "draft");
     q(host, '[data-setting="title"] [data-action="reset-setting"]').click();
+    await vi.waitFor(() => { expect(sent("plugin.settings.reset")).toHaveLength(1); });
     await vi.waitFor(() => { expect(input(host, "title").value).toBe("Default"); });
     expect(sent("plugin.settings.reset")).toEqual([{ workspace: "w1", plugin: "demo", key: "title" }]);
     expect(host.querySelector('[data-action="reset-setting"]')).toBeNull();

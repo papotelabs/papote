@@ -203,13 +203,48 @@ describe("a list of paths", () => {
       browse: { browser, folder: "/work/docs" }, onChange: set,
     });
 
-  it("adds an empty entry to fill in, and removes one", () => {
-    const { host, items } = listed(["src"], draw);
+  it("opens an empty field to fill in that changes nothing until a path is committed in it", async () => {
+    const browser = browserOf({ "/work/docs/lib": { kind: "folder" } });
+    const { host, items } = listed(["src"], (g, s) => draw(g, s, browser));
+    const add = () => q<HTMLButtonElement>(host, '[data-list="roots"] > div:last-child [data-action="add-entry"]');
     expect(entries(host)).toEqual(["src"]);
+    add().click();
+    expect(items()).toEqual(["src"]);
+    expect(entries(host)).toEqual(["src", ""]);
+    expect(add().disabled).toBe(true);
+    const field = q<HTMLInputElement>(host, '[data-entry=""] input');
+    type(field, "lib");
+    leave(field);
+    await vi.waitFor(() => { expect(items()).toEqual(["src", "lib"]); });
+    expect(entries(host)).toEqual(["src", "lib"]);
+  });
+
+  it("drops the empty entry without saving when it is removed", () => {
+    const { host, items } = listed(["src"], draw);
     q(host, '[data-list="roots"] > div:last-child [data-action="add-entry"]').click();
-    expect(items()).toEqual(["src", ""]);
+    q(host, '[data-entry=""] [data-action="remove-entry"]').click();
+    expect(entries(host)).toEqual(["src"]);
+    expect(items()).toEqual(["src"]);
+  });
+
+  it("tells the list as it would be while an entry is typed in", () => {
+    const onType = vi.fn<(v: string[]) => void>();
+    const [get, set] = createSignal(["src"]);
+    const host = mount(() => createComponent(PathList, {
+      setting: "roots", title: "Roots", get items() { return get(); }, mode: "folder", extensions: [], disabled: false,
+      browse: { browser: browserOf({}), folder: "/work/docs" }, onChange: set, onType,
+    }));
+    type(q<HTMLInputElement>(host, '[data-entry="src"] input'), "sr");
+    expect(onType).toHaveBeenLastCalledWith(["sr"]);
+    q(host, '[data-list="roots"] > div:last-child [data-action="add-entry"]').click();
+    type(q<HTMLInputElement>(host, '[data-entry=""] input'), "n");
+    expect(onType).toHaveBeenLastCalledWith(["src", "n"]);
+  });
+
+  it("removes an entry", () => {
+    const { host, items } = listed(["src", "docs"], draw);
     q(host, '[data-entry="src"] [data-action="remove-entry"]').click();
-    expect(items()).toEqual([""]);
+    expect(items()).toEqual(["docs"]);
   });
 
   it("names each entry's field by its place and edits that entry alone", async () => {
