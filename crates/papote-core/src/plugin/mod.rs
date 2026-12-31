@@ -60,6 +60,7 @@ pub mod mcp;
 pub mod missing_program;
 pub mod names;
 pub mod network;
+pub mod new_asks;
 mod no_plugins;
 pub mod offer;
 pub mod offers;
@@ -122,6 +123,8 @@ pub mod activity_fake;
 pub mod fake;
 #[cfg(any(test, feature = "fakes"))]
 mod fake_callers;
+#[cfg(any(test, feature = "fakes"))]
+pub mod fake_one_at_a_time;
 #[cfg(any(test, feature = "fakes"))]
 pub mod fake_settings;
 

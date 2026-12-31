@@ -6,6 +6,12 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.1.22] - 2026-12-31
+
+### Fixed
+
+- The tab's scroll bar no longer runs up beside the header: the page tabs and the page are one body under the header, which the shell scrolls while the header stays still. The page tabs still scroll away with the page.
+
 ## [0.1.21] - 2026-12-30
 
 ### Fixed

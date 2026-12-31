@@ -100,7 +100,7 @@ describe("the header tabs' moves", () => {
     strip.append(tab);
     document.body.append(strip);
     const move = vi.fn();
-    const giveBack = lendTabMove(move);
+    const giveBack = lendTabMove(move, () => strip);
     tab.focus();
     const e = key(tab, { key: "ArrowLeft", code: "ArrowLeft", altKey: true, shiftKey: true });
     expect(move).toHaveBeenCalledWith("files", -1);

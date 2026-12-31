@@ -71,6 +71,7 @@ mod plugin_reload_ws;
 mod plugin_revoke_ws;
 mod plugin_settings_ws;
 mod plugin_start_ws;
+mod plugin_ungranted_ws;
 mod plugins_ws;
 mod prepared_inputs_ws;
 mod prepared_review_ws;

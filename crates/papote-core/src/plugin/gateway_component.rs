@@ -12,6 +12,7 @@ use super::{
     AddPlan, BackendKind, GatewayError, Manifest, PluginError, PluginGateway, PluginGrant,
 };
 use crate::ids::WorkspaceSlug;
+use crate::plugin::grant_place::GrantPlace;
 use crate::plugin::in_force::InForce;
 
 /// Whether `m` runs a wasm component, whose digest a grant always records.
@@ -112,7 +113,7 @@ impl PluginGateway {
     /// The files of `m` recorded again in `grant`, an added plugin's (new permissions granted
     /// after a Reload or an update), as [`record_into`] does. A wasm component of the kind
     /// recorded that cannot be read now is refused ([`PluginError::Unavailable`]).
-    pub(super) async fn record_component_again(
+    async fn record_component_again(
         &self,
         m: &Manifest,
         grant: &mut PluginGrant,
@@ -128,6 +129,30 @@ impl PluginGateway {
         }
         record_into(grant, m, &digest);
         Ok(())
+    }
+
+    /// For [`PluginGateway::grant_new`]: `m`'s version and files recorded in `grant`, as
+    /// [`PluginGateway::record_component_again`] does, unless they are files no one accepted:
+    /// an installed copy whose backend files are not the ones the grant records (changed on
+    /// disk some other way than an update, a Reload or an Undo, each of which records them
+    /// first). Those keep failing to start, version and digest left as they were: granting
+    /// what a manifest asks for never accepts files. A copy read in place (a local folder, the
+    /// dev loop's `plugins/`) starts whatever its files are, so its are recorded.
+    pub(super) async fn record_confirmed_files(
+        &self,
+        m: &Manifest,
+        grant: &mut PluginGrant,
+    ) -> Result<(), GatewayError> {
+        let installed = matches!(
+            self.host.place_of(m.id.as_str()),
+            Some(GrantPlace::Installed { .. })
+        );
+        let same_kind = !grant.added_without_backend() && kind_of(m) == Some(grant.backend);
+        if installed && same_kind && self.digest_now(m).await != grant.component_sha256 {
+            return Ok(());
+        }
+        m.version.clone_into(&mut grant.version);
+        self.record_component_again(m, grant).await
     }
 
     /// Papote changed `id`'s files itself (an installed update or **Undo**, a **Reload**, a

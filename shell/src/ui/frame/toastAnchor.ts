@@ -4,7 +4,7 @@
 // new-conversation form, Activity, a plugin's pane), 12 px inside that pane's outer edge and never
 // past the pane bar, no wider than the pane leaves room for; with no pane shown (the panel
 // collapsed, Settings), under the top bar and any strip below it, clear of the pane bar. The other
-// side: under the bars, clear of the navigation on that edge (Settings' list, a tab's pane rail; a
+// side: under the bars, clear of the navigation on that edge (Settings' list, the workspace's tabs rail, a tab's pane rail; a
 // rail laid as a row above a narrow page counts as a bar).
 //
 // Each pane head (`anchorToasts`), each bar above the page (`toastsBelow`: the top bar, the
@@ -124,7 +124,7 @@ export function toastsBelow(el: HTMLElement): void {
   watch(bars, el);
 }
 
-/** A navigation column on the page's edge (Settings' list, a tab's pane rail), as its `ref`: the stack on its side keeps clear of it. */
+/** A navigation column on the page's edge (Settings' list, the workspace's tabs rail, a tab's pane rail), as its `ref`: the stack on its side keeps clear of it. */
 export function toastsBeside(el: HTMLElement): void {
   watch(navs, el);
 }
