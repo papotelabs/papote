@@ -59,7 +59,8 @@ export function TurnCap(props: { workspace: Workspace }) {
           label={tw("cap.cost")}
           fieldLabel={tw("cap.costLabel")}
           hint={tw("cap.costHint", { tool: "call_agent" })}
-          currency={tw("cap.currency")}
+          unit={tw("cap.costUnit")}
+          decimal
           min={0}
           value={costField()}
           error={form.errors().cost}

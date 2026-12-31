@@ -3,7 +3,8 @@
 
 import type { Conversation } from "@bindings/Conversation";
 import { Show } from "solid-js";
-import { formatCost, formatTokens } from "../../state/format";
+import { formatTokens } from "../../state/format";
+import { conversationCostText } from "../../state/planCost";
 import { CostEstimate } from "./ProviderNotes";
 import * as L from "./look";
 
@@ -49,7 +50,7 @@ function formatShare(tokens: number, window: number): string {
 export function CostAndContext(props: { conversation: Conversation }) {
   return (
     <>
-      · {formatCost(props.conversation.costMicros)}<CostEstimate conversation={props.conversation} />
+      · {conversationCostText(props.conversation)}<CostEstimate conversation={props.conversation} />
       <Show when={props.conversation.contextTokens}>
         {(tokens) => <>{" "}· <ContextSize tokens={tokens()} window={props.conversation.contextWindow} /></>}
       </Show>

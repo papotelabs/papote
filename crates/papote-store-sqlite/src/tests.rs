@@ -62,6 +62,8 @@ pub(crate) fn records() -> ChangeSet {
         step_allowance: 100,
         cost_micros: 12,
         cost_allowance_micros: 5_000_000,
+        plan_micros: None,
+        plan_mark: None,
         interrupted: false,
         started_at: Timestamp(1),
         ended_at: None,

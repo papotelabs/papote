@@ -12,7 +12,8 @@ import { createStableGroups } from "../../state/stableGroups";
 import { clt, foldText, listFootText, resultText } from "../../state/conversationListStrings";
 import { CONVERSATION_SORTS, chooseConversationSort, conversationOrders, conversationSort, moveConversations, shownGroups } from "../../state/conversationOrder";
 import { agentsOf, choices, loadWorkspaceAgents } from "../../state/choices";
-import { PLACE_LABEL, STATE_LABEL, formatCost, formatWhen, waitsForPlace } from "../../state/format";
+import { PLACE_LABEL, STATE_LABEL, formatWhen, waitsForPlace } from "../../state/format";
+import { conversationCostText } from "../../state/planCost";
 import { compacting } from "../../state/conversationCompact";
 import { MAX_INDENT, ancestorsOf, foldedConversations, nestConversations, pruneConversationFolds, setConversationFold, toggleConversationFold, treePlaces, unfoldConversations, type TreePlace } from "../../state/conversationTree";
 import type { ReorderTarget } from "../lib/listOrder";
@@ -444,7 +445,7 @@ function RowContent(props: { conversation: Conversation; place?: TreePlace; pare
       </span>
       <span class={L.CROW_SIDE}>
         <StateChip state={c().state} compacting={compacting(c().id)} unsent={taskUnsent(c())} waiting={waitsForPlace(c())} />
-        <span class={L.COST}>{formatCost(c().costMicros)}<CostEstimate conversation={c()} /></span>
+        <span class={L.COST}>{conversationCostText(c())}<CostEstimate conversation={c()} /></span>
       </span>
     </span>
   );

@@ -106,6 +106,7 @@ mod permission_accounts;
 mod permission_steps;
 mod permission_tools;
 mod place_wait;
+mod plan_cost;
 mod plugin_asks;
 mod plugin_confirm;
 mod plugin_gate;

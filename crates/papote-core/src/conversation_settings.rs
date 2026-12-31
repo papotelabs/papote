@@ -15,8 +15,10 @@ pub struct WorkspaceSettings {
     /// Model calls one turn may make before it pauses on `budget-paused` (`cap: "steps"`).
     /// **0: no cap**; default 0. A workspace made before that default keeps its stored value.
     pub max_steps_per_turn: u32,
-    /// US dollars one turn may spend before it pauses on `budget-paused` (`cap: "cost"`).
-    /// **0: no cap**; default 0. A workspace made before that default keeps its stored value.
+    /// What one turn may spend before it pauses on `budget-paused` (`cap: "cost"`), in the
+    /// unit of the turn's provider: US dollars on a pay-per-token provider, percent of the
+    /// subscription plan's five-hour window (5 is 5 %) on a provider billed by a plan (the
+    /// turn's `planMicros` is then present). **0: no cap**; default 0. A workspace made before that default keeps its stored value.
     pub max_cost_per_turn: f64,
     /// Days an Activity entry is kept, 1 to 3650 ([`ACTIVITY_KEEP_DAYS_RANGE`]); older ones
     /// are removed. Default 30; rows written before it existed load the default.
@@ -212,7 +214,8 @@ pub struct SettingsPatch {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub max_steps_per_turn: Option<u32>,
-    /// New max cost per turn in USD, 0 or more, finite; 0: no cap.
+    /// New max cost per turn, 0 or more, finite; 0: no cap. US dollars, or percent of the
+    /// plan's five-hour window on a subscription provider ([`WorkspaceSettings::max_cost_per_turn`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub max_cost_per_turn: Option<f64>,

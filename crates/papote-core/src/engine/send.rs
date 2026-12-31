@@ -193,6 +193,14 @@ impl Engine {
         let id = conv.id.clone();
         let settings = self.settings_of(conv).await?;
         let now = self.ports.clock.now();
+        // A provider that reported the plan's five-hour window to this conversation bills it by
+        // that plan: the turn counts its cost as the window's rise, from the reading the session
+        // holds now to the ones the provider reports during the turn.
+        let on_plan = conv
+            .outside_session
+            .as_deref()
+            .filter(|s| s.provider == conv.provider)
+            .is_some_and(|s| s.plan.as_ref().is_some_and(|p| p.five_hour.is_some()));
         let mut turn = Turn {
             id: RunId::generate(self.ports.ids.as_ref()),
             conversation_id: id.clone(),
@@ -201,6 +209,8 @@ impl Engine {
             step_allowance: settings.max_steps_per_turn,
             cost_micros: 0,
             cost_allowance_micros: usd_to_micros(settings.max_cost_per_turn),
+            plan_micros: on_plan.then_some(0),
+            plan_mark: None,
             interrupted: false,
             started_at: now,
             ended_at: None,

@@ -40,7 +40,7 @@ describe("a spinner", () => {
 
 describe("the outside agent's notice line", () => {
   it("follows the running turn's notice while one is shown", () => {
-    const session = (notice: string): OutsideSession => ({ provider: "claude-code", sessionId: "s", model: null, synced: null, plan: null, notice });
+    const session = (notice: string): OutsideSession => ({ provider: "claude-code", sessionId: "s", model: null, synced: null, plan: null, planMicros: 0, planCostMicros: 0, notice });
     const [conversation, setConversation] = createSignal({ provider: "claude-code", outsideSession: session("Claude Code is retrying: overloaded") });
     const host = mount(() => createComponent(RunLines, { get conversation() { return conversation(); } }));
     setConversation({ provider: "claude-code", outsideSession: session("Paid extra usage is in use") });
