@@ -13,6 +13,7 @@ maxStepsPerTurn: number,
 /**
  * US dollars one turn may spend before it pauses on `budget-paused` (`cap: "cost"`).
  * **0: no cap**; default 0. A workspace made before that default keeps its stored value.
+ * Otherwise 0.000001 to 10000 ([`COST_CAP_MAX_USD`]).
  */
 maxCostPerTurn: number, 
 /**

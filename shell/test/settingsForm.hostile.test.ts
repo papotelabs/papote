@@ -6,7 +6,7 @@ import type { SettingsPatch } from "@bindings/SettingsPatch";
 import type { WorkspaceSettings } from "@bindings/WorkspaceSettings";
 import { describe, expect, it } from "vitest";
 import { parseRoute, redirectTarget, settingsHref, settingsRouteHref } from "../src/state/routes";
-import { MAX_STEPS_LIMIT, parseCost, parseKeepDays, parseMaxEntries, parseSteps, saveCaps, saveRetention } from "../src/state/settingsForm";
+import { MAX_COST_LIMIT, MAX_STEPS_LIMIT, checkCaps, parseCost, parseKeepDays, parseMaxEntries, parseSteps, saveCaps, saveRetention } from "../src/state/settingsForm";
 import { isCategory, movedPage, pageIdOf } from "../src/state/settingsCategories";
 
 const saved: WorkspaceSettings = { maxStepsPerTurn: 100, maxCostPerTurn: 5, activityKeepDays: 30, activityMaxEntries: 10000, pluginIdleMinutes: 10, instructionsMaxBytes: 8192, readPageMaxBytes: 30000, ownWorkingFolderByDefault: true, commandTimeoutSeconds: 120, commandMaxOutputKib: 4096, commandResultLines: 200, commandResultChars: 30000, commandHeadLines: 60, commandReadLines: 400, commandTrimLines: 100, commandOutputsKeepDays: 30, commandOutputsMaxMib: 200, claudeStartSeconds: 60, claudeIdleMinutes: 10, claudeMaxProcesses: 4, claudeMaxMemoryMb: 4096, messageWaitMinutes: 10 };
@@ -167,6 +167,38 @@ describe("Activity retention with hostile input", () => {
         expect(days.ok && entries.ok).toBe(true);
       }
     }
+    expect(sent).toEqual([]);
+  });
+});
+
+describe("the cost cap's ceiling", () => {
+  const TOO_LARGE = "Enter an amount of at most $10,000.00 (0 for no cap).";
+
+  it("takes the ceiling itself, however it is typed", () => {
+    expect(MAX_COST_LIMIT).toBe(10_000);
+    for (const text of ["10000", "10000.00", "$10000"]) {
+      expect(parseCost(text), text).toEqual({ ok: true, value: 10_000 });
+    }
+  });
+
+  it("refuses anything above it, or not finite, with the same message", () => {
+    for (const text of ["10000.01", "99999999999999999999", "9".repeat(400)]) {
+      expect(parseCost(text), text.slice(0, 30)).toEqual({ ok: false, error: TOO_LARGE });
+    }
+  });
+
+  it("checkCaps reports the cost error and no patch", () => {
+    expect(checkCaps({ steps: null, cost: "99999999999999999999" }, saved)).toEqual({
+      ok: false,
+      errors: { steps: null, cost: TOO_LARGE },
+    });
+  });
+
+  it("saveCaps never calls the request for it", async () => {
+    const sent: SettingsPatch[] = [];
+    const request = (_ws: string, patch: SettingsPatch) => { sent.push(patch); return Promise.resolve(null); };
+    const outcome = await saveCaps("dev", { steps: null, cost: "99999999999999999999" }, saved, request);
+    expect(outcome.kind).toBe("invalid");
     expect(sent).toEqual([]);
   });
 });

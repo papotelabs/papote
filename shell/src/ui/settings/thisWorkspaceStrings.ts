@@ -15,7 +15,7 @@ const EN = {
   "cap.stepsUnit.other": "steps",
   "cap.cost": "Max cost per turn",
   "cap.costLabel": "Max cost per turn, in dollars",
-  "cap.costHint": "The turn's cost, agents it calls with {tool} included. 0 means no cap, the default.",
+  "cap.costHint": "The turn's cost, agents it calls with {tool} included. 0 means no cap, the default; at most $10,000.",
   "cap.currency": "$",
   "cap.reached": "When one is reached: {continue} allows another {steps} or {cost}; {stop} ends the turn.",
   "cap.reachedOne": "When it is reached: {continue} allows another {amount}; {stop} ends the turn.",
