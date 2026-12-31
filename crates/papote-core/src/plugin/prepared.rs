@@ -12,7 +12,7 @@ use super::names::{PluginId, check_entry_id};
 use super::offer::{OfferEntry, SlotKind};
 use super::slots::MenuEntry;
 use crate::choice::ChoicePatch;
-use crate::prepared_template::{TemplateInfo, TemplateSyntax, check_as};
+use crate::prepared_template::{TemplateError, TemplateInfo, TemplateSyntax, check_as};
 use crate::presets::inputs::{PresetInput, check_declared, check_inputs};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -160,16 +160,30 @@ pub fn check_template(
 /// reader (its errors name the brace), then converted and checked as MiniJinja, and its facts
 /// are its placeholders; a MiniJinja one is checked as it is.
 pub fn template_info(prompt: &str, syntax: TemplateSyntax) -> Result<TemplateInfo, String> {
+    template_check(prompt, syntax).map_err(|e| e.to_string())
+}
+
+/// [`template_info`] with the error's line kept apart, for the editor's live check.
+pub fn template_check(prompt: &str, syntax: TemplateSyntax) -> Result<TemplateInfo, TemplateError> {
     let facts = if syntax.is_legacy() {
-        Some(placeholders(prompt)?)
+        Some(placeholders(prompt).map_err(|e| TemplateError::new(None, e))?)
     } else {
         None
     };
-    let mut info = check_as(prompt, syntax).map_err(|e| e.to_string())?;
+    let mut info = check_as(prompt, syntax)?;
     if let Some(facts) = facts {
         info.fact = facts.into_iter().map(str::to_owned).collect();
     }
     Ok(info)
+}
+
+/// The refusal of a plugin's preset `entry` that names `env.<name>` (wiki: Prepared
+/// conversations, Security), whether its manifest or the person's change of it names it.
+pub fn env_refusal(entry: &str, plugin: &str, name: &str) -> String {
+    format!(
+        "prepared conversation {entry} of plugin {plugin} uses env.{name}: only your own \
+         prepared conversations may read your machine's variables"
+    )
 }
 
 /// Checks a preset's setup: it sets no `approvalMode`, which is not part of a setup.
@@ -326,11 +340,7 @@ pub(super) fn check_no_env(plugin: &PluginId, contribute: &Contributions) -> Res
         let Some(p) = &m.prepared else { continue };
         let info = template_info(&p.prompt, p.syntax)?;
         if let Some(name) = info.env.first() {
-            return Err(format!(
-                "prepared conversation {} of plugin {plugin} uses env.{name}: only your own \
-                 prepared conversations may read your machine's variables",
-                m.id
-            ));
+            return Err(env_refusal(&m.id, plugin.as_str(), name));
         }
     }
     Ok(())

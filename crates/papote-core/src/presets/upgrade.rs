@@ -17,19 +17,28 @@ impl PresetChange {
         if let Some(place) = self.place.take() {
             self.places.get_or_insert_with(|| vec![place]);
         }
-        if self.syntax.is_legacy()
-            && let Some(prompt) = &self.prompt
+        if let Some(prompt) = &self.prompt
+            && let Some(converted) = jinja_form(prompt, self.syntax)
         {
-            let converted = to_jinja(prompt, TemplateSyntax::Legacy);
-            // A template that does not read as legacy (it was refused when saved) is left be.
-            let reads = template_info(prompt, TemplateSyntax::Legacy).is_ok();
-            if reads && converted.chars().count() <= MAX_PROMPT_CHARS {
-                self.prompt = Some(converted.into_owned());
-                self.syntax = TemplateSyntax::Jinja;
-            }
+            self.prompt = Some(converted);
+            self.syntax = TemplateSyntax::Jinja;
         }
         self
     }
+}
+
+/// A legacy `prompt` converted to MiniJinja, when it reads as legacy and the conversion stays
+/// within the length cap; `None` for a Jinja prompt, or one that stays legacy (it still
+/// renders, converted on the fly). What a stored preset is rewritten to, and what the list
+/// shows of a plugin's legacy preset.
+pub fn jinja_form(prompt: &str, syntax: TemplateSyntax) -> Option<String> {
+    if !syntax.is_legacy() {
+        return None;
+    }
+    // A template that does not read as legacy (it was refused when saved) is left be.
+    template_info(prompt, TemplateSyntax::Legacy).ok()?;
+    let converted = to_jinja(prompt, TemplateSyntax::Legacy);
+    (converted.chars().count() <= MAX_PROMPT_CHARS).then(|| converted.into_owned())
 }
 
 /// The rows of `saved` the rewrite changes, each with its upgraded form; none when every row is

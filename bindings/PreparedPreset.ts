@@ -5,6 +5,7 @@ import type { PlaceNeeds } from "./PlaceNeeds";
 import type { PresetId } from "./PresetId";
 import type { PresetInput } from "./PresetInput";
 import type { TemplateSyntax } from "./TemplateSyntax";
+import type { TemplateUses } from "./TemplateUses";
 import type { When } from "./When";
 
 /**
@@ -58,6 +59,10 @@ needsDialog: boolean,
  * whose facts the core knows are listed.
  */
 needs: Array<PlaceNeeds>, 
+/**
+ * The names the template spells out, per namespace, sorted; empty when it does not check.
+ */
+uses: TemplateUses, 
 /**
  * The setup; absent: the workspace's defaults.
  */

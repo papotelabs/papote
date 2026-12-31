@@ -4,7 +4,7 @@
 use super::*;
 use serde_json::json;
 
-fn preset(prompt: &str, syntax: &str, inputs: Value) -> PreparedPreset {
+pub(super) fn preset(prompt: &str, syntax: &str, inputs: Value) -> PreparedPreset {
     serde_json::from_value(json!({
         "id": "own.1", "plugin": "own", "place": "new-menu", "places": ["new-menu", "start"],
         "title": "T", "prompt": prompt, "syntax": syntax, "inputs": inputs,
@@ -14,7 +14,7 @@ fn preset(prompt: &str, syntax: &str, inputs: Value) -> PreparedPreset {
     .unwrap()
 }
 
-fn request(v: Value) -> RunRequest {
+pub(super) fn request(v: Value) -> RunRequest {
     let get = |k: &str| v.get(k).cloned().unwrap_or(json!({}));
     RunRequest {
         place: "new-menu".into(),
@@ -29,11 +29,18 @@ fn request(v: Value) -> RunRequest {
     }
 }
 
-fn machine(name: &str) -> Option<String> {
+pub(super) fn failure(err: RunError) -> RenderFailure {
+    match err {
+        RunError::Template(f) => *f,
+        RunError::Invalid(m) => panic!("expected a template error, got Invalid({m})"),
+    }
+}
+
+pub(super) fn machine(name: &str) -> Option<String> {
     (name == "GITHUB_USER").then(|| "sebastien".to_owned())
 }
 
-fn papote(name: &str) -> Option<String> {
+pub(super) fn papote(name: &str) -> Option<String> {
     match name {
         "workspace" => Some("Papote".into()),
         "branch" => Some("dev".into()),
@@ -135,9 +142,7 @@ fn a_missing_env_value_is_an_error_naming_the_variable_unless_given_for_the_star
         json!([]),
     );
     let err = render_preset(&p, &request(json!({})), papote, machine).unwrap_err();
-    let RunError::Template(e) = err else {
-        panic!("expected a template error");
-    };
+    let e = failure(err).error;
     assert!(e.message.contains("env.TOKEN_X"), "{e}");
     assert!(!e.message.contains("sebastien"), "never another value: {e}");
 
@@ -174,7 +179,12 @@ fn a_bad_request_is_invalid_and_a_bad_template_carries_its_line() {
     let mut elsewhere = request(json!({ "inputs": { "ticket": "t" } }));
     elsewhere.place = "files.tree-row".into();
     assert!(invalid(elsewhere).contains("not offered at the place"));
-    assert!(invalid(request(json!({}))).contains("required"));
+    let empty = render_preset(&p, &request(json!({})), papote, machine).unwrap();
+    assert_eq!(
+        (empty.text.as_str(), empty.missing_inputs),
+        ("", vec!["ticket".to_owned()]),
+        "a required input left empty renders empty, named"
+    );
     assert!(invalid(request(json!({ "inputs": { "ticket": "t", "x": 1 } }))).contains("no input"));
     let long = "x".repeat(MAX_RUN_TEXT_CHARS + 1);
     assert!(
@@ -194,30 +204,27 @@ fn a_bad_request_is_invalid_and_a_bad_template_carries_its_line() {
     );
 
     let broken = preset("line one\n{% if x %}oops", "jinja", json!([]));
-    let RunError::Template(e) =
-        render_preset(&broken, &request(json!({})), papote, machine).unwrap_err()
-    else {
-        panic!("expected a template error");
-    };
-    assert!(e.message.contains("does not check"), "{e}");
+    let e =
+        failure(render_preset(&broken, &request(json!({})), papote, machine).unwrap_err()).error;
+    assert!(e.message.starts_with("Unexpected end of template"), "{e}");
+    assert!(!e.message.contains("does not check"), "{e}");
+    assert_eq!(e.line, Some(2), "a syntax error keeps its line: {e}");
 }
 
 #[test]
 fn a_template_naming_an_undeclared_input_is_refused() {
-    let p = preset("{{ input.nope }}", "jinja", json!([]));
+    let p = preset("\n{{ input.nope }}", "jinja", json!([]));
     let err = render_preset(&p, &request(json!({})), papote, machine).unwrap_err();
-    let RunError::Template(e) = err else {
-        panic!("expected a template error");
-    };
+    let e = failure(err).error;
     assert!(e.message.contains("input.nope"), "{e}");
+    assert_eq!(e.line, Some(2), "{e}");
 }
 
 #[test]
 fn an_undefined_fact_is_an_error_with_the_line() {
     let p = preset("one\ntwo {{ fact.message }}", "jinja", json!([]));
     let err = render_preset(&p, &request(json!({})), papote, machine).unwrap_err();
-    let RunError::Template(e) = err else {
-        panic!("expected a template error");
-    };
-    assert_eq!(e.line, Some(2), "{e}");
+    let f = failure(err);
+    assert_eq!(f.error.line, Some(2), "{}", f.error);
+    assert!(f.missing_env.is_empty() && f.parts.is_empty());
 }

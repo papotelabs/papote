@@ -7,6 +7,7 @@ use super::{Engine, EngineError};
 use crate::conversation::Workspace;
 use crate::ids::WorkspaceSlug;
 use crate::path;
+use crate::plugin::prepared::{env_refusal, template_info};
 use crate::plugin::slots::MenuEntry;
 use crate::presets::merge::{PreparedPreset, PresetList, merge, narrow, plugin_presets};
 use crate::presets::upgrade::rows_to_upgrade;
@@ -49,7 +50,7 @@ impl Engine {
     /// The workspace's stored rows, rewritten first when any is still in the old form (a single
     /// `place`, a `{fact}` template): see [`rows_to_upgrade`]. Idempotent, and a no-op once
     /// every row is upgraded.
-    async fn saved_presets(
+    pub(super) async fn saved_presets(
         &self,
         slug: &WorkspaceSlug,
     ) -> Result<BTreeMap<PresetId, PresetChange>, EngineError> {
@@ -223,6 +224,24 @@ impl Engine {
     }
 }
 
+/// The person's change of plugin preset `entry` names no `env.*`: a plugin's preset stays one,
+/// whoever wrote its prompt (wiki: Prepared conversations, Security). The person copies it into
+/// their own to read a variable.
+fn check_override_env(
+    plugin: &str,
+    entry: &MenuEntry,
+    change: &PresetChange,
+) -> Result<(), String> {
+    let Some(prompt) = &change.prompt else {
+        return Ok(());
+    };
+    let info = template_info(prompt, change.syntax)?;
+    match info.env.first() {
+        Some(name) => Err(env_refusal(&entry.id, plugin, name)),
+        None => Ok(()),
+    }
+}
+
 fn check_count(n: usize) -> Result<(), EngineError> {
     if n > MAX_CHANGE {
         return Err(EngineError::Invalid(format!(
@@ -269,10 +288,11 @@ impl EditPlan<'_> {
             return Ok(());
         }
         let shipped = self.shipped;
-        let (_, entry) = shipped
+        let (plugin, entry) = shipped
             .get(&id)
             .ok_or_else(|| format!("no plugin added to this workspace ships the preset {id}"))?;
         check_override(&edit.preset)?;
+        check_override_env(plugin, entry, &edit.preset)?;
         self.set_or_remove(id, narrow(edit.preset, entry));
         Ok(())
     }

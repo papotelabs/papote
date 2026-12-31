@@ -4,13 +4,14 @@
 //! Pure: the caller reads the plugins' snapshot, the stored changes and the choice options.
 
 use super::inputs::PresetInput;
+use super::upgrade::jinja_form;
 use super::{OWN, PresetChange, PresetId};
 use crate::choice::{ChoiceOptions, ChoicePatch};
 use crate::plugin::prepared::{PlaceNeeds, core_place_facts, lacking_facts, template_info};
 use crate::plugin::slots::MenuEntry;
 use crate::plugin::view::PluginsSnapshot;
 use crate::plugin::when::When;
-use crate::prepared_template::TemplateSyntax;
+use crate::prepared_template::{TemplateSyntax, TemplateUses};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use ts_rs::TS;
@@ -47,6 +48,9 @@ pub struct PreparedPreset {
     /// The places that lack a fact the template names: greyed there ("needs fact"). Only places
     /// whose facts the core knows are listed.
     pub needs: Vec<PlaceNeeds>,
+    /// The names the template spells out, per namespace, sorted; empty when it does not check.
+    #[serde(default)]
+    pub uses: TemplateUses,
     /// The setup; absent: the workspace's defaults.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -144,7 +148,13 @@ pub fn narrow(mut change: PresetChange, entry: &MenuEntry) -> PresetChange {
     if change.icon == entry.icon {
         change.icon = None;
     }
-    if change.prompt.as_ref() == Some(&shipped.prompt) && change.syntax == shipped.syntax {
+    // The list shows a legacy prompt converted: saved back unchanged, it is no change.
+    let same_prompt = change.prompt.as_ref().is_some_and(|p| {
+        (*p == shipped.prompt && change.syntax == shipped.syntax)
+            || (change.syntax == TemplateSyntax::Jinja
+                && jinja_form(&shipped.prompt, shipped.syntax).as_ref() == Some(p))
+    });
+    if same_prompt {
         change.prompt = None;
         change.syntax = TemplateSyntax::default();
     }
@@ -251,6 +261,7 @@ fn of_plugin(
             .unwrap_or_default(),
         needs_dialog: false,
         needs: Vec::new(),
+        uses: TemplateUses::default(),
         choice,
         group: entry.group.clone(),
         priority: entry.priority,
@@ -267,7 +278,10 @@ fn of_plugin(
 }
 
 impl PreparedPreset {
-    /// With `needs` and `needs_dialog` read off its template, places and inputs.
+    /// With `needs`, `needs_dialog` and `uses` read off its template, places and inputs, and a
+    /// legacy prompt shown converted to MiniJinja (when the conversion fits the cap; else it
+    /// stays legacy). The names are read before the conversion: a legacy fact such as
+    /// `{tree-row}` is a lookup MiniJinja does not list.
     fn derived(mut self) -> Self {
         let Ok(info) = template_info(&self.prompt, self.syntax) else {
             return self;
@@ -275,7 +289,27 @@ impl PreparedPreset {
         let places: Vec<&str> = self.places.iter().map(String::as_str).collect();
         self.needs = lacking_facts(&places, &info.fact, core_place_facts);
         self.needs_dialog = !self.inputs.is_empty() || !info.env.is_empty();
+        self.uses = TemplateUses::from(&info);
+        if let Some(converted) = jinja_form(&self.prompt, self.syntax) {
+            self.prompt = converted;
+            self.syntax = TemplateSyntax::Jinja;
+        }
         self
+    }
+}
+
+/// The preset a draft of the editor makes (Test start, the live check): `draft` over plugin
+/// preset `shipped` (`(plugin, entry)`) as a change of it, else a preset of the person's own
+/// with id `id`. Not checked: the caller renders or checks it.
+pub fn draft_preset(
+    id: PresetId,
+    shipped: Option<(&str, &MenuEntry)>,
+    draft: &PresetChange,
+    options: &ChoiceOptions,
+) -> PreparedPreset {
+    match shipped {
+        Some((plugin, entry)) => of_plugin(id, plugin, entry, Some(draft), options),
+        None => of_own(id, draft, options),
     }
 }
 
@@ -294,6 +328,7 @@ fn of_own(id: PresetId, change: &PresetChange, options: &ChoiceOptions) -> Prepa
         inputs: change.inputs.clone().unwrap_or_default(),
         needs_dialog: false,
         needs: Vec::new(),
+        uses: TemplateUses::default(),
         choice,
         group: None,
         priority: 0,

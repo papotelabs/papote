@@ -4,8 +4,8 @@ import type { ConversationId } from "./ConversationId";
 /**
  * `prepared.start` result.
  */
-export type PreparedStartResult = { 
+export type PreparedStartResult = { "status": "started", 
 /**
- * The new conversation, its first message sent.
+ * The conversation.
  */
-conversation: ConversationId, };
+conversation: ConversationId, } | { "status": "changed" };

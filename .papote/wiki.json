@@ -1904,7 +1904,7 @@
     {
       "id": "5cefa93b-fffd-47db-83e1-a92c2d5299b0",
       "name": "Prepared conversations",
-      "description": "New conversations started from a place in the app with a preset setup and a prompt; presets come from plugins and from the person. Today the prompt opens unsent in the composer. Decided 2026-12-30, not built: MiniJinja templates with env, Papote and input variables, a Start dialog that sends at once, and the split New menu as a place.",
+      "description": "New conversations started from a place in the app with a preset setup and a prompt; presets come from plugins and from the person. Prompts are MiniJinja templates with facts, env, Papote and input variables. One that asks for inputs or reads env opens a Start dialog, which sends the message; the others open unsent in the composer.",
       "dir": "features",
       "sources": [
         {

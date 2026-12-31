@@ -76,6 +76,7 @@ import { AgentDefaults } from "../src/ui/settings/AgentDefaults";
 import { setChoices } from "../src/state/choices";
 import { Agents } from "../src/ui/settings/Agents";
 import { PreparedConversations } from "../src/ui/settings/PreparedConversations";
+import { presetFixture } from "./preparedFixtures";
 import { categoryLabel, pageLabel } from "../src/ui/settings/settingsViewStrings";
 
 const snapshotOf = (slug: string) => ({
@@ -187,7 +188,7 @@ describe("Settings › Agents on another workspace", () => {
   });
 });
 
-const preset = (id: string): PreparedPreset => ({ id, plugin: "own", place: "conversation", title: id, hidden: false }) as unknown as PreparedPreset;
+const preset = (id: string): PreparedPreset => presetFixture(`own.${id}`, { id, place: "conversation", title: id });
 
 describe("Settings › Prepared conversations on another workspace", () => {
   it("drops the last workspace's options before the new ones answer", async () => {

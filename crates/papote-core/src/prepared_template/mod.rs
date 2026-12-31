@@ -11,15 +11,20 @@
 //! before it reaches this module ([`TemplateSyntax`] says which a template is).
 
 pub mod legacy;
+mod parts;
 mod syntax;
+mod unclosed;
 
+pub use parts::{PartSource, RenderPart, Rendering};
 pub use syntax::{TemplateSyntax, to_jinja};
 
 use crate::plugin::prepared::MAX_PROMPT_CHARS;
 use minijinja::syntax::SyntaxConfig;
-use minijinja::{AutoEscape, Environment, Error, UndefinedBehavior, Value};
+use minijinja::{AutoEscape, Environment, Error, ErrorKind, UndefinedBehavior};
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+use ts_rs::TS;
 
 /// The only top-level names a template may use.
 pub const NAMESPACES: [&str; 4] = ["env", "papote", "fact", "input"];
@@ -47,13 +52,49 @@ impl TemplateError {
         }
     }
 
+    /// The engine's error in a sentence: a syntax error is the engine's detail alone (the
+    /// person reads it in the editor, under "Template error"), any other its kind and detail.
     fn from_engine(e: &Error) -> Self {
         let message = match e.detail() {
+            Some(detail) if e.kind() == ErrorKind::SyntaxError => sentence(detail),
             Some(detail) => format!("{}: {detail}", e.kind()),
             None => e.kind().to_string(),
         };
         Self::new(e.line(), message)
     }
+
+    /// The error of `template`, which `engine` could not parse: a block left open is named, with
+    /// the line it opens on and its end tag, when the template parses once that tag is added
+    /// (wiki: mockup 3b); otherwise the engine's own words.
+    fn of_parse(engine: &Environment<'_>, template: &str, e: &Error) -> Self {
+        if e.kind() == ErrorKind::SyntaxError
+            && let Some(open) = unclosed::unclosed(template)
+            && engine
+                .template_from_str(&format!("{template}{}", open.end))
+                .is_ok()
+        {
+            let message = format!(
+                "Unexpected end of template: the {} block opened on line {} is never closed. \
+                 Add {}.",
+                open.tag, open.line, open.end
+            );
+            return Self::new(Some(open.line), message);
+        }
+        Self::from_engine(e)
+    }
+}
+
+/// `detail` as a sentence: a capital first letter and a full stop.
+fn sentence(detail: &str) -> String {
+    let mut chars = detail.chars();
+    let Some(first) = chars.next() else {
+        return String::new();
+    };
+    let mut text: String = first.to_uppercase().chain(chars).collect();
+    if !text.ends_with(['.', '!', '?']) {
+        text.push('.');
+    }
+    text
 }
 
 impl fmt::Display for TemplateError {
@@ -84,37 +125,16 @@ pub enum InputValue {
 pub struct RenderContext {
     /// Process environment variables: only the names [`TemplateInfo::env`] listed.
     pub env: BTreeMap<String, String>,
+    /// Env names with no value, rendered as an empty text marked missing (a part with
+    /// `missing`), for the preview of a start that cannot go: never what a start sends. A
+    /// name also in `env` takes its value.
+    pub missing_env: BTreeSet<String>,
     /// What Papote knows anywhere (`papote.branch`…).
     pub papote: BTreeMap<String, String>,
     /// The facts of the place the template is started from.
     pub fact: BTreeMap<String, String>,
     /// The values of the declared inputs.
     pub input: BTreeMap<String, InputValue>,
-}
-
-impl From<&InputValue> for Value {
-    fn from(v: &InputValue) -> Self {
-        match v {
-            InputValue::Text(s) => Value::from(s.as_str()),
-            InputValue::Flag(b) => Value::from(*b),
-            InputValue::List(items) => Value::from(items.clone()),
-        }
-    }
-}
-
-impl RenderContext {
-    fn to_value(&self) -> Value {
-        let text = |m: &BTreeMap<String, String>| {
-            Value::from_pairs(m.iter().map(|(k, v)| (k.as_str(), v.as_str())))
-        };
-        let input = Value::from_pairs(self.input.iter().map(|(k, v)| (k.as_str(), Value::from(v))));
-        Value::from_pairs([
-            ("env", text(&self.env)),
-            ("papote", text(&self.papote)),
-            ("fact", text(&self.fact)),
-            ("input", input),
-        ])
-    }
 }
 
 /// The names a template spells out, per namespace (`env.NAME` gives `NAME`).
@@ -130,11 +150,42 @@ pub struct TemplateInfo {
     pub input: BTreeSet<String>,
 }
 
+/// The names a template spells out, as the shell reads them: each list sorted. Empty lists
+/// when the template does not check.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct TemplateUses {
+    /// The `env.NAME` names: the machine's variables it reads (a person's own preset only).
+    pub env: Vec<String>,
+    /// The `papote.NAME` names.
+    pub papote: Vec<String>,
+    /// The `fact.NAME` names.
+    pub fact: Vec<String>,
+    /// The `input.NAME` names.
+    pub input: Vec<String>,
+}
+
+impl From<&TemplateInfo> for TemplateUses {
+    fn from(info: &TemplateInfo) -> Self {
+        let list = |s: &BTreeSet<String>| s.iter().cloned().collect();
+        Self {
+            env: list(&info.env),
+            papote: list(&info.papote),
+            fact: list(&info.fact),
+            input: list(&info.input),
+        }
+    }
+}
+
 fn engine() -> Result<Environment<'static>, TemplateError> {
     let mut env = Environment::new();
     env.set_undefined_behavior(UndefinedBehavior::Strict);
     env.set_auto_escape_callback(|_| AutoEscape::None);
     env.set_fuel(Some(FUEL));
+    // In every build: an undefined value's error then names its expression (`env.X` is
+    // undefined), so one cause is told from another. Only the kind and that detail are read
+    // ([`TemplateError::from_engine`]), never the debug info with the values it attaches.
+    env.set_debug(true);
     // Jinja's default whitespace (no `trim_blocks`, no `lstrip_blocks`), but a template's last
     // newline is kept: the text a person wrote is the text that is sent.
     let syntax = SyntaxConfig::builder()
@@ -180,7 +231,7 @@ fn inspect(template: &str) -> Result<TemplateInfo, TemplateError> {
     let engine = engine()?;
     let parsed = engine
         .template_from_str(template)
-        .map_err(|e| TemplateError::from_engine(&e))?;
+        .map_err(|e| TemplateError::of_parse(&engine, template, &e))?;
     let mut info = TemplateInfo::default();
     // Sorted, so the first fault reported does not depend on the hash order.
     let mut used: Vec<String> = parsed.undeclared_variables(true).into_iter().collect();
@@ -223,17 +274,16 @@ fn inspect(template: &str) -> Result<TemplateInfo, TemplateError> {
 /// are exposed, whatever `ctx.env` holds.
 pub fn render(template: &str, ctx: &RenderContext) -> Result<String, TemplateError> {
     check_size(template)?;
-    render_inner(template, ctx)
+    render_inner(template, ctx).map(|r| r.text)
 }
 
-fn render_inner(template: &str, ctx: &RenderContext) -> Result<String, TemplateError> {
+fn render_inner(template: &str, ctx: &RenderContext) -> Result<Rendering, TemplateError> {
     let info = inspect(template)?;
     let mut ctx = ctx.clone();
     ctx.env.retain(|name, _| info.env.contains(name));
-    let engine = engine()?;
-    engine
-        .render_str(template, ctx.to_value())
-        .map_err(|e| TemplateError::from_engine(&e))
+    ctx.missing_env
+        .retain(|name| info.env.contains(name) && !ctx.env.contains_key(name));
+    parts::render_parts(engine()?, template, &ctx)
 }
 
 /// [`check`] for a template stored with its `syntax` marker: a legacy one is converted first.
@@ -249,6 +299,16 @@ pub fn render_as(
     syntax: TemplateSyntax,
     ctx: &RenderContext,
 ) -> Result<String, TemplateError> {
+    render_parts_as(prompt, syntax, ctx).map(|r| r.text)
+}
+
+/// [`render_as`] with the parts of the text: which runs came from which value (see
+/// [`Rendering`]). The text is the one [`render_as`] gives: the parts never change it.
+pub fn render_parts_as(
+    prompt: &str,
+    syntax: TemplateSyntax,
+    ctx: &RenderContext,
+) -> Result<Rendering, TemplateError> {
     check_size(prompt)?;
     render_inner(&to_jinja(prompt, syntax), ctx)
 }
@@ -257,3 +317,5 @@ pub fn render_as(
 mod legacy_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod unclosed_tests;

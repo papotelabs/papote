@@ -36,6 +36,7 @@ import { contextMenu } from "../lib/contextMenu";
 import { anchorToasts } from "../frame/toastAnchor";
 import { emptyListEntries } from "./dockMenus";
 import { LOADING_LINE, WS_ICO_NONE_SM } from "../look";
+import { NewButton } from "../prepared/NewButton";
 
 /** What the panel lists: groups, and whether they could be loaded. */
 export interface ListSource {
@@ -240,9 +241,7 @@ export function ConversationList(props: {
           </span>
           <SearchToggle search={search} />
         </Show>
-        <Button tone="primary" data-action="new-conversation" onPress={() => { props.onNew(); }}>
-          ＋ New
-        </Button>
+        <NewButton workspace={props.frame} onNew={() => { props.onNew(); }} />
       </div>
       <Show when={all().length > 0}>
         <ListTools filter={filter()} search={search} counts={counts()} tags={tags()} shown={shownCount()} total={all().length} onFocusList={focusList} />

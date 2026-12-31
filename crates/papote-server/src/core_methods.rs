@@ -90,14 +90,26 @@ impl App {
 
     async fn create(&self, params: Value) -> Result<Value, RpcError> {
         let p: ConversationCreateParams = parse_params(params)?;
-        let conversation = self
-            .engine
-            .create_conversation_with(
-                p.workspace.as_ref(),
-                &p.choice.unwrap_or_default(),
-                p.own_working_folder,
-            )
-            .await?;
+        let choice = p.choice.unwrap_or_default();
+        let conversation = match (&p.preset, &p.workspace) {
+            (Some(id), Some(ws)) => {
+                let (preset, _) = self.engine.prepared_preset(ws, id).await?;
+                self.engine
+                    .create_preset_conversation(ws, &choice, p.own_working_folder, &preset.title)
+                    .await?
+            }
+            (Some(_), None) => {
+                return Err(RpcError::new(
+                    crate::rpc::codes::INVALID_PARAMS,
+                    "`preset` needs a `workspace`: a prepared conversation belongs to one",
+                ));
+            }
+            (None, ws) => {
+                self.engine
+                    .create_conversation_with(ws.as_ref(), &choice, p.own_working_folder)
+                    .await?
+            }
+        };
         to_json(ConversationCreateResult { conversation })
     }
 

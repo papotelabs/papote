@@ -267,6 +267,19 @@ pub fn resolve(
     inputs: &[PresetInput],
     supplied: &BTreeMap<String, Value>,
 ) -> Result<BTreeMap<String, InputValue>, String> {
+    let (values, missing) = resolve_all(inputs, supplied)?;
+    match missing.first() {
+        Some(name) => Err(format!("input {name:?} is required")),
+        None => Ok(values),
+    }
+}
+
+/// [`resolve`] for a preview: a required input left empty is no error but rendered empty,
+/// and named in the second list (in declaration order), so the Start dialog can say it.
+pub fn resolve_all(
+    inputs: &[PresetInput],
+    supplied: &BTreeMap<String, Value>,
+) -> Result<(BTreeMap<String, InputValue>, Vec<String>), String> {
     if let Some(name) = supplied
         .keys()
         .find(|k| !inputs.iter().any(|i| &i.name == *k))
@@ -274,6 +287,7 @@ pub fn resolve(
         return Err(format!("the preset declares no input {name:?}"));
     }
     let mut out = BTreeMap::new();
+    let mut missing = Vec::new();
     for input in inputs {
         let given = supplied
             .get(&input.name)
@@ -289,11 +303,11 @@ pub fn resolve(
         // A value the person gave, even an empty one, beats the default.
         let value = given.or_else(default).unwrap_or_else(|| empty(input.kind));
         if input.required && is_empty(&value) {
-            return Err(format!("input {:?} is required", input.name));
+            missing.push(input.name.clone());
         }
         out.insert(input.name.clone(), value);
     }
-    Ok(out)
+    Ok((out, missing))
 }
 
 #[cfg(test)]

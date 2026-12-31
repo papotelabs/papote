@@ -12,7 +12,7 @@ use papote_plugin_host::Catalog;
 use serde_json::{Value, json};
 
 /// A variable no machine sets.
-const UNSET: &str = "PAPOTE_PREPARED_TEST_UNSET_4C1B";
+pub(crate) const UNSET: &str = "PAPOTE_PREPARED_TEST_UNSET_4C1B";
 
 /// A plugin `asker` shipping one legacy preset at `start`, whose setup names an agent no
 /// workspace has, and one with an input.
@@ -39,7 +39,7 @@ fn asker_catalog(dir: &std::path::Path) -> Catalog {
 }
 
 /// A connected client whose workspace `default` has a Git folder on branch `feature/x`.
-async fn setup() -> (
+pub(crate) async fn setup() -> (
     Client,
     std::sync::Arc<papote_core::fakes::ScriptedProvider>,
     tempfile::TempDir,
@@ -59,7 +59,7 @@ async fn setup() -> (
 }
 
 /// Adds an own preset and returns its id.
-async fn add_own(c: &mut Client, preset: Value) -> String {
+pub(crate) async fn add_own(c: &mut Client, preset: Value) -> String {
     let set = c
         .call(
             "prepared.set",
@@ -72,7 +72,7 @@ async fn add_own(c: &mut Client, preset: Value) -> String {
         .to_owned()
 }
 
-fn run(preset: &str, place: &str, extra: Value) -> Value {
+pub(crate) fn run(preset: &str, place: &str, extra: Value) -> Value {
     let mut p = json!({ "workspace": "default", "preset": preset, "place": place });
     p.as_object_mut()
         .unwrap()
@@ -90,7 +90,18 @@ async fn the_list_gives_places_syntax_inputs_and_whether_a_dialog_is_needed() {
     let plan = &presets[0];
     assert_eq!(plan["place"], "start", "the field the shell reads today");
     assert_eq!(plan["places"], json!(["start"]));
-    assert_eq!(plan["syntax"], "legacy");
+    assert_eq!(
+        (&plan["syntax"], &plan["prompt"]),
+        (
+            &json!("jinja"),
+            &json!("Plan a feature for {{ fact.workspace }}")
+        ),
+        "a plugin's legacy prompt is listed converted"
+    );
+    assert_eq!(
+        plan["uses"],
+        json!({ "env": [], "papote": [], "fact": ["workspace"], "input": [] })
+    );
     assert_eq!(
         (&plan["inputs"], &plan["needsDialog"]),
         (&json!([]), &json!(false))
@@ -128,10 +139,15 @@ async fn a_plugin_preset_renders_from_its_facts_and_a_stored_legacy_preset_is_re
     let r = c
         .call("prepared.render", run("asker.plan", "start", json!({})))
         .await;
+    let mut result = r["result"].clone();
+    let at = result.as_object_mut().unwrap().remove("at");
+    assert!(at.is_some_and(|a| a.is_string()), "{r}");
     assert_eq!(
-        r["result"],
+        result,
         json!({ "status": "rendered", "text": "Plan a feature for default", "env": [],
-                "papote": {}, "inputs": [] }),
+                "papote": {}, "inputs": [], "missingInputs": [],
+                "parts": [{ "text": "Plan a feature for " },
+                          { "text": "default", "from": "fact", "name": "workspace" }] }),
         "{r}"
     );
     // An own preset as an older shell saves it: one `place`, a `{fact}` template.
@@ -241,6 +257,13 @@ async fn a_missing_env_value_is_an_error_naming_it_unless_given_for_one_start() 
         r["result"]["message"].as_str().unwrap().contains(UNSET),
         "{r}"
     );
+    assert_eq!(r["result"]["missingEnv"], json!([UNSET]), "{r}");
+    assert_eq!(
+        r["result"]["parts"],
+        json!([{ "text": "Token " },
+               { "text": "", "from": "env", "name": UNSET, "missing": true }]),
+        "{r}"
+    );
     let r = c
         .call(
             "prepared.render",
@@ -290,7 +313,18 @@ async fn a_template_that_fails_carries_its_line_and_a_bad_request_is_refused() {
             run("asker.ticket", "new-menu", json!({})),
         )
         .await;
-    refused(&required, "required");
+    assert_eq!(
+        (
+            &required["result"]["text"],
+            &required["result"]["missingInputs"]
+        ),
+        (&json!("Review "), &json!(["ticket"])),
+        "a required input left empty renders empty, named: {required}"
+    );
+    let start = c
+        .call("prepared.start", run("asker.ticket", "new-menu", json!({})))
+        .await;
+    refused(&start, "required");
     let wrong = c
         .call(
             "prepared.render",

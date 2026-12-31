@@ -74,6 +74,7 @@ mod plugin_start_ws;
 mod plugins_ws;
 mod prepared_review_ws;
 mod prepared_run_ws;
+mod prepared_start_ws;
 mod prepared_ws;
 mod prompt_text_ws;
 mod providers_ws;

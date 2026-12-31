@@ -116,6 +116,7 @@ mod plugin_meta_races;
 mod plugin_start;
 mod plugin_tags;
 mod plugins;
+mod prepared_draft;
 mod prepared_review;
 mod presets;
 mod presets_upgrade;
