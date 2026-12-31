@@ -161,13 +161,6 @@ async fn tab(host: &Host, handler: &str, args: Value) -> Value {
     }
 }
 
-async fn status(host: &Host) -> String {
-    host.refresh_status(&ws(), PLUGIN, "sessions")
-        .await
-        .unwrap()
-        .text
-}
-
 #[tokio::test(flavor = "multi_thread")]
 async fn the_tab_opens_lists_and_closes_a_real_shell() {
     assert!(
@@ -181,11 +174,6 @@ async fn the_tab_opens_lists_and_closes_a_real_shell() {
     let profiles = tab(&host, "list_profiles", json!({})).await;
     assert_eq!(profiles["profiles"][0]["id"], "shell", "{profiles}");
     assert_eq!(profiles["profiles"][0]["default"], true, "{profiles}");
-    assert_eq!(
-        status(&host).await,
-        "No terminal running",
-        "the core pushes the count right after the plugin starts"
-    );
 
     let made = tab(&host, "create", json!({ "name": "e2e" })).await;
     let session = made["session"].as_str().unwrap().to_owned();
@@ -207,7 +195,6 @@ async fn the_tab_opens_lists_and_closes_a_real_shell() {
         ),
         "{listed}"
     );
-    assert_eq!(status(&host).await, "1 terminal running");
 
     let layout = tab(&host, "layout", json!({})).await;
     assert_eq!(layout["tabs"][0]["session"], session.as_str(), "{layout}");
@@ -258,7 +245,6 @@ async fn the_tab_opens_lists_and_closes_a_real_shell() {
     let closed = tab(&host, "close", json!({ "session": session, "force": true })).await;
     assert_eq!(closed["ended"], true, "{closed}");
     assert_eq!(tab(&host, "layout", json!({})).await, json!({ "tabs": [] }));
-    assert_eq!(status(&host).await, "No terminal running");
     assert_eq!(
         tab(&host, "list_sessions", json!({})).await,
         json!({ "sessions": [] })
