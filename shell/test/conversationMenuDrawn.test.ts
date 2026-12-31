@@ -14,6 +14,12 @@ const { ConversationMenu } = await import("../src/ui/dock/ConversationMenu");
 
 beforeAll(() => {
   vi.stubGlobal("ResizeObserver", class { observe(): void { /* none */ } unobserve(): void { /* none */ } disconnect(): void { /* none */ } });
+  if (typeof HTMLDialogElement.prototype.showModal !== "function") {
+    HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) { this.open = true; };
+  }
+  if (typeof HTMLDialogElement.prototype.close !== "function") {
+    HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) { this.open = false; };
+  }
 });
 
 let dispose: (() => void) | undefined;
@@ -48,6 +54,21 @@ describe("the conversation menu's worktree item", () => {
   it("is absent for a conversation without a worktree folder", async () => {
     await open(conversation({ workingFolder: undefined }));
     expect(item("worktree")).toBeNull();
+    expect(item("rename")).not.toBeNull();
+  });
+
+  it("offers Tools…, which opens the conversation's tools in a dialog", async () => {
+    await open(conversation());
+    const tools = item("tools");
+    expect(tools?.textContent).toContain("Tools…");
+    tools?.click();
+    await flush();
+    expect(document.querySelector('[data-dialog="conversation-tools"]')).not.toBeNull();
+  });
+
+  it("leaves Tools… out of an automation's run", async () => {
+    await open(conversation({ automation: { plugin: "dashboard", key: "k" } }));
+    expect(item("tools")).toBeNull();
     expect(item("rename")).not.toBeNull();
   });
 
