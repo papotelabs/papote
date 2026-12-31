@@ -63,7 +63,10 @@ pub fn repo() -> Lab {
         sh(&lab, &["init", "-q"]);
         write(&lab, "README.md", "hello\n");
         sh(&lab, &["add", "README.md"]);
-        sh(&lab, &["commit", "-q", "-m", "First"]);
+        // No automatic maintenance: with a recent git (2.56 on CI) the commit ends while the
+        // `git maintenance run --auto --detach` it started may still hold
+        // `.git/objects/maintenance.lock`, which the snapshot below would list and then not find.
+        sh(&lab, &["-c", "maintenance.auto=false", "commit", "-q", "-m", "First"]);
         let mut entries = Vec::new();
         snapshot(&lab.ws(), &lab.ws(), &mut entries);
         entries
