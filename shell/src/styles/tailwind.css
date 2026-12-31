@@ -27,6 +27,13 @@
    its `.remote-view`), so TAB_PAGE lays those boxes out from the page. A `ui-scroll` deeper is a
    short box among the content and leaves the page as it was. */
 @custom-variant fills (&:is(:has(.ui-splitter, .ui-code-editor, .ui-diff, .ui-list, .ui-markdown, .ui-log, .ui-terminal, .ui-pdf, .ui-browser), :has(.ui-tabs):has([data-empty]), :has(> .remote-view > .remote-root > .ui-scroll, > .remote-view > .remote-root > .ui-stack > .ui-scroll)));
+/* A plugin tab's view whose page-level body is a `ui-frame` with no `height` (`ui-frame-fill`,
+   ui/plugins/RemoteFrame.tsx): the view's root, or under its stacks, up to three deep (ComfyUI's:
+   root stack, region stack, frame). The frame then takes the room left (TAB_PAGE's FRAME_PAGE). Not
+   `fills`, which grows every stack of the view: a stack beside the frame (a header's region, an empty
+   one for a dialog) keeps its own height here. A frame with a height, deeper (a lent panel, a card),
+   in a pane or a page view's `ctx.frame` leaves its page as it was. */
+@custom-variant framed (&:has(> .remote-view > .remote-root > .ui-frame-fill, > .remote-view > .remote-root > .ui-stack > .ui-frame-fill, > .remote-view > .remote-root > .ui-stack > .ui-stack > .ui-frame-fill, > .remote-view > .remote-root > .ui-stack > .ui-stack > .ui-stack > .ui-frame-fill));
 /* A plugin tab's view that opens with its `ui-page-header`: the view's first node, or the first
    node of its first stacks, up to three deep (the Wiki's page: root stack, menu stack, header).
    The header is the page's edge-to-edge bar, with its own padding and divider, and the body under

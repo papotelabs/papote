@@ -705,6 +705,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "papote-plugin-comfyui"
+version = "0.1.0"
+dependencies = [
+ "papote-plugin-sdk",
+ "papote-plugin-support",
+ "serde_json",
+]
+
+[[package]]
 name = "papote-plugin-common"
 version = "0.2.1"
 dependencies = [

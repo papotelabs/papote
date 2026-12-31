@@ -1,0 +1,17 @@
+# Changelog
+
+All notable changes to the ComfyUI plugin are listed here. The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and the plugin follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+The store page (`releaseNotes` in `plugin.json`) holds the notes of the current version only, at most 5,000 characters (wiki: Plugin manifest › Store page); this file holds all versions, newest first.
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-31
+
+### Added
+
+- A ComfyUI tab after Mockups: ComfyUI's own interface in a frame of http://127.0.0.1:8188, under a bar with its state, the image being made and the queue, Stop run, VRAM, Agent workflows, Reload, Stop ComfyUI and Change folder; when it is not running, Start ComfyUI from its folder and *Start it when an agent asks for an image*.
+- Four tools in plain words for any model: `generate`, `list_workflows`, `status` and `cancel`.
+- An image card in the conversation: the image, its facts, Open, Copy path, Show in folder, Make a variation, what the model received, and Cancel while it is made.
+- Agent workflows: Z-Image Turbo built in, and workflows added from an API-format export, with their inputs, defaults, Test and on/off.
+- Permissions: `network:http://127.0.0.1:8188`, `embed:http://127.0.0.1:8188`, `capability:run`, `capability:run.person`, `capability:clipboard.write` and `capability:reveal`.

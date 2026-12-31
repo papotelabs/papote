@@ -87,6 +87,22 @@ const WIDE_FALLBACK = cx(
 );
 
 /**
+ * A tab page whose body is a `ui-frame` with no height (`framed`, tailwind.css): the page drops its
+ * padding, the column from the page down to the frame takes the page's height, and only the stacks
+ * that hold the frame grow, so a header's region and an empty one beside it keep their own height.
+ * The frame takes the room left, down to 12rem, the page scrolling when even that leaves no room. Its
+ * `flex-basis` beats the iframe's own `block-size: 100%` (frameElement.ts), which resolves to nothing
+ * in a page whose height is not set and left it at an iframe's default 150px.
+ */
+const FRAME_PAGE = cx(
+  "framed:p-0",
+  "framed:[&>.remote-view]:flex framed:[&>.remote-view]:min-block-0 framed:[&>.remote-view]:flex-[1_1_0] framed:[&>.remote-view]:flex-col",
+  "framed:[&>.remote-view>.remote-root]:flex framed:[&>.remote-view>.remote-root]:min-block-0 framed:[&>.remote-view>.remote-root]:flex-[1_1_0] framed:[&>.remote-view>.remote-root]:flex-col",
+  "framed:[&_.ui-stack:has(.ui-frame-fill)]:min-block-0 framed:[&_.ui-stack:has(.ui-frame-fill)]:flex-[1_1_auto]",
+  "framed:[&_.ui-frame-fill>iframe]:min-block-[12rem] framed:[&_.ui-frame-fill>iframe]:flex-[1_1_0]",
+);
+
+/**
  * A headed page whose body is what scrolls (`pinned`, tailwind.css): the column from the page to
  * the header's parent takes the page's height (`page-column`), and the body after the header takes
  * the room left and scrolls (`page-body`), so the header stays still above it and the scroll bar
@@ -123,7 +139,8 @@ export const PINNED = cx(
  * deeper does not make a page fill (a content view may hold a short one); in a page that fills for
  * another widget, one that holds such a widget grows into the room left, uncapped, and one in a
  * fold is a short box among the content (FOLD). A box with a width of its own (a live mockup) is
- * cut to the room left when taller, so its sideways bar stays in view (WIDE_PAGE).
+ * cut to the room left when taller, so its sideways bar stays in view (WIDE_PAGE). A `ui-frame`
+ * with no height at the page's level takes the room left too, edge to edge (FRAME_PAGE).
  *
  * Where the page would scroll under that header (a dashboard, a long content view, a page that
  * fills squeezed in a short window), the body under it scrolls instead, the header staying still
@@ -151,6 +168,7 @@ export const TAB_PAGE = cx(
   PAGE_SCROLL,
   WIDE_PAGE,
   WIDE_FALLBACK,
+  FRAME_PAGE,
   "[&_.ui-splitter]:flex-[1_1_auto] [&_.ui-code-editor]:flex-[1_1_auto] [&_.ui-diff]:flex-[1_1_auto] [&_.ui-log]:flex-[1_1_auto] [&_.ui-terminal]:flex-[1_1_auto] [&_.ui-markdown]:flex-[1_1_auto] [&_.ui-markdown]:pbs-4 [&_.ui-virtual-list]:[--list-min:4.5rem]",
   "[&_.ui-markdown]:px-[calc(var(--pad-inline)_+_var(--space-5))]",
   FOLD,
