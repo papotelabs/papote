@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
 // Settings › Workspace › Folder drawn (WorkspaceFolder.tsx): "Current folder" follows the
 // snapshot's `folder` from one path to another, as the topic's patch changes it after a save (the
-// field left), without the page being drawn again.
+// Enter), without the page being drawn again.
 
 import type { Workspace } from "@bindings/Workspace";
 import { createComponent } from "solid-js";
 import { render } from "solid-js/web";
 import { createStore } from "solid-js/store";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { leave, typeIn } from "./fieldKeys";
+import { press, typeIn } from "./fieldKeys";
 
 const setSettings = vi.hoisted(() => vi.fn<(workspace: string, patch: unknown) => Promise<void>>(() => Promise.resolve()));
 vi.mock("../src/state/client", async (importOriginal) => ({ ...(await importOriginal<object>()), setSettings }));
@@ -49,7 +49,7 @@ describe("the current folder", () => {
     const input = host.querySelector<HTMLInputElement>("#folder-input");
     if (!input) throw new Error("no folder field");
     typeIn(input, "/work/b");
-    leave(input);
+    press(input, "Enter");
     await vi.waitFor(() => { expect(host.querySelector("output[data-save-status]")?.textContent).toBe("Saved."); });
     expect(setSettings).toHaveBeenCalledWith("sample", { folder: "/work/b" });
     expect(current()).toBe("/work/b");

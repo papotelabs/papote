@@ -9,7 +9,8 @@
 // - Only the newest commit of a field decides what it shows: an older answer never puts back an
 //   older value nor drops newer typing. A Reset (`act`) is the newest commit of its field.
 // - A value the form's check or the server refuses stays in the field, its error under it; any
-//   other failure is the form's (`failed`).
+//   other failure is remembered by field (`failed`, the form's): it stays, and "saved" is never
+//   said, until that field is committed again (it is sent again), put back, or the place changes.
 // - The place (a workspace, a plugin in a workspace) changing, or the page closing, first sends
 //   what was typed and not yet committed to the place it was typed for; what then goes wrong there
 //   is said with `lost` (a toast), never on the next place's fields.
@@ -38,6 +39,8 @@ export interface SaveAt<C, V> {
    * server holds once it answered (`held`, read then; `set` when absent). Rejects as `run` does.
    */
   send: (set: Record<string, unknown>, run: () => Promise<unknown>, held?: () => Record<string, unknown>) => Promise<void>;
+  /** True while the save's epoch is the current one and the page is alive: false once the page moved on or closed. */
+  live: () => boolean;
 }
 
 export interface FieldSavesOptions<D extends Record<string, unknown>, C, V extends Record<string, unknown>> {
@@ -69,7 +72,9 @@ export function createFieldSaves<D extends Record<string, unknown>, C, V extends
   const [pending, setPending] = createStore<Record<string, unknown>>({});
   const [taken, setTaken] = createStore<Record<string, unknown>>({});
   const [saved, setSaved] = createSignal(false);
-  const [failed, setFailed] = createSignal<string | null>(null);
+  /** By field: why its last save failed for another reason than its value, until it is sent again or put back. */
+  const [failedBy, setFailedBy] = createStore<Record<string, string | undefined>>({});
+  const failed = (): string | null => Object.values(failedBy).find((e) => e !== undefined) ?? null;
   /** Fields typed in since their last commit, with the text of a field that keeps its own (a path field). */
   const typing = new Map<K, unknown>();
   const refused = new Set<K>();
@@ -120,17 +125,25 @@ export function createFieldSaves<D extends Record<string, unknown>, C, V extends
         setSaved(false);
         return;
       case "failed":
-        setFailed(outcome.error);
+        setFailedBy(key, outcome.error);
+        // What was sent stays in the field, to be sent again by a new commit.
+        if (draft !== undefined && unwrap(drafts)[key] === undefined) setDrafts(key, draft);
         setSaved(false);
         return;
       case "unchanged":
+        setFailedBy(key, undefined);
         if (same) drop(key);
         return;
       case "saved":
+        setFailedBy(key, undefined);
         refused.delete(key);
         if (same) drop(key);
         setSaved(true);
-        if (opts.retryRefused) for (const k of [...refused]) commit(k);
+        if (opts.retryRefused) {
+          const again = new Set<K>(refused);
+          for (const k of Object.keys(unwrap(failedBy))) if (failedBy[k] !== undefined) again.add(k);
+          for (const k of again) commit(k);
+        }
     }
   };
 
@@ -138,8 +151,9 @@ export function createFieldSaves<D extends Record<string, unknown>, C, V extends
     const mine = (latest.get(key) ?? 0) + 1;
     latest.set(key, mine);
     const ours = ep === epoch && place === current;
-    if (ours) { setFailed(null); setErrors(key, undefined); }
-    const at: SaveAt<C, V> = { place, values: ours ? valuesAt(place) : opts.valuesOf(place), send: send(ep) };
+    if (ours) { setFailedBy(key, undefined); setErrors(key, undefined); }
+    const live = () => ep === epoch && alive;
+    const at: SaveAt<C, V> = { place, values: ours ? valuesAt(place) : opts.valuesOf(place), send: send(ep), live };
     void save(at).then((outcome) => { settle(key, draft, mine, ep, place, outcome); });
   };
 
@@ -176,7 +190,7 @@ export function createFieldSaves<D extends Record<string, unknown>, C, V extends
     setPending(reconcile({}));
     setTaken(reconcile({}));
     setSaved(false);
-    setFailed(null);
+    setFailedBy(reconcile({}));
     opts.onPlace?.();
   }, { defer: true }));
 
@@ -200,16 +214,17 @@ export function createFieldSaves<D extends Record<string, unknown>, C, V extends
     values: (): V => valuesAt(opts.place()),
     /** Why the last save failed, for another reason than its value. */
     failed,
-    status: (): SaveStatus => (queue.busy() ? "saving" : saved() ? "saved" : null),
+    status: (): SaveStatus => (queue.busy() ? "saving" : saved() && failed() === null ? "saved" : null),
     /** Which epoch of places a field was drawn in: given back to `set` by a commit that may come late. */
     epoch: () => epoch,
     /** The field's text changed: kept as its draft until committed. */
     edit: <Q extends K>(key: Q, draft: D[Q]) => {
       setDrafts(key, draft);
       setErrors(key, undefined);
+      // New text for the field that failed: its commit sends it, and says so again should it fail.
+      setFailedBy(key, undefined);
       typing.set(key, undefined);
       setSaved(false);
-      setFailed(null);
     },
     /** A field that keeps its own text (a path field) was typed in: what is sent should the page move on first. */
     note: <Q extends K>(key: Q, text: D[Q]) => {
@@ -237,7 +252,9 @@ export function createFieldSaves<D extends Record<string, unknown>, C, V extends
     /** Escape: the value in use is shown again. False when the field showed it already. */
     revert: (key: K): boolean => {
       typing.delete(key);
-      if (unwrap(drafts)[key] === undefined && errors[key] === undefined) return false;
+      const hadFailed = failedBy[key] !== undefined;
+      setFailedBy(key, undefined);
+      if (unwrap(drafts)[key] === undefined && errors[key] === undefined) return hadFailed;
       drop(key);
       return true;
     },
@@ -245,6 +262,7 @@ export function createFieldSaves<D extends Record<string, unknown>, C, V extends
     act: (key: K, save: (at: SaveAt<C, V>) => Promise<FieldOutcome>) => {
       typing.delete(key);
       drop(key);
+      setFailedBy(key, undefined);
       setSaved(false);
       run(key, undefined, epoch, current, save);
     },

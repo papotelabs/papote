@@ -2,7 +2,9 @@
 // (state/fieldSaves.ts): a draft checked as the form can (state/pluginSettings.ts `parseDraft`),
 // sent with `plugin.settings.set` unless it is the value in use, its answer the new page. A folder
 // of this computer refused `needs-grant` asks the person (state/folderSetting.ts, the page's
-// FolderGrantDialog); a decline leaves it unsaved, said on its field. Reset to default and Approve
+// FolderGrantDialog); a decline leaves it unsaved, said on its field. When the page moved on to
+// another workspace (or closed) before the answer came, nothing is asked: the save is declined and
+// said in a toast naming the place it was for. Reset to default and Approve
 // go through the same queue, as the field's newest commit.
 
 import type { SettingSchema } from "@bindings/SettingSchema";
@@ -34,8 +36,12 @@ type At = SaveAt<PluginPlace, Values>;
 /** The person said no to the grant a machine folder's save needs. */
 class Declined extends Error {}
 
+/** The page moved on (another workspace, or closed) before the grant could be asked: it was not asked. */
+class PageMoved extends Error {}
+
 /** A refusal that is the field's own: a value the schema refuses, a machine folder whose item is blocked. */
 function fieldErrorOf(error: unknown, value: unknown, plugin: string): string | null {
+  if (error instanceof PageMoved) return st("grant.moved");
   if (error instanceof Declined) return st("grant.declined");
   if (error instanceof RpcFailure && error.code === codes.invalidParams) return error.message;
   if (settingsRefusalOf(error)?.reason === "blocked") return st("field.blocked", { folder: String(value), plugin });
@@ -44,7 +50,8 @@ function fieldErrorOf(error: unknown, value: unknown, plugin: string): string | 
 
 export function createPluginSaves(opts: {
   place: Accessor<PluginPlace>;
-  confirmGrant: (ask: FolderGrantAsk) => Promise<boolean>;
+  /** Asks the person for the grant a save of `place` needs; only called while the page still shows that place. */
+  confirmGrant: (ask: FolderGrantAsk, place: PluginPlace) => Promise<boolean>;
   /** A save's answer, the page now, for the place it was made for. */
   answered: (place: PluginPlace, page: SettingsPage, granted: boolean) => void;
   onPlace: () => void;
@@ -77,7 +84,11 @@ export function createPluginSaves(opts: {
       if (sameValue(parsed.value, at.values[key])) return { kind: "unchanged" };
       const { workspace, plugin } = at.place;
       return sendPage(at, key, { [key]: parsed.value }, parsed.value, () =>
-        saveSetting(schema, (grant) => savePluginSetting(workspace, plugin, key, parsed.value, grant), opts.confirmGrant));
+        saveSetting(schema, (grant) => savePluginSetting(workspace, plugin, key, parsed.value, grant), (ask) => {
+          // The answer came after the page moved on: a dialog now would name another workspace.
+          if (!at.live()) return Promise.reject(new PageMoved());
+          return opts.confirmGrant(ask, at.place);
+        }));
     },
     lost: (key, error, place) => {
       const field = place.schema[key]?.title ?? key;

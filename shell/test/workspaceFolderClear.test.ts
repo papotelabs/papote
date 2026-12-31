@@ -70,7 +70,7 @@ describe("clearing the workspace folder", () => {
 });
 
 describe("saving another folder", () => {
-  it("saves the path once the field is left, and shows it as current, before and after the topic's patch", async () => {
+  it("saves the path on Enter, and shows it as current, before and after the topic's patch", async () => {
     const [workspace, setWorkspace] = createStore({ slug: "dev", name: "Dev", folder: "C:\\work\\one" } as unknown as Workspace);
     const host = document.createElement("div");
     document.body.append(host);
@@ -81,7 +81,7 @@ describe("saving another folder", () => {
     const input = field();
     typeIn(input, "C:\\work\\two");
     expect(setSettings).not.toHaveBeenCalled();
-    leave(input);
+    press(input, "Enter");
     await vi.waitFor(() => { expect(now()).toBe("C:\\work\\two"); });
     expect(setSettings).toHaveBeenCalledWith("dev", { folder: "C:\\work\\two" });
     setWorkspace("folder", "C:\\work\\two");
@@ -104,7 +104,7 @@ describe("saving another folder", () => {
     setSettings.mockImplementationOnce(() => Promise.reject(new Error("the folder C:\\nope does not exist")));
     mount();
     typeIn(field(), "C:\\nope");
-    leave(field());
+    press(field(), "Enter");
     await vi.waitFor(() => { expect(document.querySelector("#folder-error")?.textContent).toBe("the folder C:\\nope does not exist"); });
     expect(field().value).toBe("C:\\nope");
     expect(field().getAttribute("aria-invalid")).toBe("true");
@@ -123,7 +123,7 @@ describe("saving another folder", () => {
   it("clears after a path typed then left for Clear: the path is saved first, then Clear asks about it", async () => {
     mount();
     typeIn(field(), "C:\\work\\new");
-    leave(field());
+    press(field(), "Enter");
     clear()?.click();
     expect(dialog()?.textContent).toContain("C:\\work\\new");
     answer("Clear")?.click();
