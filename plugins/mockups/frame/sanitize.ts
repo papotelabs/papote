@@ -6,8 +6,8 @@
 /** SVG elements that animate attributes: removed with what they hold. */
 export const ANIMATIONS = "animate, set, animateTransform, animateMotion";
 
-/** A CSS function that names something to load. The address may hold escapes or quotes, so up to the next `)` goes. */
-const LOADING_FUNCTION = /(?:url|image|image-set)\s*\([^)]*\)/gi;
+/** The CSS functions that name something to load, as `url`, `image` and `image-set` (any case). */
+const LOADING_NAMES = ["url", "image", "image-set"];
 
 /** A hex digit, as `[0-9a-f]` reads it with the `i` flag. */
 const isHex = (c: string): boolean => (c >= "0" && c <= "9") || (c >= "a" && c <= "f") || (c >= "A" && c <= "F");
@@ -49,12 +49,45 @@ function hasEscapedFunction(css: string): boolean {
 }
 
 /**
+ * Where the loading function at `at` ends (after its `)`), `-1` when none starts there and `-2`
+ * when one starts but no `)` follows, so none after it can end either. The address may hold escapes
+ * or quotes, so up to the next `)` goes.
+ */
+function loadingEnd(css: string, at: number): number {
+  for (const name of LOADING_NAMES) {
+    if (css.slice(at, at + name.length).toLowerCase() !== name) continue;
+    const open = skip(css, at + name.length, isSpace);
+    if (css.charAt(open) !== "(") continue;
+    const close = css.indexOf(")", open + 1);
+    return close < 0 ? -2 : close + 1;
+  }
+  return -1;
+}
+
+/** `css` with each loading function (`url(...)`, `image(...)`, `image-set(...)`) replaced by `none`, in linear time. */
+function replaceLoadingFunctions(css: string): string {
+  let out = "";
+  let kept = 0;
+  for (let i = 0; i < css.length; ) {
+    const end = loadingEnd(css, i);
+    if (end === -2) break;
+    if (end === -1) {
+      i++;
+      continue;
+    }
+    out += css.slice(kept, i) + "none";
+    i = kept = end;
+  }
+  return out + css.slice(kept);
+}
+
+/**
  * CSS with every loading function replaced by `none`. A value written with an escape before a `(`
  * is dropped whole (`""`): it may be one of them in disguise.
  */
 export function stripCssUrls(css: string): string {
   if (hasEscapedFunction(css)) return "";
-  return css.replace(LOADING_FUNCTION, "none");
+  return replaceLoadingFunctions(css);
 }
 
 /** The pieces of the parsed page the cleaner touches. */

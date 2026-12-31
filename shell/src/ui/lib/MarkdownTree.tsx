@@ -19,6 +19,7 @@
 // `<sup>`, `<kbd>`, an image's asked size, and a GitHub alert as a labelled note.
 
 import { For, Index, Match, Show, Switch, createMemo, createSignal, onCleanup, onMount, type JSX } from "solid-js";
+import { SCROLL_FOCUS } from "./scrollFocus";
 import { Dynamic } from "solid-js/web";
 import { glueChips } from "../../state/chipGlue";
 import { externalTitle, onExternalClick } from "../../state/external";
@@ -195,7 +196,7 @@ function MdCode(props: { code: Extract<MdBlock, { t: "pre" }>; draw: MdDraw }) {
         {(lang) => <span class={cx(CODE_LANG, props.draw.copyCode !== undefined && CODE_LANG_COPY)} data-not-text="" data-md-lang="">{lang()}</span>}
       </Show>
       {/* Focusable, and a named group, so a long line scrolls by the keyboard too. */}
-      <pre class={cx(props.draw.look.pre, CODE_ROOM, props.code.lang !== null && CODE_LANG_ROOM)} role="group" aria-label={mdt("code.block")} tabindex="0" data-lang={props.code.lang ?? undefined}><code class={props.draw.look.preCode}>{props.code.value}</code></pre>
+      <pre class={cx(props.draw.look.pre, CODE_ROOM, props.code.lang !== null && CODE_LANG_ROOM)} role="group" aria-label={mdt("code.block")} {...SCROLL_FOCUS} data-lang={props.code.lang ?? undefined}><code class={props.draw.look.preCode}>{props.code.value}</code></pre>
       <Show when={props.draw.copyCode !== undefined}>
         {/* The button and its status for a screen reader ("Copied") are no part of the block's text (shownText.ts's NOT_TEXT). */}
         <span class={CODE_COPY} data-not-text="">
@@ -235,7 +236,7 @@ function MdTable(props: { table: Extract<MdBlock, { t: "table" }>; draw: MdDraw 
   return (
     <div class={MD_TABLE_BOX} data-more-start={more().start ? "" : undefined} data-more-end={more().end ? "" : undefined}>
       {/* Scrolls sideways when wider than the text; focusable, and a named region, for the keyboard. */}
-      <div class={look().tableWrap} role="region" aria-label={mdt("table")} tabindex="0" ref={wrap}>
+      <div class={look().tableWrap} role="region" aria-label={mdt("table")} {...SCROLL_FOCUS} ref={wrap}>
         <table class={look().table} ref={table}>
           {/* A document's `<table>` may have no header row. */}
           <Show when={headed()}>

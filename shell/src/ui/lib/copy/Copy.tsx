@@ -5,6 +5,7 @@
 // view's goes through its grant (ui/plugins/RemoteCopy.tsx).
 
 import { Show, createSignal, onCleanup } from "solid-js";
+import { SCROLL_FOCUS } from "../scrollFocus";
 import type { Size, Tone } from "@papote/plugin";
 import { Button, IconButton } from "../Button";
 import { cx } from "../native";
@@ -122,7 +123,7 @@ export function CodeBlock(props: CodeBlockProps) {
       <pre
         class={cx(PRE, props.wrap ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "whitespace-pre")}
         role="group"
-        tabindex="0"
+        {...SCROLL_FOCUS}
         aria-label={props.label || undefined}
         data-language={props.language || undefined}
       >

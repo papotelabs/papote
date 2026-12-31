@@ -5,6 +5,7 @@
 // (ui/brand), so a plugin's look like the core's.
 
 import { For, Show, createSignal, onCleanup, onMount, splitProps, type JSX } from "solid-js";
+import { SCROLL_FOCUS } from "./scrollFocus";
 import type { Gap, Size, TableSort, Tone } from "@papote/plugin";
 import { TABLE_PLUS } from "./data/dataLook";
 import { ariaSortOf, nextSort, rowWindow } from "./data/dataModel";
@@ -102,7 +103,7 @@ export function Panel(props: Omit<Native<HTMLElement>, "ref"> & { label?: string
 export function Scroll(props: Native<HTMLElement> & { label: string; contentWidth?: number; children?: JSX.Element }) {
   const [own, rest] = splitProps(props, ["label", "contentWidth", "children", "class"]);
   return (
-    <section {...rest} class={classes(own.contentWidth === undefined ? SCROLL : SCROLL_WIDE, own.class)} role="region" aria-label={own.label} tabindex="0">
+    <section {...rest} class={classes(own.contentWidth === undefined ? SCROLL : SCROLL_WIDE, own.class)} role="region" aria-label={own.label} {...SCROLL_FOCUS}>
       <Show when={own.contentWidth} fallback={own.children}>
         {(w) => <div class={SCROLL_WIDE_CONTENT} style={{ "--content-w": `${w()}px` }}>{own.children}</div>}
       </Show>

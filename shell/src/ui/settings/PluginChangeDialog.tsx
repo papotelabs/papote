@@ -12,6 +12,7 @@
 // card answers with it, and says there whatever that answer meets.
 
 import type { AddPlan } from "@bindings/AddPlan";
+import { SCROLL_FOCUS } from "../lib/scrollFocus";
 import { For, Match, Show, Switch, createSignal, onMount, untrack } from "solid-js";
 import { InvestigateError } from "../InvestigateButton";
 import { isPlanChanged } from "../../api/errorData";
@@ -134,7 +135,7 @@ export function PluginChangeDialog(props: {
     >
       {/* Only this scrolls: the title above and the buttons under stay put. A Tab stop, so the
           keyboard scrolls it even when it holds no control (a removal, a plan with nothing to tick). */}
-      <div class={PLUG_BODY} data-part="plan-body" role="region" aria-label={title()} tabindex="0">
+      <div class={PLUG_BODY} data-part="plan-body" role="region" aria-label={title()} {...SCROLL_FOCUS}>
       <Show when={changed()}>{(m) => <p class="text-xs text-bad-text" role="alert" data-plan-changed="true">{m()}</p>}</Show>
 
       <Switch>

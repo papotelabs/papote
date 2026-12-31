@@ -4,6 +4,7 @@
 // is the step's: Copy command, Copy output | Hide output.
 
 import type { OutputPage } from "@bindings/OutputPage";
+import { SCROLL_FOCUS } from "../lib/scrollFocus";
 import { Match, Show, Switch, createSignal, onMount } from "solid-js";
 import { InvestigateError } from "../InvestigateButton";
 import { RpcFailure, codes } from "../../api/rpc";
@@ -79,7 +80,7 @@ export function OutputViewer(props: { conversation: string; output: string; argv
           <Match when={ready()}>
             {(p) => (
               <Show when={p().totalLines > 0} fallback={<p class="text-xs text-muted">The command printed nothing.</p>}>
-                <pre class={OUT_TEXT} role="region" tabindex="0" aria-label={`Output, ${pageWords(p())}`} data-output-text="">{p().text}</pre>
+                <pre class={OUT_TEXT} role="region" {...SCROLL_FOCUS} aria-label={`Output, ${pageWords(p())}`} data-output-text="">{p().text}</pre>
               </Show>
             )}
           </Match>
