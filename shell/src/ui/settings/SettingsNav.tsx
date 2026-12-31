@@ -4,7 +4,7 @@
 // and Security Connected accounts, only while its flag is on. A category with one page to show
 // draws no sub-list: its entry is that page (Security with Connected accounts off). Experimental
 // always draws its own, Features alone while MCP servers is off, so that turning the flag on from
-// that page adds an entry and moves nothing. At compact width
+// that page adds an entry and moves nothing. On a page under 44rem (look.ts, SIDE_LIST_BELOW_REM)
 // the categories are a row of pills and the open one's pages a second row under them. Above them
 // all, the search box (SettingsSearch.tsx: while a text is typed, the pages it finds stand in
 // place of the categories) and "Ask the Settings agent" (AskSettingsAgent.tsx).
