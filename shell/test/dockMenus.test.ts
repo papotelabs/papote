@@ -6,7 +6,7 @@ import type { WorkingFolder } from "@bindings/WorkingFolder";
 import { describe, expect, it, vi } from "vitest";
 import { SEPARATOR, isSubmenu, tidy, type MenuAction, type MenuEntry } from "../src/ui/lib/contextMenu";
 import {
-  commandEntries, conversationLink, copyConversationEntries, emptyListEntries, headEntries, imageEntries, messageEntries, nameEntries, tagEntries,
+  commandEntries, conversationLink, copyConversationEntries, emptyListEntries, headEntries, imageEntries, messageEntries, nameEntries, tagEntries, toolsItem,
 } from "../src/ui/dock/dockMenus";
 import {
   cardFrameEntries, cardJson, confirmationEntries, fallbackCardEntries, questionEntries, refusedEntries, secretEntries,
@@ -55,6 +55,20 @@ describe("headEntries", () => {
       "open-full-view", "move", "|", "rename", "edit-tags", "state-done", "state-ended", "|", "compact", "compact-with", "learn", "export", "|", "delete", "|", "copy-link", "copy-id",
     ]);
     expect(action(headEntries(offers, act, "l", "c", noop), "learn").disabled).toBe(true);
+  });
+  it("offers Tools… after Edit tags… when given, with how many were changed here", () => {
+    const open = vi.fn();
+    const offers = conversationOffers({ workspace: null, state: "your-turn" }, { frame: null, full: false });
+    const entries = headEntries(offers, { ...act, tools: { changed: 2, open } }, "l", "c", noop);
+    expect(ids(entries).slice(3, 6)).toEqual(["rename", "edit-tags", "tools"]);
+    const tools = action(entries, "tools");
+    expect([tools.label, tools.detail, tools.icon]).toEqual(["Tools…", "2 changed", "tools"]);
+    tools.run();
+    expect(open).toHaveBeenCalledOnce();
+  });
+  it("words Tools… with no detail when nothing was changed, and one change in the singular", () => {
+    expect(toolsItem(0)).toEqual({ label: "Tools…", detail: undefined });
+    expect(toolsItem(1).detail).toBe("1 changed");
   });
   it("draws Mark done and End conversation as acts, not as a ticked and an unticked box", () => {
     const offers = conversationOffers({ workspace: null, state: "your-turn" }, { frame: null, full: false });

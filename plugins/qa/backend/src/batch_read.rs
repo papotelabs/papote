@@ -1,7 +1,8 @@
 //! The tool `read_batch { batch, from? }`: the runs of a batch, in the order given to
 //! `createBatch`, a page at a time. A large batch's task names the batch instead of listing it
-//! ([`crate::prompt_batch`]), and the agent, in its own worktree, cannot read `.papote/qa/`: this
-//! is how it gets every run and scenario. A page's answer is held within [`PAGE`] characters.
+//! ([`crate::prompt_batch`]): this is how the agent gets every run and scenario. A batch is the
+//! tab's, so its scenarios are the main checkout's, what the tab shows, whatever worktree the
+//! agent works in ([`crate::worktree`]). A page's answer is held within [`PAGE`] characters.
 
 use crate::model::str_of;
 use crate::paging::{PAGE, json_len};
@@ -44,8 +45,9 @@ fn tags_of(tags: &[String]) -> Vec<String> {
 }
 
 impl Qa {
-    /// The entry of run `run` at `position`: its scenario as it is now, by the id the run holds
-    /// (a move or a rename rewrites it), or the name the run kept when the scenario is gone.
+    /// The entry of run `run` at `position`: its scenario as it is now in the main checkout, by
+    /// the id the run holds (a move or a rename rewrites it), or the name the run kept when the
+    /// scenario is gone.
     fn batch_entry(&self, position: u64, run: &Value) -> Value {
         let id = str_of(run, "scenario");
         let mut entry = json!({

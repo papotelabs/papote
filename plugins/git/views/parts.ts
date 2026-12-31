@@ -119,7 +119,8 @@ export function worktreeBanner(w: Words, slug: string, row: WorktreeRow | null, 
 export interface ChangesReader {
   readonly reading: number;
   readonly fingerprint: string | null;
-  load(): Promise<void>;
+  /** `asked`: false for a read a notice started, whose failure is not told when something is already shown. */
+  load(asked?: boolean): Promise<void>;
 }
 
 /**
@@ -133,10 +134,10 @@ export function readOnNotices(reader: () => ChangesReader | null): void {
     // Another folder's changes (a worktree's, while this view looks at the main checkout).
     if (!sameFolder(data)) return;
     const fingerprint = typeof data === "object" && data !== null ? (data as Record<string, unknown>).fingerprint : null;
-    if (view?.reading === 0 && fingerprint !== view.fingerprint) void view.load();
+    if (view?.reading === 0 && fingerprint !== view.fingerprint) void view.load(false);
   });
   onViewEvent("branch", () => {
     const view = reader();
-    if (view?.reading === 0) void view.load();
+    if (view?.reading === 0) void view.load(false);
   });
 }

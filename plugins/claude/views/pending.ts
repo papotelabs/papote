@@ -4,10 +4,11 @@
 // a view asks again by itself after each pending answer: about a second after it for the first
 // QUICK_ASKS asks of a reading, so a usual reading shows soon after it ends, then every
 // ASK_AGAIN_MS for a slow one. One ask at a time (the next is set only once an answer came), while
-// the view is shown and running, and it gives up after about a minute. Then, or when the reading
-// it followed ends with no plan, the quota is drawn as a read that failed: the toast and the muted
-// "not loaded" with Retry, as any failure. A hidden view stops asking: shown again, its next read
-// (the refresher's) follows anew, its asks counted from the start again.
+// the view is shown and running, and it gives up after about a minute. Then a known plan stays
+// drawn as it is, no longer marked as being updated. Only with no plan known there, or when the
+// reading it followed ends with no plan, is the quota drawn as a read that failed: the toast and
+// the muted "not loaded" with Retry, as any failure. A hidden view stops asking: shown again, its
+// next read (the refresher's) follows anew, its asks counted from the start again.
 
 import type { Source } from "@papote/plugin/provider";
 import type { PlanUsage } from "../shared/types.ts";
@@ -48,7 +49,7 @@ export interface FollowHooks {
   ask(): void;
   /** Whether the view is shown. */
   visible(): boolean;
-  /** The failure's words: the reading took too long (`slow`), or ended with no plan (`empty`). */
+  /** The failure's words: the reading took too long with no plan known (`slow`), or ended with no plan (`empty`). */
   reasons(): { slow: string; empty: string };
   clock?: FollowClock;
 }
@@ -105,7 +106,9 @@ export function quotaFollow(h: FollowHooks): QuotaFollow {
       since ??= now;
       if (now - since >= GIVE_UP_MS) {
         unfollow();
-        return failed(h.reasons().slow);
+        // A known plan stays drawn, no longer marked as being updated.
+        const plan = source.value.plan;
+        return plan === null ? failed(h.reasons().slow) : { state: "ok", value: { plan, pending: false } };
       }
       askLater();
       return source;

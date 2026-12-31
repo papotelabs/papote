@@ -1897,6 +1897,18 @@
         {
           "kind": "file",
           "path": "shell/src/ui/dock/ToolGroup.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/ConversationMenu.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/dockMenus.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/ToolsDialog.tsx"
         }
       ],
       "page": "wiki/features/conversations.md"
@@ -1984,6 +1996,14 @@
         {
           "kind": "file",
           "path": "crates/papote-core/src/engine/instructions.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/AgentList.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/recentAgents.ts"
         }
       ],
       "page": "wiki/features/agents.md"
@@ -2113,6 +2133,26 @@
         {
           "kind": "file",
           "path": "README.md"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/AgentChip.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/AgentPanel.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/AgentPanelColumns.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/AgentPanelFoot.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/agentPanel.ts"
         }
       ],
       "page": "wiki/features/providers-and-models.md"
@@ -3564,12 +3604,16 @@
     {
       "id": "a8071416-fa12-48d2-829e-59e9cc7b4a1e",
       "name": "PAME selectors redesign",
-      "description": "Design spec, decided 2026-12-21 and not built, for redesigning the controls that pick an Agent, Provider, Model and Effort: one shared model list, an agent picker with recent agents, one \"not set\" wording, and the same design in the chip panel, in forms and in model-only pickers.",
+      "description": "Design spec, decided 2026-12-21 and revised 2026-12-31, for the controls that pick an Agent, Provider, Model and Effort. The chip's panel is built (2026-12-31): three columns (provider first, then model) wherever the window has room, steps in a small window, recent agents, Effort and Approval in a foot, Tools… in the conversation's ⋯ menu. The forms and model-only pickers are not built.",
       "dir": "features",
       "sources": [
         {
           "kind": "file",
-          "path": ".papote/mockups/pame/Overview - current selectors.ui.json"
+          "path": ".papote/mockups/pame/Proposal 6 - Wide panel, provider then model.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/mockups/pame/Proposal 5 - Wide panel, two columns.html"
         },
         {
           "kind": "file",
@@ -3581,23 +3625,19 @@
         },
         {
           "kind": "file",
-          "path": ".papote/mockups/pame/Proposal 3 - Form fields (inherited states).ui.json"
-        },
-        {
-          "kind": "file",
-          "path": ".papote/mockups/pame/Proposal 4 - Model-only picker and tiers.html"
-        },
-        {
-          "kind": "file",
-          "path": ".papote/mockups/pame/Alternative - Forms use the chip (B).html"
-        },
-        {
-          "kind": "file",
           "path": "shell/src/state/pame.ts"
         },
         {
           "kind": "file",
           "path": "shell/src/state/pameStrings.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/agentPanel.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/recentAgents.ts"
         },
         {
           "kind": "file",
@@ -3609,7 +3649,51 @@
         },
         {
           "kind": "file",
+          "path": "shell/src/ui/dock/AgentPanelColumns.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/AgentPanelFoot.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/AgentPanelSummary.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/AgentList.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/PanelColumn.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/panelSteps.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/ProviderNotes.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/ToolsDialog.tsx"
+        },
+        {
+          "kind": "file",
           "path": "shell/src/ui/dock/ToolsSection.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/ConversationMenu.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/dockMenus.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/ConversationPickers.tsx"
         },
         {
           "kind": "file",
@@ -3618,10 +3702,6 @@
         {
           "kind": "file",
           "path": "shell/src/ui/dock/ReviewSetup.tsx"
-        },
-        {
-          "kind": "file",
-          "path": "shell/src/ui/dock/ConversationMenu.tsx"
         },
         {
           "kind": "file",
@@ -3666,6 +3746,14 @@
         {
           "kind": "file",
           "path": "shell/src/state/turnFailedStrings.ts"
+        },
+        {
+          "kind": "text",
+          "text": "Decisions of 2026-12-31: provider first, then model (replaces the merged list for the chip's panel; \"its better if we select provider first, then model\"); a provider change applies at once, the model stays if offered, else the provider's default; a wide three-column panel (Agent, Provider, Model), about 760 x 480 px, lists scroll alone, foot with Effort, Approval and the running-turn note; providers not set up on one quiet line with a link to Settings; a narrow step-by-step fallback; Tools moves to a Tools… item of the conversation's ⋯ menu; recently used agents stored per workspace (chosen by the building agent). Proposal 6 approved."
+        },
+        {
+          "kind": "text",
+          "text": "Decided by the person on 2026-12-31: the panel is wide whenever the window has room, from the side dock too, drawn over the page; the steps only in small windows."
         }
       ],
       "page": "wiki/features/pame-selectors-redesign.md"
