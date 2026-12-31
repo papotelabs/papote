@@ -38,6 +38,8 @@ import type { ConversationPromptTextResult } from "@bindings/ConversationPromptT
 import type { ConversationRenameParams } from "@bindings/ConversationRenameParams";
 import type { ConversationRenameResult } from "@bindings/ConversationRenameResult";
 import type { ConversationRestoreResult } from "@bindings/ConversationRestoreResult";
+import type { ConversationResumeParams } from "@bindings/ConversationResumeParams";
+import type { ConversationResumeResult } from "@bindings/ConversationResumeResult";
 import type { ConversationSearchAnswer } from "@bindings/ConversationSearchAnswer";
 import type { ConversationSearchParams } from "@bindings/ConversationSearchParams";
 import type { ConversationEndParams } from "@bindings/ConversationEndParams";
@@ -245,6 +247,8 @@ export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMeth
   "conversation.move": { params: ConversationMoveParams; result: ConversationMoveResult };
   /** Mark done, End or Reopen: `-32002` while `working` or `needs-you`, and from `ended` to `done`. */
   "conversation.setState": { params: ConversationSetStateParams; result: ConversationSetStateResult };
+  /** Answers an `interrupted` conversation's turn-failed card with Resume; `-32002` when it is not interrupted. */
+  "conversation.resume": { params: ConversationResumeParams; result: ConversationResumeResult };
   /** What ending with an end action of its folder's filler would do (or, with `card`, the card's); changes nothing. `-32602` for an action the filler does not declare. */
   "conversation.endPlan": { params: ConversationEndPlanParams; result: ConversationEndPlanResult };
   /** Ends it with that action; `-32002` with `EndRefusal` as `data` when the plugin refused, the conversation unchanged. With `card`, answers that pending card. */

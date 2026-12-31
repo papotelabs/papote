@@ -1,20 +1,23 @@
-// Settings › Notifications › Advanced (mockup generic/notifications.html): how long a toast
-// stays, Do not disturb by itself (every night 22:00–8:00; let "needs you" through), and whether
+// Settings › Notifications › Advanced (mockup generic/notifications.html): the window's corner the
+// toasts appear in (not in the mockup: asked for later), how long a toast stays, Do not disturb by itself (every night 22:00–8:00; let "needs you" through), and whether
 // a desktop notification shows the text. The on/off choices are switches, as above Advanced.
 
 import { Show, createUniqueId } from "solid-js";
 import { formatHour } from "../../state/format";
 import {
+  DEFAULT_PREFS,
   NIGHT_FROM,
   NIGHT_TO,
   notificationPrefs,
   TOAST_DURATIONS,
+  TOAST_POSITIONS,
   TOAST_SECONDS_MAX,
   TOAST_SECONDS_MIN,
   type NotificationPrefs,
   type ToastDuration,
+  type ToastPosition,
 } from "../../state/notificationPrefs";
-import { DURATION_LABELS, ns } from "../../state/notificationStrings";
+import { DURATION_LABELS, POSITION_LABELS, ns } from "../../state/notificationStrings";
 import { Glyph, RadioGroup, Slider, SwitchControl, type FullChoice } from "../lib";
 import { NMAIN, NMETA } from "../look";
 import { Advanced, AdvancedSection } from "./Advanced";
@@ -30,6 +33,16 @@ const DURATION_OPTIONS: FullChoice[] = TOAST_DURATIONS.map((d) => ({
 
 function isDuration(value: string): value is ToastDuration {
   return (TOAST_DURATIONS as readonly string[]).includes(value);
+}
+
+const POSITION_OPTIONS: FullChoice[] = TOAST_POSITIONS.map((v) => ({
+  value: v,
+  label: POSITION_LABELS[v],
+  badge: v === DEFAULT_PREFS.toastPosition ? ns("default") : undefined,
+}));
+
+function isPosition(value: string): value is ToastPosition {
+  return (TOAST_POSITIONS as readonly string[]).includes(value);
 }
 
 /** An on/off choice as the page's others are drawn: its words, then its switch at the row's end. */
@@ -57,6 +70,17 @@ export function NotificationAdvanced(props: { change: (fn: (p: NotificationPrefs
   const p = notificationPrefs;
   return (
     <Advanced id="notifications-advanced" hint={ns("adv.hint")}>
+      <AdvancedSection id="nt-position" title={ns("adv.position")}>
+        <RadioGroup
+          label={ns("adv.position")}
+          aria-describedby="nt-position-note"
+          data-setting="toastPosition"
+          value={p.toastPosition}
+          options={POSITION_OPTIONS}
+          onChange={(v) => { if (isPosition(v)) props.change((x) => { x.toastPosition = v; }); }}
+        />
+        <p class={SUB} id="nt-position-note">{ns("adv.positionNote")}</p>
+      </AdvancedSection>
       <AdvancedSection id="nt-duration" title={ns("adv.duration")}>
         <RadioGroup
           label={ns("adv.duration")}

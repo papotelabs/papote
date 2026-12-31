@@ -1,5 +1,5 @@
 import { createEffect, createRoot } from "solid-js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { codes } from "../src/api/rpc";
 import { Topics } from "../src/api/topics";
 import { FakeTransport, settle } from "./fakes";
@@ -111,6 +111,31 @@ describe("Topics", () => {
     await settle();
     expect(handle.state.status).toBe("error");
     expect(handle.state.errorCode).toBe(codes.notFound);
+  });
+
+  it("after a gap whose resubscription is not found, shows the error; refresh brings it back", async () => {
+    const { transport, topics, frame } = setup();
+    const handle = topics.acquire<Snap>(T);
+    transport.of("sub")[0]?.resolve({ topic: T, seq: 1, snapshot: snapshot("a") });
+    await settle();
+    expect(handle.state.status).toBe("ready");
+
+    // The conversation was deleted: a notice that skips a seq, then the fresh `sub` fails.
+    transport.push({ topic: T, seq: 3, ops: [] });
+    frame();
+    expect(transport.of("sub")).toHaveLength(2);
+    transport.failLast("sub", codes.notFound, "no such conversation");
+    await vi.waitFor(() => { expect(handle.state.status).toBe("error"); });
+    expect(handle.state.errorCode).toBe(codes.notFound);
+
+    // It was restored: refresh subscribes again, whatever the topic shows.
+    topics.refresh((topic) => topic === T);
+    expect(transport.of("sub")).toHaveLength(3);
+    transport.of("sub")[2]?.resolve({ topic: T, seq: 5, snapshot: snapshot("back") });
+    await vi.waitFor(() => { expect(handle.state.status).toBe("ready"); });
+    expect(handle.state.errorCode).toBeNull();
+    expect(handle.state.error).toBeNull();
+    expect(handle.state.data?.messages.m_1?.blocks[0]?.text).toBe("back");
   });
 
   it("subscribes once ready, and again after a reconnect, keeping the old data meanwhile", async () => {

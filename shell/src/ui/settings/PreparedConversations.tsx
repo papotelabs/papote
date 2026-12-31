@@ -1,9 +1,11 @@
 // Settings › Prepared conversations (`/settings/prepared-conversations?ws=<ws>`; wiki: Prepared
-// conversations › Settings › Prepared conversations; mockup generic/prepared-conversations-settings.html
-// and -edit.html): the presets of the workspace the page is open on, the person's own first, then
-// each plugin's, with a show/hide switch, Edit, Delete (own) or Reset (a plugin's they changed), and
-// a flag when the setup names what the workspace lacks; the changes of presets no plugin ships now,
-// dimmed; each place's "Show the wand button" switch; and the editor, in place of the list.
+// conversations › Screens › 4): the presets of the workspace the page is open on, the person's own
+// first, then each plugin's, each with a badge per place and its Variables, a show/hide switch,
+// Edit, Delete (own) or Reset (a plugin's they changed), and a flag when the setup names what the
+// workspace lacks; the changes of presets no plugin ships now, dimmed; each place's switch (the
+// wand's; the New menu's ▾ part); the empty state with "Start from an example"; and the editor, in
+// place of the list, opened from a row, from New, from the example, or from the Start dialog's
+// "Edit this prepared conversation" (preparedDialog.ts `takePresetEdit`).
 //
 // The list is preparedPresets.ts's (`prepared.list`, asked again on each change of the person's
 // presets or the workspace's plugins); each write answers the whole list, which replaces it.
@@ -13,32 +15,33 @@ import type { PreparedListResult } from "@bindings/PreparedListResult";
 import type { PreparedPreset } from "@bindings/PreparedPreset";
 import type { PresetEdit } from "@bindings/PresetEdit";
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
-import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
+import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup, untrack } from "solid-js";
 import { InvestigateError } from "../InvestigateButton";
 import { connection, messageOf } from "../../state/client";
 import { pluginList, usePlugins } from "../../state/plugins";
-import { OWN, placeOfPreset } from "../../state/preparedMenu";
+import { presetEditRequest, takePresetEdit } from "../../state/preparedDialog";
+import { exampleForm } from "../../state/preparedExample";
+import { editOf, type PresetForm } from "../../state/preparedForm";
+import { OWN } from "../../state/preparedMenu";
 import { askPresetsAgain, takeList, usePresetList } from "../../state/preparedPresets";
 import {
-  editOf, groupPresets, hiddenEdit, matchesFilter, placeCounts, placeLabel, placeNamesOf, placesOf, wandEdit, wandPlaces,
-  type PresetFilter, type PresetForm,
+  groupPresets, hiddenEdit, matchesFilter, placeLabel, placeNamesOf, placesOf, wandEdit, wandPlaces, type PresetFilter,
 } from "../../state/preparedSettings";
 import { pst } from "../../state/preparedSettingsStrings";
-import { Button, Chip, SwitchControl } from "../lib";
+import { Button } from "../lib";
 import { Confirm } from "../lib/feedback/Feedback";
 import { LOADING_LINE, NOTICE_BAD } from "../look";
 import { PAGE_HEAD, PAGE_TITLE, SETTINGS_MAIN } from "./look";
 import { PreparedEditor } from "./PreparedEditor";
+import { PresetFilters, PresetsEmpty, WandSwitches } from "./PreparedListParts";
 import { GoneRow, PresetRow } from "./PreparedRow";
-import {
-  PC_CHIPS, PC_ERR, PC_GROUP, PC_GROUP_NAME, PC_LIST, PC_NOTE, PC_SPACER, PC_WAND_CARD, PC_WAND_ROW,
-} from "./preparedLook";
+import { PC_ERR, PC_GROUP, PC_GROUP_NAME, PC_LIST, PC_NOTE, PC_SPACER } from "./preparedLook";
 import { ScopeBadge } from "./SettingsHead";
 import { pageLabel } from "./settingsViewStrings";
 import { WorkspaceScope } from "./WorkspaceScope";
 
-/** Which preset the editor holds: a preset's id, or a new one of the person's own. */
-type Editing = { id: string } | { id: null };
+/** Which preset the editor holds: a preset's id, or a new one of the person's own (the example's form, or the default one). */
+type Editing = { id: string } | { id: null; initial?: PresetForm };
 /**
  * The removal the person is asked to confirm: the preset as they read it in the question, and
  * `was`, the whole entry then (an id can be taken again), which it must still be when confirmed.
@@ -76,8 +79,15 @@ export function PreparedConversations(props: { snapshot: WorkspaceSnapshot }) {
   /** Why the editor closed on its own (its preset went away meanwhile). */
   const [notice, setNotice] = createSignal<string | null>(null);
   const [asking, setAsking] = createSignal<Asking | null>(null);
-  // Another workspace picked: its own list, from the top.
-  createEffect(on(() => ws().slug, () => { setEditing(null); setFilter({ kind: "all" }); setError(null); setNotice(null); setAsking(null); }, { defer: true }));
+  /** Counts the workspaces the page was on: a write's answer acts on the page only while it is the one it was sent from. */
+  let shownFor = 0;
+  // Another workspace picked: its own list, from the top, no write of the last one pending here.
+  createEffect(on(() => ws().slug, () => {
+    shownFor += 1;
+    setEditing(null); setFilter({ kind: "all" }); setError(null); setNotice(null); setAsking(null); setBusy(false);
+  }, { defer: true }));
+  /** The open editor's way out, asking first when it holds changes (PreparedEditor `registerLeave`). */
+  let leaveEditor: ((then: () => void) => void) | null = null;
 
   let heading: HTMLHeadingElement | undefined;
   const backToList = () => {
@@ -86,20 +96,26 @@ export function PreparedConversations(props: { snapshot: WorkspaceSnapshot }) {
     queueMicrotask(() => { heading?.focus(); });
   };
 
-  /** Runs one write; its answer replaces the list. True when it went through. */
+  /**
+   * Runs one write; its answer replaces the list of the workspace it was sent for. True when it went
+   * through and the page is still on that workspace: a late answer neither closes the editor, nor
+   * says its error, nor ends the busy state of the workspace shown since.
+   */
   const write = async (call: (workspace: string) => Promise<PreparedListResult>): Promise<boolean> => {
     if (busy()) return false;
     const workspace = ws().slug;
+    const mine = shownFor;
+    const here = () => mine === shownFor;
     setBusy(true);
     setError(null);
     try {
       takeList(workspace, await call(workspace));
-      return true;
+      return here();
     } catch (err) {
-      setError(messageOf(err));
+      if (here()) setError(messageOf(err));
       return false;
     } finally {
-      setBusy(false);
+      if (here()) setBusy(false);
     }
   };
   const set = (edits: PresetEdit[]) => write((workspace) => connection.request("prepared.set", { workspace, presets: edits }));
@@ -118,18 +134,32 @@ export function PreparedConversations(props: { snapshot: WorkspaceSnapshot }) {
     backToList();
     setNotice(pst("edit.gone"));
   });
-  const edit = (id: string | null) => { setError(null); setNotice(null); setEditing({ id }); };
+  const edit = (next: Editing) => { setError(null); setNotice(null); setEditing(next); };
+  // The Start dialog's "Edit this prepared conversation": taken once the list is here, for this
+  // workspace only. The same preset already open stays open; another editor open asks before its
+  // changes go, as leaving it does.
+  createEffect(() => {
+    if (presetEditRequest() === null || list() === undefined) return;
+    untrack(() => {
+      const id = takePresetEdit(ws().slug);
+      if (id === null || !presets().some((p) => p.id === id)) return;
+      const open = editing();
+      if (open?.id === id) return;
+      if (open !== null && leaveEditor !== null) leaveEditor(() => { edit({ id }); });
+      else edit({ id });
+    });
+  });
   const save = async (form: PresetForm) => {
     if (await set([editOf(edited(), form)])) backToList();
   };
 
   const shown = createMemo(() => presets().filter((p) => matchesFilter(p, filter())));
   const groups = createMemo(() => groupPresets(shown()));
-  const hiddenCount = () => presets().filter((p) => p.hidden).length;
   /** The plugins' sentence goes under the first plugin's group only; it names Reset only when one shows. */
   const firstPluginGroup = () => groups().find((g) => g.key !== OWN)?.key;
   const pluginNote = () => pst("group.plugin.note", { workspace: ws().name })
-    + (presets().some((p) => p.plugin !== OWN && p.edited) ? pst("group.plugin.reset") : "");
+    + (presets().some((p) => p.plugin !== OWN && p.edited) ? pst("group.plugin.reset") : "")
+    + pst("group.plugin.env");
   /** The entry a question is about as it is now: a preset to delete, or a gone one's changes to forget. */
   const entryNow = (a: Asking): unknown => (a.kind === "delete" ? presets().find((p) => p.id === a.id) : list()?.gone.find((g) => g.id === a.id));
   const ask = (kind: Asking["kind"], entry: { id: string }, title: string, plugin: string) => {
@@ -151,15 +181,17 @@ export function PreparedConversations(props: { snapshot: WorkspaceSnapshot }) {
     // Its row goes with it: focus goes back to the page's heading rather than nowhere.
     void remove(a.id).then((ok) => { if (ok) queueMicrotask(() => { heading?.focus(); }); });
   };
-  const isFilter = (f: PresetFilter) => {
-    const now = filter();
-    return now.kind === f.kind && (now.kind !== "place" || (f.kind === "place" && f.place === now.place));
+  const editorPlaces = () => {
+    const p = edited();
+    return placesOf(plugins().data, presets(), p?.plugin === OWN ? p.places : []);
   };
 
   return (
     <div class={SETTINGS_MAIN} data-settings-page="prepared-conversations">
       <Show
         when={editing()}
+        // Keyed: another preset to edit is another editor, its form taken afresh.
+        keyed
         fallback={
           <>
             <div class={PAGE_HEAD}>
@@ -168,7 +200,7 @@ export function PreparedConversations(props: { snapshot: WorkspaceSnapshot }) {
                 <ScopeBadge scope="workspace" workspace={ws().name} />
                 <WorkspaceScope workspace={ws()} />
                 <span class={PC_SPACER} />
-                <Button tone="primary" icon="plus" disabled={list() === undefined} data-action="preset-add" onPress={() => { edit(null); }}>
+                <Button tone="primary" icon="plus" disabled={list() === undefined} data-action="preset-add" onPress={() => { edit({ id: null }); }}>
                   {pst("add")}
                 </Button>
               </div>
@@ -177,23 +209,7 @@ export function PreparedConversations(props: { snapshot: WorkspaceSnapshot }) {
             </div>
 
             <Show when={presets().length > 0}>
-              <fieldset class={`m-0 min-inline-0 border-0 p-0 ${PC_CHIPS}`} aria-label={pst("filter.label")} data-part="preset-filter">
-                <Chip selected={isFilter({ kind: "all" })} label={pst("filter.all", { count: presets().length })} onPress={() => setFilter({ kind: "all" })} />
-                <For each={placeCounts(presets())}>
-                  {(p) => (
-                    <Chip
-                      selected={isFilter({ kind: "place", place: p.place })}
-                      label={pst("filter.place", { place: label(p.place), count: p.count })}
-                      title={p.place}
-                      data-filter-place={p.place}
-                      onPress={() => setFilter({ kind: "place", place: p.place })}
-                    />
-                  )}
-                </For>
-                <Show when={hiddenCount() > 0}>
-                  <Chip selected={isFilter({ kind: "hidden" })} label={pst("filter.hidden", { count: hiddenCount() })} onPress={() => setFilter({ kind: "hidden" })} />
-                </Show>
-              </fieldset>
+              <PresetFilters presets={presets()} filter={filter()} label={label} onFilter={setFilter} />
             </Show>
             <Show when={error()}>{(m) => <><p class={PC_ERR} role="alert" data-save-error="">{pst("busy.error", { message: m() })}</p><InvestigateError surface="settings" area="Prepared conversations" message={pst("busy.error", { message: m() })} /></>}</Show>
             <Show when={notice()}>{(m) => <output class={`${PC_NOTE} block`} data-part="preset-gone">{m()}</output>}</Show>
@@ -211,7 +227,7 @@ export function PreparedConversations(props: { snapshot: WorkspaceSnapshot }) {
                   </div>
                 </Match>
                 <Match when={presets().length === 0 && (list()?.gone.length ?? 0) === 0}>
-                  <p class="p-4 text-sm text-muted">{pst("empty", { workspace: ws().name })}</p>
+                  <PresetsEmpty workspace={ws().name} onAdd={() => { edit({ id: null }); }} onExample={() => { edit({ id: null, initial: exampleForm() }); }} />
                 </Match>
                 <Match when={true}>
                   <Show when={shown().length === 0 && presets().length > 0}>
@@ -231,11 +247,11 @@ export function PreparedConversations(props: { snapshot: WorkspaceSnapshot }) {
                             <PresetRow
                               preset={preset}
                               pluginName={preset.plugin === OWN ? null : pluginName(preset.plugin)}
-                              placeName={label(placeOfPreset(preset))}
+                              placeName={label}
                               options={options()}
                               busy={busy()}
-                              onShow={(on) => { void set([hiddenEdit(preset, !on)]); }}
-                              onEdit={() => { edit(preset.id); }}
+                              onShow={(shown) => { void set([hiddenEdit(preset, !shown)]); }}
+                              onEdit={() => { edit({ id: preset.id }); }}
                               onDelete={() => { ask("delete", preset, preset.title, ""); }}
                               onReset={() => { void reset(preset.id); }}
                             />
@@ -252,11 +268,7 @@ export function PreparedConversations(props: { snapshot: WorkspaceSnapshot }) {
                       </div>
                       <For each={list()?.gone ?? []}>
                         {(gone) => (
-                          <GoneRow
-                            gone={gone}
-                            busy={busy()}
-                            onForget={() => { ask("forget", gone, gone.change.title ?? gone.id, gone.id.split(".")[0] ?? gone.id); }}
-                          />
+                          <GoneRow gone={gone} busy={busy()} onForget={() => { ask("forget", gone, gone.change.title ?? gone.id, gone.id.split(".")[0] ?? gone.id); }} />
                         )}
                       </For>
                     </fieldset>
@@ -270,7 +282,7 @@ export function PreparedConversations(props: { snapshot: WorkspaceSnapshot }) {
               hidden={list()?.wandHidden ?? []}
               busy={busy()}
               label={label}
-              onChange={(place, on) => { void set([wandEdit(place, on)]); }}
+              onChange={(place, shown) => { void set([wandEdit(place, shown)]); }}
             />
             <Confirm
               open={asking() !== null}
@@ -286,57 +298,26 @@ export function PreparedConversations(props: { snapshot: WorkspaceSnapshot }) {
         }
       >
         {(e) => (
-          <Show when={e().id === null || edited() !== null} fallback={<output class={LOADING_LINE}>{pst("loading")}</output>}>
+          <Show when={e.id === null || edited() !== null} fallback={<output class={LOADING_LINE}>{pst("loading")}</output>}>
             <PreparedEditor
               preset={edited()}
+              initial={e.id === null ? e.initial : undefined}
               workspace={ws()}
-              places={placesOf(plugins().data, presets(), edited()?.plugin === OWN ? (edited()?.place ?? null) : null)}
+              places={editorPlaces()}
               pluginName={(() => { const p = edited(); return p === null || p.plugin === OWN ? null : pluginName(p.plugin); })()}
               options={options()}
               optionsError={optionsError()}
               busy={busy()}
               error={error()}
+              check={(params) => connection.request("prepared.check", params)}
               onSave={(form) => { void save(form); }}
               onReset={() => { const p = edited(); if (p !== null) void reset(p.id).then((ok) => { if (ok) backToList(); }); }}
               onCancel={backToList}
+              registerLeave={(leave) => { leaveEditor = leave; }}
             />
           </Show>
         )}
       </Show>
     </div>
-  );
-}
-
-/** Each place's "Show the wand button" switch (wiki: The person's presets › What can be changed). */
-function WandSwitches(props: {
-  places: string[];
-  hidden: readonly string[];
-  busy: boolean;
-  /** A place in words. */
-  label: (place: string) => string;
-  onChange: (place: string, shown: boolean) => void;
-}) {
-  return (
-    <section class={PC_WAND_CARD} aria-labelledby="pc-wand-title" data-part="wand-switches">
-      <h2 id="pc-wand-title">{pst("wand.title")}</h2>
-      <p class={PC_NOTE}>{pst("wand.intro")}</p>
-      <Show when={props.places.length > 0} fallback={<p class={PC_NOTE}>{pst("wand.none")}</p>}>
-        <For each={props.places}>
-          {(place) => (
-            <div class={PC_WAND_ROW} data-wand-place={place}>
-              <span title={place}>{props.label(place)}</span>
-              <SwitchControl
-                label={pst("wand.switch", { place: props.label(place) })}
-                labelHidden
-                checked={!props.hidden.includes(place)}
-                disabled={props.busy}
-                data-action="wand-switch"
-                onChange={(on) => { props.onChange(place, on); }}
-              />
-            </div>
-          )}
-        </For>
-      </Show>
-    </section>
   );
 }

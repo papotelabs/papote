@@ -60,6 +60,7 @@ pub(super) fn normalise(
         Kind::Account => account(raw),
         Kind::Capability => capability(raw),
         Kind::AgentCall => agent_call(raw),
+        Kind::ConversationChild => child_act(raw),
         Kind::Tool
         | Kind::ToolAdd
         | Kind::SettingsChange
@@ -178,6 +179,23 @@ fn capability(raw: &str) -> Result<String, String> {
     Err(format!(
         "{raw:?} is not a capability; the capabilities are {}",
         all.join(", ")
+    ))
+}
+
+/// The acts a `conversation.child` item names: what an agent does to a conversation it started.
+pub const CHILD_ACTS: [&str; 5] = ["start", "send", "stop", "close", "wait"];
+
+/// An act of [`CHILD_ACTS`], or a glob (`*`, `s*`).
+fn child_act(raw: &str) -> Result<String, String> {
+    if raw.contains('*') {
+        return name(raw, "*").map(str::to_owned);
+    }
+    if CHILD_ACTS.contains(&raw) {
+        return Ok(raw.to_owned());
+    }
+    Err(format!(
+        "{raw:?} is not an act on a conversation you started: use {}, or `*`",
+        CHILD_ACTS.join(", ")
     ))
 }
 

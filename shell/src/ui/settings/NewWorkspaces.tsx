@@ -1,10 +1,13 @@
 // Settings › General › New workspaces (wiki: Updates and distribution › Settings › General; mockup
 // generic/settings-general.html): the folder the Assistant makes a workspace's folder in, or clones
-// into. The same PathField as Settings › This workspace › Folder. Instance-wide and not tied to the
+// into. The same PathField as Settings › This workspace › Folder: a path typed and committed (the
+// field left, Enter) or chosen is saved at once with `general.set` (state/fieldSaves.ts); Escape
+// puts the folder in use back; Use default sends `null` at once. Instance-wide and not tied to the
 // Updates flag. A refused path shows the server's message under the field.
 
-import { Show, createSignal, onMount } from "solid-js";
+import { Show, onMount } from "solid-js";
 import { InvestigateError } from "../InvestigateButton";
+import { createFieldSaves, type FieldOutcome, type SaveAt } from "../../state/fieldSaves";
 import { shellBrowser } from "../../state/fs";
 import {
   canUseDefault,
@@ -16,19 +19,40 @@ import {
   saveNewWorkspaces,
   setNewWorkspacesFolder,
   startGeneral,
+  type NewWorkspacesOutcome,
 } from "../../state/generalSettings";
 import { Button, PathField } from "../lib";
 import { NMETA } from "../look";
 import { CARD, SETROW_STACK, WS_ACTIONS, WS_FOLDER_FIELD } from "./look";
 import { nwt } from "./newWorkspacesStrings";
+import { SaveStatusLine, lostToast } from "./SaveStatus";
+import { sst } from "./saveStatusStrings";
+
+type Folder = { folder: string | null };
+
+/** A save's outcome as the field's: a refusal is said under the field, as the server worded it. */
+function outcomeOf(outcome: NewWorkspacesOutcome): FieldOutcome {
+  return outcome.kind === "failed" ? { kind: "refused", error: outcome.message } : outcome;
+}
+
+/** Sends `draft` (null with `useDefault`) after the saves before it, the folder shown meanwhile. */
+async function send(draft: string | null, useDefault: boolean, at: SaveAt<Folder, Folder>): Promise<FieldOutcome> {
+  return outcomeOf(await saveNewWorkspaces(draft, at.values.folder, useDefault, (folder) => at.send({ folder }, () => setNewWorkspacesFolder(folder))));
+}
 
 export function NewWorkspaces() {
-  const [draft, setDraft] = createSignal<string | null>(null);
-  const [error, setError] = createSignal<string | null>(null);
-  const [saving, setSaving] = createSignal(false);
-  const [done, setDone] = createSignal<string | null>(null);
   const browser = shellBrowser();
   const saved = () => generalView()?.newWorkspacesFolder ?? null;
+  // One place, this Papote: nothing to move to, only a page closing with text typed.
+  const form = createFieldSaves<{ folder: string }, Folder, Folder>({
+    place: () => ({ folder: saved() }),
+    samePlace: () => true,
+    valuesOf: (p) => p,
+    save: (_key, draft, at) => send(draft, false, at),
+    lost: (_key, error) => { lostToast("new-workspaces", sst("lostGeneral", { field: nwt("label"), reason: error }), error); },
+  });
+  const error = () => form.error("folder");
+  const shown = () => form.values().folder;
 
   const loadError = () => {
     const l = generalLoad();
@@ -37,32 +61,6 @@ export function NewWorkspaces() {
 
   onMount(startGeneral);
 
-  const edit = (text: string) => { setDraft(text); setError(null); setDone(null); };
-
-  const send = async (useDefault: boolean) => {
-    if (saving()) return;
-    setError(null);
-    setDone(null);
-    setSaving(true);
-    const outcome = await saveNewWorkspaces(draft(), saved(), useDefault, setNewWorkspacesFolder);
-    setSaving(false);
-    switch (outcome.kind) {
-      case "invalid":
-        setError(outcome.error);
-        return;
-      case "failed":
-        setError(outcome.message);
-        return;
-      case "unchanged":
-        setDraft(null);
-        setDone(nwt("unchanged"));
-        return;
-      case "saved":
-        setDraft(null);
-        setDone(nwt(outcome.folder === null ? "defaulted" : "saved"));
-    }
-  };
-
   return (
     <form
       class={CARD}
@@ -70,7 +68,7 @@ export function NewWorkspaces() {
       aria-labelledby="nw-h"
       data-settings-card="new-workspaces"
       novalidate
-      onSubmit={(e) => { e.preventDefault(); void send(false); }}
+      onSubmit={(e) => { e.preventDefault(); }}
     >
       <div>
         <h2 id="nw-h">{nwt("title")}</h2>
@@ -99,15 +97,17 @@ export function NewWorkspaces() {
                   mode="folder"
                   browser={browser}
                   verify={false}
+                  saveAtOnce
                   name="newWorkspacesFolder"
                   data-setting="newWorkspacesFolder"
                   placeholder={defaultPlaceholder(view())}
                   aria-describedby={error() ? "nw-hint nw-error" : "nw-hint"}
                   aria-invalid={error() ? "true" : undefined}
-                  value={fieldText(draft(), view().newWorkspacesFolder)}
-                  start={view().newWorkspacesFolder ?? view().defaultNewWorkspacesFolder ?? undefined}
-                  onInput={edit}
-                  onChange={(pick) => { if (pick.kind !== null) edit(pick.path); }}
+                  value={fieldText(form.draft("folder") ?? null, shown())}
+                  start={shown() ?? view().defaultNewWorkspacesFolder ?? undefined}
+                  onInput={(v) => { form.note("folder", v); }}
+                  onChange={(pick) => { form.set("folder", pick.path); }}
+                  onRevert={() => form.revert("folder")}
                 />
                 <Show when={error()}>
                   {(m) => <><p class="text-xs text-bad-text" role="alert" id="nw-error" data-save-error="">{m()}</p><InvestigateError surface="settings" area="New workspaces" message={m()} /></>}
@@ -116,17 +116,14 @@ export function NewWorkspaces() {
             </div>
             <p class={NMETA} id="nw-hint">{nwt("hint")}</p>
             <div class={WS_ACTIONS}>
-              <Button type="submit" tone="primary" disabled={saving()} data-action="save-new-workspaces">
-                {saving() ? nwt("saving") : nwt("save")}
-              </Button>
               <Button
-                disabled={saving() || !canUseDefault(view().newWorkspacesFolder)}
+                disabled={!canUseDefault(shown())}
                 data-action="default-new-workspaces"
-                onPress={() => void send(true)}
+                onPress={() => { form.act("folder", (at) => send(null, true, at)); }}
               >
                 {nwt("useDefault")}
               </Button>
-              <output class="block text-xs text-muted">{done() ?? ""}</output>
+              <SaveStatusLine status={form.status()} data-save-status="new-workspaces" />
             </div>
           </>
         )}

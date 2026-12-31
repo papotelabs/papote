@@ -68,6 +68,7 @@ impl Item {
             Kind::PluginAdd => named("Adds", "add", "plugin", t),
             Kind::WorkspaceDelete => phrase("Deletes", "delete", workspace_object(t, glob)),
             Kind::PluginGrant => self.grant_phrase(),
+            Kind::ConversationChild => child_phrase(t),
         }
     }
 
@@ -236,6 +237,30 @@ fn agent_call(t: &str) -> Phrase {
         ),
         None => phrase("Calls", "call", "any agent, nested, by handoff or started"),
     }
+}
+
+/// What an act on a conversation the caller started says: "Sends a message to a conversation
+/// the agent started"; a glob says it covers any such act.
+fn child_phrase(t: &str) -> Phrase {
+    const OF: &str = "a conversation the agent started";
+    let (verb, bare, object) = match t {
+        "start" => (
+            "Starts",
+            "start",
+            "a conversation in the background".to_owned(),
+        ),
+        "send" => ("Sends", "send", format!("a message to {OF}")),
+        "stop" => ("Stops", "stop", OF.to_owned()),
+        "close" => ("Closes", "close", OF.to_owned()),
+        "wait" => ("Waits", "wait", format!("for {OF}")),
+        "*" => ("Acts", "act", format!("on {OF}, whatever the act")),
+        other => (
+            "Acts",
+            "act",
+            format!("on {OF}, for acts matching `{other}`"),
+        ),
+    };
+    phrase(verb, bare, object)
 }
 
 /// "in `.papote/runner`", "anywhere in the workspace"…

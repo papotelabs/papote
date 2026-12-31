@@ -107,7 +107,7 @@ fn an_own_preset_needs_a_place_a_title_and_a_valid_prompt() {
     let ok = json!({ "place": "start", "title": "Plan", "prompt": "Plan for {workspace}" });
     check_own(&change(ok.clone())).unwrap();
     let cases: [(&str, Spoil); 10] = [
-        ("needs a `place`", |v| v["place"] = Value::Null),
+        ("needs 1 to 8 `places`", |v| v["place"] = Value::Null),
         ("takes no preset", |v| {
             v["place"] = json!("conversation/item")
         }),
@@ -147,7 +147,7 @@ fn an_owner_named_place_is_not_judged_by_its_facts() {
 fn an_override_keeps_the_place_of_its_plugin() {
     check_override(&change(json!({ "title": "Mine", "hidden": true }))).unwrap();
     let err = check_override(&change(json!({ "place": "start" }))).unwrap_err();
-    assert!(err.contains("keeps its `place`"), "{err}");
+    assert!(err.contains("keeps its `places`"), "{err}");
 }
 
 #[test]
@@ -167,6 +167,15 @@ fn an_override_keeps_only_what_differs_from_the_plugin() {
     );
     let (_, review) = shipped[&id("files.review")];
     assert!(narrow(change(json!({ "choice": {} })), review).is_empty());
+    // The list shows the legacy prompt converted; saved back as shown, it is no change.
+    let shown = change(
+        json!({ "prompt": "Explain {{ fact.lines }} of {{ fact.path }}",
+                               "syntax": "jinja" }),
+    );
+    let (_, explain) = shipped[&id("files.explain-lines")];
+    assert!(narrow(shown, explain).is_empty());
+    let edited = change(json!({ "prompt": "Explain {{ fact.path }}", "syntax": "jinja" }));
+    assert!(narrow(edited, explain).prompt.is_some());
 }
 
 #[test]
@@ -218,9 +227,11 @@ fn the_list_holds_plugin_presets_with_changes_then_own_ones() {
     );
     let review = &list.presets[1];
     assert_eq!(
-        (review.title.as_str(), review.prompt.as_str()),
-        ("Review it", "Review {path}")
+        (review.title.as_str(), review.prompt.as_str(), review.syntax),
+        ("Review it", "Review {{ fact.path }}", TemplateSyntax::Jinja),
+        "a plugin's legacy prompt is listed converted"
     );
+    assert_eq!(review.uses.fact, ["path"]);
     assert!(review.hidden && review.edited);
     assert_eq!(review.order, Some(1));
     let own = &list.presets[3];

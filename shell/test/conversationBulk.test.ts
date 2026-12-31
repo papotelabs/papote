@@ -65,6 +65,9 @@ describe("bulkOffers: the state items", () => {
     expect(states([row("a", "working"), row("b", "working")])).toEqual(["ended: (why.stop)"]);
     expect(states([row("a", "needs-you"), row("b", "needs-you")])).toEqual(["ended: (why.answer)"]);
     expect(states([row("a", "working"), row("b", "needs-you")])).toEqual(["ended: (why.stopOrAnswer)"]);
+    // Interrupted by a restart: its card waits for Resume or Stop.
+    expect(states([row("a", "interrupted"), row("b", "interrupted")])).toEqual(["ended: (why.answer)"]);
+    expect(states([row("a", "working"), row("b", "interrupted")])).toEqual(["ended: (why.stopOrAnswer)"]);
   });
 
   it("keeps End enabled when one fits, skipping the running ones", () => {

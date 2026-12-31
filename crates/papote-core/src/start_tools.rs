@@ -2,9 +2,10 @@
 //! `start`: `papote.wait_conversation`, `papote.stop_conversation` and
 //! `papote.close_conversation`. Each takes the id of a conversation **the caller started**, directly
 //! or through the conversations it started (its descendants by [`crate::conversation::PreparedBy`]
-//! with `started`), and refuses any other. No card: the person allowed the start (their level
-//! said so, or they answered its card), and the conversation runs on the caller's approval
-//! level and budget pool.
+//! with `started`), and refuses any other. Each is judged by its own act, `conversation.child:wait`,
+//! `conversation.child:stop` and `conversation.child:close` (small): no card where the level
+//! allows it, which the shipped levels but Ask every do, since the person allowed the start and
+//! the conversation runs on the caller's approval level and budget pool.
 //!
 //! The tools are small to medium and offered wherever the agent may call `papote.call_agent`
 //! ([`crate::tools::FOLLOW_CALL_AGENT`]), so an agent that may start a conversation has them.
@@ -37,13 +38,15 @@ characters; at `timeoutSeconds` (default 120, at most 600) it returns the state 
 still `working`. You are told anyway, in a message from Papote, when a conversation you started \
 changes state (and woken if you are idle), so do not poll with it and keep the timeout short \
 unless you cannot go on without the answer; a call that waits on it is not told twice. Only for \
-conversations you started: any other id is refused. No card.";
+conversations you started: any other id is refused. Usually no card (the person's approval level \
+may ask first, as `conversation.child:wait`).";
 
 /// Description of `papote.stop_conversation`.
 pub const STOP_CONVERSATION_DESCRIPTION: &str = "Stops the turn running in a conversation you \
 started with papote__call_agent (mode `start`, or one it started), as the person's Stop does. \
 The conversation stays open: you or the person can send it another message. Only for \
-conversations you started: any other id is refused. No card.";
+conversations you started: any other id is refused. Usually no card (the person's approval level \
+may ask first, as `conversation.child:stop`).";
 
 /// Description of `papote.close_conversation`.
 pub const CLOSE_CONVERSATION_DESCRIPTION: &str = "Closes a conversation you started with \
@@ -51,7 +54,8 @@ papote__call_agent (mode `start`, or one it started) once its turn is over, as p
 closes your own: it is ended and takes no more messages until the person reopens it. Refused \
 while its turn is running or waits on a card: stop it first. Only for conversations you started: \
 any other id is refused (another conversation of this workspace is closed with \
-papote__set_conversation_state, when your tools have it). No card.";
+papote__set_conversation_state, when your tools have it). Usually no card (the person's approval \
+level may ask first, as `conversation.child:close`).";
 
 fn id_schema() -> Value {
     json!({
@@ -163,6 +167,9 @@ pub fn waited_text(
     } else {
         let why = match state {
             ConversationState::NeedsYou => "it waits on a card for the person's answer",
+            ConversationState::Interrupted => {
+                "a restart cut its turn off, and it waits for the person to resume or stop it"
+            }
             ConversationState::Ended => "it is closed",
             _ => "its turn ended",
         };
@@ -244,6 +251,11 @@ mod tests {
         );
         let t = waited_text(&id, "Fix", ConversationState::NeedsYou, false, None);
         assert!(t.contains("waits on a card"), "{t}");
+        let t = waited_text(&id, "Fix", ConversationState::Interrupted, false, None);
+        assert!(
+            t.contains("is interrupted: a restart cut its turn off") && !t.contains("turn ended"),
+            "{t}"
+        );
         let t = waited_text(&id, "Fix", ConversationState::Working, true, None);
         assert!(t.starts_with("Timed out"), "{t}");
         let long = "x".repeat(LAST_MESSAGE_MAX * 2);

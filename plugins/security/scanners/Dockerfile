@@ -1,5 +1,6 @@
 # The Security plugin's scanners image: every program its scans run (gitleaks, trufflehog,
-# osv-scanner, trivy, semgrep, cargo-audit, node with npm and pnpm, git), in one image.
+# osv-scanner, trivy, semgrep, cargo-audit, node with npm and pnpm, git), in one image, and
+# papote-semgrep, which runs semgrep on a copy of the repository (below).
 #
 # Security builds it on demand, through the Docker plugin, the first time a scan runs in Docker:
 # `docker build -t papote-security-scanners:<hash> -` with this file on stdin, so it has no build
@@ -81,6 +82,29 @@ RUN set -eu; \
 # config, since git clears GIT_CONFIG_* for the upload-pack of a local clone. Never a wildcard.
     git config --system --add safe.directory /src; \
     git config --system --add safe.directory /src/.git
+
+# papote-semgrep: Semgrep on a copy of /src in the container's own disk. Semgrep reads each file many
+# times, and through Docker Desktop's share of a Windows folder Papote's repository took 38 to 50
+# minutes in place, under 3 with the copy. The copy holds what git lists (tracked files, untracked
+# ones it does not ignore, and the project's rules, .semgrep.yml or .semgrep, even when ignored),
+# else, when git cannot read /src (a worktree), every file /src shows.
+RUN printf '%s\n' \
+      '#!/bin/sh' \
+      'set -eu' \
+      'copy=$(mktemp -d)' \
+      'list=$(mktemp)' \
+      'if git -C /src rev-parse --is-inside-work-tree >/dev/null 2>&1; then' \
+      '  git -C /src ls-files -z --cached --others --exclude-standard > "$list"' \
+      '  git -C /src ls-files -z --others --ignored --exclude-standard -- .semgrep.yml .semgrep >> "$list"' \
+      '  tar -C /src --null --no-recursion --ignore-failed-read -T "$list" -cf - | tar -C "$copy" -xf -' \
+      'else' \
+      '  cp -a /src/. "$copy"/' \
+      'fi' \
+      'rm -f "$list"' \
+      'cd "$copy"' \
+      'exec semgrep "$@"' \
+      > /usr/local/bin/papote-semgrep \
+ && chmod 0755 /usr/local/bin/papote-semgrep
 
 ENV HOME=/home/scanner \
     SEMGREP_SEND_METRICS=off \

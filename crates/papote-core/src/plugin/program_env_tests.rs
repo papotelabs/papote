@@ -197,6 +197,62 @@ fn a_plugin_sets_any_variable_off_the_denylist() {
 }
 
 #[test]
+fn only_the_compiler_wrappers_turned_off_pass_among_rusts_variables() {
+    // An empty wrapper only turns a wrapper off: the Rust plugin's untrusted start sets both.
+    for name in ALLOWED_EMPTY {
+        assert_eq!(check_variable(name, ""), Ok(()), "{name}");
+        assert!(
+            check_name(name).is_err(),
+            "{name} stays denied by its name alone"
+        );
+    }
+    assert_eq!(check_variable("RUST_LOG", "info"), Ok(()));
+    for (name, value) in [
+        // A wrapper that names a program, a path or anything but nothing.
+        ("RUSTC_WRAPPER", "sccache"),
+        ("RUSTC_WRAPPER", "./evil"),
+        ("RUSTC_WRAPPER", "/cache/wrapper"),
+        ("RUSTC_WRAPPER", "C:\\tools\\wrapper.exe"),
+        ("RUSTC_WRAPPER", " "),
+        ("RUSTC_WORKSPACE_WRAPPER", "sccache"),
+        ("RUSTC_WORKSPACE_WRAPPER", "secret:rust/wrapper"),
+        // Other casings, even empty.
+        ("rustc_wrapper", ""),
+        ("Rustc_Wrapper", ""),
+        ("rustc_workspace_wrapper", ""),
+        ("RUSTC_Workspace_Wrapper", ""),
+        // A toolchain: by name rustup may download it, by path it runs the programs there.
+        ("RUSTUP_TOOLCHAIN", "1.89.0"),
+        ("RUSTUP_TOOLCHAIN", "stable"),
+        ("RUSTUP_TOOLCHAIN", "/opt/rust"),
+        ("RUSTUP_TOOLCHAIN", "C:\\rust\\toolchain"),
+        ("RUSTUP_TOOLCHAIN", "../toolchain"),
+        ("RUSTUP_TOOLCHAIN", ""),
+        ("rustup_toolchain", "stable"),
+        ("Rustup_Toolchain", ""),
+        // The rest of the rustc and rustup families, empty or not.
+        ("RUSTC", ""),
+        ("RUSTC", "/cache/rustc"),
+        ("RUSTC_BOOTSTRAP", "1"),
+        ("RUSTC_LOG", ""),
+        ("RUSTC_WRAPPERS", ""),
+        ("RUSTC_WRAPPER_X", ""),
+        ("RUSTFLAGS", ""),
+        ("RUSTUP_HOME", ""),
+        ("RUSTUP_DIST_SERVER", "https://example.org"),
+        ("RUSTUP_AUTO_INSTALL", "0"),
+        ("CARGO_BUILD_RUSTC_WRAPPER", ""),
+        ("CARGO_BUILD_RUSTC", ""),
+        // The empty value opens nothing else.
+        ("PATH", ""),
+        ("LD_PRELOAD", ""),
+        ("GIT_SSH_COMMAND", ""),
+    ] {
+        assert!(check_variable(name, value).is_err(), "{name}={value:?}");
+    }
+}
+
+#[test]
 fn values_are_secrets_folders_or_literals() {
     assert_eq!(
         classify("secret:demo/token"),

@@ -184,6 +184,52 @@ async fn delete_hides_restore_brings_back() {
 }
 
 #[tokio::test]
+async fn a_sub_after_a_delete_is_not_found_even_while_another_connection_watches_it() {
+    let (port, _) = start().await;
+    let mut watcher = Client::connect(port).await;
+    watcher.hello().await;
+    let mut deleter = Client::connect(port).await;
+    deleter.hello().await;
+    let id = deleter.create().await;
+    let topic = format!("conversation/{id}");
+    // Both load the view: it is cached in the hub, with the watcher subscribed to it.
+    let first = watcher.resub(&topic).await;
+    assert_eq!(first["snapshot"]["conversation"]["id"], id.as_str());
+    deleter.resub(&topic).await;
+
+    let deleted = deleter
+        .call("conversation.delete", json!({ "conversation": id }))
+        .await;
+    assert!(deleted["result"].is_object(), "{deleted}");
+
+    // The watcher is told to subscribe again: an empty patch after a skipped seq.
+    let gap = watcher.patch().await;
+    assert_eq!(gap["topic"], topic.as_str());
+    assert_eq!(gap["ops"], json!([]), "{gap}");
+    assert_eq!(gap["seq"], 2, "{gap}");
+    // The cached view is not served to a fresh sub, on either connection.
+    for c in [&mut watcher, &mut deleter] {
+        let fresh = c.call("sub", json!({ "topic": topic })).await;
+        assert_eq!(fresh["error"]["code"], -32001, "{fresh}");
+    }
+    let send = watcher
+        .call(
+            "conversation.send",
+            json!({ "conversation": id, "text": "Hi" }),
+        )
+        .await;
+    assert_eq!(send["error"]["code"], -32001, "{send}");
+
+    // Restored, it loads again.
+    let restored = deleter
+        .call("conversation.restore", json!({ "conversation": id }))
+        .await;
+    assert!(restored["result"].is_object(), "{restored}");
+    let back = watcher.resub(&topic).await;
+    assert_eq!(back["snapshot"]["conversation"]["id"], id.as_str());
+}
+
+#[tokio::test]
 async fn a_deletion_pending_at_a_stop_is_completed_at_the_next_start() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("papote.db");

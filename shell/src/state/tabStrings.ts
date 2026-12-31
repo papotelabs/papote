@@ -1,5 +1,5 @@
 // The words of the workspace's tabs (ui/frame/TabsRail.tsx, and the compact top bar's strip,
-// HeaderTabs.tsx): their own menu items, the "All tabs" list, the rail's collapse button, and the
+// HeaderTabs.tsx): their own menu items, the "All tabs" list, the rail's Marketplace link and collapse button, and the
 // shown tab's page heading, by key, in one place (the shell has no i18n layer yet: wiki, UI
 // component guidelines, "What exists"). Nothing is concatenated.
 
@@ -26,7 +26,9 @@ const EN = {
   "all.keys": "Space shows or hides the tab.",
   "all.loading": "Loading…",
   "all.none": "No tab yet.",
-  // The tabs rail's foot: the button that shows its icons alone, or its labels again.
+  // The tabs rail's foot: the link to the plugins' Marketplace, and the button that shows its
+  // icons alone, or its labels again.
+  "rail.marketplace": "Marketplace",
   "rail.collapse": "Collapse sidebar",
   "rail.expand": "Expand sidebar",
   // The shown tab's level-one heading in the work area, read by screen readers alone (ui/frame/PageHeading.tsx).

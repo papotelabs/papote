@@ -6,9 +6,9 @@ import type { ConversationState } from "@bindings/ConversationState";
 import type { ConversationStopResult } from "@bindings/ConversationStopResult";
 import { RpcFailure, codes } from "../api/rpc";
 
-/** Stop shows while a turn runs, and while it waits on a card that stopping would expire. */
+/** Stop shows while a turn runs, and while it waits on a card that stopping would expire (an interrupted turn's too). */
 export function canStop(state: ConversationState): boolean {
-  return state === "working" || state === "needs-you";
+  return state === "working" || state === "needs-you" || state === "interrupted";
 }
 
 export interface StopDeps {

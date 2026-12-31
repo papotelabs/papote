@@ -137,15 +137,36 @@ async fn a_refused_renewal_asks_for_a_sign_in_and_shows_no_token() {
 
 #[tokio::test]
 async fn one_renewal_at_a_time_serves_every_waiting_request() {
+    // Each of the four requests reads the expired tokens before it waits for the link's turn,
+    // and the one whose turn it is reads them once more before it asks: the token endpoint
+    // answers only after those five reads, so every request is known to wait on that renewal.
+    let store = StaleReads::new("at-1");
+    let all_waiting = store.clone();
     let world = World {
         mcp: Arc::new(|s| accept_token(s, "at-2")),
-        token: Arc::new(|s| Answer::Later(Duration::from_millis(150), Box::new(rotating(s)))),
+        token: Arc::new(move |s| {
+            Answer::When(Box::pin(all_waiting.reached(5)), Box::new(rotating(s)))
+        }),
         ..World::default()
     };
     let server = world.start().await;
-    let (client, secrets) = oauth_client();
+    // A request waiting on another's renewal spends its own exchange limit (the whole call's
+    // deadline): a production-sized one, so a loaded machine is no race.
+    let limits = Limits {
+        exchange: Duration::from_secs(10),
+        ..limits()
+    };
+    let client = HttpMcpClient::for_oauth_tests(limits, store.clone());
     let link = oauth_link(&server);
-    signed_in(&secrets, &link, &server, "at-1", Some("rt-1"), Some(-1_000)).await;
+    signed_in(
+        &store.inner,
+        &link,
+        &server,
+        "at-1",
+        Some("rt-1"),
+        Some(-1_000),
+    )
+    .await;
     let (a, b, c, d) = tokio::join!(
         list(&client, &link),
         list(&client, &link),

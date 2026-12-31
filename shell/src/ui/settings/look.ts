@@ -47,9 +47,11 @@ export const LAYOUT_SIDE = cx(
 /**
  * The search, then the categories with the open one's sub-pages under it. It scrolls on its own,
  * no taller than the page's visible area (the window less the bar and the status bar), with room
- * for the entries' focus ring. At compact width it is a column of rows above the page.
+ * for the entries' focus ring. At compact width it is a column of rows above the page, scrolled
+ * away with it: `--toast-nav` tells the toasts to keep clear of it no more (toastAnchor.ts).
  */
 export const SIDENAV = cx(
+  "@max-regular/page:[--toast-nav:none]",
   "sticky inset-bs-4 -m-1 flex max-block-[calc(100dvh-6.5rem)] flex-col gap-[2px] overflow-y-auto p-1",
   "@max-regular/page:static @max-regular/page:m-0 @max-regular/page:max-block-none @max-regular/page:gap-2 @max-regular/page:overflow-visible @max-regular/page:p-0",
 );
@@ -145,6 +147,15 @@ export const WS_UNIT = cx(
 );
 /** A form's buttons and what they said. */
 export const WS_ACTIONS = "flex flex-wrap items-center gap-2 [&_p]:m-0";
+/**
+ * A long form's save status (a plugin's settings): held at the bottom of the view while the form is
+ * on screen, so "Saved." shows by the field changed; its room kept while it is quiet, so nothing moves.
+ * A click goes through it to the row under it, but for its own Investigate button.
+ */
+export const SAVE_PINNED = cx(
+  WS_ACTIONS,
+  "pointer-events-none sticky inset-be-3 z-[1] self-start rounded-md border border-border bg-surface-2 px-2 py-1 data-[quiet]:invisible [&_button]:pointer-events-auto",
+);
 /** Settings › General › Remote backend: its form's fields, one under the other. */
 export const RB_FORM = "flex flex-col gap-3";
 /** What it said of the last change, beside its buttons. */

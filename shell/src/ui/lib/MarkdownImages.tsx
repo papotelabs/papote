@@ -2,7 +2,8 @@
 // - `MdPicture`: a placeholder with the alt text, for an image that is never loaded, one being
 //   fetched and one that could not be shown;
 // - `MdShownImage`: the `<img>` itself, never wider than its line (MD_IMAGE), its alt text kept,
-//   sent without a referrer; a broken one calls `onBroken`, and its owner draws the placeholder;
+//   sent without a referrer; a press on it opens it large with zoom and pan (ZoomableImg.tsx); a
+//   broken one calls `onBroken`, and its owner draws the placeholder;
 // - `MdWebImage`: an `https:` image. A remote image tells its host who reads, so it is a button
 //   showing the alt text and the host until the person clicks it; then that address is loaded,
 //   here and wherever it is drawn again until the window closes;
@@ -13,6 +14,7 @@
 import { Match, Switch, createSignal } from "solid-js";
 import { externalTitle, onExternalClick } from "../../state/external";
 import type { MdImageSize } from "../../state/markdownNodes";
+import { ZoomableImg } from "./diagrams/ZoomableImg";
 import { Glyph } from "./Icon";
 import { lib } from "./libStrings";
 import { MD_IMAGE, MD_PICTURE_HOST, MD_PICTURE_LOAD } from "./markdownLook";
@@ -50,17 +52,16 @@ export function MdPicture(props: { class: string; alt: string; why?: PictureWhy;
  */
 export function MdShownImage(props: { src: string; alt: string; onBroken: () => void } & MdImageSize) {
   return (
-    <img
+    <ZoomableImg
       class={MD_IMAGE}
       src={props.src}
       alt={props.alt}
       width={props.width}
       height={props.height}
       style={props.width === undefined && props.height !== undefined ? { "block-size": `${props.height}px` } : undefined}
-      decoding="async"
       referrerpolicy="no-referrer"
       data-md-image=""
-      onError={() => { props.onBroken(); }}
+      onBroken={props.onBroken}
     />
   );
 }

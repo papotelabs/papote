@@ -83,7 +83,8 @@ pub fn answer(text: &str, provider: &str) -> Result<Value, String> {
 }
 
 /// A scanner's container: the program and its arguments with the repository at `/src`, whether it
-/// reaches the network, whether it starts in `/src`, and a cache volume `(name, target)`.
+/// reaches the network, whether it starts in `/src`, a cache volume `(name, target)`, and the
+/// folders under `/src` it does not see (those git ignores, `jobs/ignored.rs`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Container {
     pub argv: Vec<String>,
@@ -91,6 +92,7 @@ pub struct Container {
     pub workdir: bool,
     pub cache: Option<(&'static str, &'static str)>,
     pub timeout_ms: u32,
+    pub hide: Vec<String>,
 }
 
 /// Where a started program is: a local one the host runs, or a container Docker runs.
@@ -200,6 +202,9 @@ pub fn start_run(host: &mut dyn Host, container: &Container) -> Result<Reading, 
     }
     if let Some((volume, target)) = container.cache {
         args["cache"] = json!({ "volume": volume, "target": target });
+    }
+    if !container.hide.is_empty() {
+        args["hide"] = json!(container.hide);
     }
     let answer = host.container(args)?;
     let handle = answer["handle"].as_str().ok_or("Docker gave no handle for the container")?;

@@ -63,6 +63,7 @@ export function sendMode(state: ConversationState): "send" | "queue" | null {
       return "send";
     case "working":
     case "needs-you":
+    case "interrupted":
       return "queue";
     case "ended":
       return null;

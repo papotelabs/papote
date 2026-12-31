@@ -210,7 +210,9 @@ impl Engine {
         };
         let title = crate::card_text::visible(&conv.title);
         match conv.state {
-            ConversationState::Working | ConversationState::NeedsYou => {
+            ConversationState::Working
+            | ConversationState::NeedsYou
+            | ConversationState::Interrupted => {
                 return failed(still_working(&id));
             }
             ConversationState::Ended => return done(closed_text(&id, &title)),

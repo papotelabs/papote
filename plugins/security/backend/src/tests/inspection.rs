@@ -10,7 +10,7 @@ use std::rc::Rc;
 use papote_plugin_sdk::Server;
 use serde_json::{Value, json};
 
-use super::{Lab, NativeHost, call, commit_all, handler, kinds, native, plugin_with, repo, scan_state, tick, write};
+use super::{Lab, NativeHost, Spawned, call, commit_all, handler, kinds, native, plugin_with, repo, scan_state, tick, write};
 use crate::host::{Ended, Host, Run, RunError, RunOutput, Spawn};
 use crate::plugin::SecurityPlugin;
 
@@ -80,9 +80,26 @@ pub(super) fn slow_plugin(lab: &Lab, times: usize) -> (Server<SecurityPlugin>, S
 }
 
 pub(super) fn slow_plugin_on(lab: &Lab, times: usize, slow: fn(&[String]) -> bool) -> (Server<SecurityPlugin>, Shared) {
+    let (plugin, slow, _) = slow_plugin_with(lab, times, slow, Value::Null, &[]);
+    (plugin, slow)
+}
+
+/// As [`slow_plugin_on`], with `settings` and faked scanner programs; also answers the programs started.
+pub(super) fn slow_plugin_with(
+    lab: &Lab,
+    times: usize,
+    slow: fn(&[String]) -> bool,
+    settings: Value,
+    fakes: &[(&str, Option<Ended>)],
+) -> (Server<SecurityPlugin>, Shared, Spawned) {
     let slow = Rc::new(RefCell::new(Slow { left: times, slow, asked: Vec::new() }));
-    let host = SlowHost { inner: native(lab, &[]), slow: slow.clone() };
-    (Server::new(SecurityPlugin::new(Box::new(host))), slow)
+    let host = SlowHost { inner: native(lab, fakes), slow: slow.clone() };
+    let spawned = host.inner.spawned.clone();
+    let mut plugin = SecurityPlugin::new(Box::new(host));
+    if !settings.is_null() {
+        plugin.settings = settings;
+    }
+    (Server::new(plugin), slow, spawned)
 }
 
 /// A repository with a committed `.env`.
