@@ -100,17 +100,21 @@ export const TOAST_FACE: Record<NotificationKind, string> = {
 /* ---------- Toasts ---------- */
 
 /**
- * The stack. At regular width and up, top right: under the head of the right pane shown and inside
- * its end edge, as wide as the pane leaves room for, or under the top bar with no pane shown
- * (`--toast-top`, `--toast-end`, `--toast-room`, toastAnchor.ts; the defaults hold until measured).
- * It ends above the composer or the status bar (`--toast-floor`, toastFloor.ts) and scrolls past
- * that in a short window; its 1rem padding, taken back from its place, keeps the toasts' shadows
- * and entrance out of the scroll's clip. At compact width full width above the bottom bar, never
- * over a composer (`--toast-floor`).
+ * The stack. At regular width and up, in the corner the person chose: `data-side` (left or right,
+ * the window's physical sides on purpose, also right to left) at `--toast-x` from that edge, as
+ * wide as `--toast-room`; `data-edge` top, from `--toast-top` (under the shown pane's head on its
+ * side, else under the bars), or bottom, above the composer under it or the status bar
+ * (`--toast-floor`); toastAnchor.ts measures them, the defaults hold until then. Either way it
+ * stays between those two limits and scrolls past them in a short window; its 1rem padding, taken
+ * back from its place, keeps the toasts' shadows and entrance out of the scroll's clip. A toast
+ * slides in from its side. At compact width full width above the bottom bar, never over a
+ * composer (`--toast-floor`).
  */
 export const STACK = cx(
   "pointer-events-none fixed z-45 flex flex-col gap-2",
-  "regular:inset-bs-[calc(var(--toast-top,4rem)_-_1rem)] regular:end-[calc(var(--toast-end,1.25rem)_-_1rem)] regular:inline-[calc(min(23rem,var(--toast-room,calc(100vw_-_2rem)))_+_2rem)] regular:p-4",
+  "regular:inline-[calc(min(23rem,var(--toast-room,calc(100vw_-_2rem)))_+_2rem)] regular:p-4",
+  "regular:data-[side=right]:right-[calc(var(--toast-x,1.25rem)_-_1rem)] regular:data-[side=left]:left-[calc(var(--toast-x,1.25rem)_-_1rem)] regular:data-[side=left]:[--toast-from:-1.25rem]",
+  "regular:data-[edge=top]:top-[calc(var(--toast-top,4rem)_-_1rem)] regular:data-[edge=bottom]:bottom-[calc(max(calc(1.7rem+var(--space-4)),var(--toast-floor,0px))_-_1rem)]",
   "regular:max-block-[max(9rem,calc(100dvh_-_var(--toast-top,4rem)_-_max(calc(1.7rem+var(--space-4)),var(--toast-floor,0px))_+_2rem))]",
   "regular:overflow-y-auto regular:overscroll-contain regular:[scrollbar-width:thin]",
   "max-regular:inset-x-3 max-regular:inset-be-[max(calc(56px+1.7rem+var(--space-2)),var(--toast-floor,0px))]",

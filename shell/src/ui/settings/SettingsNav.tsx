@@ -18,6 +18,7 @@ import { pluginList, usePlugins } from "../../state/plugins";
 import { followLink, pluginSettingsHref, settingsHref } from "../../state/router";
 import { firstPage, visiblePages, type PageGates, type SettingsCategoryId, type SettingsPageId } from "../../state/settingsCategories";
 import { searchSettings, searchWords } from "../../state/settingsSearch";
+import { toastsBeside } from "../frame/toastAnchor";
 import { Glyph } from "../lib";
 import { AskSettingsAgent } from "./AskSettingsAgent";
 import { SETTINGS_CATEGORIES, SETTINGS_PAGES, type SettingsCategory } from "./categories";
@@ -82,7 +83,7 @@ export function SettingsNav(props: { place: NavPlace; snapshot: WorkspaceSnapsho
     requestAnimationFrame(() => { if (nav) revealCurrent(nav); });
   }));
   return (
-    <nav class={SIDENAV} aria-label={sv("title")} ref={(el) => { nav = el; }}>
+    <nav class={SIDENAV} aria-label={sv("title")} ref={(el) => { nav = el; toastsBeside(el); }}>
       <div class={SIDENAV_TOP}>
         <SearchBox
           ref={(el) => { box = el; }}
