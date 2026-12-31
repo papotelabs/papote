@@ -29,6 +29,7 @@ use crate::security_settings_tool::SET_SECURITY_SETTINGS;
 use crate::send_message::SEND_MESSAGE;
 use crate::set_conversation_state::SET_CONVERSATION_STATE;
 use crate::settings_tool::SET_SETTINGS;
+use crate::start_tools::{CLOSE_CONVERSATION, STOP_CONVERSATION, WAIT_CONVERSATION};
 
 /// How a call of a tool is judged.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,8 +47,9 @@ pub enum CallGate {
     AskAct(&'static str),
     /// On the person's own card at every level but one that never asks, where it goes ahead
     /// unless a Deny of `tool:<name>` refuses it (`papote.propose_plugin`,
-    /// `papote.send_message`, which also sends with no card to a conversation the caller
-    /// started; `papote.link_mcp`, whose card the person fills in, always shows).
+    /// `papote.send_message`, which a conversation the caller started on its level judges by
+    /// `conversation.child:send` instead; `papote.link_mcp`, whose card the person fills in,
+    /// always shows).
     Card,
     /// Not at all: the level is not asked (`papote.get_settings`, `papote.ask`).
     None,
@@ -107,6 +109,10 @@ pub fn call_gate(name: &str) -> CallGate {
         REQUEST_TOOL => CallGate::Act("tool.add:*"),
         // A locked row: it asks on every level that asks at all.
         DELETE_WORKSPACE => CallGate::Act("workspace.delete:*"),
+        // Only a conversation the caller started: `conversation.child:wait|stop|close`.
+        WAIT_CONVERSATION | STOP_CONVERSATION | CLOSE_CONVERSATION => {
+            CallGate::Act("conversation.child:*")
+        }
         ADD_PLUGIN_SOURCE | PROPOSE_PLUGIN | LINK_MCP | SEND_MESSAGE => CallGate::Card,
         _ if is_judged_core_tool(name) => CallGate::Tool,
         _ if name.split_once('.').is_some_and(|(o, _)| o == CORE_OWNER) => CallGate::None,
@@ -199,6 +205,9 @@ mod tests {
             REQUEST_PERMISSION,
             REQUEST_TOOL,
             DELETE_WORKSPACE,
+            WAIT_CONVERSATION,
+            STOP_CONVERSATION,
+            CLOSE_CONVERSATION,
         ] {
             let (CallGate::Act(glob) | CallGate::AskAct(glob)) = call_gate(name) else {
                 panic!("{name} has no act")
