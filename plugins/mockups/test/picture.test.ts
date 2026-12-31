@@ -118,7 +118,7 @@ describe("htmlPicture: the page", () => {
       "<datalist><option>d</option></datalist><table><colgroup><col></colgroup></table><style>p{color:red}</style><script>1</script>",
     );
     expect(body.textContent).toBe("kept");
-    expect(text).not.toMatch(/>hidden<|<title|<meta|<link|<base|<template|<script|<style|<col/);
+    expect(text).not.toMatch(/>hidden<|<title|<meta|<link|<base|<template|<script|<style|<col/i);
   });
 
   it("leaves out an element of another namespace, such as MathML", async () => {
