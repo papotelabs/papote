@@ -3,6 +3,7 @@
 // Paste or Cancel. Cancel comes first and nothing is focused on Paste, so Enter does not send it.
 
 import { For, Show } from "solid-js";
+import { SCROLL_FOCUS } from "../ui/lib/scrollFocus";
 import { Button } from "../ui/lib/Button";
 import { Dialog } from "../ui/lib/Dialog";
 import type { PasteQuestion } from "./clipboardControl";
@@ -26,7 +27,7 @@ export function TerminalPasteDialog(props: { question: PasteQuestion | null; loc
       onClose={() => { props.onAnswer(false); }}
     >
       <p class="m-0 text-sm">{t("term.paste.body")}</p>
-      <pre class={TERM_PASTE_PREVIEW} role="region" aria-label={t("term.paste.preview")} data-paste-preview="" tabindex="0">
+      <pre class={TERM_PASTE_PREVIEW} role="region" aria-label={t("term.paste.preview")} data-paste-preview="" {...SCROLL_FOCUS}>
         <For each={props.question?.preview ?? []}>{(line) => <>{line}{"\n"}</>}</For>
         <Show when={more() > 0}>{t("term.paste.more", { count: more() }, props.locale)}</Show>
       </pre>

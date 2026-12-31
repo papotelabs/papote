@@ -25,7 +25,9 @@ function listFor(a: Record<string, unknown>): unknown {
   if (mode === "denied") throw new Error('conversation.list: plugin dashboard is not granted the workspace\'s conversations (permissions.host: ["conversations.read"])');
   if (mode === "garbage") return "nope";
   const states = a.states as string[] | undefined;
-  const kept = conversations.filter((c) => (states === undefined || states.includes(c.state as string)) && (a.tag === undefined || (c.tags as string[]).includes(a.tag as string)));
+  // The core keeps the interrupted ones with `needs-you` (conversation_list.rs).
+  const wanted = (state: string) => states === undefined || states.includes(state) || (state === "interrupted" && states.includes("needs-you"));
+  const kept = conversations.filter((c) => wanted(c.state as string) && (a.tag === undefined || (c.tags as string[]).includes(a.tag as string)));
   return { conversations: kept, total: kept.length + beyond, caps: { maxStepsPerTurn: 40, maxCostPerTurn: cap } };
 }
 
@@ -86,6 +88,16 @@ describe("Needs you", () => {
     expect(shell.one("ui-item-list").props.label).toBe("Conversations that need you");
     // Not lent: no band, no plugin badge.
     expect(shell.one("ui-panel").props.lent).toBeUndefined();
+  });
+
+  it("lists a conversation a restart interrupted, here and by tag, and counts none as hidden", async () => {
+    await start(
+      [panel("p_n", "needs-you", 1, 1), panel("p_t", "by-tag", 1, 2, { tag: "x" })],
+      [conv("c_1", "interrupted", { tags: ["x"] })],
+    );
+    expect(shell.all("ui-list-item").map((n) => shell.textOf(n))).toEqual(["Title c_1 Interrupted", "Title c_1 Interrupted"]);
+    expect(shell.all("ui-badge", { tone: "warning" })).toHaveLength(2);
+    expect(shell.text()).not.toContain("more");
   });
 
   it("says when nothing waits, and counts what it does not show", async () => {

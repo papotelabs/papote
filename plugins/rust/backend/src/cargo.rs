@@ -9,7 +9,8 @@
 //! `cargo metadata` reports it, so a `build.target-dir` outside the project (Papote's own
 //! `../papote-target`) is followed. On a Windows host whose sandbox lacks `ProgramFiles`,
 //! `windir` and the like, rust-lld cannot find `kernel32.lib`, so those variables are given to
-//! cargo as `--config env.…` values.
+//! cargo as `--config env.…` values. Elsewhere the `PATH` holds no `cc`, so cargo is given the
+//! linker by its absolute path ([`linker`]).
 //!
 //! A tool call has 120 s, the host's limit: a run gets at most [`MAX_TIMEOUT_S`] and what the
 //! call has left. The project's folders are asked of cargo once and kept ([`Project`]). These
@@ -27,7 +28,7 @@ use papote_plugin_sdk::programs::{Request, RunOutput};
 use serde_json::{Value, json};
 
 use crate::cargo_answers::{build_answer, test_answer};
-use crate::paths;
+use crate::{linker, paths};
 
 pub const NAMES: [&str; 2] = ["build", "test"];
 
@@ -67,7 +68,7 @@ pub fn tools() -> Value {
         {
             "name": "build",
             "description": "Compiles the workspace's Cargo project with cargo check (default), build or clippy, offline, into the project target folder's agent/, \
-                            with what Windows' linker needs added when the sandbox lacks it. Runs the project's build scripts and proc macros. Answers \
+                            with what the linker needs added (Windows' system folders when the sandbox lacks them; elsewhere /usr/bin/cc). Runs the project's build scripts and proc macros. Answers \
                             pass or fail, the error and warning counts and each diagnostic's path, line and message, never the raw log. At most \
                             110 s: past that, run cargo with papote.run_trimmed. Prefer it to running cargo yourself.",
             "inputSchema": object(json!({
@@ -80,8 +81,8 @@ pub fn tools() -> Value {
         },
         {
             "name": "test",
-            "description": "Runs cargo test on the workspace's Cargo project, offline, into the project target folder's agent/, with what Windows' linker needs \
-                            added when the sandbox lacks it. Runs the project's build scripts and tests. Answers passed, failed and ignored counts, and \
+            "description": "Runs cargo test on the workspace's Cargo project, offline, into the project target folder's agent/, with what the linker needs \
+                            added (Windows' system folders when the sandbox lacks them; elsewhere /usr/bin/cc). Runs the project's build scripts and tests. Answers passed, failed and ignored counts, and \
                             each failing test's name with the first lines of its output; when the code does not compile, its errors. Never the raw log. \
                             At most 110 s: past that, run cargo test with papote.run_trimmed.",
             "inputSchema": object(json!({
@@ -294,6 +295,7 @@ fn request(project: &Project, mut args: Vec<String>, after: &[String], timeout_m
         args.push(format!("env.'{name}'='{value}'"));
         added.push(name.clone());
     }
+    args.extend(linker::cargo_args(paths::is_windows_path(&project.root)));
     if !after.is_empty() {
         args.push("--".to_owned());
         args.extend(after.iter().cloned());

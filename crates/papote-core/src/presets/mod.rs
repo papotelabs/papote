@@ -13,14 +13,18 @@
 //! a `prompt` that pass [`crate::plugin::prepared::check_template`]; an override has no
 //! `place`, and holds at least one field (a change that sets nothing is removed instead).
 
+pub mod inputs;
 pub mod merge;
+pub mod upgrade;
 
 use crate::choice::ChoicePatch;
 use crate::plugin::names::{PluginId, check_entry_id};
 use crate::plugin::prepared::{
-    check_preset_place, check_setup, check_template, core_place_facts, template_info,
+    check_inputs_used, check_preset_place, check_setup, check_template, core_place_facts,
+    lacking_facts, refused_everywhere, template_info,
 };
 use crate::prepared_template::TemplateSyntax;
+use inputs::{PresetInput, check_inputs};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use ts_rs::TS;
@@ -130,11 +134,23 @@ impl<'de> Deserialize<'de> for PresetId {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[ts(export)]
 pub struct PresetChange {
-    /// Where it is offered (`files.tree-row`, `start`…): required for an own preset, never
-    /// set on a plugin's, whose place is its manifest's.
+    /// The single place of a preset stored before `places`: read, never written
+    /// ([`PresetChange::upgraded`] turns it into a list of one). Shells that predate `places`
+    /// still send it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub place: Option<String>,
+    /// Where it is offered, one or more (`files.tree-row`, `start`, `new-menu`…): required for
+    /// an own preset (this or `place`), never set on a plugin's, whose places are its
+    /// manifest's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub places: Option<Vec<String>>,
+    /// The inputs of the Start dialog (`input.<name>` in the template). On a plugin's preset
+    /// it replaces the shipped ones whole.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub inputs: Option<Vec<PresetInput>>,
     /// The label, in the menu and in Settings.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -179,7 +195,17 @@ impl PresetChange {
         *self == Self::default()
     }
 
-    /// Without its title, icon, prompt and setup: what **Reset** leaves (hidden and order).
+    /// The places it names: `places`, else the lone legacy `place`.
+    pub fn each_place(&self) -> Vec<&str> {
+        match (&self.places, &self.place) {
+            (Some(places), _) => places.iter().map(String::as_str).collect(),
+            (None, Some(place)) => vec![place.as_str()],
+            (None, None) => Vec::new(),
+        }
+    }
+
+    /// Without its title, icon, prompt, inputs and setup: what **Reset** leaves (hidden and
+    /// order).
     pub fn reset(self) -> Self {
         Self {
             hidden: self.hidden,
@@ -225,15 +251,28 @@ pub fn next_own<'a>(ids: impl IntoIterator<Item = &'a PresetId>) -> u32 {
         .map_or(1, |n| n.saturating_add(1))
 }
 
-/// Checks an own preset: a valid place, a title, a prompt, and placeholders that name facts of
-/// the place when the core knows them (an owner-named menu's are its owner's: the shell checks
-/// those live).
+/// Most places one own preset is offered at.
+pub const MAX_PLACES: usize = 8;
+
+/// Checks an own preset: one or more valid places, a title, a prompt, declared inputs the
+/// prompt may name, and facts that some place gives in full (a place that lacks one is greyed
+/// there; an owner-named menu's facts are its owner's: the shell checks those live).
 pub fn check_own(change: &PresetChange) -> Result<(), String> {
-    let place = change
-        .place
-        .as_deref()
-        .ok_or("a preset of your own needs a `place`")?;
-    check_preset_place(place)?;
+    if change.place.is_some() && change.places.is_some() {
+        return Err("sets `place` and `places`: use `places`".into());
+    }
+    let places = change.each_place();
+    if places.is_empty() || places.len() > MAX_PLACES {
+        return Err(format!(
+            "a preset of your own needs 1 to {MAX_PLACES} `places`"
+        ));
+    }
+    for (i, place) in places.iter().enumerate() {
+        if places[..i].contains(place) {
+            return Err(format!("`places` names {place:?} twice"));
+        }
+        check_preset_place(place)?;
+    }
     if change.wand_hidden {
         return Err("`wandHidden` belongs to a place, not a preset".into());
     }
@@ -245,30 +284,36 @@ pub fn check_own(change: &PresetChange) -> Result<(), String> {
         .as_deref()
         .ok_or("a preset of your own needs a `prompt`")?;
     check_fields(change)?;
-    if let Some(facts) = core_place_facts(place)
-        && let Some(unknown) = template_info(prompt, change.syntax)?
-            .fact
-            .iter()
-            .find(|name| !facts.contains(name.as_str()))
-    {
-        let known: Vec<&str> = facts.into_iter().collect();
+    check_inputs_used(
+        "",
+        prompt,
+        change.syntax,
+        change.inputs.as_deref().unwrap_or_default(),
+    )?;
+    let info = template_info(prompt, change.syntax)?;
+    let lacking = lacking_facts(&places, &info.fact, core_place_facts);
+    if let Some(r) = refused_everywhere(&places, &lacking) {
         return Err(format!(
-            "`prompt` names {{{unknown}}}, which the place {place:?} does not give; it gives {}",
-            known.join(", ")
+            "`prompt` names {{{}}}, which the place {:?} does not give",
+            r.facts[0], r.place
         ));
     }
     Ok(())
 }
 
-/// Checks a change of a plugin's preset: no `place`, and each field it sets well formed.
+/// Checks a change of a plugin's preset: no `place` or `places`, and each field it sets well
+/// formed.
 pub fn check_override(change: &PresetChange) -> Result<(), String> {
     if change.wand_hidden {
         return Err("`wandHidden` belongs to a place, not a preset".into());
     }
-    if change.place.is_some() {
-        return Err("a plugin's preset keeps its `place`".into());
+    if change.place.is_some() || change.places.is_some() {
+        return Err("a plugin's preset keeps its `places`".into());
     }
-    check_fields(change)
+    check_fields(change)?;
+    change.inputs.as_deref().map_or(Ok(()), |i| {
+        check_inputs(i).map_err(|e| format!("`inputs`: {e}"))
+    })
 }
 
 /// Checks the change of a place row: only `wandHidden` may be set. `false` is the default, so
@@ -315,6 +360,8 @@ fn check_fields(change: &PresetChange) -> Result<(), String> {
         .map_or(Ok(()), |c| check_setup("", c))
 }
 
+#[cfg(test)]
+mod places_tests;
 #[cfg(test)]
 mod syntax_tests;
 #[cfg(test)]

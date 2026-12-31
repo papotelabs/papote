@@ -244,7 +244,7 @@ describe("Ask the Settings agent", () => {
     expect((button as Node).compareDocumentPosition(nav.querySelector("a[data-category]") as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     button?.click();
     expect(startPrepared).toHaveBeenCalledTimes(1);
-    expect(startPrepared).toHaveBeenCalledWith({ plugin: "papote", prompt: "", choice: { agent: "papote.settings" } }, { workspace: "dev", context: {} });
+    expect(startPrepared).toHaveBeenCalledWith({ plugin: "papote", choice: { agent: "papote.settings" } }, { workspace: "dev", context: {} });
     // One conversation a click: off until the first is started.
     expect(button?.disabled).toBe(true);
     await vi.waitFor(() => { expect(button?.disabled).toBe(false); });
@@ -271,10 +271,13 @@ describe("Ask the Settings agent", () => {
     const setNote = vi.fn<PreparedDeps["setNote"]>();
     const open = vi.fn<PreparedDeps["open"]>();
     const agents = [{ name: "assistant" }, { name: SETTINGS_AGENT }] as unknown as AgentOption[];
-    const deps: PreparedDeps = { options: () => Promise.resolve({ agents, providers: undefined }), create, setDraft, setNote, open };
+    const render = vi.fn<PreparedDeps["render"]>();
+    const deps: PreparedDeps = { options: () => Promise.resolve({ agents, providers: undefined }), render, create, setDraft, setNote, open };
     startPrepared.mockImplementation((preset, request) => runPrepared(preset, request, deps));
     const outcome = await askSettingsAgent("dev");
     expect(outcome).toMatchObject({ ok: true, conversation: "c_9", replaced: [] });
+    // No stored preset: nothing to render.
+    expect(render).not.toHaveBeenCalled();
     expect(create).toHaveBeenCalledWith("dev", { agent: "papote.settings" });
     expect(setDraft).toHaveBeenCalledWith("c_9", "");
     expect(setNote).not.toHaveBeenCalled();

@@ -4,7 +4,8 @@
 // the browser: it exists, is of the right `mode`, and is writable when asked). While it does not,
 // the reason shows under the field and nothing is committed. The library's extras, which the
 // contract does not have: `onInput` (each keystroke), `verify` (false commits typed text as it is),
-// `resolve` (typed text as a whole path, for a setting relative to a folder) and `accept`.
+// `resolve` (typed text as a whole path, for a setting relative to a folder), `accept`, and
+// `saveAtOnce` (a setting saved on commit: Enter commits unchecked text too, Escape puts `value` back).
 
 import type { FsKind } from "@bindings/FsKind";
 import { Show, createEffect, createSignal, createUniqueId, on, splitProps, type JSX } from "solid-js";
@@ -55,6 +56,15 @@ export interface PathFieldProps extends Omit<InputNative, "onBlur" | "onKeyDown"
   /** A reason from elsewhere (the server refused the saved value), shown under the field. */
   error?: string | null;
   onChange?: ((pick: PathPick) => void);
+  /**
+   * A setting saved as soon as it is committed: Enter commits typed text even with `verify` false
+   * (the form around does not submit), and Escape calls `onRevert` and puts `value` back, while
+   * text is typed or `onRevert` says it put something back (a refused path the caller still holds);
+   * any other Escape is left to the panel or dialog around.
+   */
+  saveAtOnce?: boolean;
+  /** Escape with `saveAtOnce`: true when the caller put a value back. */
+  onRevert?: () => boolean;
 }
 
 /** An error as words: its message, or the value as text. */
@@ -66,6 +76,7 @@ export function PathField(props: PathFieldProps) {
   const [own, rest] = splitProps(props, [
     "label", "labelHidden", "mode", "browser", "value", "placeholder", "disabled", "extensions", "writable", "start", "startPending",
     "dialogTitle", "onInput", "verify", "resolve", "accept", "error", "onChange", "class", "id", "aria-describedby", "aria-invalid",
+    "saveAtOnce", "onRevert",
   ]);
   // Taken once, when the field is made: every id of this field (its error's too) carries it.
   const ownId = `ui-path-field-${createUniqueId()}`;
@@ -153,7 +164,21 @@ export function PathField(props: PathFieldProps) {
             own.onInput?.(v);
           }}
           onKeyDown={(e) => {
-            if (e.key !== "Enter" || e.isComposing || own.verify === false) return;
+            if (e.isComposing) return;
+            // Typed here, or committed and refused (the caller holds that text): Escape puts the value back.
+            if (e.key === "Escape" && own.saveAtOnce === true) {
+              const typed = draft() !== null;
+              if (own.onRevert?.() !== true && !typed) return;
+              e.preventDefault();
+              e.stopPropagation();
+              setDraft(null);
+              setCheckError(null);
+              lastSent = null;
+              ticket += 1;
+              setChecking(false);
+              return;
+            }
+            if (e.key !== "Enter" || (own.verify === false && own.saveAtOnce !== true)) return;
             // A checked field commits on Enter; the form around it does not submit.
             e.preventDefault();
             void commit(e.currentTarget.value);

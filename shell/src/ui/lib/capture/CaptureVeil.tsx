@@ -127,7 +127,7 @@ export function CaptureVeil(props: CaptureVeilProps) {
           <canvas
             ref={(el) => { shownCanvas = el; }}
             class={VEIL_PICTURE}
-            aria-hidden="true"
+            role="presentation"
             style={{ left: px(s().x), top: px(s().y), width: px(s().width), height: px(s().height) }}
           />
         )}

@@ -318,3 +318,29 @@ async fn the_provider_offers_its_models_and_tiers_and_a_turn_without_a_key_says_
     assert_eq!(e.kind, ProviderErrorKind::Authentication);
     assert!(e.message.contains("locked"), "{}", e.message);
 }
+
+#[tokio::test]
+async fn a_refused_key_never_reaches_the_detect_answer_in_any_part() {
+    let key = ["oai", "QA", "not", "a", "real", "key", "0000"].join("-");
+    let masked = format!("{}**********{}", &key[..8], &key[key.len() - 4..]);
+    for echoed in [masked.clone(), key.clone()] {
+        let error = format!(
+            r#"{{"error":{{"message":"Incorrect API key provided: {echoed}. You can find your API key at https://platform.openai.com/account/api-keys.","type":"invalid_request_error","code":"invalid_api_key"}}}}"#
+        );
+        let refused = format!(
+            "HTTP/1.1 401 Unauthorized\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{error}",
+            error.len()
+        );
+        let (url, _served) = serve_once(refused).await;
+        let store = store_with("mistral", &key).await;
+        let found = check(&KeyedApi::mistral(&url), &no_env, &store).await;
+        assert!(found.key_refused, "a 401 refuses the key");
+        let why = found.list_failed.unwrap_or_default();
+        assert!(why.contains("Unauthorized"), "{why}");
+        for window in key.as_bytes().windows(5) {
+            let part = std::str::from_utf8(window).unwrap();
+            assert!(!why.contains(part), "a run of the key is in the answer");
+        }
+        assert!(!why.contains(&masked[..8]) && !why.contains(&masked[masked.len() - 4..]));
+    }
+}

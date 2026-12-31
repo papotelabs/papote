@@ -61,7 +61,7 @@ async fn a_stop_mid_turn_leaves_it_resumable_and_takes_nothing_new() {
     );
 
     // The open connection saw the turn left for the person, and is refused a new one.
-    a.patches_until(&topic, &mut seq, |op| sets_state(op, "needs-you"))
+    a.patches_until(&topic, &mut seq, |op| sets_state(op, "interrupted"))
         .await;
     let refused = a
         .call(
@@ -85,7 +85,7 @@ async fn a_stop_mid_turn_leaves_it_resumable_and_takes_nothing_new() {
     let snap = b.resub(&topic).await;
     seq = snap["seq"].as_u64().unwrap();
     let s = &snap["snapshot"];
-    assert_eq!(s["conversation"]["state"], "needs-you", "{s}");
+    assert_eq!(s["conversation"]["state"], "interrupted", "{s}");
     assert_eq!(
         s["turns"][turn.as_str().unwrap()]["interrupted"],
         true,
@@ -99,17 +99,19 @@ async fn a_stop_mid_turn_leaves_it_resumable_and_takes_nothing_new() {
         !s.to_string().contains("Half an ans"),
         "no partial text: {s}"
     );
-    let card = cards[0]["id"].as_str().unwrap().to_owned();
 
+    // Resume by conversation, without the card's id.
     second.provider.push_text("Whole answer.");
     let resumed = b
-        .call(
-            "card.answer",
-            json!({ "card": card, "answer": { "kind": "turn-failed", "choice": "resume" } }),
-        )
+        .call("conversation.resume", json!({ "conversation": conv }))
         .await;
-    assert_eq!(resumed["result"]["resumed"], turn, "{resumed}");
+    assert_eq!(resumed["result"], json!({}), "{resumed}");
     b.patches_until(&topic, &mut seq, |op| sets_state(op, "your-turn"))
         .await;
+    // Nothing is interrupted any more: refused (conflict).
+    let again = b
+        .call("conversation.resume", json!({ "conversation": conv }))
+        .await;
+    assert_eq!(again["error"]["code"], -32002, "{again}");
     second.accept.abort();
 }

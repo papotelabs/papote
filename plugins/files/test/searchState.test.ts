@@ -13,6 +13,26 @@ describe("what a search came to", () => {
     expect(outcomeOf({ files: [{ path: "a", count: 1 }], matches: 1 }, "a", false)).toEqual({ kind: "results", matches: 1, listed: 1, moreFiles: 0, partial: false });
   });
 
+  it("reads a search cut before it found anything as a failure that says why, with the without-rg reason when there is one", () => {
+    const why = "not-granted: rg is not a program the plugin was granted";
+    const cut = { files: [], matches: 0, partial: true };
+    const withoutRg = outcomeOf({ ...cut, searchedWith: `files (without rg: ${why})` }, "a", false);
+    expect(withoutRg).toEqual({ kind: "failed", reason: s.t("searchCutEmpty", { without: s.t("searchCutWithoutRg", { why }) }) });
+    expect(withoutRg.kind === "failed" && withoutRg.reason).toContain("time limit");
+    expect(withoutRg.kind === "failed" && withoutRg.reason).toContain(why);
+    const plain = { kind: "failed", reason: s.t("searchCutEmpty", { without: "" }) };
+    expect(outcomeOf(cut, "a", false)).toEqual(plain);
+    expect(outcomeOf({ ...cut, searchedWith: "rg" }, "a", false)).toEqual(plain);
+    expect(plain.reason).not.toContain("without rg");
+  });
+
+  it("keeps the results of a cut search that found files, and none for a whole empty answer", () => {
+    expect(outcomeOf({ files: [{ path: "a", count: 1 }], matches: 1, partial: true, searchedWith: "files (without rg: x)" }, "a", false)).toEqual({
+      kind: "results", matches: 1, listed: 1, moreFiles: 0, partial: true,
+    });
+    expect(outcomeOf({ files: [], matches: 0, partial: false, searchedWith: "rg" }, "a", false)).toEqual({ kind: "none", query: "a", caseSensitive: false });
+  });
+
   it("words the summary: the count over every file that matched, or the state", () => {
     expect(summaryOf(s, { kind: "idle" }, false)).toBe("");
     expect(summaryOf(s, { kind: "idle" }, true)).toBe("Searching…");

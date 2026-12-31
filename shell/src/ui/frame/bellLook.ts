@@ -12,15 +12,15 @@ import { TB_ICON } from "./topbarLook";
 export const BELL_WRAP = "relative inline-flex flex-none max-regular:static";
 /** The button and what is drawn on it (the badge, the moon), always placed on the button. */
 export const BELL_ANCHOR = "relative inline-flex";
-/** The button: muted, tinted while its dropdown is open. */
+/** The button: muted, its icon in Papote's violet while its dropdown is open (the accent is too near the text's colour to show); a box on hover only (the gear's too, Topbar.tsx). */
 export const BELL_BUTTON = cx(
-  "text-muted hover:text-text aria-expanded:border-accent-line aria-expanded:bg-accent-soft aria-expanded:text-accent-text",
+  "text-muted hover:text-text aria-expanded:text-[var(--core)]",
   "[&_.ui-icon]:inline-[1.15rem] [&_.ui-icon]:block-[1.15rem]",
   TB_ICON,
 );
-/** The unread count on the bell: the accent, red while one entry needs the person. */
+/** The unread count on the bell: the accent, red while one entry needs the person. It reaches over the next button (the gear), so it is above that button's hover box. */
 const BADGE = cx(
-  "pointer-events-none absolute inset-bs-[-3px] end-[-5px] grid min-inline-[1.05rem] block-[1.05rem] place-items-center rounded-pill border-2 border-surface",
+  "pointer-events-none absolute z-1 inset-bs-[-3px] end-[-5px] grid min-inline-[1.05rem] block-[1.05rem] place-items-center rounded-pill border-2 border-surface",
   "px-[3px] text-[0.625rem] leading-none font-extrabold max-regular:inset-bs-[3px] max-regular:end-[1px]",
 );
 export const BELL_BADGE = { run: cx(BADGE, "bg-accent text-on-accent"), need: cx(BADGE, "bg-need text-white") } as const;
@@ -100,17 +100,21 @@ export const TOAST_FACE: Record<NotificationKind, string> = {
 /* ---------- Toasts ---------- */
 
 /**
- * The stack. At regular width and up, top right: under the head of the right pane shown and inside
- * its end edge, as wide as the pane leaves room for, or under the top bar with no pane shown
- * (`--toast-top`, `--toast-end`, `--toast-room`, toastAnchor.ts; the defaults hold until measured).
- * It ends above the composer or the status bar (`--toast-floor`, toastFloor.ts) and scrolls past
- * that in a short window; its 1rem padding, taken back from its place, keeps the toasts' shadows
- * and entrance out of the scroll's clip. At compact width full width above the bottom bar, never
- * over a composer (`--toast-floor`).
+ * The stack. At regular width and up, in the corner the person chose: `data-side` (left or right,
+ * the window's physical sides on purpose, also right to left) at `--toast-x` from that edge, as
+ * wide as `--toast-room`; `data-edge` top, from `--toast-top` (under the shown pane's head on its
+ * side, else under the bars), or bottom, above the composer under it or the status bar
+ * (`--toast-floor`); toastAnchor.ts measures them, the defaults hold until then. Either way it
+ * stays between those two limits and scrolls past them in a short window; its 1rem padding, taken
+ * back from its place, keeps the toasts' shadows and entrance out of the scroll's clip. A toast
+ * slides in from its side. At compact width full width above the bottom bar, never over a
+ * composer (`--toast-floor`).
  */
 export const STACK = cx(
   "pointer-events-none fixed z-45 flex flex-col gap-2",
-  "regular:inset-bs-[calc(var(--toast-top,4rem)_-_1rem)] regular:end-[calc(var(--toast-end,1.25rem)_-_1rem)] regular:inline-[calc(min(23rem,var(--toast-room,calc(100vw_-_2rem)))_+_2rem)] regular:p-4",
+  "regular:inline-[calc(min(23rem,var(--toast-room,calc(100vw_-_2rem)))_+_2rem)] regular:p-4",
+  "regular:data-[side=right]:right-[calc(var(--toast-x,1.25rem)_-_1rem)] regular:data-[side=left]:left-[calc(var(--toast-x,1.25rem)_-_1rem)] regular:data-[side=left]:[--toast-from:-1.25rem]",
+  "regular:data-[edge=top]:top-[calc(var(--toast-top,4rem)_-_1rem)] regular:data-[edge=bottom]:bottom-[calc(max(calc(1.7rem+var(--space-4)),var(--toast-floor,0px))_-_1rem)]",
   "regular:max-block-[max(9rem,calc(100dvh_-_var(--toast-top,4rem)_-_max(calc(1.7rem+var(--space-4)),var(--toast-floor,0px))_+_2rem))]",
   "regular:overflow-y-auto regular:overscroll-contain regular:[scrollbar-width:thin]",
   "max-regular:inset-x-3 max-regular:inset-be-[max(calc(56px+1.7rem+var(--space-2)),var(--toast-floor,0px))]",

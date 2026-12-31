@@ -362,8 +362,8 @@ pub const FOLLOW_CALL_AGENT: &[&str] = &[
 
 /// The tools offered by name only that an agent which may call `papote.call_agent` and has
 /// started a conversation is served anyway, and may call on a conversation it started alone:
-/// `papote.send_message` there needs no card, `papote.read_conversation` there needs no
-/// adding. Any other target is refused, unless the agent's file or the conversation names the
+/// `papote.send_message` there is judged as `conversation.child:send` (no card where the level
+/// allows it), `papote.read_conversation` there needs no adding. Any other target is refused, unless the agent's file or the conversation names the
 /// tool ([`crate::agent_file::ToolFilter::names`]), whose usual rules then stand.
 pub const STARTED_ONLY: &[&str] = &[
     crate::send_message::SEND_MESSAGE,

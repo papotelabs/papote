@@ -15,9 +15,10 @@ use crate::disk_report::EVERY;
 use crate::kind::Kind;
 use crate::places::{Bases, data_folder, same_path, workspace_root};
 use crate::plugin::Shared;
+use crate::sampler::nothing;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
-use sysinfo::{Disks, Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+use sysinfo::{Disks, Pid, ProcessesToUpdate, System, UpdateKind};
 
 /// Kinds whose working folder is a workspace's or a worktree's.
 const IN_WORKSPACE: [Kind; 3] = [Kind::Agent, Kind::Lsp, Kind::Terminal];
@@ -137,7 +138,7 @@ fn locate(sys: &mut System, shared: &Shared, bases: &Bases, slug: Option<&str>) 
     sys.refresh_processes_specifics(
         ProcessesToUpdate::Some(&pids),
         true,
-        ProcessRefreshKind::nothing().with_cwd(UpdateKind::Always),
+        nothing().with_cwd(UpdateKind::Always),
     );
     for pid in pids {
         if let Some(cwd) = sys.process(pid).and_then(|p| p.cwd()) {
@@ -157,18 +158,14 @@ fn server_command(sys: &mut System) -> (Vec<String>, Option<PathBuf>) {
     let Ok(me) = sysinfo::get_current_pid() else {
         return (Vec::new(), None);
     };
-    sys.refresh_processes_specifics(
-        ProcessesToUpdate::Some(&[me]),
-        true,
-        ProcessRefreshKind::nothing(),
-    );
+    sys.refresh_processes_specifics(ProcessesToUpdate::Some(&[me]), true, nothing());
     let Some(server) = sys.process(me).and_then(|p| p.parent()) else {
         return (Vec::new(), None);
     };
     sys.refresh_processes_specifics(
         ProcessesToUpdate::Some(&[server]),
         true,
-        ProcessRefreshKind::nothing()
+        nothing()
             .with_cmd(UpdateKind::Always)
             .with_cwd(UpdateKind::Always),
     );

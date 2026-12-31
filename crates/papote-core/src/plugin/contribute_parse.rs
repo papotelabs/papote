@@ -10,7 +10,7 @@ use crate::plugin::power_ui::{ViewRuntime, check_lent_runtime, check_runtime};
 use crate::plugin::slots::{
     CommandEntry, FenceEntry, LinkEntry, MenuEntry, PaneEntry, SearchEntry, ViewerEntry,
     WidgetEntry, WorkingFolderEntry, check_bar, check_end_actions, check_fence_langs, check_match,
-    check_menu_action, check_opt_icon, check_place, check_scheme, check_scope, check_title,
+    check_menu_action, check_menu_places, check_opt_icon, check_scheme, check_scope, check_title,
     check_widget_props,
 };
 use crate::plugin::tab_places::{check_places, check_unique_anchors};
@@ -67,7 +67,10 @@ fn parse_slot(
         "conversation.card" => out.cards = typed(s, list, check_card, |c| &c.kind)?,
         "shell.pane" => out.panes = typed(s, list, check_pane, |p| &p.id)?,
         "shell.command" => out.commands = commands(s, list, warnings)?,
-        "shell.menu" => out.menus = typed(s, list, check_menu, |m| &m.id)?,
+        "shell.menu" => {
+            out.menus = typed(s, list, check_menu, |m| &m.id)?;
+            out.menus.iter_mut().for_each(MenuEntry::normalize_places);
+        }
         "shell.viewer" => out.viewers = typed(s, list, check_viewer, |v| &v.id)?,
         "shell.search" => out.search = typed(s, list, check_search, |p| &p.id)?,
         "shell.link" => out.links = typed(s, list, check_link, |l| &l.scheme)?,
@@ -165,7 +168,7 @@ fn check_pane(p: &PaneEntry) -> Result<(), String> {
 
 fn check_menu(m: &MenuEntry) -> Result<(), String> {
     check_entry_id(&m.id)?;
-    check_place(&m.place)?;
+    check_menu_places(m)?;
     check_opt_icon(m.icon.as_ref())?;
     check_menu_action(m)?;
     check_when(m.when.as_ref(), true)

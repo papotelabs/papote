@@ -46,6 +46,13 @@ describe("parsePrefs", () => {
     expect(p.showText).toBe(false);
   });
 
+  it("reads the toasts' corner, bottom left when missing or unreadable", () => {
+    expect(DEFAULT_PREFS.toastPosition).toBe("bottom-left");
+    expect(parsePrefs({ volume: 10 }).toastPosition).toBe("bottom-left");
+    for (const bad of ["top", "Top-Right", 3, null]) expect(parsePrefs({ toastPosition: bad }).toastPosition).toBe("bottom-left");
+    for (const corner of ["top-left", "top-right", "bottom-left", "bottom-right"]) expect(parsePrefs({ toastPosition: corner }).toastPosition).toBe(corner);
+  });
+
   it("never shares the defaults' objects", () => {
     const p = parsePrefs(undefined);
     p.kinds.notify.toast = false;

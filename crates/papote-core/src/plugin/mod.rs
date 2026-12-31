@@ -142,6 +142,8 @@ mod manifest_permission_tests;
 #[cfg(test)]
 mod manifest_tests;
 #[cfg(test)]
+mod prepared_places_tests;
+#[cfg(test)]
 mod prepared_tests;
 #[cfg(test)]
 mod refusal_tests;

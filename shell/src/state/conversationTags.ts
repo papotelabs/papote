@@ -40,7 +40,7 @@ export function withoutTag(tags: readonly string[], tag: string): string[] {
  */
 export function tagsWhy(conversation: Pick<Conversation, "state"> & Partial<Pick<Conversation, "automation">>): string | null {
   if (conversation.automation !== undefined) return dmt("tags.why.run");
-  return conversation.state === "working" || conversation.state === "needs-you" ? dmt("tags.why.turn") : null;
+  return conversation.state === "working" || conversation.state === "needs-you" || conversation.state === "interrupted" ? dmt("tags.why.turn") : null;
 }
 
 /** What a failed `conversation.setTags` says: the server's words for a refused list, else `explain`. */

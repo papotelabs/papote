@@ -1,5 +1,6 @@
-// Settings › Prepared conversations' look (mockup generic/styles.css `.pc-*`, the -settings and
-// -edit pages), as whole Tailwind class lists. Narrow layouts follow the page (`@…/page`).
+// Settings › Prepared conversations' look (wiki: Prepared conversations › Screens › 3, 3b and 4;
+// mockup generic/styles.css `.pc-*`), as whole Tailwind class lists. Narrow layouts follow the
+// page (`@…/page`).
 
 import { cx } from "../lib/native";
 
@@ -61,14 +62,37 @@ export const PC_ICON_BTN = "border border-border aria-pressed:border-accent aria
 export const PC_SETUP = "grid grid-cols-2 gap-x-3 gap-y-2 @max-[35rem]/page:grid-cols-1 [&_.ui-field]:min-inline-0";
 /** One select of the setup and its error under it. */
 export const PC_SETUP_CELL = "flex min-inline-0 flex-col gap-1";
-/** The prompt's box: the text area, then the bar of placeholder chips; framed in the error colour when the prompt is at fault. */
+/** The prompt's box: the text area, then the Insert bar; framed in the error colour when the prompt is at fault. */
 export const PC_TPL_BOX = "flex flex-col overflow-hidden rounded-sm border border-border-strong bg-surface focus-within:border-accent has-[[aria-invalid=true]]:border-bad-text";
 export const PC_TPL_AREA = "min-block-[6.5rem] rounded-none border-0 font-mono leading-[1.55] focus-visible:outline-none";
 export const PC_PH_BAR = "flex flex-wrap items-center gap-1 border-bs border-border bg-surface-2 p-2 text-xs text-muted";
 export const PC_FACTS = "flex flex-wrap items-baseline gap-x-[0.6rem] gap-y-1 text-xs text-muted [&_b]:text-text [&_code]:font-mono [&_code]:text-text";
-export const PC_PREVIEW = "rounded-sm border border-dashed border-border-strong bg-bg px-3 py-2 text-sm whitespace-pre-wrap break-words";
-export const PC_PREVIEW_K = "mbe-[0.15rem] block text-xs text-muted";
 export const PC_ERR = "m-0 text-xs text-bad-text";
+/** The badges of a row: its places, its variables. */
+export const PC_BADGES = "flex flex-wrap items-center gap-1";
+/** The prompt and the inputs side by side; one under the other on a narrow page. */
+export const PC_SPLIT = "grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-start gap-4 @max-[48rem]/page:grid-cols-[minmax(0,1fr)]";
+export const PC_COLUMN = "flex min-inline-0 flex-col gap-2";
+/** A section's head: its title, then its button at the end. */
+export const PC_SECTION_HEAD = "flex flex-wrap items-center justify-between gap-2 [&_h3]:m-0 [&_h3]:text-sm [&_h3]:font-semibold";
+/** The prompt's label and what it says of sending. */
+export const PC_PROMPT_LBL = "text-sm font-semibold [&>small]:ms-1 [&>small]:text-xs [&>small]:font-normal [&>small]:text-muted";
+/** The template's check: an error, or a check that could not run, with its actions under it. */
+export const PC_CHECK = "flex flex-col gap-1 [&_b]:font-semibold";
+export const PC_CHECK_ACTS = "flex flex-wrap gap-2 pbs-1";
+/** The inputs' list: one row per input, the open one's editor under it. */
+export const PC_INPUTS = "flex flex-col overflow-hidden rounded-sm border border-border";
+/**
+ * An input's row, for a column as narrow as ~270 px: `input.<name>`, its label under it and its
+ * type and default under that, each cut with an ellipsis (its whole text in a title) and never
+ * over another; Edit and Remove beside them.
+ */
+export const PC_INPUT_ROW = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-be border-border px-3 py-2 text-sm last:border-be-0";
+export const PC_INPUT_TEXT = "flex min-inline-0 flex-col [&>*]:min-inline-0 [&>*]:truncate [&_code]:font-mono [&_code]:text-xs";
+export const PC_INPUT_EDIT = "flex flex-col gap-2 border-be border-border bg-surface-2 p-3 last:border-be-0 [&_.ui-text-field]:inline-full";
+export const PC_INPUT_PAIR = "grid grid-cols-2 gap-2 @max-[35rem]/page:grid-cols-1";
+/** The env variable's name asked before it is inserted. */
+export const PC_ENV_ASK = "flex flex-col gap-2 [&_.ui-text-field]:inline-full";
 export const PC_NOTE = "m-0 text-xs text-muted";
 export const PC_FOOT = "flex flex-wrap items-center gap-2 border-bs border-border pbs-3";
 export const PC_SPACER = "flex-1";

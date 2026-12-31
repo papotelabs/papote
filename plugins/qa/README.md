@@ -8,7 +8,7 @@ One Markdown file per scenario, `.papote/qa/scenarios/<id>.md`: front matter (`n
 
 ## The tab
 
-Left, the scenarios, filtered by text and tags, each with its last result: passed, failed with N findings, running, or never run. Centre, the selected scenario and its results, newest run first: status, duration, cost when the agent gave it, the agent's summary, a link to the run's conversation, and the run's findings with their evidence (screenshots drawn inline through the `evidence` handler, videos as looping clips, both with a link to their file).
+Left, the scenarios, filtered by text and tags, each with its last result: passed, failed with N findings, running, or never run. Centre, the selected scenario and its results, newest run first: status, duration, cost when the agent gave it, the agent's summary, a link to the run's conversation, and the run's findings with their evidence (screenshots drawn inline through the `evidence` handler, which can be zoomed, panned, fitted and maximised, videos as looping clips, both with a link to their file).
 
 ## Run and Run all
 

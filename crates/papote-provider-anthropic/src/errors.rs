@@ -34,6 +34,16 @@ pub fn error_from_body(status: Option<u16>, body: &Value) -> ProviderError {
         }
         _ => ProviderErrorKind::Other,
     };
+    // An authentication error's own words may echo part of the key: never kept.
+    let message = if kind == ProviderErrorKind::Authentication {
+        if status == Some(403) || kind_text == "permission_error" {
+            "Forbidden".to_owned()
+        } else {
+            "Unauthorized".to_owned()
+        }
+    } else {
+        message
+    };
     ProviderError::new(kind, message)
 }
 
@@ -133,5 +143,65 @@ mod tests {
             kind_of(None, "overloaded_error", words),
             ProviderErrorKind::Unavailable
         );
+    }
+
+    /// A made-up key, built at runtime, and its masked form as an API may echo it.
+    fn made_up_key() -> (String, String) {
+        let key = ["oai", "QA", "not", "a", "real", "key", "0000"].join("-");
+        let masked = format!("{}**********{}", &key[..8], &key[key.len() - 4..]);
+        (key, masked)
+    }
+
+    /// Whether `text` holds the key or any run of 5 or more of its characters.
+    fn leaks(text: &str, key: &str) -> bool {
+        key.as_bytes()
+            .windows(5)
+            .any(|w| text.contains(std::str::from_utf8(w).unwrap()))
+    }
+
+    fn assert_no_leak(err: &ProviderError, key: &str, masked: &str) {
+        for text in [err.message.clone(), err.to_string()] {
+            assert!(!leaks(&text, key), "a run of the key is in the error");
+            assert!(!text.contains(&masked[..8]), "the masked prefix is kept");
+            assert!(
+                !text.contains(&masked[masked.len() - 4..]),
+                "the masked suffix is kept"
+            );
+        }
+    }
+
+    #[test]
+    fn a_refused_key_is_said_as_unauthorized_without_any_part_of_the_key() {
+        let (key, masked) = made_up_key();
+        let body = json!({"error": {
+            "message": format!("Incorrect API key provided: {masked}. You can find your API key at https://platform.openai.com/account/api-keys."),
+            "type": "invalid_request_error",
+            "code": "invalid_api_key"
+        }});
+        let err = error_from_body(Some(401), &body);
+        assert_eq!(err.kind, ProviderErrorKind::Authentication);
+        assert_eq!(err.message, "Unauthorized");
+        assert_no_leak(&err, &key, &masked);
+        let whole =
+            json!({"error": {"type": "authentication_error", "message": format!("bad {key}")}});
+        let err = error_from_body(None, &whole);
+        assert_eq!(err.message, "Unauthorized");
+        assert_no_leak(&err, &key, &masked);
+    }
+
+    #[test]
+    fn a_forbidden_key_is_said_as_forbidden_without_any_part_of_the_key() {
+        let (key, masked) = made_up_key();
+        let words = format!("Key {masked} may not do this ({key})");
+        let by_status = json!({"error": {"message": words, "type": "invalid_request_error"}});
+        let err = error_from_body(Some(403), &by_status);
+        assert_eq!(err.kind, ProviderErrorKind::Authentication);
+        assert_eq!(err.message, "Forbidden");
+        assert_no_leak(&err, &key, &masked);
+        let by_type = json!({"error": {"message": words, "type": "permission_error"}});
+        let err = error_from_body(None, &by_type);
+        assert_eq!(err.kind, ProviderErrorKind::Authentication);
+        assert_eq!(err.message, "Forbidden");
+        assert_no_leak(&err, &key, &masked);
     }
 }

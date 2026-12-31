@@ -270,7 +270,7 @@ fn a_failed_build_fails_the_job_with_the_last_lines_of_stderr() {
 #[test]
 fn jobs_that_need_the_image_together_wait_on_one_build() {
     let lab = repo();
-    let docker = FakeDocker::unbuilt(1).prints("gitleaks", printed("{}")).prints("semgrep", printed("{}"));
+    let docker = FakeDocker::unbuilt(1).prints("gitleaks", printed("{}")).prints("papote-semgrep", printed("{}"));
     let (mut p, _, fake) = plugin_docker(&lab, json!({ "gitleaks": true, "semgrep": true }), &[], docker);
 
     let started = call(&mut p, "run_all", json!({ "history": false })).unwrap();
@@ -314,7 +314,7 @@ fn an_engine_that_is_not_running_is_said_with_what_to_do() {
 fn a_container_that_docker_itself_failed_to_start_is_told_apart_from_the_scanner() {
     let lab = repo();
     let failed = Some(Ended { exit_code: Some(125), stderr: b"docker: Error response from daemon: no such volume".to_vec(), ..Ended::default() });
-    let (mut p, _, _) = plugin_docker(&lab, json!({ "semgrep": true }), &[], FakeDocker::ready().prints("semgrep", failed));
+    let (mut p, _, _) = plugin_docker(&lab, json!({ "semgrep": true }), &[], FakeDocker::ready().prints("papote-semgrep", failed));
 
     let after = run_scanner(&mut p, "semgrep");
 
@@ -486,8 +486,8 @@ fn prepare_refuses_when_docker_cannot_be_reached_or_is_not_allowed() {
 #[test]
 fn more_scanners_than_docker_runs_at_once_wait_for_a_free_container() {
     let lab = repo();
-    let docker =
-        FakeDocker::ready().prints("gitleaks", None).prints("trufflehog", None).prints("osv-scanner", None).prints("trivy", None).prints("semgrep", None);
+    let programs = ["gitleaks", "trufflehog", "osv-scanner", "trivy", "papote-semgrep"];
+    let docker = programs.into_iter().fold(FakeDocker::ready(), |docker, program| docker.prints(program, None));
     write(&lab, "poetry.lock", "");
     commit_all(&lab);
     let settings = json!({ "gitleaks": true, "trufflehog": true, "osv": true, "trivyConfig": true, "semgrep": true });

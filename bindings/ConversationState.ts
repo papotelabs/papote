@@ -3,4 +3,4 @@
 /**
  * What a conversation is waiting for, readable without colour (`◐`, `⏸`, `↩`).
  */
-export type ConversationState = "your-turn" | "working" | "needs-you" | "done" | "ended";
+export type ConversationState = "your-turn" | "working" | "needs-you" | "interrupted" | "done" | "ended";

@@ -24,6 +24,7 @@ const DIALOG_SIZE: Record<NonNullable<DialogProps["size"]>, string> = {
   small: "inline-[min(26rem,calc(100%-2*var(--space-5)))]",
   regular: "inline-[min(34rem,calc(100%-2*var(--space-5)))]",
   wide: "inline-[min(40rem,calc(100%-2*var(--space-5)))]",
+  large: "inline-[min(52rem,calc(100%-2*var(--space-5)))]",
 };
 const TOOLTIP = cx(
   OVERLAY,
@@ -33,8 +34,8 @@ const TOOLTIP = cx(
 export interface DialogProps extends Omit<Native<HTMLDialogElement>, "tabindex"> {
   open: boolean;
   title: string;
-  /** `small` for a question with two answers; `regular` (the default) for a form; `wide` for a list. */
-  size?: "small" | "regular" | "wide";
+  /** `small` for a question with two answers; `regular` (the default) for a form; `wide` for a list; `large` (shell only) for a form beside its preview. */
+  size?: "small" | "regular" | "wide" | "large";
   /** Escape, the backdrop or the close button: never `select` (a menu's) nor `navigate` (plugins/overlays.ts). */
   onClose: (reason: Exclude<CloseReason, "select" | "navigate">) => void;
   /** Drawn before the title, inside its heading (a decorative mark: give it aria-hidden). */

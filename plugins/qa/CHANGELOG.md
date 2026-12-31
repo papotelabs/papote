@@ -6,6 +6,7 @@ All notable changes to the QA plugin are listed here. The format follows [Keep a
 
 ### Added
 
+- A finding's screenshot can be zoomed, panned, fitted and maximised (`ui-image` with `zoom`), as a diagram can. A click on the picture no longer opens the Files tab; its "Open image" link still does.
 - Tool `read_scenario { id }`: one scenario whole (name, dir, tags, script, proposed, goal, steps, expected, last run), refused clearly for an unknown id. `begin_run` also answers the scenario's full text in `scenario`.
 - Scenarios in folders (backend): a scenario file may sit in sub-folders of `.papote/qa/scenarios/` (`auth/login/sign-in.md`), and its id is then its path without `.md` (`auth/login/sign-in`; each part lower case letters, digits and `-`, at most 8 parts). Top-level ids are unchanged. The list answer gains `dirs` (every folder, empty ones too) and each scenario a `dir`. `saveScenario` and `save_scenario` take an optional `dir`; new `moveScenario` / tool `move_scenario` (move and/or rename, the runs follow the new id), `createScenarioDir`, `renameScenarioDir` and `deleteScenarioDir` (empty folders only).
 - Batch run: the backend's `createBatch` makes one pending run per scenario (2 or more, all with the same `batch` id) and one task for a single `qa.tester` conversation that sets up one environment (one worktree, one app start, one browser) for all of them.
@@ -31,6 +32,8 @@ All notable changes to the QA plugin are listed here. The format follows [Keep a
 - **Name** and **Runner script** say they are required and take at most 120 and 60 characters, as the backend does. Save with one of them empty sends nothing and says what to enter under that field, until it is typed in, instead of "script must be 1 to 60 characters".
 
 - A run no longer shows **Running** for ever when its agent's turn ended without `end_run` (a crash, a stop, a closed or deleted conversation, a batch that skipped some of its runs): it is shown stopped, with a note, once its conversation (the one that called `begin_run`, else the one attached) is listed with no turn in progress, or with a turn started after its agent last acted on the run. When that cannot be checked (no grant, a deleted conversation, an automation's hidden one), after 24 hours with no act of its agent. The tab reads again on `conversations.changed` while a run goes on. An agent that comes back to such a run (`add_finding`, `mark_fixed`, `end_run`) finds it running again, and pruning keeps it a week for that.
+- A run whose conversation's turn ended before its agent began it (the turn failed, was stopped, or the conversation was ended or closed) no longer shows **Running · Starting** for an hour: it is shown failed at once, with that reason. A run of a batch is failed so only once its conversation is ended, as its parent may still begin it.
+- The go-ahead card of **Run** shows the task with its line breaks, not a literal `\u{000A}` (a fix in Papote's shell).
 
 - **Run** and **Run all** no longer delete old runs before you say yes: a cancelled start deletes nothing, and older runs go only as the new ones really begin.
 - A scenario that still fails on a problem already in the list shows **Failed**, not **Passed**; its results list that problem as **Already known**. The older run that first found it is kept as long as a newer one refers to it.

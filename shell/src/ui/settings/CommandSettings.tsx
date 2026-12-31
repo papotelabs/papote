@@ -1,8 +1,9 @@
 // Settings › This workspace › Commands: the command tool's limits and the retention of its saved
-// output (see state/commandSettings.ts for the ranges), as LimitsForm draws them: the fields show
-// the snapshot until the person types; Save checks them and sends one `settings.set` with what
-// changed. `CommandSettings` is the card with the everyday fields; `CommandAdvanced` the long-tail
-// limits, for the page's collapsed Advanced section.
+// output (see state/commandSettings.ts for the ranges), as LimitsForm draws them: each field shows
+// the snapshot until the person types, and is checked and saved when left or on Enter (the head
+// below the result lines checked against the other's value in use). `CommandSettings` is the card
+// with the everyday fields; `CommandAdvanced` the long-tail limits, for the page's collapsed
+// Advanced section.
 
 import type { Workspace } from "@bindings/Workspace";
 import type { WorkspaceSettings } from "@bindings/WorkspaceSettings";
@@ -24,7 +25,7 @@ export const COMMANDS_ANCHOR = "command-settings";
 /** The fields of one group, in the page's order. */
 const group = (name: CommandField["group"]) => COMMAND_FIELDS.filter((f) => f.group === name);
 
-function CommandForm(props: { workspace: Workspace; fields: readonly CommandField[]; id: string; action: string; title?: string; intro?: string }) {
+function CommandForm(props: { workspace: Workspace; fields: readonly CommandField[]; id: string; title?: string; intro?: string }) {
   const save = (slug: string, drafts: CommandDrafts, saved: WorkspaceSettings, request: SettingsRequest) =>
     saveCommands(slug, props.fields.map((f) => f.key), drafts, saved, request);
   return (
@@ -33,7 +34,6 @@ function CommandForm(props: { workspace: Workspace; fields: readonly CommandFiel
       fields={props.fields}
       isDefault={isDefault}
       id={props.id}
-      action={props.action}
       title={props.title}
       intro={props.intro}
       label={cs("advanced.title")}
@@ -52,7 +52,6 @@ export function CommandSettings(props: { workspace: Workspace }) {
       workspace={props.workspace}
       fields={group("main")}
       id={COMMANDS_ANCHOR}
-      action="save-command-settings"
       title={cs("main.title")}
       intro={cs("main.intro")}
     />
@@ -64,12 +63,5 @@ export const COMMAND_ADVANCED_COUNT = group("advanced").length;
 
 /** The long-tail limits, the body of an `AdvancedSection` of the page's collapsed Advanced. */
 export function CommandAdvanced(props: { workspace: Workspace }) {
-  return (
-    <CommandForm
-      workspace={props.workspace}
-      fields={group("advanced")}
-      id="command-limits"
-      action="save-command-limits"
-    />
-  );
+  return <CommandForm workspace={props.workspace} fields={group("advanced")} id="command-limits" />;
 }

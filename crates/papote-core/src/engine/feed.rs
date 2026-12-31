@@ -183,12 +183,15 @@ impl Engine {
     }
 
     /// The person set `conv` to the state it now has: `done` or `ended` close it, `your-turn`
-    /// reopens it.
+    /// reopens it. The other states are never the person's to set (a turn that runs, waits on a
+    /// card or was cut off by a restart): nothing to log.
     pub fn record_state(&self, conv: &Conversation) {
         let kind = match conv.state {
             ConversationState::Done | ConversationState::Ended => kinds::USER_CLOSE,
             ConversationState::YourTurn => kinds::USER_REOPEN,
-            ConversationState::Working | ConversationState::NeedsYou => return,
+            ConversationState::Working
+            | ConversationState::NeedsYou
+            | ConversationState::Interrupted => return,
         };
         let data = json!({ "state": conv.state });
         self.log_user(conv, kind, ActivityOutcome::Allowed, data);

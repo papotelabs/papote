@@ -19,7 +19,7 @@ describe("a toast that just moved", () => {
   it("drops a pointer's press on it for a moment, never the keyboard's nor one on a toast that stayed", () => {
     let now = 1_000;
     const [order, setOrder] = createSignal<number[]>([1]);
-    const { guard, dispose } = createRoot((d) => ({ guard: createSettleGuard(order, () => now), dispose: d }));
+    const { guard, dispose } = createRoot((d) => ({ guard: createSettleGuard(order, () => "top-right", () => now), dispose: d }));
     expect(guard(1, press(1))).toBe(false);
     setOrder([2, 1]);
     expect(guard(1, press(1))).toBe(true);
@@ -32,6 +32,19 @@ describe("a toast that just moved", () => {
     setOrder([1, 2]);
     expect(guard(1, press(1))).toBe(false);
     expect(guard(2, press(1))).toBe(true);
+    dispose();
+  });
+
+  it("counts every toast as moved when the stack stands elsewhere, its order from the corner the same", () => {
+    let now = 1_000;
+    const [place, setPlace] = createSignal("top-right");
+    const { guard, dispose } = createRoot((d) => ({ guard: createSettleGuard(() => [2, 1], place, () => now), dispose: d }));
+    expect([guard(1, press(1)), guard(2, press(1))]).toEqual([false, false]);
+    setPlace("phone");
+    expect([guard(1, press(1)), guard(2, press(1))]).toEqual([true, true]);
+    expect(guard(1, press(0))).toBe(false);
+    now += SETTLE_MS;
+    expect([guard(1, press(1)), guard(2, press(1))]).toEqual([false, false]);
     dispose();
   });
 });

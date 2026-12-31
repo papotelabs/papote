@@ -10,6 +10,8 @@ use hyper_util::rt::TokioIo;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::convert::Infallible;
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -64,6 +66,8 @@ pub enum Answer {
     Accepted,
     /// The answer, after a while.
     Later(Duration, Box<Answer>),
+    /// The answer, once the future (a condition the test waits on) is done.
+    When(Pin<Box<dyn Future<Output = ()> + Send>>, Box<Answer>),
 }
 
 type Handler = dyn Fn(&Seen) -> Answer + Send + Sync;
@@ -178,11 +182,20 @@ async fn serve(
     seen.lock().unwrap().push(request.clone());
     let now = busy.fetch_add(1, Ordering::SeqCst) + 1;
     most_busy.fetch_max(now, Ordering::SeqCst);
-    let mut answer = handler(&request);
-    while let Answer::Later(wait, next) = answer {
-        tokio::time::sleep(wait).await;
-        answer = *next;
-    }
+    let mut next = handler(&request);
+    let answer = loop {
+        next = match next {
+            Answer::Later(wait, then) => {
+                tokio::time::sleep(wait).await;
+                *then
+            }
+            Answer::When(condition, then) => {
+                condition.await;
+                *then
+            }
+            ready => break ready,
+        };
+    };
     busy.fetch_sub(1, Ordering::SeqCst);
     Ok(respond(answer))
 }
@@ -206,7 +219,7 @@ fn respond(answer: Answer) -> Response<Body> {
             )
         }
         Answer::Hang => (200, "text/event-stream", hanging(), Vec::new()),
-        Answer::Later(..) => (500, "", full(Vec::new()), Vec::new()),
+        Answer::Later(..) | Answer::When(..) => (500, "", full(Vec::new()), Vec::new()),
     };
     let mut response = Response::builder().status(status);
     if !kind.is_empty() {

@@ -12,7 +12,7 @@
 //! | `TEMP`, `TMP`, `TMPDIR` | A folder under `${data}`, per run, removed after. |
 //! | `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` | The core proxy, with the plugin's credential. |
 //! | `SystemRoot` (Windows only) | The OS folder: without it Windows' own network and crypto libraries fail to load in the program. `papote-process` keeps it, `SystemDrive` and `windir` in any cleared environment too (`Spec::env_clear`): without `SystemDrive`, PowerShell makes a `%SystemDrive%` folder where it runs. |
-//! | The plugin's `env` | Any name off the denylist ([`check_name`]); its value read by [`classify`]: a `secret:` reference resolved by the runner, a folder that must lie in a read-write root, or a literal passed as is. |
+//! | The plugin's `env` | Any name off the denylist ([`check_name`]), and the two compiler wrappers of [`ALLOWED_EMPTY`] set empty, which turns them off ([`check_variable`]); its value read by [`classify`]: a `secret:` reference resolved by the runner, a folder that must lie in a read-write root, or a literal passed as is. |
 //! | `PATHEXT`, `ComSpec` (Windows only) | Absent for a plugin's program. The core's command tool passes the server's own, or Windows' defaults, so its commands can start `.cmd` shims and `cmd.exe` ([`crate::command::runner::host_windows_shell`]). |
 //! | Anything else | Absent. |
 //!
@@ -126,8 +126,10 @@ pub const DENIED_INJECTION: [&str; 34] = [
 /// configuration of the caller's choosing: Git (`GIT_SSH_COMMAND`, `GIT_CONFIG_*`,
 /// `GIT_EXEC_PATH`), Python (`PYTHONPATH`), Java (`JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS`,
 /// `JDK_JAVA_OPTIONS`), .NET (`DOTNET_STARTUP_HOOKS`), Node (`NODE_OPTIONS`), npm, Yarn, Corepack,
-/// Cargo, rustc, rustup, MSBuild,
-/// Perl (`PERL5OPT`), Ruby (`RUBYOPT`) and Bash (`BASH_ENV`, `BASH_FUNC_*`).
+/// Cargo, rustc, rustup (`RUSTUP_TOOLCHAIN` too: a name can make rustup download a
+/// toolchain, a path run the programs in it), MSBuild,
+/// Perl (`PERL5OPT`), Ruby (`RUBYOPT`) and Bash (`BASH_ENV`, `BASH_FUNC_*`). Only the empty
+/// compiler wrappers of [`ALLOWED_EMPTY`] pass ([`check_variable`]).
 pub const DENIED_PREFIXES: [&str; 26] = [
     // Yarn and Corepack (`YARN_*` settings, `COREPACK_*` package-manager downloads), rustup, and
     // MSBuild, which reads every variable as a property and some as tasks' inputs.
@@ -170,6 +172,14 @@ pub const ALLOWED_IN_DENIED_FAMILIES: [&str; 3] = [
     "GIT_PLUGIN_TOKEN",
 ];
 
+/// Denied variables a plugin may still set to the empty value, and to no other, by these exact
+/// names: cargo reads an empty `RUSTC_WRAPPER` or `RUSTC_WORKSPACE_WRAPPER` as "no wrapper",
+/// over any configuration, so that value only turns a wrapper off and names no program. The
+/// Rust plugin sets both on cargo and rust-analyzer while a project is not trusted, so a
+/// wrapper its `.cargo/config.toml` gains after it was read is not run. Any other value, a
+/// path or a program, would run that program on every compile; other casings stay denied.
+pub const ALLOWED_EMPTY: [&str; 2] = ["RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER"];
+
 /// The user name in the proxy URLs; the proxy reads only the password, the credential.
 pub const PROXY_USER: &str = "papote";
 
@@ -189,7 +199,7 @@ pub struct ProgramEnv {
     pub proxy: Option<ProxyAccess>,
     /// Windows' `SystemRoot`, when known.
     pub system_root: Option<PathBuf>,
-    /// The plugin's own variables, already checked ([`check_name`], [`classify`]) and resolved:
+    /// The plugin's own variables, already checked ([`check_variable`], [`classify`]) and resolved:
     /// folders, literals and secret values. For the core's command tool: the person's home
     /// folders and Windows' `PATHEXT` and `ComSpec`.
     pub extra: Vec<(String, String)>,
@@ -290,6 +300,16 @@ pub fn check_name(name: &str) -> Result<(), String> {
         ));
     }
     Ok(())
+}
+
+/// Refuses a variable of a plugin's program by its name and value: what [`check_name`]
+/// refuses, except one of [`ALLOWED_EMPTY`], written so, with the empty value. The runner
+/// applies it to every variable of a request before reading the value ([`classify`]).
+pub fn check_variable(name: &str, value: &str) -> Result<(), String> {
+    if value.is_empty() && ALLOWED_EMPTY.contains(&name) {
+        return Ok(());
+    }
+    check_name(name)
 }
 
 /// What the value of a plugin's variable is, by its text.
