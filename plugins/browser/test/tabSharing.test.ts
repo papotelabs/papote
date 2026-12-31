@@ -179,23 +179,23 @@ describe("a tab shared read only", () => {
   it("shows the eye badge, the chip and the banner with Allow control and Stop sharing", async () => {
     await start(backend(readTab()));
     expect(tabByLabel("Page 1").props.mark).toMatchObject({ icon: "eye", text: "Claude · Fix layout", label: "Shared with Claude · Fix layout, read only" });
-    expect(shell.one("ui-chip").props).toMatchObject({ icon: "eye", label: "Shared · read only" });
+    expect(shell.one("ui-chip").props).toMatchObject({ icon: "eye", label: "Claude · Fix layout · read only" });
     expect(banner().props).toMatchObject({ tone: "primary", title: "Shared with Claude · Fix layout" });
     expect(shell.text(banner())).toContain("read only, until you stop sharing");
-    expect(shell.all("ui-button").map((b) => shell.text(b))).toEqual(["Allow control", "Stop sharing"]);
+    expect(shell.all("ui-button").map((b) => shell.text(b))).toEqual(["Allow Claude · Fix layout to control", "Stop sharing with Claude · Fix layout"]);
   });
 
   it("upgrades to control only when the person presses Allow control", async () => {
     await start(backend(readTab()));
-    await send(shell.byText("ui-button", "Allow control"), "press");
+    await send(shell.byText("ui-button", "Allow Claude · Fix layout to control"), "press");
     expect(calls("page.share")).toEqual([{ tab: "t1", conversation: "c_fixlayout", level: "control", duration: "untilStopped" }]);
     expect(shell.one("ui-callout").props.title).toBe("Claude · Fix layout can control this page");
-    expect(shell.all("ui-button").map((b) => shell.text(b))).toEqual(["Stop sharing"]);
+    expect(shell.all("ui-button").map((b) => shell.text(b))).toEqual(["Stop sharing with Claude · Fix layout"]);
   });
 
   it("ends the share with Stop sharing", async () => {
     await start(backend(readTab()));
-    await send(shell.byText("ui-button", "Stop sharing"), "press");
+    await send(shell.byText("ui-button", "Stop sharing with Claude · Fix layout"), "press");
     expect(calls("page.unshare")).toEqual([{ tab: "t1" }]);
     expect(shell.all("ui-callout")).toEqual([]);
     expect(shell.all("ui-chip")).toEqual([]);
@@ -227,7 +227,7 @@ describe("a tab under an agent's control", () => {
     expect(banner.props.title).toBe("Claude · Fix layout can control this page");
     expect(shell.text(banner)).toContain("On localhost:5171");
     expect(shell.text(banner)).toContain("never blocked");
-    expect(shell.all("ui-button").map((b) => shell.text(b))).toEqual(["Stop sharing"]);
+    expect(shell.all("ui-button").map((b) => shell.text(b))).toEqual(["Stop sharing with Claude · Fix layout"]);
     expect(shell.one("ui-chip").props).toMatchObject({ icon: "bot", label: "Claude · Fix layout · control" });
     expect(tabByLabel("Page 1").props.mark).toMatchObject({ icon: "bot", label: "Claude · Fix layout can control this tab" });
     // The person keeps the page: it is theirs, with the bar and the buttons on and no take-over.
@@ -239,7 +239,7 @@ describe("a tab under an agent's control", () => {
 
   it("stops sharing and the banner goes", async () => {
     await start(backend(controlled()));
-    await send(shell.byText("ui-button", "Stop sharing"), "press");
+    await send(shell.byText("ui-button", "Stop sharing with Claude · Fix layout"), "press");
     expect(calls("page.unshare")).toEqual([{ tab: "t1" }]);
     expect(shell.all("ui-callout")).toEqual([]);
   });

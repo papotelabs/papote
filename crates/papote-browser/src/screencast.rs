@@ -354,8 +354,10 @@ impl Casts {
             if let Some(page) = slot.open_page()
                 && page.size != size
             {
-                // A page that closed meanwhile is dropped with its stream's end.
-                let _ = page.resize(size).await;
+                // Bounded: a page that is loading another site holds the size until it commits,
+                // and every call of the tab (its close too) waits on this slot meanwhile. A page
+                // that closed meanwhile is dropped with its stream's end.
+                page.follow_size(size, crate::ops::PERSON_SETTLE).await;
             }
         });
     }

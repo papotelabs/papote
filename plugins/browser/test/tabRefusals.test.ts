@@ -3,7 +3,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 import {
-  at, backend, button, calls, field, hasButton, lifecycle, note, noteNode, opened, page, person, press, send, settled, shell, slowCalls, start, strip, submitSlow, tabByLabel, tabNodes, turns, type World,
+  agentPage, at, backend, button, calls, field, hasButton, lifecycle, note, noteNode, opened, page, person, press, send, settled, shell, slowCalls, start, strip, submitSlow, tabByLabel, tabNodes, turns, type World,
 } from "./harness.ts";
 
 lifecycle();
@@ -86,13 +86,49 @@ describe("an open that races the tabs", () => {
     expect(shell.all("ui-empty")).toEqual([]);
   });
 
+  it.each([
+    ["another of the person's tabs", "t2", { tab: 2 }],
+    ["an agent's tab", "c_abc123def", { conversation: "c_abc123def" }],
+  ] as const)("that fails late never draws its error over %s shown meanwhile", async (_what, key, ref) => {
+    const slow = slowCalls();
+    await start(backend(world({ tabs: [person(1), person(2), agentPage()] }), { "page.open": slow.handler }));
+    await submitSlow("https://slow.test/");
+    shell.event(strip(), "select", { key });
+    await vi.waitFor(() => { expect(page().props.page).toEqual(ref); });
+    slow.pending[0]?.reject(new Error("browser.open: could not open https://slow.test/: net::ERR_NAME_NOT_RESOLVED"));
+    await settled();
+    expect(page().props.page).toEqual(ref);
+    expect(shell.all("ui-empty")).toEqual([]);
+    expect(note()).toBe("");
+    // Back on the tab it started on, its failure is there.
+    await send(strip(), "select", { key: "t1" });
+    expect(shell.one("ui-empty").props.title).toBe("This page did not load");
+  });
+
+  it("that fails late still draws its error on the tab it started on, shown again", async () => {
+    const slow = slowCalls();
+    await start(backend(world({ tabs: [person(1), person(2)] }), { "page.open": slow.handler }));
+    await submitSlow("https://slow.test/");
+    shell.event(strip(), "select", { key: "t2" });
+    await vi.waitFor(() => { expect(page().props.page).toEqual({ tab: 2 }); });
+    shell.event(strip(), "select", { key: "t1" });
+    await vi.waitFor(() => { expect(page().props.page).toEqual({ tab: 1 }); });
+    slow.pending[0]?.reject(new Error("browser.open: could not open https://slow.test/: net::ERR_NAME_NOT_RESOLVED"));
+    await settled();
+    expect(shell.one("ui-empty").props.title).toBe("This page did not load");
+  });
+
   it("two quick opens both reach the backend in order, and the tab ends idle on the newer", async () => {
     const slow = slowCalls();
-    await start(backend(world(), { "page.open": slow.handler, "page.history": () => at("http://two.test/") }));
+    const w = world();
+    await start(backend(w, { "page.open": slow.handler, "page.history": () => at("http://two.test/") }));
     shell.event(field(), "submit", { value: "http://one.test/" });
     shell.event(field(), "submit", { value: "http://two.test/" });
     await vi.waitFor(() => { expect(slow.pending).toHaveLength(2); });
     expect(opened()).toEqual(["http://one.test/", "http://two.test/"]);
+    // The tab list says where the tab went, as the history does.
+    const [first] = w.tabs;
+    if (first) first.url = "http://two.test/";
     slow.pending[1]?.resolve();
     await turns();
     slow.pending[0]?.resolve();

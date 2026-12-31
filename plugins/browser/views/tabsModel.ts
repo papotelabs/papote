@@ -129,13 +129,13 @@ export function sharedWith(tab: Tab, name: (conversation: string) => string): st
   return ordered.map((s) => name(s.conversation));
 }
 
-/** How the address bar marks the tab's site. */
-export type Security = "local" | "secure" | "insecure" | "none";
+/** How the address bar marks the tab's site: `certificate` for a page that failed its certificate (chromeModel.ts `siteKind`). */
+export type Security = "local" | "secure" | "insecure" | "certificate" | "none";
 
 const LOCAL = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
-/** The mark of an address: a local host, https, plain http, or nothing to mark. */
-export function securityOf(url: string): Security {
+/** The mark of an address by its scheme alone: a local host, https, plain http, or nothing to mark. The bar's mark also weighs the load (`siteKind`). */
+export function securityOf(url: string): Exclude<Security, "certificate"> {
   let parsed: URL;
   try {
     parsed = new URL(url);

@@ -99,7 +99,10 @@ describe("a page that did not load", () => {
 
   it("is the same page for an address refused before the page moved, and its Retry opens that address again", async () => {
     let refuse = true;
-    await start(backend(world({ tabs: [blank()] }), { "page.open": () => { if (refuse) throw new Error("could not open http://127.0.0.1:9/: net::ERR_UNSAFE_PORT"); return {}; } }));
+    const w = world({ tabs: [blank()] });
+    // Once allowed, the open lands the page at its address, as the core's does.
+    const open = (a: Record<string, unknown>) => { if (refuse) throw new Error("could not open http://127.0.0.1:9/: net::ERR_UNSAFE_PORT"); Object.assign(w.tabs[0] ?? {}, { url: String(a.url) }); return {}; };
+    await start(backend(w, { "page.open": open }));
     await send(field(), "submit", { value: "http://127.0.0.1:9/" });
     expect(note()).toBe("");
     expect(shell.one("ui-empty").props.title).toBe("This page did not load");
@@ -107,7 +110,8 @@ describe("a page that did not load", () => {
     refuse = false;
     await send(retries()[0] ?? strip(), "press");
     expect(opened()).toEqual(["http://127.0.0.1:9/", "http://127.0.0.1:9/"]);
-    expect(shell.one("ui-empty").props.title).toBe("New tab");
+    expect(shell.all("ui-empty")).toEqual([]);
+    expect(page().props.page).toEqual({ tab: 1 });
   });
 
   it("raises no notice when the history cannot be read while the engine swaps to its error page after an open", async () => {

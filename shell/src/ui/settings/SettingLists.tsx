@@ -2,12 +2,13 @@
 // (a glob list when its format is `glob`: one removable entry each, an add field, Browse… and a
 // note on globs) and a list of paths (one PathField per entry). Each change of the list is saved at
 // once: an entry added (Enter, Add, a pick, or text left in the add field when the focus leaves the
-// list), removed, or a path committed. Escape in the add field empties it. Browse… lists the
+// list), removed, or a path committed; a change refused is not drawn (the list shows what is saved),
+// and an entry refused goes back to the add field. Escape in the add field empties it. Browse… lists the
 // plugin's own granted folders only, and adds the pick relative to the workspace folder (wiki: File
 // selector, "The first plugin use: plugin settings"). The path fields save as they commit
 // (PathField's `saveAtOnce`), Escape putting the path in use back.
 
-import { For, Show, createSignal } from "solid-js";
+import { For, Show, createEffect, createSignal, on } from "solid-js";
 import { shellBrowser } from "../../state/fs";
 import { OUTSIDE_WORKSPACE, globEntryOf, pathValueOf, withEntry } from "../../state/pluginSettings";
 import { Button, FileDialog, IconButton, PathField, TextField, type FileBrowser, type PickMode } from "../lib";
@@ -39,6 +40,8 @@ export function StringList(props: {
   setting: string;
   title: string;
   items: readonly string[];
+  /** The text of an entry the core refused, for the add field: the list shows only what is saved. */
+  returned?: string | null;
   glob: boolean;
   disabled: boolean;
   browse?: ListBrowse;
@@ -48,6 +51,12 @@ export function StringList(props: {
   const [flash, setFlash] = createSignal<number | null>(null);
   const [note, setNote] = createSignal<string | null>(null);
   const [open, setOpen] = createSignal(false);
+  // Each refusal (a save clears the last one as it starts) puts its entry back, unless something else was typed since.
+  createEffect(on(() => props.returned, (text) => {
+    if (text == null || adding().trim() !== "") return;
+    setFlash(null);
+    setAdding(text);
+  }));
 
   /** Adds `entry`, or marks the row that already holds it. */
   const add = (entry: string) => {

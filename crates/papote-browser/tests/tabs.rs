@@ -205,8 +205,9 @@ async fn a_tab_says_when_it_shows_the_engines_error_page() {
     open(format!("{site}/one")).await.expect("opened");
     load_error_becomes(&browser, None).await;
 
-    // Nothing answers: the open fails, and the tab says which error page it shows.
-    open(dead.clone()).await.expect_err("refused");
+    // Nothing answers: the open fails (at once, or past the person's settle time, which a
+    // refusal on Windows' loopback can take), and the tab says which error page it shows.
+    let _ = open(dead.clone()).await;
     load_error_becomes(&browser, REFUSED).await;
     // Back to the document that loaded clears it; Forward to the dead address sets it again.
     let back = json!({ "action": "back" });

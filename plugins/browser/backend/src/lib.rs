@@ -17,6 +17,7 @@ const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
 pub mod check;
 pub mod conversations;
 pub mod links;
+pub mod marked;
 pub mod plugin;
 pub mod tabs;
 pub mod tools;

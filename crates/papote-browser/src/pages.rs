@@ -204,7 +204,7 @@ impl Browser {
             let mut slot = slot.lock().await;
             slot.touch();
             if let Some(open) = slot.open_page() {
-                page = open.place().await.ok();
+                page = open.place_now().await.ok();
             }
         }
         Ok(BrowserAnswer::Status(BrowserStatus {

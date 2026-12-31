@@ -2,8 +2,8 @@
 // (state/fieldSaves.ts): a draft checked as the form can (state/pluginSettings.ts `parseDraft`),
 // sent with `plugin.settings.set` unless it is the value in use, its answer the new page. A folder
 // of this computer refused `needs-grant` asks the person (state/folderSetting.ts, the page's
-// FolderGrantDialog); a decline leaves it unsaved, said on its field. Reset to default and Approve
-// go through the same queue, as the field's newest commit.
+// FolderGrantDialog); a decline leaves it unsaved, said on its field. Reset to default (and
+// Discard, the same call) and Approve go through the same queue, as the field's newest commit.
 
 import type { SettingSchema } from "@bindings/SettingSchema";
 import type { SettingsPage } from "@bindings/SettingsPage";
@@ -34,11 +34,16 @@ type At = SaveAt<PluginPlace, Values>;
 /** The person said no to the grant a machine folder's save needs. */
 class Declined extends Error {}
 
-/** A refusal that is the field's own: a value the schema refuses, a machine folder whose item is blocked. */
+/**
+ * A refusal that is the field's own: a value the schema refuses, a machine folder whose item is
+ * blocked, a value the file holds waiting for approval (the core never saves over it).
+ */
 function fieldErrorOf(error: unknown, value: unknown, plugin: string): string | null {
   if (error instanceof Declined) return st("grant.declined");
   if (error instanceof RpcFailure && error.code === codes.invalidParams) return error.message;
-  if (settingsRefusalOf(error)?.reason === "blocked") return st("field.blocked", { folder: String(value), plugin });
+  const reason = settingsRefusalOf(error)?.reason;
+  if (reason === "blocked") return st("field.blocked", { folder: String(value), plugin });
+  if (reason === "awaiting-approval") return st("field.awaitingApproval");
   return null;
 }
 

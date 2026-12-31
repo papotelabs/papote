@@ -72,6 +72,20 @@ pub async fn dead_address() -> String {
     format!("http://{address}")
 }
 
+/// An address on 127.0.0.1 that takes every connection and never answers on it: a page sent
+/// there goes on loading until its caller gives up.
+pub async fn stalled_address() -> String {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).await.expect("a port");
+    let address = format!("http://{}", listener.local_addr().expect("an address"));
+    tokio::spawn(async move {
+        let mut held = Vec::new();
+        while let Ok((socket, _)) = listener.accept().await {
+            held.push(socket);
+        }
+    });
+    address
+}
+
 /// Serves `routes` by path, anything else as a 404, one request a connection. Answers the
 /// site's address.
 pub async fn serve(routes: HashMap<&'static str, Route>) -> String {

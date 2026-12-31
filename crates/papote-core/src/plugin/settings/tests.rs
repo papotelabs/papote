@@ -91,7 +91,7 @@ fn the_hash_ignores_the_files_layout() {
 fn writing_keeps_only_overrides_sorted_and_the_other_keys() {
     let s = schemas();
     let text = r#"{"zeta": 1, "disabled": ["shell.tab#x"]}"#;
-    let out = set_value(&s, Some(text), "maxReadKB", Some(json!(512)))
+    let out = set_value(&s, Some(text), "maxReadKB", Some(json!(512)), &none())
         .unwrap()
         .unwrap();
     assert_eq!(
@@ -99,12 +99,12 @@ fn writing_keeps_only_overrides_sorted_and_the_other_keys() {
         "{\n  \"disabled\": [\n    \"shell.tab#x\"\n  ],\n  \"maxReadKB\": 512,\n  \"zeta\": 1\n}\n"
     );
     // Back to the default: the key goes; the file goes when nothing is left.
-    let out = set_value(&s, Some(&out), "maxReadKB", Some(json!(256))).unwrap();
+    let out = set_value(&s, Some(&out), "maxReadKB", Some(json!(256)), &none()).unwrap();
     assert!(!out.unwrap().contains("maxReadKB"));
-    let gone = set_value(&s, Some(r#"{"maxReadKB": 9}"#), "maxReadKB", None).unwrap();
+    let gone = set_value(&s, Some(r#"{"maxReadKB": 9}"#), "maxReadKB", None, &none()).unwrap();
     assert_eq!(gone, None);
     assert_eq!(
-        set_value(&s, None, "maxReadKB", Some(json!(256))).unwrap(),
+        set_value(&s, None, "maxReadKB", Some(json!(256)), &none()).unwrap(),
         None
     );
 }
@@ -112,15 +112,15 @@ fn writing_keeps_only_overrides_sorted_and_the_other_keys() {
 #[test]
 fn writing_refuses_a_bad_value_an_unknown_key_and_an_invalid_file() {
     let s = schemas();
-    let bad = set_value(&s, None, "maxReadKB", Some(json!(0)));
+    let bad = set_value(&s, None, "maxReadKB", Some(json!(0)), &none());
     assert!(
         matches!(bad, Err(SettingsError::Invalid(m)) if m.contains("at least 1") && !m.contains("invalid"))
     );
     assert!(matches!(
-        set_value(&s, None, "colour", Some(json!(1))),
+        set_value(&s, None, "colour", Some(json!(1)), &none()),
         Err(SettingsError::Invalid(_))
     ));
-    let invalid = set_value(&s, Some("{"), "maxReadKB", Some(json!(9)));
+    let invalid = set_value(&s, Some("{"), "maxReadKB", Some(json!(9)), &none());
     assert!(matches!(
         invalid,
         Err(SettingsError::Refused {
