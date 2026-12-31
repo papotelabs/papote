@@ -16,7 +16,7 @@ const EN = {
   "cost.notNegative": "Enter 0 or more; 0 means no cap.",
   "cost.tooSmall": "Enter at least $0.000001, or 0 for no cap.",
   "cost.notDecimal": "Enter an amount in dollars, such as 5.00.",
-  "cost.tooLarge": "Enter a smaller amount.",
+  "cost.tooLarge": "Enter an amount of at most {max} (0 for no cap).",
   "unit.step": "step",
   "unit.steps": "steps",
   "unit.day": "day",
