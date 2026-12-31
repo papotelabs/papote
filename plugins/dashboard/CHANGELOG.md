@@ -6,6 +6,15 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Changed
+
+- The dashboards are the page's header: their tabs start it, the current one underlined, the "+" of **New dashboard** right after them, then the count of panels, **Add a panel** and the ⋯ menu, on one 48 px row at every width. On a narrow page the count goes first, then the tabs scroll sideways (the current one kept in view) while "+", **Add a panel** and ⋯ stay; below 24 rem **Add a panel** is its icon alone, a grid with a "+" in a corner rather than a second bare "+". No more picker, and **Add a panel** is no longer in the ⋯ menu.
+- Switching to another dashboard or renaming one keeps the strip where it was scrolled and the focus on its tab.
+
+### Fixed
+
+- At an address that names no dashboard ("No such dashboard"), **Add a panel** and the ⋯ menu's entries are disabled, and the ⋯ is named "Dashboard actions"; they were drawn enabled and did nothing.
+
 ## [0.2.5] - 2026-12-30
 
 ### Changed

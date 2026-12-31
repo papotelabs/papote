@@ -100,9 +100,9 @@ describe("a State-first row", () => {
 });
 
 describe("needsYouBelow", () => {
-  it("counts, for each row, the rows nested below it at any level that need an answer", () => {
+  it("counts, for each row, the rows nested below it at any level that need an answer, an interrupted one too", () => {
     const by = (parent: string) => ({ preparedBy: { conversation: parent, agent: "assistant", sharedFolder: false, started: true } });
-    const rows = [make("a"), make("b", { ...by("a"), state: "needs-you" }), make("c", { ...by("b"), state: "needs-you" }), make("d", { state: "needs-you" }), make("e", by("d"))];
+    const rows = [make("a"), make("b", { ...by("a"), state: "needs-you" }), make("c", { ...by("b"), state: "interrupted" }), make("d", { state: "needs-you" }), make("e", by("d"))];
     expect([...needsYouBelow(rows)]).toEqual([["b", 1], ["a", 2]]);
   });
 });

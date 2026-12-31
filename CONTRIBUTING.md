@@ -70,7 +70,7 @@ Open every pull request against `dev`, the default branch. Betas (`0.2.0-beta.1`
 - the main check: how far behind the base (`origin/dev`) the branch is, and a conflict test (`git merge-tree`, the working tree untouched); a conflict fails, merge the base first;
 - the 500-line limit on changed files (`guards.rs` for Rust, eslint's `max-lines` for TypeScript): split the file, never raise the limit;
 - Rust touched: `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked` for `papote-guards` and each touched crate, then a check that `bindings/` did not change; a warning tells when an added line gates code on the OS (`cfg(windows)` and so on), which CI's other OS lints differently;
-- a plugin or package touched: its `typecheck`, `lint` and `test` scripts and its backend's `cargo fmt --check` (`packages/plugin` is rebuilt first);
+- a plugin or package touched: its `typecheck`, `lint` and `test` scripts and its backend's `cargo fmt --check` (`packages/plugin` is rebuilt first), and `papote-guards` when its Rust changed;
 - `shell/` touched: `pnpm typecheck`, `pnpm lint` and `vitest run --changed <merge base>`; `tools/release/` touched: its tests; `scripts/` touched: their tests and eslint;
 - a scan of the added lines for what Semgrep, CodeQL and Gitleaks flag (a process started through a shell, bidirectional control characters, token-shaped strings, a secret formatted into a message), and Gitleaks over your commits when `gitleaks` is on the PATH.
 
@@ -78,11 +78,12 @@ Flags: `--base <ref>` (default `origin/dev`; `origin/main` for a fix to `main`),
 
 ## Rules the design sets
 
-The backend design (crate boundaries, "Every spawn goes through `papote-process`") sets three rules, checked by the `papote-guards` crate when you run `cargo test`:
+The backend design (crate boundaries, "Every spawn goes through `papote-process`") sets these rules, checked by the `papote-guards` crate when you run `cargo test`:
 
 - No IO crates in `papote-core`: it holds domain types and traits only; adapters do the IO.
 - No raw `std::process::Command` or `tokio::process::Command` outside `papote-process`.
 - No file over 500 lines.
+- No `.rs` file left out of its crate: a `mod` line or a `Cargo.toml` target leads to each, in `crates/` and `plugins/`. Cargo skips the others in silence, so their tests never run.
 
 The design docs are being rewritten and will be published later.
 

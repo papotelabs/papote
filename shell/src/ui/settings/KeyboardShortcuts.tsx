@@ -11,7 +11,7 @@ import { keyLabel, onMac } from "../../plugins/keys";
 import { shortcutList, type ShortcutFilter } from "../../keys/shortcutRows";
 import { connection, messageOf } from "../../state/client";
 import { keyPlace, keys, loadKeys, overrides, resetBindings } from "../../state/keymap";
-import { Button, Chip, Glyph, LucideIcon, TextField } from "../lib";
+import { Button, Chip, ClearSearchButton, Glyph, LucideIcon, TextField } from "../lib";
 import { PAGE_TITLE } from "./look";
 import { ScopeBadge } from "./SettingsHead";
 import { pageLabel } from "./settingsViewStrings";
@@ -58,6 +58,7 @@ export function KeyboardShortcuts(props: { snapshot: WorkspaceSnapshot }) {
   const mac = onMac();
   const label = (k: string) => keyLabel(k, mac);
   const [query, setQuery] = createSignal("");
+  let searchInput: HTMLInputElement | undefined;
   const [filter, setFilter] = createSignal<ShortcutFilter>("all");
   const [recording, setRecording] = createSignal<string | null>(null);
   const [askAll, setAskAll] = createSignal(false);
@@ -122,7 +123,8 @@ export function KeyboardShortcuts(props: { snapshot: WorkspaceSnapshot }) {
       <div class="ks-tools">
         <div class="ks-search">
           <LucideIcon name="search" />
-          <TextField type="search" aria-label={T.search} placeholder={T.searchHint} value={query()} onInput={(v) => setQuery(v)} data-part="ks-search" />
+          <TextField ref={(el) => { searchInput = el; }} type="search" aria-label={T.search} placeholder={T.searchHint} value={query()} onInput={(v) => setQuery(v)} data-part="ks-search" />
+          <Show when={query() !== ""}><ClearSearchButton onClear={() => { setQuery(""); searchInput?.focus(); }} /></Show>
         </div>
         <fieldset class="m-0 min-inline-0 border-0 p-0 row wrap" aria-label={T.filters}>
           <Chip selected={filter() === "all"} onPress={() => setFilter("all")} data-filter="all">{T.all(list().counts.all)}</Chip>

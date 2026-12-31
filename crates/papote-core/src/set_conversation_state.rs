@@ -108,6 +108,7 @@ fn state_name(state: ConversationState) -> &'static str {
         ConversationState::YourTurn => "your-turn",
         ConversationState::Working => "working",
         ConversationState::NeedsYou => "needs-you",
+        ConversationState::Interrupted => "interrupted",
         ConversationState::Done => "done",
         ConversationState::Ended => "ended",
     }

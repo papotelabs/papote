@@ -228,7 +228,7 @@ describe("the header's tabs", () => {
     expect(inView(t.strip, t.tab("git"))).toBe(true);
     t.strip.scrollLeft = 600;
     expect(t.all.getAttribute("aria-current")).toBe("page");
-    expect(t.all.getAttribute("aria-label")).toBe("All tabs: git is open, scrolled out of view in the strip");
+    expect(t.all.getAttribute("aria-label")).toBe("All tabs: git is open, scrolled out of view");
     expect(t.all.querySelector('[data-tab="git"]')).not.toBeNull();
     t.resize();
     expect(t.strip.scrollLeft).toBe(600);

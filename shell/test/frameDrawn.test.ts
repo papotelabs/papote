@@ -104,6 +104,11 @@ describe("the header tabs' moves", () => {
     const e = key(tab, { key: "ArrowLeft", code: "ArrowLeft", altKey: true, shiftKey: true });
     expect(move).toHaveBeenCalledWith("files", -1);
     expect(e.defaultPrevented).toBe(true);
+    // Down the tabs rail, Alt+Shift+↑ and ↓ move it too, toward the start and the end.
+    move.mockClear();
+    key(tab, { key: "ArrowUp", code: "ArrowUp", altKey: true, shiftKey: true });
+    key(tab, { key: "ArrowDown", code: "ArrowDown", altKey: true, shiftKey: true });
+    expect(move.mock.calls).toEqual([["files", -1], ["files", 1]]);
     // Outside the strip the same key is not a tab move.
     move.mockClear();
     tab.blur();

@@ -25,7 +25,7 @@ pub const LIST_MAX: usize = 200;
 
 /// Description of `papote.list_conversations`.
 pub const LIST_CONVERSATIONS_DESCRIPTION: &str = "The conversations of this workspace, newest \
-activity first: each one's id (c_...), title, tags, state (your-turn, working, needs-you, done: \
+activity first: each one's id (c_...), title, tags, state (your-turn, working, needs-you, interrupted: a restart cut its turn off, done: \
 the person marked it done, ended: closed), when it was created and last active, and its \
 workingFolder when it works in a folder of its own (a Git worktree: its label names the branch, \
 to match a conversation with a branch or pull request). `this` marks the conversation calling. \

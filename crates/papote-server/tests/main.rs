@@ -60,6 +60,7 @@ mod links_ws;
 mod local_sources_ws;
 mod mcp_links_ws;
 mod mcp_servers_flag_ws;
+mod notifications_dismiss_ws;
 mod notifications_ws;
 mod plugin_asks_ws;
 mod plugin_gate_ws;

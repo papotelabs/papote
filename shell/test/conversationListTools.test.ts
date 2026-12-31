@@ -291,6 +291,17 @@ describe("the search and Clear", () => {
     expect(shown()).toEqual(["a", "b", "c", "d"]);
   });
 
+  it("draws a clear button in the search while it has text; it brings every row back at once and focuses the field", async () => {
+    const { host, shown, search, one } = mount(null);
+    search("groceries");
+    await vi.waitFor(() => { expect(shown()).toEqual(["c"]); });
+    one('button[aria-label="Clear search"]').click();
+    expect(listAppliedQuery()).toBe("");
+    expect(shown()).toEqual(["a", "b", "c", "d"]);
+    expect(document.activeElement).toBe(one('[data-part="conversation-search"]'));
+    expect(host.querySelector('button[aria-label="Clear search"]')).toBeNull();
+  });
+
   it("applies a query still waiting for its pause to the place it was typed in, never the next one", () => {
     const [place, setPlace] = createSignal<string | null>("w");
     const host = document.createElement("div");

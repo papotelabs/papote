@@ -52,7 +52,7 @@ import { ExperimentalNote } from "./ExperimentalNote";
 import { SourceNotices } from "./SourceNotices";
 import { MarketplaceHead } from "./MarketplaceHead";
 import { InstallPicker } from "./InstallPicker";
-import { Chip, Select, TextField, type Choice } from "../lib";
+import { Chip, ClearSearchButton, Select, TextField, type Choice } from "../lib";
 import { SETTINGS_MAIN } from "./look";
 import { CHIPS, MK_BROWSE_TOOLS, MK_FILTERS, MK_INSTALL, MK_SELECTS, MK_TOOLS, SEARCH } from "./marketLook";
 import { LOADING_LINE, NOTICE_BAD } from "../look";
@@ -177,6 +177,9 @@ export function Marketplace(props: { snapshot: WorkspaceSnapshot }) {
               onInput={search.type}
               onChange={search.commit}
             />
+            <Show when={query() !== ""}>
+              <ClearSearchButton onClear={() => { search.set(""); searchInput?.focus(); }} />
+            </Show>
           </div>
           <div class={MK_SELECTS}>
             <Select

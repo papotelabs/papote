@@ -80,6 +80,7 @@ export const TextField: Part = (props) => {
         onFocus={() => { setFocused(true); }}
         onBlur={() => { setFocused(false); close(); }}
         onKeyDown={onKeyDown}
+        onClear={() => { props.ctx.rt.input(id(), ""); }}
         onInput={(value) => { props.ctx.rt.input(id(), value); }}
         onSubmit={(value) => { close(); props.ctx.rt.event(id(), "submit", { value }); }}
       />

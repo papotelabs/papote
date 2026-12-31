@@ -33,6 +33,17 @@ export interface PageHeaderBadge {
  * `wandSlot`: the header is itself the slot of the nearest enclosing `menu` (a `ui-stack`'s around
  * it): that wand is drawn at the end of the title row, after the actions, and stays there when the
  * header folds, rather than at the end of the stack.
+ *
+ * `lead`: what starts the header. `title` (the default) is the form above. `tabs`: the toolbar's
+ * `ui-tabs` are the header (a Dashboard's dashboards): one row, 48 px high, the tabs from its start
+ * edge at its whole height, unboxed, the current one underlined in the accent on the header's
+ * bottom line, the strip's "+" right after the last tab; then, at the row's end, `meta` (small and
+ * quiet, on the row rather than under it), the toolbar's actions and the wand. The title, its icon
+ * and its badge are not drawn: the title stays the header's heading for assistive software, so it
+ * still names the header. The header never folds: when narrow, the meta gives way first, then the
+ * tabs scroll sideways under a fade (the current one kept in view) while the "+", the actions and
+ * the ⋯ stay; on a very narrow row an action's text is hidden, its icon and its accessible name
+ * kept. So give such a strip no `collapse`, and every action drawn in the bar an `icon`.
  */
 export interface PageHeaderProps {
   title: string;
@@ -40,6 +51,7 @@ export interface PageHeaderProps {
   badge?: PageHeaderBadge;
   meta?: string;
   truncate?: "end" | "middle";
+  lead?: "title" | "tabs";
   menu?: string;
   menuContext?: Record<string, unknown>;
   wandSlot?: boolean;

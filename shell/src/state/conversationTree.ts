@@ -4,6 +4,7 @@
 
 import type { Conversation } from "@bindings/Conversation";
 import { createSignal } from "solid-js";
+import { chipState } from "./conversationQuery";
 
 /** A row with the rows nested under it, in the order they came. */
 export interface ConversationNode<T> {
@@ -109,7 +110,7 @@ export function needsYouBelow(rows: readonly (Treed & Pick<Conversation, "state"
     for (const n of list) {
       const below = walk(n.children);
       if (below > 0) out.set(n.row.id, below);
-      total += below + (n.row.state === "needs-you" ? 1 : 0);
+      total += below + (chipState(n.row.state) === "needs-you" ? 1 : 0);
     }
     return total;
   };

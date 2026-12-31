@@ -10,12 +10,12 @@ import type { Conversation } from "@bindings/Conversation";
 import type { ConversationState } from "@bindings/ConversationState";
 import { createSignal } from "solid-js";
 import type { ConversationGroup } from "./conversationGroups";
-import { CONVERSATION_STATES, matchesQuery, parseQuery, queryEmpty } from "./conversationQuery";
+import { CONVERSATION_STATES, chipState, matchesQuery, parseQuery, queryEmpty, type ChipState } from "./conversationQuery";
 
 export { CONVERSATION_STATES, foldText, matchesWords, queryWords } from "./conversationQuery";
 
-/** How many rows each state chip would show, and `all`, every row. */
-export type StateCounts = Record<ConversationState | "all", number>;
+/** How many rows each state chip would show, and `all`, every row (an interrupted one counts in Needs you). */
+export type StateCounts = Record<ChipState | "all", number>;
 
 /** A tag the picker offers, with how many of the rows shown carry it. */
 export interface TagOption {
@@ -28,7 +28,7 @@ export const MAX_TAG_OPTIONS = 200;
 
 /** Whether the conversation's state is one of `states`; none picked: every conversation. */
 export function matchesStates(c: Conversation, states: readonly ConversationState[]): boolean {
-  return states.length === 0 || states.includes(c.state);
+  return states.length === 0 || states.includes(chipState(c.state));
 }
 
 /** Whether the conversation carries every one of `tags`, as written; none picked: every conversation. */
@@ -66,7 +66,8 @@ export function filterByTags(groups: readonly ConversationGroup[], tags: readonl
 export function stateCounts(rows: readonly Conversation[]): StateCounts {
   const counts: StateCounts = { all: rows.length, "needs-you": 0, "your-turn": 0, working: 0, done: 0, ended: 0 };
   for (const c of rows) {
-    if (CONVERSATION_STATES.includes(c.state)) counts[c.state] += 1;
+    const chip = chipState(c.state);
+    if (CONVERSATION_STATES.includes(chip)) counts[chip] += 1;
   }
   return counts;
 }

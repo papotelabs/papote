@@ -12,6 +12,7 @@ use super::names::{PluginId, check_entry_id};
 use super::offer::{OfferEntry, SlotKind};
 use super::slots::MenuEntry;
 use crate::choice::ChoicePatch;
+use crate::prepared_template::{TemplateInfo, TemplateSyntax, check_as};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use ts_rs::TS;
@@ -49,8 +50,13 @@ pub const ALWAYS_FACTS: [&str; 2] = ["workspace", "plugin"];
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[ts(export)]
 pub struct PreparedConversation {
-    /// The template: Markdown with `{fact}` placeholders; `{{` and `}}` write a brace.
+    /// The template: Markdown with `{fact}` placeholders (`{{` and `}}` write a brace), or
+    /// MiniJinja when `syntax` says `"jinja"`.
     pub prompt: String,
+    /// Which language `prompt` is in; absent: the `{fact}` one, converted on read.
+    #[serde(default, skip_serializing_if = "TemplateSyntax::is_legacy")]
+    #[ts(optional, as = "Option<TemplateSyntax>")]
+    pub syntax: TemplateSyntax,
     /// The setup the conversation is created with (`conversation.create`'s `choice`); an
     /// absent field takes the workspace's default, as does one the workspace lacks.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -101,16 +107,18 @@ pub(super) fn check_prepared(m: &MenuEntry) -> Result<(), String> {
     if m.danger {
         return Err("a `prepared` item is never `danger`".into());
     }
-    check_template("prepared.", &p.prompt, p.choice.as_ref())
+    check_template("prepared.", &p.prompt, p.syntax, p.choice.as_ref())
 }
 
 /// Checks a preset's template and setup, a plugin's or the person's (wiki: Prepared
 /// conversations, The person's presets): the prompt is not blank, has at most
-/// [`MAX_PROMPT_CHARS`] characters and well-formed braces; the setup sets no `approvalMode`.
+/// [`MAX_PROMPT_CHARS`] characters and is a template that checks (well-formed braces in the
+/// legacy syntax, a template that parses in MiniJinja); the setup sets no `approvalMode`.
 /// `prefix` goes before the field names in the error (`prepared.` in a manifest).
 pub fn check_template(
     prefix: &str,
     prompt: &str,
+    syntax: TemplateSyntax,
     choice: Option<&ChoicePatch>,
 ) -> Result<(), String> {
     if prompt.trim().is_empty() {
@@ -122,8 +130,24 @@ pub fn check_template(
             "`{prefix}prompt` has {chars} characters; at most {MAX_PROMPT_CHARS}"
         ));
     }
-    placeholders(prompt).map_err(|e| format!("`{prefix}prompt`: {e}"))?;
+    template_info(prompt, syntax).map_err(|e| format!("`{prefix}prompt`: {e}"))?;
     choice.map_or(Ok(()), |c| check_setup(prefix, c))
+}
+
+/// The names a stored template spells out, once it checks: a legacy one is checked by its own
+/// reader (its errors name the brace), then converted and checked as MiniJinja, and its facts
+/// are its placeholders; a MiniJinja one is checked as it is.
+pub fn template_info(prompt: &str, syntax: TemplateSyntax) -> Result<TemplateInfo, String> {
+    let facts = if syntax.is_legacy() {
+        Some(placeholders(prompt)?)
+    } else {
+        None
+    };
+    let mut info = check_as(prompt, syntax).map_err(|e| e.to_string())?;
+    if let Some(facts) = facts {
+        info.fact = facts.into_iter().map(str::to_owned).collect();
+    }
+    Ok(info)
 }
 
 /// Checks a preset's setup: it sets no `approvalMode`, which is not part of a setup.
@@ -208,16 +232,31 @@ pub(super) fn check_place_facts(
         let Some(facts) = place_facts(&m.place, plugin, offer) else {
             continue;
         };
-        if let Some(unknown) = placeholders(&p.prompt)?
-            .into_iter()
-            .find(|name| !facts.contains(name))
-        {
+        let info = template_info(&p.prompt, p.syntax)?;
+        if let Some(unknown) = info.fact.iter().find(|name| !facts.contains(name.as_str())) {
             let known: Vec<&str> = facts.into_iter().collect();
             return Err(format!(
                 "contribute[\"shell.menu\"][{i}]: `prepared.prompt` names {{{unknown}}}, which \
                  the place {:?} does not give; it gives {}",
                 m.place,
                 known.join(", ")
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// A plugin's preset names no `env.*`: only the person's own prepared conversations may read
+/// the machine's environment variables.
+pub(super) fn check_no_env(plugin: &PluginId, contribute: &Contributions) -> Result<(), String> {
+    for m in &contribute.menus {
+        let Some(p) = &m.prepared else { continue };
+        let info = template_info(&p.prompt, p.syntax)?;
+        if let Some(name) = info.env.first() {
+            return Err(format!(
+                "prepared conversation {} of plugin {plugin} uses env.{name}: only your own \
+                 prepared conversations may read your machine's variables",
+                m.id
             ));
         }
     }

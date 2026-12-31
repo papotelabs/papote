@@ -1,13 +1,15 @@
-// The page's header (wiki: Dashboard plugin › Dashboards): a `ui-page-header` titled Dashboard,
-// the shown dashboard's count of panels under it, and its toolbar: the dashboards as tabs (icon
-// and name, the current one marked) as its control, the strip's own "+" (New dashboard) at its end
-// while the file is writable and under the limit of dashboards, and one ⋯ menu, "Actions for
-// {name}", the same at every width: add a panel, rename or change icon, move left or right, delete
-// (and New dashboard, disabled, while the "+" is not there: read-only or at the limit).
-// Reordered too by dragging a name or Ctrl+Shift+←/→ on a focused name (the shell's tab strip), and
-// Alt+←/→, which moves the focused one; a move by the menu or Alt is said in the live region. Below
-// 48 rem the shell draws the tabs as a picker (`collapse`): a chip that opens the list, the "+"
-// beside it.
+// The page's header (wiki: Dashboard plugin › The header): a `ui-page-header` led by its tabs
+// (`lead: "tabs"`): the dashboards as tabs (icon and name, the current one underlined) from its
+// start, the strip's own "+" (New dashboard) right after them while the file is writable and under
+// the limit of dashboards; then, at the row's end, the shown dashboard's count of panels, Add a
+// panel (primary, disabled while read-only or while no dashboard is shown) and one ⋯ menu,
+// "Actions for {name}": rename or change icon, move left or right, delete (and New dashboard,
+// disabled, while the "+" is not there: read-only or at the limit). The title "Dashboard" is not
+// drawn but still names the header. Reordered too by dragging a name or Ctrl+Shift+←/→ on a focused
+// name (the shell's tab strip), and Alt+←/→, which moves the focused one; a move by the menu or Alt
+// is said in the live region. When narrow the shell hides the count first, then scrolls the tabs
+// while "+", Add a panel and ⋯ stay in view, and below 24 rem draws Add a panel as its icon alone
+// (`grid-2x2-plus`: a grid with a "+" in a corner, not a second bare "+").
 
 import { LiveProp, el, insert, remove, setProp, type ElementNode, type MutationRecord, type ToolbarItem } from "@papote/plugin/view";
 import type { DashboardData } from "../shared/types.ts";
@@ -29,7 +31,7 @@ export interface BarView {
   current: string;
   writable: boolean;
   atLimit: boolean;
-  /** The shown dashboard's panels, said under the title; null: none shown. */
+  /** The shown dashboard's panels, said before the actions; null: none shown. */
   panels: number | null;
 }
 
@@ -45,21 +47,20 @@ export class Bar {
 
   constructor(host: BarHost) {
     this.host = host;
-    this.node = el("ui-page-header", { title: host.w.t("title"), icon: "layout-dashboard" });
+    this.node = el("ui-page-header", { title: host.w.t("title"), lead: "tabs" });
     this.meta = new LiveProp(this.node, "meta");
   }
 
   render(view: BarView): MutationRecord[] {
     const before = this.shown;
     this.shown = view;
-    const nameOf = (v: BarView) => v.dashboards.find((d) => d.id === v.current)?.name;
+    // Another dashboard shown, or renamed, keeps the strip: its tabs and the ⋯'s name change in
+    // place, so the strip's scroll and the focused tab stay (a rebuilt strip starts scrolled back).
     const sameShape =
       before !== null &&
       before.writable === view.writable &&
       before.atLimit === view.atLimit &&
-      before.dashboards.length === view.dashboards.length &&
-      before.current === view.current &&
-      nameOf(before) === nameOf(view);
+      before.dashboards.length === view.dashboards.length;
     const meta = this.meta.set(view.panels === null ? null : this.host.w.plural("panelsCount", view.panels));
     if (sameShape) return [...this.retab(view), ...meta];
     const out: MutationRecord[] = [];
@@ -82,29 +83,43 @@ export class Bar {
         }
       }
     });
+    if (!this.bar) return out;
     const items = this.items(view);
-    if (this.bar && JSON.stringify(items) !== this.bar.items) {
+    if (JSON.stringify(items) !== this.bar.items) {
       this.bar.items = JSON.stringify(items);
       out.push(setProp(this.bar.node, "items", items));
+    }
+    const menu = this.menuLabel(view);
+    if (this.bar.node.props.overflowLabel !== menu) {
+      out.push(setProp(this.bar.node, "overflowLabel", menu));
+      this.bar.node.props.overflowLabel = menu;
     }
     return out;
   }
 
+  /** The ⋯'s name: "Actions for {the shown dashboard}", or the toolbar's own name while none is shown. */
+  private menuLabel(view: BarView): string {
+    const name = view.dashboards.find((d) => d.id === view.current)?.name;
+    return name === undefined ? this.host.w.t("barActions") : this.host.w.t("dashboardMenu", { name });
+  }
+
   /**
-   * The ⋯ menu's entries, all of them there at every width (none folds in or out of the bar): the
-   * shown dashboard's, then Delete. New dashboard is the strip's "+"; while that is not there
-   * (read-only, at the limit) the menu still names it, disabled. Move left and Move right do what
-   * dragging a tab and Alt+←/→ do.
+   * The toolbar's entries: Add a panel drawn in the bar (primary, its text folded to its icon when
+   * narrow; a grid of panels, so it is not mistaken for the strip's "+"), then the ⋯ menu's, the
+   * same at every width: the shown dashboard's, then Delete. Each acts on the shown dashboard, so
+   * all are disabled while none is (an address naming no dashboard). New dashboard is the strip's
+   * "+"; while that is not there (read-only, at the limit) the menu still names it, disabled. Move
+   * left and Move right do what dragging a tab and Alt+←/→ do.
    */
   private items(view: BarView): ToolbarItem[] {
     const { w } = this.host;
-    const off = !view.writable;
     const at = view.dashboards.findIndex((d) => d.id === view.current);
+    const off = !view.writable || at < 0;
     return [
-      { key: "add-panel", label: w.t("addPanel"), icon: "plus", show: "menu", disabled: off },
+      { key: "add-panel", label: w.t("addPanel"), icon: "grid-2x2-plus", tone: "primary", disabled: off },
       { key: "details", label: w.t("details"), icon: "pencil", show: "menu", disabled: off },
-      { key: "left", label: w.t("moveLeft"), icon: "arrow-left", show: "menu", disabled: off || at <= 0 },
-      { key: "right", label: w.t("moveRight"), icon: "arrow-right", show: "menu", disabled: off || at < 0 || at >= view.dashboards.length - 1 },
+      { key: "left", label: w.t("moveLeft"), icon: "arrow-left", show: "menu", disabled: off || at === 0 },
+      { key: "right", label: w.t("moveRight"), icon: "arrow-right", show: "menu", disabled: off || at >= view.dashboards.length - 1 },
       ...(canCreate(view) ? [] : [{ key: "new", label: w.t("newDashboard"), icon: "plus", show: "menu", separator: true, disabled: true } satisfies ToolbarItem]),
       { key: "delete", label: w.t("deleteDashboard"), icon: "trash-2", show: "menu", danger: true, separator: true, disabled: off || view.dashboards.length < 2 },
     ];
@@ -115,7 +130,7 @@ export class Bar {
     const { w } = this.host;
     this.tabs = view.dashboards.map((d) => el("ui-tab", { key: d.id, label: d.name, icon: d.icon, current: d.id === view.current }));
     const create = canCreate(view);
-    const props = { label: w.t("barLabel"), reorderable: view.writable, collapse: true, keys: ["Alt+ArrowLeft", "Alt+ArrowRight"], ...(create ? { addLabel: w.t("newDashboard") } : {}) };
+    const props = { label: w.t("barLabel"), reorderable: view.writable, keys: ["Alt+ArrowLeft", "Alt+ArrowRight"], ...(create ? { addLabel: w.t("newDashboard") } : {}) };
     const strip = el("ui-tabs", props, this.tabs, {
       select: (p) => this.host.select(p.key),
       reorder: (p) => this.host.move(p.key, p.to),
@@ -129,9 +144,8 @@ export class Bar {
       // Listened to only while it can be done: the shell draws the "+" for a listener.
       ...(create ? { add: () => this.host.create() } : {}),
     });
-    const name = view.dashboards.find((d) => d.id === view.current)?.name ?? "";
     const items = this.items(view);
-    const node = el("ui-page-toolbar", { label: w.t("barActions"), overflowLabel: w.t("dashboardMenu", { name }), items }, [strip], {
+    const node = el("ui-page-toolbar", { label: w.t("barActions"), overflowLabel: this.menuLabel(view), items }, [strip], {
       press: ({ key }) => {
         if (key === "details") this.host.openDetails();
         else if (key === "add-panel") this.host.addPanel();

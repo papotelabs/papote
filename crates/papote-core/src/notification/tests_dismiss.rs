@@ -4,7 +4,7 @@ use super::fake::MemoryNotificationStore;
 use super::*;
 use crate::card::{Card, CardBody, CardStatus, PluginCard};
 use crate::fakes::{CountingIds, FakeClock, RecordingSink, block_on};
-use crate::ids::{CardId, ConversationId, RunId};
+use crate::ids::{CardId, ConversationId, RunId, WorkspaceSlug};
 use crate::time::Timestamp;
 use std::sync::Arc;
 
@@ -63,6 +63,76 @@ fn dismissing_a_conversation_takes_its_read_entries_too_and_no_other() {
     assert_eq!((gone.unread, gone.needs_you), (2, 0));
     assert_eq!(sink.dismissals().len(), 1);
     assert_eq!(store.all(), vec![other, loose]);
+}
+
+fn in_workspace(slug: Option<&str>) -> NewNotification {
+    NewNotification {
+        workspace: slug.map(|s| WorkspaceSlug::parse(s).unwrap()),
+        ..NewNotification::new(NotificationKind::Notice, "w")
+    }
+}
+
+fn through(id: &NotificationId, place: DismissPlace) -> DismissScope {
+    DismissScope::Through {
+        through: id.clone(),
+        place,
+    }
+}
+
+/// One entry in `dev`, one in `ops`, one outside any, the first read; then the newest, in
+/// `dev`, raised after the one the person saw.
+fn four_places(bell: &Notifications) -> [Notification; 4] {
+    let raise = |slug| block_on(bell.raise(in_workspace(slug))).unwrap();
+    let mut all = [
+        raise(Some("dev")),
+        raise(Some("ops")),
+        raise(None),
+        raise(Some("dev")),
+    ];
+    block_on(bell.mark_read(std::slice::from_ref(&all[0].id))).unwrap();
+    all[0].read = true;
+    all
+}
+
+#[test]
+fn dismissing_through_an_entry_takes_every_older_one_read_or_not_and_no_newer() {
+    let (store, sink, bell) = bell();
+    let [dev, ops, loose, newer] = four_places(&bell);
+    let gone = block_on(bell.dismiss(&through(&loose.id, DismissPlace::Everywhere))).unwrap();
+    assert_eq!(gone.ids, vec![dev.id, ops.id, loose.id]);
+    assert_eq!((gone.unread, gone.needs_you), (1, 0));
+    assert_eq!(sink.dismissals(), vec![gone]);
+    assert_eq!(store.all(), vec![newer]);
+}
+
+#[test]
+fn dismissing_through_an_entry_in_one_workspace_leaves_the_others() {
+    let (store, _, bell) = bell();
+    let [dev, ops, loose, newer] = four_places(&bell);
+    let dev_only = DismissPlace::Workspace(WorkspaceSlug::parse("dev").unwrap());
+    let gone = block_on(bell.dismiss(&through(&loose.id, dev_only))).unwrap();
+    assert_eq!(gone.ids, vec![dev.id]);
+    assert_eq!(store.all(), vec![ops, loose, newer]);
+}
+
+#[test]
+fn dismissing_through_an_entry_outside_workspaces_leaves_every_workspaces() {
+    let (store, _, bell) = bell();
+    let [dev, ops, loose, newer] = four_places(&bell);
+    let gone =
+        block_on(bell.dismiss(&through(&newer.id, DismissPlace::OutsideWorkspaces))).unwrap();
+    assert_eq!(gone.ids, vec![loose.id]);
+    assert_eq!(store.all(), vec![dev, ops, newer]);
+}
+
+#[test]
+fn dismissing_through_an_entry_already_gone_still_takes_the_older_ones() {
+    let (store, _, bell) = bell();
+    let [dev, ops, loose, newer] = four_places(&bell);
+    block_on(bell.dismiss(&DismissScope::Ids(vec![ops.id.clone()]))).unwrap();
+    let gone = block_on(bell.dismiss(&through(&ops.id, DismissPlace::Everywhere))).unwrap();
+    assert_eq!(gone.ids, vec![dev.id]);
+    assert_eq!(store.all(), vec![loose, newer]);
 }
 
 #[test]

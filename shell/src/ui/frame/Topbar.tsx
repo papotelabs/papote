@@ -1,19 +1,26 @@
-// The top bar, about 40px high from regular width (44px touch targets below it): the logo mark
-// (Home; the wordmark is on Home itself), Back and Forward (HistoryNav.tsx), the workspace
-// switcher, the items plugins lend the workspace (`shell.status` with `area: "workspace"`, the Git
-// branch chip) right after it, the header tabs plugins lend with their "All tabs" list (HeaderTabs.tsx; on a Settings
-// page, a "Settings" pill), the items plugins lend the header (`shell.status` with `area:
-// "header"`, the Screenshot plugin's camera), Search (the palette), the robot (Agents.tsx: the
-// conversations that need the person and those working), the bell (Bell.tsx) and the
-// Settings gear at the right end. Power plugins' views placed at `header.start` and `header.end`
-// (InjectPlace) come first and last. In a window under 44rem wide the bar has a second row for
-// Back and Forward, a dev build's pill, the workspace items and the header items (topbarLook.ts's BAR). The nodes are
-// in the page in the order each width draws them (barLayout.ts), so Tab follows what is seen.
+// The top bar (the mockups "A Side rail"). From regular width, 48px high in three columns: at the
+// start the context, the logo mark (Home; the wordmark is on Home itself) in a box as wide as the
+// tabs rail under it (TabsRail.tsx, railForm.ts), a dev build's pill, Back and Forward
+// (HistoryNav.tsx), then the breadcrumb: the workspace switcher, and the items plugins lend the
+// workspace (`shell.status` with `area: "workspace"`, the Git branch and checkout chips) drawn as its
+// next parts, each cut before it reaches the search (on a Settings page, from 110rem where it fits,
+// a "Settings" pill after them; the pressed gear says it at every width); the search field centred
+// on the window (SearchField.tsx: it opens the palette and shows its key); at the end the items plugins lend the header (`shell.status` with `area: "header"`, the
+// Screenshot plugin's camera), the robot (Agents.tsx: the conversations that need the person and
+// those working), the bell (Bell.tsx) and the Settings gear, at an even pitch. The workspace's tabs
+// are not in the bar there: they stand in the tabs rail beside the page.
+//
+// Under regular width the bar is as before the rail: one row that wraps, Search an icon among the
+// tools, the tabs on a row of their own last (HeaderTabs.tsx; none on a Settings page, where the
+// pressed gear says it); under 44rem a second row for Back and Forward, a dev build's pill, the
+// workspace items and the header items (topbarLook.ts's BAR). Power plugins' views placed at
+// `header.start` and `header.end` (InjectPlace) come first and last. The nodes are in the page in
+// the order each width draws them (barLayout.ts), so Tab follows what is seen.
 
 import type { Workspace } from "@bindings/Workspace";
 import { For, Show, createMemo, createSignal } from "solid-js";
 import { workspaces } from "../../state/client";
-import { setSwitcherOpen, switcherOpen } from "../../state/layout";
+import { setSwitcherOpen, switcherOpen, tabsCollapsed } from "../../state/layout";
 import { pluginTabs, statusItems, tabAt, usePlugins, workFacts } from "../../state/plugins";
 import { PaletteOpener } from "../keys/PaletteOpener";
 import { InjectPlace } from "../plugins/InjectPlace";
@@ -44,42 +51,49 @@ import { HeaderTabs } from "./HeaderTabs";
 import { HistoryNav } from "./HistoryNav";
 import { SignOutButton } from "./SignOutButton";
 import { toastsBelow } from "./toastAnchor";
-import { BAR, BAR_BREAK, HEADER_ITEMS, SWITCHER_BOX, TB_ICON, TOUCH, WORKSPACE_ITEMS } from "./topbarLook";
+import { BAR, BAR_BREAK, BAR_END, BAR_MIDDLE, BAR_RULE, BAR_START, BRAND, HEADER_ITEMS, SWITCHER_BOX, TB_ICON, TOUCH, WORKSPACE_ITEMS } from "./topbarLook";
+import { createRailNarrow, railForm } from "./railForm";
+import { SearchField } from "../keys/SearchField";
 import { POP_ITEM, POP_ITEM_TEXT, POP_SEP } from "../dock/look";
 import { NMAIN, NMETA } from "../look";
 import { SICO_STROKE } from "../lib/look";
 
 const LOGO = cx("inline-flex items-center rounded-sm px-[0.3rem] py-[0.125rem] text-inherit no-underline", TOUCH);
 /**
- * Where the header tabs go on a Settings page: the room they would take. None at compact width,
- * where the tabs have a row of their own and it would halve the room the workspace items grow into.
+ * On a Settings page, "Settings" after the breadcrumb, from 110rem (1760px; under it the bar has no
+ * room for it beside the breadcrumb, and the pressed gear says it, as at compact width). Still short
+ * of room, its word is cut, down to the gear.
  */
-const SPACER = "flex-1 max-regular:hidden";
-/** On a Settings page, "Settings" after the switcher; the pressed gear says it at compact width. */
 const HERE = cx(
-  "inline-flex flex-none cursor-default items-center gap-2 rounded-pill border border-border bg-surface px-[0.7rem] py-[0.125rem] text-sm font-semibold",
-  "max-regular:hidden",
+  "inline-flex min-inline-[2.4rem] shrink cursor-default items-center gap-2 rounded-pill border border-border bg-surface px-[0.7rem] py-[0.125rem] text-sm font-semibold",
+  "ms-3 max-[110rem]:hidden",
 );
 /**
- * The gear, at the end on every page; pressed on a Settings page. From regular width its end
+ * The gear, at the end on every page; pressed on a Settings page. Below regular width its auto
+ * margin pushes it to the row's end; from regular width BAR_END's `justify-end` does, keeping the
+ * header items, the robot and the bell beside it (an auto margin there would take the end's free
+ * room and leave them by the search). From regular width its end
  * margin puts its centre on the right pane bar's icon column: that bar is Layout.tsx's last grid
  * column (3rem, 3.25rem from wide) with a 1px start border and its icons centred, against the
- * top bar's px-4 plus half this 1.75rem gear (TB_ICON).
+ * top bar's 0.5rem end padding plus half this 2.25rem gear (TB_ICON).
  */
 const GEAR = cx(
-  "relative ms-auto regular:me-[calc((3rem-1px)/2-0.875rem-var(--space-4))] wide:me-[calc((3.25rem-1px)/2-0.875rem-var(--space-4))] inline-grid flex-none place-items-center rounded-sm border border-transparent text-[1rem] text-inherit no-underline",
+  "relative max-regular:ms-auto regular:me-[calc((3rem-1px)/2-1.125rem-var(--space-2))] wide:me-[calc((3.25rem-1px)/2-1.125rem-var(--space-2))] inline-grid flex-none place-items-center rounded-sm border border-transparent text-[1rem] text-inherit no-underline",
   "hover:bg-surface-2 aria-[current=page]:border-accent-line aria-[current=page]:bg-accent-soft aria-[current=page]:text-accent-text",
-  "[&_.sico]:block-[1.1rem] [&_.sico]:inline-[1.1rem] max-regular:block-[44px] max-regular:inline-[44px]",
+  "[&_.sico]:block-[1.15rem] [&_.sico]:inline-[1.15rem] max-regular:block-[44px] max-regular:inline-[44px]",
   TB_ICON,
 );
 /** The gear's dot while an update of Papote can be downloaded or installed. */
 const UPDATE_DOT = "absolute inset-bs-[4px] end-[4px] block-[8px] inline-[8px] rounded-[50%] border-2 border-surface bg-accent";
-/** The switcher's button: the compact button, less tall, its name at the tabs' size. */
-const SWITCH_BUTTON = "min-inline-0 py-[0.125rem]! text-sm! font-semibold max-[44rem]:gap-1! max-[44rem]:px-[0.4rem]!";
-/** Its name, cut with an ellipsis; under 44rem it keeps about four characters, the bar's tools on row 1 leaving that much. */
-const SWITCH_NAME = "min-inline-0 truncate max-[44rem]:min-inline-[4ch]";
+/** The switcher's button: the compact button, less tall (the bar's 32px from regular width), its name at the tabs' size. */
+const SWITCH_BUTTON = "min-inline-0 py-[0.125rem]! regular:block-[2rem] text-sm! font-semibold max-[44rem]:gap-1! max-[44rem]:px-[0.4rem]!";
+/**
+ * Its name, cut with an ellipsis; it keeps about four characters from regular width (the breadcrumb's
+ * other parts give way first) and under 44rem, the bar's tools on row 1 leaving that much.
+ */
+const SWITCH_NAME = "min-inline-0 truncate regular:min-inline-[4ch] max-[44rem]:min-inline-[4ch]";
 /** The ▾ beside it, which alone opens the workspace list. */
-const SWITCH_ARROW = "py-[0.125rem]! px-[0.35rem]! text-sm!";
+const SWITCH_ARROW = "py-[0.125rem]! px-[0.35rem]! regular:block-[2rem] text-sm!";
 /** The switcher's popover, under the chip; at compact width the bar's width. */
 const SWITCHER = "flex inline-[min(24rem,calc(100vw_-_1rem))] flex-col gap-[2px] border-border";
 /** The workspace list's rows, on the library's popover (its frame, padding and place). */
@@ -130,25 +144,28 @@ export function Topbar(props: { workspace: Workspace | null; settings: boolean }
   // The dev build's pill: after the logo; under 44rem on the second row, after Back and Forward,
   // so the first row's room goes to the workspace's name (about 40px: "Ho…" became "Home").
   const dev = <DevPill />;
+  // Under regular width, the workspace's tabs on a row of their own; none on a Settings page.
   const tabs = (
     <span class="contents" data-part="bar-tabs">
-      <Show
-        when={props.settings}
-        fallback={
-          <Show when={props.workspace?.slug} fallback={<span class={SPACER} />}>{(slug) => <HeaderTabs slug={slug()} />}</Show>
-        }
-      >
-        <span class={HERE}><GearIcon class={cx(SICO_STROKE, "inline-[1rem] block-[1rem]")} /> Settings</span>
-        <span class={SPACER} />
-      </Show>
+      <Show when={!props.settings && props.workspace?.slug}>{(slug) => <HeaderTabs slug={slug()} />}</Show>
     </span>
+  );
+  const here = (
+    <Show when={props.settings}>
+      <span class={HERE} data-part="bar-here"><GearIcon class={cx(SICO_STROKE, "inline-[1rem] block-[1rem] flex-none")} /><span class="min-inline-0 truncate">Settings</span></span>
+    </Show>
   );
   const layout = createBarLayout();
   const narrow = () => layout() === "narrow";
+  const regular = () => layout() === "regular";
+  // The brand box is as wide as the tabs rail's form.
+  const railNarrow = createRailNarrow();
+  const form = () => railForm(tabsCollapsed(), railNarrow());
   const signOut = <span class="contents"><SignOutButton /></span>;
   const tools = (
     <span class="contents" data-part="bar-tools">
-      <PaletteOpener />
+      {/* From regular width Search is the field in the middle of the bar. */}
+      <span class="contents">{regular() ? null : <PaletteOpener />}</span>
       <Agents workspace={props.workspace?.slug ?? null} />
       <Bell workspace={props.workspace?.slug ?? null} />
       <span class="contents">{narrow() ? null : signOut}</span>
@@ -166,31 +183,39 @@ export function Topbar(props: { workspace: Workspace | null; settings: boolean }
       </a>
     </span>
   );
-  // In the order they are seen, so in the order the keyboard reaches them: regular, one row (Back
-  // and Forward after the logo, the tabs between the workspace items and the header items);
-  // compact, the tabs last on a row of their own; narrow, the first row ending with Search…the gear,
+  // In the order they are seen, so in the order the keyboard reaches them: regular, the context
+  // (logo, dev pill, Back and Forward, the breadcrumb), Search, then the utilities; compact, one
+  // row with the tabs last on a row of their own; narrow, the first row ending with Search…the gear,
   // the second holding Back and Forward, the plugins' items, Sign out and `header.end`, then the tabs' row.
   return (
-    <header class={BAR} data-topbar="" ref={toastsBelow}>
-      <InjectPlace place="header.start" />
-      <a class={LOGO} href="/" onClick={(e) => { followLink(e, "/"); }}>
-        <Logo size={24} />
-        <span class="sr-only">Papote, Home</span>
-      </a>
-      <span class="contents">{narrow() ? null : dev}</span>
-      <span class="contents">{narrow() ? null : history}</span>
-      <WorkspaceSwitcher current={props.workspace} />
-      <span class="contents">{narrow() ? tools : null}</span>
-      <span class={BAR_BREAK} aria-hidden="true" data-part="bar-break" />
-      <span class="contents">{narrow() ? history : null}</span>
-      <span class="contents">{narrow() ? dev : null}</span>
-      <Show when={props.workspace?.slug}>{(slug) => <WorkspaceItems slug={slug()} />}</Show>
-      <span class="contents">{layout() === "regular" ? tabs : null}</span>
-      <Show when={props.workspace?.slug}>{(slug) => <HeaderItems slug={slug()} />}</Show>
-      <span class="contents">{narrow() ? signOut : null}</span>
-      <span class="contents">{narrow() ? null : tools}</span>
-      <InjectPlace place="header.end" />
-      <span class="contents">{layout() === "regular" ? null : tabs}</span>
+    <header class={BAR} data-topbar="" data-form={form()} ref={toastsBelow}>
+      <span class={BAR_START} data-part="bar-start">
+        <InjectPlace place="header.start" />
+        <span class={BRAND} data-part="bar-brand">
+          <a class={LOGO} href="/" onClick={(e) => { followLink(e, "/"); }}>
+            <Logo size={24} />
+            <span class="sr-only">Papote, Home</span>
+          </a>
+          <span class="contents">{narrow() ? null : dev}</span>
+        </span>
+        <span class="contents">{narrow() ? null : history}</span>
+        <span class={BAR_RULE} aria-hidden="true" />
+        <WorkspaceSwitcher current={props.workspace} />
+        <span class="contents">{narrow() ? tools : null}</span>
+        <span class={BAR_BREAK} aria-hidden="true" data-part="bar-break" />
+        <span class="contents">{narrow() ? history : null}</span>
+        <span class="contents">{narrow() ? dev : null}</span>
+        <Show when={props.workspace?.slug}>{(slug) => <WorkspaceItems slug={slug()} />}</Show>
+        <span class="contents">{regular() ? here : null}</span>
+      </span>
+      <span class="contents">{regular() ? <span class={BAR_MIDDLE}><SearchField /></span> : null}</span>
+      <span class={BAR_END} data-part="bar-end">
+        <Show when={props.workspace?.slug}>{(slug) => <HeaderItems slug={slug()} />}</Show>
+        <span class="contents">{narrow() ? signOut : null}</span>
+        <span class="contents">{narrow() ? null : tools}</span>
+        <InjectPlace place="header.end" />
+      </span>
+      <span class="contents">{regular() ? null : tabs}</span>
     </header>
   );
 }

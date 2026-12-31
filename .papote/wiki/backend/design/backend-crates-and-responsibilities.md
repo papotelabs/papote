@@ -24,7 +24,7 @@ The backend is a **core with ports**: `papote-core` holds the rules and defines 
 
 `papote-core` depends on no other `papote-*` crate; the adapters depend on it. Each Cargo.toml is the reference.
 
-[guards.rs](file:crates/papote-guards/tests/guards.rs) fails the tests when: the core's dependency closure holds an IO crate or its manifest names an OS crate; the core uses `std` IO; a file outside `papote-process` spawns a process; a source file (plugins' backends included) passes 500 lines (`KNOWN_LONG` lists old exceptions that only shrink). Why: a core that is a small part of the server cannot be tested alone.
+[guards.rs](file:crates/papote-guards/tests/guards.rs) fails the tests when: the core's dependency closure holds an IO crate or its manifest names an OS crate; the core uses `std` IO; a file outside `papote-process` spawns a process; a source file (plugins' backends included) passes 500 lines (`KNOWN_LONG` lists old exceptions that only shrink); a `.rs` file of `crates/` or `plugins/` is in no crate, so cargo would skip it and its tests in silence ([orphans.rs](file:crates/papote-guards/tests/guards/orphans.rs)). Why: a core that is a small part of the server cannot be tested alone.
 
 ## Process owners
 

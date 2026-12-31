@@ -3,7 +3,7 @@
 // demand with `before`, each `notification` put in its place, the read state from
 // `notifications.read` (any window) or the mark methods' answer, a needs-you's card settling
 // from `notifications.settled`, and entries removed (`notifications.dismiss`, an entry opened or
-// its conversation seen; `notifications.dismissed` from any window). Both counts (unread; unread
+// its conversation seen, Delete all; `notifications.dismissed` from any window). Both counts (unread; unread
 // needs-you still waiting, the badge's red) are the server's, moved by hand only between its
 // answers. Marking read and removing are shown at once and undone if the server refuses; a removed
 // entry never comes back with a page that was on its way. Pure: the requests are given
@@ -21,6 +21,7 @@ import { batch } from "solid-js";
 import { createStore, produce, unwrap } from "solid-js/store";
 import { notificationOf } from "../api/notificationWire";
 import { createGone } from "./bellGone";
+import { clearParams, clearable, inClearScope, type ClearScope } from "./bellScope";
 import { compareText } from "./compare";
 
 export interface BellRequests {
@@ -28,7 +29,7 @@ export interface BellRequests {
   markRead(ids: string[]): Promise<NotificationsReadParams>;
   /** Every entry the scope takes, those the bell has not loaded too: all of them when it is empty. */
   markAllRead(scope: NotificationsMarkAllReadParams): Promise<NotificationsReadParams>;
-  /** Removes entries by id, or every entry of a conversation (those the bell has not loaded too). */
+  /** Removes entries by id, or every entry of a conversation or of a Delete all's scope (those the bell has not loaded too). */
   dismiss(params: NotificationsDismissParams): Promise<NotificationsDismissedParams>;
 }
 
@@ -44,6 +45,8 @@ export interface BellState {
   /** Older entries are kept on the server. */
   more: boolean;
   loadingMore: boolean;
+  /** A Delete all is on its way (one at a time). */
+  clearing: boolean;
 }
 
 /** A page's size. */
@@ -79,7 +82,7 @@ function older(a: string | undefined, b: string | undefined): string | undefined
 }
 
 export function createBell(requests: BellRequests, errorText: (error: unknown) => string) {
-  const [state, setState] = createStore<BellState>({ status: "idle", error: null, entries: [], unread: 0, needsYou: 0, more: false, loadingMore: false });
+  const [state, setState] = createStore<BellState>({ status: "idle", error: null, entries: [], unread: 0, needsYou: 0, more: false, loadingMore: false, clearing: false });
   /** Bumped by each first-page load, so an older answer never overwrites a newer one. */
   let generation = 0;
   /** Ids `receive`d since the first page was asked: the page may have been built before them. */
@@ -128,6 +131,9 @@ export function createBell(requests: BellRequests, errorText: (error: unknown) =
     };
   };
 
+  /** Older pages wait on the server, unless every entry older than `oldest` (a page's, of every entry it brought) was removed. */
+  const moreAfter = (more: boolean, oldest: string | undefined): boolean => more && (oldest === undefined || !gone.removedThrough(oldest));
+
   /** Everything loaded was removed while older pages wait on the server: the next one, so the list is not shown empty. */
   const fill = (): void => {
     if (state.status === "ready" && state.entries.length === 0 && state.more) void loadMore();
@@ -157,7 +163,7 @@ export function createBell(requests: BellRequests, errorText: (error: unknown) =
           entries: [...late, ...entries, ...kept].sort(newestFirst),
           unread: page.unread + late.filter((e) => !e.read).length,
           needsYou: page.needsYou + waiting(late),
-          more: kept.length > 0 ? state.more : page.more,
+          more: kept.length > 0 ? state.more : moreAfter(page.more, oldest),
         });
       });
       fill();
@@ -170,15 +176,19 @@ export function createBell(requests: BellRequests, errorText: (error: unknown) =
   /** The next page, older than the oldest entry the pages brought (held or since removed). */
   const loadMore = async (): Promise<void> => {
     const from = older(cursor, state.entries.at(-1)?.id);
-    if (state.loadingMore || !state.more || from === undefined) return;
+    // Nothing older is left, or a Delete all of every workspace is taking it: no page to ask.
+    if (state.loadingMore || !state.more || from === undefined || gone.noneOlderThan(from)) return;
     setState({ loadingMore: true, error: null });
+    const since = counted;
     try {
       const page = sift(await requests.list({ before: from, limit: BELL_PAGE }));
       cursor = older(older(cursor, from), page.oldest);
+      // Counts the server gave since the page was asked (a removal's answer) are newer than its.
+      const counts = since === counted ? { unread: page.unread, needsYou: page.needsYou } : {};
       counted += 1;
       batch(() => {
         merge(page.entries);
-        setState({ more: page.more, unread: page.unread, needsYou: page.needsYou, loadingMore: false });
+        setState({ more: moreAfter(page.more, cursor), ...counts, loadingMore: false });
       });
       // Only when the page moved the cursor: an empty page with `more` would ask the same again.
       if (page.oldest !== undefined) fill();
@@ -189,7 +199,7 @@ export function createBell(requests: BellRequests, errorText: (error: unknown) =
 
   /** A `notification`: put in its place; a new unread one counts, a new waiting needs-you too. One removed is not brought back. */
   const receive = (n: NotificationParams): void => {
-    if (gone.hasId(n.id)) return;
+    if (gone.hasId(n.id) || gone.cleared(n)) return;
     gone.arrived(n);
     const known = state.entries.find((e) => e.id === n.id);
     const unreadBy = (n.read ? 0 : 1) - (known && !known.read ? 1 : 0);
@@ -376,10 +386,50 @@ export function createBell(requests: BellRequests, errorText: (error: unknown) =
     }
   };
 
+  /**
+   * Delete all: removes every entry the scope takes, read or not, through the newest the bell has
+   * loaded (of any workspace), on the server the older ones it has not loaded too. The loaded ones
+   * go at once with their counts; a page on its way brings none back, and an entry that comes
+   * after the press stays (it is newer). Of every workspace, no older page is asked meanwhile, and
+   * none is left after. Refused: put back, then listed again for the server's counts. One at a time.
+   */
+  const dismissAll = async (scope: ClearScope): Promise<void> => {
+    // Everything loaded was removed while older pages wait: through the oldest the pages brought.
+    const through = state.entries[0]?.id ?? cursor;
+    if (through === undefined || !clearable(state, scope)) return;
+    const token = gone.holdClear(through, scope);
+    if (token === null) return;
+    setState("clearing", true);
+    const out = takeOut((e) => e.id <= through && inClearScope(scope, e));
+    const outIds = out.map((e) => e.id);
+    gone.hold(outIds);
+    // Every entry goes: those not loaded counted too.
+    if (scope.kind === "all") setState({ unread: 0, needsYou: 0 });
+    const settle = () => {
+      gone.release(outIds);
+      gone.releaseClear(token);
+      setState("clearing", false);
+    };
+    try {
+      const d = await requests.dismiss(clearParams(scope, through));
+      gone.confirm(outIds);
+      if (scope.kind === "all") gone.clearedAll(through);
+      batch(() => {
+        settle();
+        if (scope.kind === "all") setState("more", false);
+        applyDismissed(d);
+      });
+    } catch (error) {
+      settle();
+      // The server's counts for those it has not loaded are its own to give back.
+      putBack(out, error, null);
+    }
+  };
+
   /** The person closed the error line. */
   const clearError = (): void => { setState("error", null); };
 
-  return { state, load, loadMore, receive, applyRead, applySettled, applyDismissed, markRead, markAllRead, dismiss, dismissConversation, clearError };
+  return { state, load, loadMore, receive, applyRead, applySettled, applyDismissed, markRead, markAllRead, dismiss, dismissConversation, dismissAll, clearError };
 }
 
 export type Bell = ReturnType<typeof createBell>;

@@ -82,9 +82,16 @@ export function bellEntryEntries(n: NotificationParams, act: { open: (href: stri
   return entries;
 }
 
-/** The bell's head: Mark all read, greyed with nothing unread under its filter (its button's rule). */
-export function bellHeadEntries(unread: number, markAll: () => void): MenuEntry[] {
-  return [{ id: "bell-mark-all", label: nt("bell.markAll"), disabled: unread === 0, run: markAll }];
+/**
+ * The bell's head: Mark all read, greyed with nothing unread under its workspace filter | Delete
+ * all, greyed with nothing to delete there (their buttons' rules).
+ */
+export function bellHeadEntries(head: { unread: number; deletable: boolean }, act: { markAll: () => void; deleteAll: () => void }): MenuEntry[] {
+  return [
+    { id: "bell-mark-all", label: nt("bell.markAll"), disabled: head.unread === 0, run: act.markAll },
+    SEPARATOR,
+    { id: "bell-delete-all", label: nt("bell.deleteAll"), icon: "trash-2", disabled: !head.deletable, run: act.deleteAll },
+  ];
 }
 
 /** A toast: Dismiss | Copy text. */

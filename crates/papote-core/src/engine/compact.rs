@@ -89,7 +89,9 @@ impl Engine {
                     "it has ended: reopen it to compact it".into(),
                 ));
             }
-            ConversationState::Working | ConversationState::NeedsYou => {
+            ConversationState::Working
+            | ConversationState::NeedsYou
+            | ConversationState::Interrupted => {
                 return Err(EngineError::Conflict(
                     "it can be compacted on your turn only: not while the Assistant works or a \
                      card waits"

@@ -14,6 +14,7 @@ describe("parseNotice", () => {
     ["your-turn", "its turn was stopped", "stopped"],
     ["done", "its turn was stopped", "stopped"],
     ["needs-you", NEEDS, "needs-answer"],
+    ["interrupted", NEEDS, "needs-answer"],
     ["ended", "it was closed", "closed"],
   ])("reads state %s with the reason %j", (state, why, event) => {
     expect(parseNotice(notice({ state, why }))).toEqual({
@@ -29,6 +30,7 @@ describe("parseNotice", () => {
     expect(parseNotice(notice({ body: "It has no assistant message yet." }))?.body).toBe("It has no assistant message yet.");
     const card = "Card waiting: Allow the push?\n\nIts last message (cut at 2000 characters):\n\nReady.";
     expect(parseNotice(notice({ state: "needs-you", why: NEEDS, body: card }))?.body).toBe(card);
+    expect(parseNotice(notice({ state: "interrupted", why: NEEDS, body: card }))?.body).toBe(card);
     const cardOnly = "Card waiting: Allow\nthe push?\n\nIt has no assistant message yet.";
     expect(parseNotice(notice({ state: "needs-you", why: NEEDS, body: cardOnly }))?.body).toBe(cardOnly);
   });
@@ -47,6 +49,7 @@ describe("parseNotice", () => {
     expect(parseNotice(notice({ why: "it was closed" }))).toBeNull();
     expect(parseNotice(notice({ state: "ended", why: "its turn ended" }))).toBeNull();
     expect(parseNotice(notice({ state: "needs-you", why: "its turn was stopped" }))).toBeNull();
+    expect(parseNotice(notice({ state: "interrupted", why: "its turn ended" }))).toBeNull();
     expect(parseNotice(notice({ state: "done", why: NEEDS }))).toBeNull();
   });
 

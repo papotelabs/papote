@@ -119,4 +119,11 @@ export const PLUGIN_VIEW_ICONS: Record<string, () => JSX.Element> = {
       <path d="M12 8 7.26 5.15" /><path d="m12 8 4.74-2.85" /><path d="M12 13.5V8" />
     </>
   ),
+  // Dashboard: Add a panel (a grid with a "+" for its fourth cell), told apart from the strip's "+".
+  "grid-2x2-plus": () => (
+    <>
+      <path d="M12 3v17a1 1 0 0 1-1 1H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6a1 1 0 0 1-1 1H3" />
+      <path d="M16 19h6" /><path d="M19 22v-6" />
+    </>
+  ),
 };

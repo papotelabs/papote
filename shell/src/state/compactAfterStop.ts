@@ -14,7 +14,7 @@ export const SETTLE_TIMEOUT_MS = 30_000;
 
 /** Whether the core takes a compaction of a conversation in `state`: not while a turn runs or a card waits. */
 export function compactable(state: ConversationState | undefined): boolean {
-  return state !== undefined && state !== "working" && state !== "needs-you" && state !== "ended";
+  return state !== undefined && state !== "working" && state !== "needs-you" && state !== "interrupted" && state !== "ended";
 }
 
 export interface StopThenCompact {

@@ -21,8 +21,8 @@ fn ids_of(list: &Value) -> Vec<String> {
         .collect()
 }
 
-/// 25 scenarios `page-*`, and 20 finished runs of "Sign in", oldest first, each with a finding
-/// and its screenshot.
+/// 25 scenarios `page-*`, and 20 finished runs of "Sign in", oldest first, each with a fixed
+/// finding and its screenshot.
 fn history(f: &mut Fixture) -> Vec<String> {
     f.ensure_scenario();
     for i in 0..PAGES {
@@ -31,14 +31,7 @@ fn history(f: &mut Fixture) -> Vec<String> {
         );
         std::fs::write(f.qa_dir().join(format!("scenarios/page-{i}.md")), text).unwrap();
     }
-    (0..HISTORY)
-        .map(|i| {
-            let id = f.begin();
-            f.report(&id, &format!("Problem {i}"));
-            f.tool("end_run", json!({ "runId": id, "state": "done" }));
-            id
-        })
-        .collect()
+    ended_runs(f, HISTORY)
 }
 
 /// The runs of `finished` still there whole: their folder, screenshot and finding.
@@ -113,7 +106,8 @@ fn each_begin_of_a_batch_deletes_only_what_the_setting_allows_oldest_first() {
     for (k, run) in runs.iter().enumerate() {
         f.clock.set(f.clock.get() + 1000);
         f.tool("begin_run", json!({ "runId": run, "branch": "dev" }));
-        let gone = (k + 1).min(HISTORY);
+        // The newest run of "Sign in" stays: it is that scenario's last run.
+        let gone = (k + 1).min(HISTORY - 1);
         assert_eq!(
             kept(&mut f, &finished),
             finished[gone..].to_vec(),
@@ -192,12 +186,14 @@ fn a_restart_loses_nothing_and_runs_that_expired_unbegun_take_no_slot_of_the_his
     assert_eq!(left, HISTORY);
 }
 
-/// `n` runs of "Sign in" begun and ended, oldest first, each with a finding `Problem <i>`.
+/// `n` runs of "Sign in" begun and ended, oldest first, each with a finding `Problem <i>`, fixed
+/// (a run that first found an open finding is never pruned).
 fn ended_runs(f: &mut Fixture, n: usize) -> Vec<String> {
     (0..n)
         .map(|i| {
             let id = f.begin();
-            f.report(&id, &format!("Problem {i}"));
+            let finding = f.report(&id, &format!("Problem {i}"))["id"].clone();
+            f.result("markFixed", json!({ "id": finding }));
             f.tool("end_run", json!({ "runId": id, "state": "done" }));
             id
         })
@@ -220,6 +216,54 @@ fn an_unreadable_findings_file_never_stops_begin_run_and_deletes_nothing() {
     }
     let run = f.file(&format!("runs/{fourth}/run.json"));
     assert_eq!(run["state"], "running", "the scenario is played");
+}
+
+/// Begins and ends a run of `scenario`, reporting `finding` when given; answers its id.
+fn played(f: &mut Fixture, scenario: &str, finding: Option<&str>) -> String {
+    f.ensure_scenario();
+    f.clock.set(f.clock.get() + 1000);
+    let args = json!({ "scenario": scenario, "branch": "dev" });
+    let id = f.tool("begin_run", args)["runId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    if let Some(title) = finding {
+        f.report(&id, title);
+    }
+    f.tool("end_run", json!({ "runId": id, "state": "done" }));
+    id
+}
+
+// Seen 2026-12-30: three QA batches ran at once; the runs of the others pushed one batch's
+// finished runs past `keepRuns` within minutes, and each begin_run deleted them with the open
+// findings they had just reported, so last_run of their scenarios answered null.
+#[test]
+fn runs_of_parallel_batches_never_cost_an_open_finding_nor_a_scenario_s_last_run() {
+    let mut f = fixture();
+    f.settings(json!({ "keepRuns": 3 }));
+    history(&mut f);
+    let diagrams = played(&mut f, "page-0", Some("Diagrams finding"));
+    let calendar = played(&mut f, "page-1", None);
+    let fixed = played(&mut f, "page-2", Some("Fixed finding"));
+    let id = f.result("findings", json!({}))["findings"][0]["id"].clone();
+    f.result("markFixed", json!({ "id": id }));
+    let newer = played(&mut f, "page-2", None);
+    for _ in 0..5 {
+        played(&mut f, "sign-in", None);
+    }
+    let titles = titles(&f.result("findings", json!({})));
+    assert!(
+        titles.contains(&"Diagrams finding".to_owned()),
+        "{titles:?}"
+    );
+    assert!(exists(&f, &diagrams) && exists(&f, &calendar) && exists(&f, &newer));
+    for (scenario, run) in [("page-0", &diagrams), ("page-1", &calendar)] {
+        let last = f.tool("last_run", json!({ "scenario": scenario }));
+        assert_eq!(last["id"], json!(run), "the last run of {scenario}");
+    }
+    // A run whose findings are all fixed, and not its scenario's last, still goes.
+    assert!(!exists(&f, &fixed), "{fixed}");
+    assert!(!titles.contains(&"Fixed finding".to_owned()), "{titles:?}");
 }
 
 /// Holds `path` open the way no one may delete it (Windows), as an indexer or a viewer may.

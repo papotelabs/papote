@@ -12,7 +12,7 @@ import { Picker as LibPicker } from "../lib/nav/Picker";
 import { SplitButton as LibSplitButton } from "../lib/nav/SplitButton";
 import { Toolbar as LibToolbar } from "../lib/nav/Toolbar";
 import { PageHeader as LibPageHeader, PageToolbar as LibPageToolbar } from "../lib/nav/PageHeader";
-import { pageBadgeOf, truncateOf } from "../lib/nav/pageHeaderModel";
+import { leadOf, pageBadgeOf, truncateOf } from "../lib/nav/pageHeaderModel";
 import { HostWand, SlotWand } from "./NodeWand";
 import { bind, flag, type Ctx, type Part } from "./remoteCtx";
 import { RemoteChildren } from "./RemoteNodes";
@@ -51,6 +51,7 @@ const isMeta = (ctx: Ctx, id: string): boolean => {
  * place, right-click and the Menu key open it (`bind`), and its wand ends the title row unless a
  * `wandSlot` inside takes it, as a `ui-stack`'s does. A header that is itself a `wandSlot` draws
  * there the wand of the nearest named host around it (the stack of a Wiki page), claimed.
+ * `lead: "tabs"` (anything else is the title form) lets its toolbar's tab strip lead it.
  */
 export const PageHeader: Part = (props) => {
   const meta = () => props.node.children.filter((id) => isMeta(props.ctx, id)).slice(0, 1);
@@ -74,6 +75,7 @@ export const PageHeader: Part = (props) => {
       meta={textOf(props.node.props.meta) || undefined}
       metaNodes={<WandHostContext.Provider value={host}><RemoteChildren ids={metaIds()} ctx={props.ctx} /></WandHostContext.Provider>}
       truncate={truncateOf(props.node.props.truncate)}
+      lead={leadOf(props.node.props.lead)}
       level={Math.min(6, Math.max(2, 2 + props.ctx.headingOffset)) as 2 | 3 | 4 | 5 | 6}
       end={<>
         <HostWand ctx={props.ctx} host={host} />

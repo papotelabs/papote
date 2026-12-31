@@ -47,7 +47,9 @@ impl Engine {
         for (conv, state) in page {
             let going = matches!(
                 state,
-                ConversationState::Working | ConversationState::NeedsYou
+                ConversationState::Working
+                    | ConversationState::NeedsYou
+                    | ConversationState::Interrupted
             );
             let turns = if going || q.since.is_some() {
                 store.turns(&conv.id).await.map_err(unavailable)?

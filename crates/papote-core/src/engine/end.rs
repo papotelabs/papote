@@ -110,7 +110,7 @@ impl Engine {
                     "a turn is running; stop it first".into(),
                 ));
             }
-            ConversationState::NeedsYou => {
+            ConversationState::NeedsYou | ConversationState::Interrupted => {
                 return Err(EngineError::Conflict(
                     "a card waits for an answer; answer it first".into(),
                 ));
