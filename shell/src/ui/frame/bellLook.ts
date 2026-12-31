@@ -12,15 +12,15 @@ import { TB_ICON } from "./topbarLook";
 export const BELL_WRAP = "relative inline-flex flex-none max-regular:static";
 /** The button and what is drawn on it (the badge, the moon), always placed on the button. */
 export const BELL_ANCHOR = "relative inline-flex";
-/** The button: muted, tinted while its dropdown is open. */
+/** The button: muted, its icon in Papote's violet while its dropdown is open (the accent is too near the text's colour to show); a box on hover only (the gear's too, Topbar.tsx). */
 export const BELL_BUTTON = cx(
-  "text-muted hover:text-text aria-expanded:border-accent-line aria-expanded:bg-accent-soft aria-expanded:text-accent-text",
+  "text-muted hover:text-text aria-expanded:text-[var(--core)]",
   "[&_.ui-icon]:inline-[1.15rem] [&_.ui-icon]:block-[1.15rem]",
   TB_ICON,
 );
-/** The unread count on the bell: the accent, red while one entry needs the person. */
+/** The unread count on the bell: the accent, red while one entry needs the person. It reaches over the next button (the gear), so it is above that button's hover box. */
 const BADGE = cx(
-  "pointer-events-none absolute inset-bs-[-3px] end-[-5px] grid min-inline-[1.05rem] block-[1.05rem] place-items-center rounded-pill border-2 border-surface",
+  "pointer-events-none absolute z-1 inset-bs-[-3px] end-[-5px] grid min-inline-[1.05rem] block-[1.05rem] place-items-center rounded-pill border-2 border-surface",
   "px-[3px] text-[0.625rem] leading-none font-extrabold max-regular:inset-bs-[3px] max-regular:end-[1px]",
 );
 export const BELL_BADGE = { run: cx(BADGE, "bg-accent text-on-accent"), need: cx(BADGE, "bg-need text-white") } as const;
