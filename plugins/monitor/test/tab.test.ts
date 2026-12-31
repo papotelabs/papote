@@ -73,6 +73,19 @@ describe("the header", () => {
     expect(about.props).toMatchObject({ size: "small", emphasis: "low" });
   });
 
+  it("comes first in its parent, followed by one node holding the tabs and the page", async () => {
+    // The shell keeps a header still above a single body, which scrolls (viewLook.ts, PINNED).
+    await start();
+    const header = shell.one("ui-page-header", { icon: "activity" });
+    const parent = [...shell.walk()].find((n) => n.children.includes(header.id)) as Node;
+    expect(parent.children.indexOf(header.id)).toBe(0);
+    expect(parent.children).toHaveLength(2);
+    const body = parent.children[1] ?? "";
+    const inBody = (n: Node): boolean => [...shell.walk(body)].some((m) => m.id === n.id);
+    expect(inBody(shell.one("ui-tabs"))).toBe(true);
+    expect(inBody(shell.one("ui-card", { title: "Top by memory" }))).toBe(true);
+  });
+
   it("says a first read once, by the spinner's label alone, and the badge in full", async () => {
     let answer: (value: unknown) => void = () => undefined;
     const held = new Promise((resolve) => { answer = resolve; });
