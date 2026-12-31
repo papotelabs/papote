@@ -6,14 +6,15 @@
 //!
 //! - a pull request open now that was not (`pull-request.opened`);
 //! - a pull request that was open and is not in the list now: asked of GitHub's REST API for its
-//!   state (at most [`LOOKUPS`] a refresh), `pull-request.merged` or `pull-request.closed`; one
-//!   still open (pushed off the list's first page) stays in the open set;
+//!   state (at most [`LOOKUPS`] a refresh, taking turns: the next refresh starts after the last
+//!   number looked up), `pull-request.merged` or `pull-request.closed`; one still open (pushed off
+//!   the list's first page) stays in the open set;
 //! - the checks of an open pull request's head commit that ended (`checks.completed`, `success` or
 //!   `failure`, once per commit and conclusion).
 //!
 //! The first refresh of a repository only records what is open and reports nothing, so a restart
 //! or a new workspace never replays old news. What was reported is kept per repository (the last
-//! [`KEPT`] keys), so one merge is one event however often the panel refreshes. A pull request
+//! [`KEPT`] keys, and always those of the open pull requests), so one merge is one event however often the panel refreshes. A pull request
 //! that `create_pull_request` opened is noted by [`note_opened`]. `review.submitted` is not
 //! reported: nothing in the plugin reads reviews (only review threads, unresolved or not).
 
@@ -23,6 +24,7 @@ use crate::events::{self, PullFacts};
 use crate::git::Git;
 use crate::github::{self, Repository};
 use crate::host::HttpResponse;
+use crate::pr_states::next_turn;
 
 /// Where the seen pull requests are kept: the plugin's data folder.
 pub const FILE: &str = "/data/pulls-seen.json";
@@ -38,19 +40,36 @@ const LOOKUPS: usize = 3;
 struct Seen {
     open: Vec<u64>,
     reported: Vec<String>,
+    /// The last unlisted number looked up: the next lookups start after it.
+    after: Option<u64>,
 }
 
 impl Seen {
     fn from_value(value: &Value) -> Self {
         Self {
+            after: value["after"].as_u64(),
             open: value["open"].as_array().into_iter().flatten().filter_map(Value::as_u64).collect(),
             reported: value["reported"].as_array().into_iter().flatten().filter_map(|k| k.as_str().map(str::to_owned)).collect(),
         }
     }
 
     fn to_value(&self) -> Value {
-        let skip = self.reported.len().saturating_sub(KEPT);
-        json!({ "open": self.open, "reported": self.reported[skip..] })
+        let still_open = |key: &str| key.split(':').nth(1).and_then(|n| n.parse::<u64>().ok()).is_some_and(|n| self.open.contains(&n));
+        let mut others = self.reported.iter().filter(|key| !still_open(key)).count().saturating_sub(KEPT);
+        let reported: Vec<&String> = self
+            .reported
+            .iter()
+            .filter(|key| {
+                let drop = others > 0 && !still_open(key);
+                others -= usize::from(drop);
+                !drop
+            })
+            .collect();
+        let mut value = json!({ "open": self.open, "reported": reported });
+        if let Some(after) = self.after {
+            value["after"] = json!(after);
+        }
+        value
     }
 
     /// Records `key`; whether it was new.
@@ -195,7 +214,11 @@ pub fn observe(git: &mut Git, repository: &Repository, response: &HttpResponse) 
             report(git, "checks.completed", open, Some(conclusion));
         }
     }
-    let gone: Vec<u64> = seen.open.iter().copied().filter(|n| !now.iter().any(|o| o.number == *n)).take(if first { 0 } else { LOOKUPS }).collect();
+    let mut unlisted: Vec<u64> = seen.open.iter().copied().filter(|n| !now.iter().any(|o| o.number == *n)).collect();
+    unlisted.sort_unstable();
+    unlisted.dedup();
+    let gone = if first { Vec::new() } else { next_turn(&unlisted, seen.after.as_ref(), LOOKUPS) };
+    seen.after = if unlisted.len() > LOOKUPS { gone.last().copied() } else { None };
     for number in gone {
         let Ok(response) = git.http(&github::pull_request(repository, number)) else { continue };
         let Some((merged, open)) = closed(&response, repository, number) else { continue };

@@ -172,8 +172,8 @@ export class GitTab {
     await this.load();
   }
 
-  /** Reads the repository's changes, then the file the address names, then draws. */
-  async load(): Promise<void> {
+  /** Reads the repository's changes, then the file the address names, then draws. `asked`: the person asked (false for a notice): a failed re-read of the review shown is then not told. */
+  async load(asked = true): Promise<void> {
     const seq = ++this.asked;
     this.reading += 1;
     // A worktree looked at is named in the banner by its row of the list.
@@ -195,7 +195,7 @@ export class GitTab {
     this.loadFailed = !read.ok;
     const why = failureOf(this.w, read);
     if (why !== null) tell(this.w, "git-tab-changes", this.w.t("loadFailed", { reason: why }), () => void this.load());
-    await this.loadFile(seq);
+    await this.loadFile(seq, asked);
   }
 
   /** What the work area shows: the overview with the history, a file's blame, its conflict, or its diff. */
@@ -207,17 +207,19 @@ export class GitTab {
     return this.current()?.side === "conflict" && this.place.view !== "diff" ? "conflict" : "diff";
   }
 
-  private async loadFile(seq: number): Promise<void> {
+  private async loadFile(seq: number, asked = true): Promise<void> {
     const mode = this.mode();
     const path = this.place.path;
     const change = this.current();
+    // The Review screen repainted what changed in place: the page is not drawn again.
+    let inPlace = false;
     this.file = null;
     if (this.changes?.state !== "ok") {
       // Nothing to read: render says why.
     } else if (mode === "compare") {
       await this.compare.load(this.place);
     } else if (mode === "review") {
-      await this.review.load(this.place);
+      inPlace = await this.review.load(this.place, asked);
     } else if (mode === "overview") {
       await this.history.load();
     } else if (mode === "blame") {
@@ -232,6 +234,7 @@ export class GitTab {
       if (!read.ok) tell(this.w, "git-file", this.w.t("fileFailed", { path, reason: read.reason }), () => void this.load());
     }
     if (seq !== this.asked) return;
+    if (inPlace && !this.pending) return;
     this.pending = false;
     this.render();
   }

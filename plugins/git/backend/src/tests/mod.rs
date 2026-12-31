@@ -29,6 +29,7 @@ mod linechange_tests;
 mod merge_tests;
 mod nested_repo_tests;
 mod nested_stage_tests;
+mod observe_turns_tests;
 mod parse_tests;
 mod paths_tests;
 mod pr_meta_tests;
