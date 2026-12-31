@@ -27,6 +27,7 @@ import { conversationParam, followLink, marketplaceHref, viewWorktree } from "..
 import { tabPlaceHref } from "../../state/tabPlaces";
 import { TAB_STRIP_SCOPE } from "../../state/tabStripKeys";
 import { tabt } from "../../state/tabStrings";
+import { toastsBeside } from "./toastAnchor";
 import { IconButton } from "../lib";
 import { LucideIcon } from "../lib/Icon";
 import { menuTriggers } from "../lib/contextMenu";
@@ -54,6 +55,7 @@ export function TabsRail(props: { slug: string }) {
 
   return (
     <nav
+      ref={toastsBeside}
       class={RAIL}
       aria-label={tabt("strip.label")}
       data-slot="shell.tab"
