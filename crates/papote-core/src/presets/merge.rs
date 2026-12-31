@@ -280,8 +280,7 @@ fn of_plugin(
 impl PreparedPreset {
     /// With `needs`, `needs_dialog` and `uses` read off its template, places and inputs, and a
     /// legacy prompt shown converted to MiniJinja (when the conversion fits the cap; else it
-    /// stays legacy). The names are read before the conversion: a legacy fact such as
-    /// `{tree-row}` is a lookup MiniJinja does not list.
+    /// stays legacy). The names are read before the conversion, from the text as stored.
     fn derived(mut self) -> Self {
         let Ok(info) = template_info(&self.prompt, self.syntax) else {
             return self;
