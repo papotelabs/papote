@@ -64,7 +64,7 @@ describe("the icons the shell's own code names", () => {
     expect([...new Set(missing)].sort()).toEqual([]);
   });
 
-  it.each(["shrink", "graduation-cap", "panel-left", "panel-right", "external-link", "circle-check", "circle-stop"])("%s is drawn", (name) => {
+  it.each(["shrink", "graduation-cap", "panel-left", "panel-right", "hash", "external-link", "circle-check", "circle-stop"])("%s is drawn", (name) => {
     expect(iconFor(name)).not.toBe(placeholder);
   });
 });

@@ -154,6 +154,22 @@ pub struct ConversationStopResult {
     pub stopped: Option<RunId>,
 }
 
+/// `conversation.resume` params: resume the turn an `interrupted` conversation was cut off in.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct ConversationResumeParams {
+    /// The conversation, `interrupted`: its open `turn-failed` card is answered with Resume.
+    pub conversation: ConversationId,
+}
+
+/// `conversation.resume` result, sent once the turn is saved `working`; its patches precede
+/// it and the turn's progress follows. `-32002` (conflict) when the conversation is not
+/// `interrupted`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ConversationResumeResult {}
+
 /// `conversation.setState` params: the person marks a conversation done, ends it, or reopens
 /// it (`your-turn`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

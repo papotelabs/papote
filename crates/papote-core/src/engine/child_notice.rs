@@ -58,12 +58,12 @@ type Delivery<'a> = Pin<Box<dyn Future<Output = ()> + Send + 'a>>;
 
 /// Whether a child going from `before` to `now` is news for its parent.
 fn is_news(before: ConversationState, now: ConversationState) -> bool {
-    use ConversationState::{Done, Ended, NeedsYou, Working, YourTurn};
+    use ConversationState::{Done, Ended, Interrupted, NeedsYou, Working, YourTurn};
     match now {
         Working => false,
         // A turn ends: not a child marked done by hand, nor reopened.
-        YourTurn | Done => matches!(before, Working | NeedsYou),
-        NeedsYou | Ended => before != now,
+        YourTurn | Done => matches!(before, Working | NeedsYou | Interrupted),
+        NeedsYou | Interrupted | Ended => before != now,
     }
 }
 
@@ -245,7 +245,7 @@ impl Engine {
         let last_turn = turns.iter().rev().find(|t| !t.is_nested());
         let reply = last_reply_text(&self.record_messages(id).await.ok()?);
         let card = match child.state {
-            ConversationState::NeedsYou => self
+            ConversationState::NeedsYou | ConversationState::Interrupted => self
                 .ports
                 .store
                 .cards(id)
@@ -257,7 +257,7 @@ impl Engine {
             _ => None,
         };
         let why = match child.state {
-            ConversationState::NeedsYou => {
+            ConversationState::NeedsYou | ConversationState::Interrupted => {
                 "it needs the person: a card or a question waits for their answer (a failed \
                  turn or a reached cap is one too)"
             }

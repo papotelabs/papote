@@ -327,7 +327,7 @@ async fn a_restart_mid_turn_offers_resume_and_resuming_finishes_the_turn() {
     let snap = b.resub(&topic).await;
     seq = snap["seq"].as_u64().unwrap();
     let s = &snap["snapshot"];
-    assert_eq!(s["conversation"]["state"], "needs-you", "{s}");
+    assert_eq!(s["conversation"]["state"], "interrupted", "{s}");
     let cards: Vec<&Value> = s["cards"].as_object().unwrap().values().collect();
     assert_eq!(cards.len(), 1, "{cards:?}");
     assert_eq!(cards[0]["kind"], "turn-failed");

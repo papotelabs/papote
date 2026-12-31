@@ -12,10 +12,12 @@
 use super::answer::choice_outcome;
 use super::{Engine, EngineError, wire};
 use crate::card::{
-    CardOutcome, CardStatus, Choice, ChoiceOutcome, TurnFailedChoice, TurnFailedReason,
+    CardAnswer, CardBody, CardOutcome, CardStatus, Choice, ChoiceOutcome, TurnFailedChoice,
+    TurnFailedReason,
 };
 use crate::choice::ChoicePatch;
-use crate::conversation::Conversation;
+use crate::conversation::{Conversation, ConversationState};
+use crate::ids::{ConversationId, RunId};
 
 /// The model **Switch model** names, as `card.answer` sent it: both only for that button.
 pub(super) struct SwitchTo<'a> {
@@ -26,6 +28,42 @@ pub(super) struct SwitchTo<'a> {
 }
 
 impl Engine {
+    /// Answers the open `interrupted` `turn-failed` card of conversation `id` with **Resume**,
+    /// as `card.answer` would. Returns the turn to [`Engine::drive`].
+    ///
+    /// Errors: `NotFound` for an unknown conversation; `Conflict` when it is not
+    /// `interrupted` or has no such card pending; those of [`Engine::answer_card`].
+    pub async fn resume_interrupted(&self, id: &ConversationId) -> Result<RunId, EngineError> {
+        let conv = self.conversation(id).await?;
+        let none = || {
+            EngineError::Conflict(format!(
+                "conversation {id} has no interrupted turn to resume"
+            ))
+        };
+        if conv.state != ConversationState::Interrupted {
+            return Err(none());
+        }
+        let card = self
+            .ports
+            .store
+            .cards(id)
+            .await?
+            .into_iter()
+            .filter(|k| {
+                k.status == Some(CardStatus::Pending)
+                    && matches!(&k.body, CardBody::TurnFailed(d)
+                        if d.reason == TurnFailedReason::Interrupted)
+            })
+            .max_by_key(|k| k.created_at)
+            .ok_or_else(none)?;
+        let resume = CardAnswer::TurnFailed {
+            choice: TurnFailedChoice::Resume,
+            provider: None,
+            model: None,
+        };
+        self.answer_card(&card.id, &resume).await?.ok_or_else(none)
+    }
+
     /// The status and outcome of a `turn-failed` card answered with `choice`. **Switch model**
     /// sets `conv`'s provider and model, checked as [`Engine::choose`] checks them; the caller
     /// saves `conv` with the card, so the retried call, which reads the conversation's choice

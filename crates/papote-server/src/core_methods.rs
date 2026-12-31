@@ -42,6 +42,7 @@ impl App {
             "conversation.send" => self.send(params).await,
             "conversation.stop" => self.stop(params).await,
             "conversation.setState" => self.set_state(params).await,
+            "conversation.resume" => self.resume(params).await,
             "conversation.endPlan" => self.end_plan(params).await,
             "conversation.end" => self.end(params).await,
             "conversation.rename" => self.conversation_rename(params).await,
@@ -176,6 +177,14 @@ impl App {
             }
         }
         to_json(ConversationStopResult { stopped })
+    }
+
+    /// Resumes the turn an interrupted conversation was cut off in: **Resume** on its card.
+    async fn resume(&self, params: Value) -> Result<Value, RpcError> {
+        let p: crate::rpc::ConversationResumeParams = parse_params(params)?;
+        let turn = self.engine.resume_interrupted(&p.conversation).await?;
+        self.spawn_turn(turn);
+        to_json(crate::rpc::ConversationResumeResult {})
     }
 
     async fn set_state(&self, params: Value) -> Result<Value, RpcError> {

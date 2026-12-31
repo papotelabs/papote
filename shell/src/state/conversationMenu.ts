@@ -47,7 +47,7 @@ export type StateAction = "done" | "ended" | "reopen";
 export interface StateOffer {
   action: StateAction;
   /** The state `conversation.setState` is given. */
-  to: Exclude<ConversationState, "working" | "needs-you">;
+  to: Exclude<ConversationState, "working" | "needs-you" | "interrupted">;
   why: string | null;
   /**
    * Under an item that can be chosen, what it leaves as is: End conversation in a folder the
@@ -57,6 +57,8 @@ export interface StateOffer {
 }
 
 export interface ConversationOffers {
+  /** "Resume", first in the menu: only an interrupted conversation (its turn-failed card answers it). */
+  resume: boolean;
   /** "Open in full view": on Home, outside the full view. */
   fullView: boolean;
   /** Points the tabs at its worktree (or back): only a conversation of a workspace with a worktree; null otherwise. */
@@ -92,6 +94,7 @@ export function compactWhy(state: ConversationState, messageCount: number | unde
     case "working":
       return STOP_FIRST;
     case "needs-you":
+    case "interrupted":
       return ANSWER_FIRST;
     case "ended":
       return "reopen it first";
@@ -115,6 +118,7 @@ export function stateOffers(state: ConversationState): StateOffer[] {
     case "working":
       return [{ action: "ended", to: "ended", why: STOP_FIRST }];
     case "needs-you":
+    case "interrupted":
       return [{ action: "ended", to: "ended", why: ANSWER_FIRST }];
   }
 }
@@ -139,6 +143,7 @@ export function conversationOffers(
   const kept = sharedFolderEndDetail(conversation);
   const states = stateOffers(conversation.state).map((s) => (kept !== null && s.action === "ended" && s.why === null ? { ...s, detail: kept } : s));
   return {
+    resume: conversation.state === "interrupted",
     fullView: place.frame === null && !place.full,
     worktree: worktreeOffer(conversation, place),
     move: conversation.workspace === null,
@@ -151,6 +156,11 @@ export function conversationOffers(
     compactWhy: compactWhy(conversation.state, conversation.messageCount),
     learnWhy: learnWhy(conversation),
   };
+}
+
+/** Whether a menu has an item that leads somewhere (full view, worktree, move), between Resume and what plugins lend or Rename…. */
+export function leadsSomewhere(offers: Pick<ConversationOffers, "fullView" | "worktree" | "move">): boolean {
+  return offers.fullView || offers.worktree !== null || offers.move;
 }
 
 /** The worktree item of a conversation: none outside a workspace or without a worktree folder. */

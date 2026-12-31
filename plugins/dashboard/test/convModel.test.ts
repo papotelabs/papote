@@ -80,6 +80,7 @@ describe("the rows shown", () => {
     expect(w.t(whyWaits(row("a", { state: "needs-you", waitingOn: "approval" })).word)).toBe("Waits for an approval");
     expect(w.t(whyWaits(row("a", { state: "needs-you", waitingOn: "cap" })).word)).toBe("Paused at its cap");
     expect(w.t(whyWaits(row("a", { state: "needs-you" })).word)).toBe("Needs you");
+    expect(w.t(whyWaits(row("a", { state: "interrupted" })).word)).toBe("Interrupted");
   });
 });
 

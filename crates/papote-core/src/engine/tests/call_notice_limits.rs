@@ -98,7 +98,7 @@ fn recovery_at_startup_wakes_no_parent() {
     // The child's turn was running when Papote stopped.
     assert_eq!(block_on(w.engine.recover()).unwrap(), 1);
 
-    assert_eq!(conv_of(&w, &child).state, ConversationState::NeedsYou);
+    assert_eq!(conv_of(&w, &child).state, ConversationState::Interrupted);
     assert!(notices(&w, &w.conv).is_empty());
     assert_eq!(starter.turns().len(), 1);
 }
