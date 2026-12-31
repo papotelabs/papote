@@ -39,9 +39,21 @@ createdAt: Timestamp,
  */
 lastActiveAt: Timestamp, 
 /**
- * Its total spend, in millionths of a US dollar.
+ * Its total spend, in millionths of a US dollar. On a subscription plan it is an estimate
+ * at list price that the plan covers: of it, `planCostMicros` is that estimate for the turns
+ * on a plan, so the dollars it spent are `costMicros - planCostMicros`.
  */
 costMicros: number, 
+/**
+ * What its turns on a subscription plan used of the plan's five-hour window, in millionths
+ * of a percent point (5 % is `5_000_000`); 0 when none ran on a plan. Shown as a percent,
+ * never added to dollars.
+ */
+planMicros: number, 
+/**
+ * The part of `costMicros` that is the estimated dollars of its turns on a plan.
+ */
+planCostMicros: number, 
 /**
  * Its turn in progress, running or waiting on a card; absent when none.
  */

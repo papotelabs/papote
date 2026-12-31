@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // The tabs rail drawn (ui/frame/TabsRail.tsx): its forms and the collapse button, kept across
 // reloads; the tooltips of the icons-only form; the one Tab stop and its ↑ ↓ Home End; the tabs out
-// of the list's view counted on All tabs; the menu's Move up and Move down; the vertical drag.
+// of the list's view counted on All tabs; the Marketplace link at the foot, in each form; the
+// menu's Move up and Move down; the vertical drag.
 // jsdom lays nothing out: `lay` gives the list its boxes, a column of ROW_PX rows.
 
 import type { PluginView } from "@bindings/PluginView";
@@ -105,8 +106,9 @@ function mount(address: string, height = 600) {
   const tab = (segment: string) => list.querySelector<HTMLAnchorElement>(`[data-tab="${segment}"]`) as HTMLAnchorElement;
   const all = host.querySelector<HTMLButtonElement>("#all-tabs") as HTMLButtonElement;
   const toggle = host.querySelector<HTMLButtonElement>('[data-action="toggle-tabs-rail"]') as HTMLButtonElement;
+  const market = host.querySelector<HTMLAnchorElement>('[data-action="open-marketplace"]') as HTMLAnchorElement;
   const tip = () => host.querySelector<HTMLElement>('[data-part="rail-tip"]');
-  return { host, rail, list, tab, all, toggle, tip };
+  return { host, rail, list, tab, all, toggle, market, tip };
 }
 const key = (target: EventTarget, init: KeyboardEventInit) => {
   const e = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
@@ -193,6 +195,61 @@ describe("the tabs rail", () => {
     expect(r.tip()?.textContent).toBe("runner");
     r.tab("runner").blur();
     expect(r.tip()).toBeNull();
+  });
+
+  it("leads to the Marketplace by a link first in the foot, before All tabs, named in each form", () => {
+    const at = "/settings/plugins/marketplace?ws=dev";
+    const check = (r: ReturnType<typeof mount>, form: string) => {
+      expect(r.rail.dataset.form).toBe(form);
+      expect(r.market.tagName).toBe("A");
+      expect(r.market.getAttribute("href")).toBe(at);
+      expect(r.market.textContent).toBe("Marketplace");
+      expect(r.market.querySelector("svg")).not.toBeNull();
+      expect(r.market.parentElement?.dataset.part).toBe("rail-foot");
+      expect(r.market.parentElement?.firstElementChild).toBe(r.market);
+      // In the page's order: Marketplace, then All tabs.
+      expect([...r.host.querySelectorAll('[data-action="open-marketplace"], #all-tabs')]).toEqual([r.market, r.all]);
+      // Not a tab of the list: no Tab stop of its own to steal, no drag, no menu.
+      expect(r.list.contains(r.market)).toBe(false);
+    };
+    const wide = mount("/w/dev/git");
+    check(wide, "labels");
+    expect(wide.market.title).toBe("Marketplace");
+    wide.toggle.click();
+    check(wide, "icons");
+    // The tooltip says the name on screen: no title.
+    expect(wide.market.hasAttribute("title")).toBe(false);
+    wide.toggle.click();
+    dispose?.();
+    document.body.innerHTML = "";
+    // A window under 90rem: the icon over the label.
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: true, media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    try {
+      check(mount("/w/dev/git"), "stacked");
+    } finally {
+      vi.stubGlobal("matchMedia", undefined);
+    }
+  });
+
+  it("names the Marketplace in the tooltip while icons alone, and opens it on a click", () => {
+    vi.useFakeTimers();
+    const r = mount("/w/dev/git");
+    r.market.dispatchEvent(new MouseEvent("pointerenter"));
+    vi.advanceTimersByTime(RAIL_TIP_DELAY_MS);
+    expect(r.tip()).toBeNull();
+    r.market.dispatchEvent(new MouseEvent("pointerleave"));
+    r.toggle.click();
+    r.market.dispatchEvent(new MouseEvent("pointerenter"));
+    vi.advanceTimersByTime(RAIL_TIP_DELAY_MS);
+    expect(r.tip()?.textContent).toBe("Marketplace");
+    expect(r.tip()?.dataset.tipFor).toBe("marketplace");
+    r.market.dispatchEvent(new MouseEvent("pointerleave"));
+    r.market.focus();
+    expect(r.tip()?.textContent).toBe("Marketplace");
+    r.market.blur();
+    expect(location.pathname).toBe("/w/dev/git");
+    r.market.click();
+    expect(`${location.pathname}${location.search}`).toBe("/settings/plugins/marketplace?ws=dev");
   });
 
   it("moves the focus with ↑ ↓ Home End, around the ends; ← and → are not its keys", () => {

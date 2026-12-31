@@ -200,8 +200,8 @@
   100% { stroke-dasharray: 0 100; stroke-dashoffset: -100; }
 }
 @keyframes mark-nod { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(-1px, 1px); } }
-/* A notification toast slides in from the end; a timed one drains its bar (ui/frame/bellLook.ts). */
-@keyframes nt-in { from { opacity: 0; translate: 1.25rem 0; } }
+/* A notification toast slides in from its stack's side (`--toast-from`, the right's by default); a timed one drains its bar (ui/frame/bellLook.ts). */
+@keyframes nt-in { from { opacity: 0; translate: var(--toast-from, 1.25rem) 0; } }
 @keyframes nt-drain { from { inline-size: 100%; } to { inline-size: 0; } }
 
 /* What a link chip leads to, ringed once there (state/links.ts). */

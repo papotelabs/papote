@@ -77,7 +77,7 @@ describe("the anchors of Settings' search", () => {
 
   it("aim the settings inside a collapsed Advanced at an element in it, never at the closed section", () => {
     const anchors = new Map(settingCardAnchors().map(([page, anchor]) => [anchor, page]));
-    for (const a of ["new-workspaces", "ch-h", "chk-h", "inst-h", "nt-schedule-h", "nt-duration-h", "nt-desktop-h", "command-limits"]) expect(anchors.has(a)).toBe(true);
+    for (const a of ["new-workspaces", "ch-h", "chk-h", "inst-h", "nt-schedule-h", "nt-position-h", "nt-duration-h", "nt-desktop-h", "command-limits"]) expect(anchors.has(a)).toBe(true);
     expect(anchors.has("notifications-advanced")).toBe(false);
   });
 });

@@ -24,7 +24,7 @@ export const ORDER_KEY = "papote.conversations.order";
  * How pressing a state is. Descending (the default's direction, which a sort chosen next keeps)
  * puts what needs the person first, then what runs, their turn, done and ended last.
  */
-const URGENCY: Record<ConversationState, number> = { "needs-you": 4, working: 3, "your-turn": 2, done: 1, ended: 0 };
+const URGENCY: Record<ConversationState, number> = { interrupted: 4, "needs-you": 4, working: 3, "your-turn": 2, done: 1, ended: 0 };
 
 /**
  * Last activity over a group's rows: a tree (a conversation with the ones it started or prepared,

@@ -201,11 +201,13 @@ export function EditorSurface(props: SurfaceProps) {
     const place = props.place;
     const workspace = place?.workspace ?? null;
     if (place === null || workspace === null) return [];
-    const facts = selectionFacts(v.state, props.path);
+    const file = props.path;
+    const facts = selectionFacts(v.state, file);
     if (facts === null) return [];
     return presetEntries(
       presetsAt(facts),
-      (item) => { void runPreset({ workspace, context: facts }, item); },
+      // `papote.file` is the editor's own file (its `file:` link's path); `papote.selection` its selected text.
+      (item) => { void runPreset({ workspace, place: place.place, context: facts, file }, item); },
       () => { navigate(settingsHref("workspace/prepared-conversations", workspace)); },
     );
   };

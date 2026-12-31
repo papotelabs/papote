@@ -77,7 +77,7 @@ export function SelectList<T, G = never>(props: SelectListProps<T, G>) {
   const [own, rest] = splitProps(props, [
     "label", "items", "groups", "groupItems", "groupLabel", "itemKey", "children", "multiple", "selected",
     "onSelectionChange", "onActivate", "activateOn", "current", "onMenu", "onKeyDown", "class",
-    "sortOptions", "sort", "onSortChange", "arrange", "movable", "onExpand", "pageSize", "page", "onPageChange", "onReorder", "reorderAcrossGroups", "manualOrder", "treegrid",
+    "sortOptions", "sort", "onSortChange", "sortMenu", "arrange", "movable", "onExpand", "pageSize", "page", "onPageChange", "onReorder", "reorderAcrossGroups", "manualOrder", "treegrid",
   ]);
   const roles = () => (own.treegrid ? GRID_ROLES : LIST_ROLES);
   const uid = createUniqueId();
@@ -437,7 +437,7 @@ export function SelectList<T, G = never>(props: SelectListProps<T, G>) {
   return (
     <Show when={framed()} fallback={listbox(own.class)}>
       <div class={classes(FRAME, own.class)}>
-        <Show when={(own.sortOptions?.length ?? 0) > 0}>
+        <Show when={(own.sortOptions?.length ?? 0) > 0 && own.sortMenu !== "none"}>
           <SortMenu options={own.sortOptions ?? []} sort={sort()} onChange={changeSort} controls={listId()} manualOrder={own.manualOrder ?? own.onReorder !== undefined} />
         </Show>
         {listbox(LIST_IN_FRAME)}

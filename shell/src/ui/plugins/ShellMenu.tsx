@@ -5,17 +5,18 @@
 // Move right, Hide tab) come first, without a head. A block's prepared presets come last in it,
 // under a line, the person's own in a block of their own, last (wiki: Prepared conversations); a
 // wand's list (`only: "prepared"`) holds the presets alone, then Configure…, which opens Settings ›
-// Prepared conversations. Opaque, above the page; Escape, a
+// Prepared conversations. The New menu's list, read and empty, stays open with a line saying so
+// and Configure…; any other menu with nothing to show closes. Opaque, above the page; Escape, a
 // press outside, Tab or picking an item closes it and gives the focus back (overlay.ts).
 
 import { cx } from "../lib/native";
-import { For, Match, Show, Switch, createEffect, createMemo, createSignal, onMount } from "solid-js";
+import { For, Match, Show, Switch, createEffect, createMemo, createSignal, createUniqueId, onMount } from "solid-js";
 import { Portal } from "solid-js/web";
 import { keyLabel, onMac } from "../../plugins/keys";
 import { menuBlocks, usePlugins, workFacts, type MenuItem } from "../../state/plugins";
-import { menuSections, needsOf, presetsAt, wandDetail, type PresetItem } from "../../state/preparedMenu";
+import { NEW_MENU, menuSections, needsOf, newMenuDetail, presetsAt, wandDetail, type PresetItem } from "../../state/preparedMenu";
 import { usePresets } from "../../state/preparedPresets";
-import { runPreset } from "../../state/preparedStart";
+import { runPreset, selectionInTab } from "../../state/preparedStart";
 import { prt } from "../../state/preparedStrings";
 import { pst } from "../../state/preparedSettingsStrings";
 import { navigate, settingsHref } from "../../state/router";
@@ -58,10 +59,20 @@ function ShellMenu(props: { request: MenuRequest }) {
   const pos = usePosition(open, panel, () => ({ left: props.request.at.x, top: props.request.at.y, width: 0, height: 0 }), () => "bottom-start", 2);
   const shell = () => (wandOnly() ? [] : (props.request.shellItems ?? []));
   const loading = () => plugins().status === "loading" || presetList() === undefined;
-  // Nothing to show once the plugins and presets are read: the menu does not stay open empty.
+  /** The New menu's list, read and empty: it stays open to say so and offer Configure…. */
+  const emptyNew = () => wandOnly() && props.request.place === NEW_MENU && !loading() && presets().length === 0;
+  // Any other menu with nothing to show once the plugins and presets are read closes.
   createEffect(() => {
-    if (!loading() && sections().length === 0 && shell().length === 0) closeShellMenu();
+    if (!loading() && sections().length === 0 && shell().length === 0 && !emptyNew()) closeShellMenu();
   });
+  // Read after the menu took the focus, the empty New menu hands it to Configure….
+  createEffect(() => {
+    const p = panel();
+    const at = document.activeElement;
+    if (!emptyNew() || !p || (at !== p && p.contains(at))) return;
+    p.querySelector<HTMLElement>(ITEMS)?.focus();
+  });
+  const noneId = createUniqueId();
   const runShell = (item: ShellMenuItem) => {
     closeShellMenu();
     item.run();
@@ -75,12 +86,25 @@ function ShellMenu(props: { request: MenuRequest }) {
     closeShellMenu();
     void runMenuItem(r, item);
   };
+  // `papote.selection`, read as the menu opens: its focus does not move the selection, a later
+  // press in the page might. `papote.file`, read at the pick, in the menu's workspace only.
+  const selection = selectionInTab();
   const pickPreset = (item: PresetItem) => {
     if (item.missing.length > 0) return;
     const r = props.request;
+    const file = workFacts(plugins().data, r.workspace).file;
     closeShellMenu();
-    void runPreset(r, item);
+    void runPreset({
+      workspace: r.workspace,
+      place: r.place,
+      context: r.context,
+      ...(selection === undefined ? {} : { selection }),
+      ...(file === null ? {} : { file }),
+      ...(r.onStarted ? { onStarted: r.onStarted } : {}),
+    }, item);
   };
+  /** A preset's second line in a wand's list: the New menu says how it starts. */
+  const listDetail = (item: PresetItem) => (props.request.place === NEW_MENU ? newMenuDetail(item) : wandDetail(item));
   // The wand's list ends with the way to its settings, in the menu's workspace.
   const configure = () => {
     const workspace = props.request.workspace;
@@ -95,6 +119,7 @@ function ShellMenu(props: { request: MenuRequest }) {
         class={`${MENU} shell-menu`}
         role="menu"
         aria-label={wandOnly() ? prt("wand.head") : "Actions"}
+        aria-describedby={emptyNew() ? noneId : undefined}
         tabindex="-1"
         data-overlay="menu"
         data-menu-place={props.request.place}
@@ -118,18 +143,21 @@ function ShellMenu(props: { request: MenuRequest }) {
             </For>
           </fieldset>
         </Show>
-        {/* Read and still empty, the menu closes (the effect above): it never shows empty. */}
+        {/* Read and still empty, the menu closes (the effects above), but the New menu's list. */}
         <Show when={loading() && sections().length === 0 && shell().length === 0}>
           <output class={cx(POP_LABEL, "block")}>Loading…</output>
         </Show>
-        <Show when={wandOnly() && presets().length > 0}>
+        <Show when={wandOnly() && (presets().length > 0 || emptyNew())}>
           <p class={POP_LABEL} aria-hidden="true">{prt("wand.head")}</p>
           <For each={presets()}>
-            {(item) => <PresetEntry item={item} detail={wandDetail(item)} onPick={pickPreset} />}
+            {(item) => <PresetEntry item={item} detail={listDetail(item)} onPick={pickPreset} />}
           </For>
+          <Show when={emptyNew()}>
+            <p id={noneId} class="px-2 py-1 text-sm text-muted" data-part="prepared-none">{prt("new.none")}</p>
+          </Show>
           <MenuDivider />
           <Item
-            label={pst("configure")}
+            label={props.request.place === NEW_MENU ? prt("new.configure") : pst("configure")}
             icon="settings"
             data-menu-item="prepared.configure"
             onSelect={() => { configure(); }}

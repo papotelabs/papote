@@ -85,7 +85,7 @@ describe("a row's tags", () => {
     const { host } = mount(null);
     const line = host.querySelector<HTMLElement>('[data-key="a"] [data-tags]');
     expect(line?.title).toBe("#ui #pill");
-    expect(line?.closest('[data-part="row-meta"]')).toBeNull();
+    expect(line?.closest('[data-part="row-pills"]')).not.toBeNull();
     const pills = [...(line?.querySelectorAll<HTMLElement>("[data-tag]") ?? [])];
     expect(pills.map((p) => p.dataset.tag)).toEqual(["ui", "pill"]);
     expect(pills.map((p) => p.textContent)).toEqual(["#ui", "#pill"]);
@@ -132,7 +132,8 @@ describe("a row's tags", () => {
   it("filter a workspace's list by its own filter, which leaves Home's alone; the list stays flat", async () => {
     const { host, shown, one } = mount("w");
     expect(host.querySelector('[data-action="full-view"]')?.textContent).toBe("All conversations");
-    expect(host.querySelector("[role=group]")).toBeNull();
+    // No group of rows: the split ＋ New button is a group of its own.
+    expect(host.querySelector('[role=group]:not([data-part="new-split"])')).toBeNull();
     one('[data-key="a"] [data-tag="pill"]').click();
     await settle();
     expect(listFilterOf("w").tags()).toEqual(["pill"]);
@@ -174,9 +175,17 @@ describe("a row", () => {
 describe("the state chips", () => {
   it("show every state with its count, and keep the ones pressed", async () => {
     const { host, shown, chip, pressed } = mount(null);
+    // Each a mark and its count; its word is read to a screen reader, and shown once it is pressed.
     expect([...host.querySelectorAll<HTMLElement>("[data-filter]")].map((el) => el.textContent)).toEqual([
-      "All · 4", "⏸ Needs you · 1", "↩ Your turn · 0", "◐ Working · 1", "✓ Done · 2", "– Ended · 0",
+      "All 4", "⏸ Needs you 1", "↩ Your turn 0", "◐ Working 1", "✓ Done 2", "– Ended 0",
     ]);
+    expect([...host.querySelectorAll<HTMLElement>("[data-filter]")].map((el) => el.title)).toEqual([
+      "All: 4", "Needs you: 1", "Your turn: 0", "Working: 1", "Done: 2", "Ended: 0",
+    ]);
+    const word = (state: string) => chip(state).querySelector('[data-part="filter-word"]');
+    expect(word("done")?.classList.contains("sr-only")).toBe(true);
+    // One that needs an answer is in the bad tone.
+    expect([chip("needs-you").dataset.tone, chip("done").dataset.tone]).toEqual(["danger", "neutral"]);
     expect(pressed()).toEqual(["all"]);
     expect(host.querySelector('[data-part="conversation-filtered"]')).toBeNull();
     chip("done").click();
@@ -184,6 +193,7 @@ describe("the state chips", () => {
     await settle();
     expect(listStates()).toEqual(["working", "done"]);
     expect(pressed()).toEqual(["working", "done"]);
+    expect(word("done")?.classList.contains("sr-only")).toBe(false);
     expect(shown()).toEqual(["a", "b", "d"]);
     expect(host.querySelector('[data-part="conversation-filtered"]')?.textContent).toContain("3 of 4 shown");
     expect(host.querySelector('[data-part="conversation-results"]')?.textContent).toBe("3 conversations shown of 4");
@@ -200,9 +210,11 @@ describe("the state chips", () => {
     const { chip, one } = mount(null);
     one('[data-key="b"] [data-tag="ui"]').click();
     await settle();
-    expect(chip("all").textContent).toBe("All · 2");
-    expect(chip("done").textContent).toBe("✓ Done · 1");
-    expect(chip("needs-you").textContent).toBe("⏸ Needs you · 0");
+    expect(chip("all").textContent).toBe("All 2");
+    expect(chip("done").textContent).toBe("✓ Done 1");
+    expect(chip("needs-you").textContent).toBe("⏸ Needs you 0");
+    // With none left to answer, the mark is no longer in the bad tone.
+    expect(chip("needs-you").dataset.tone).toBe("neutral");
   });
 });
 

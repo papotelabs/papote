@@ -288,7 +288,8 @@ const EN = {
   spendTopAgent: "Spent most over the last 7 days, by agent",
   spendLine: "{week} · today {today}",
   spendEmpty: "Nothing spent in the last 7 days.",
-  spendCap: "Cap per turn: {cost}.",
+  spendCap: "Cap per turn: {usd} on a pay-per-token provider, or {plan} of the plan's 5-hour window.",
+  spendBoth: "{usd} · {plan}",
   spendNoCap: "No cap per turn on cost.",
   spendPartial: "Counts the {count} most recently active conversations.",
   spendSaveFailed: "Could not save the choice: {reason}",
@@ -306,6 +307,7 @@ const EN = {
   byTagEmptyTitle: "No open conversation is tagged {tag}",
   byTagEmptyText: "Done and ended conversations are left out.",
   stateNeedsYou: "Needs you",
+  stateInterrupted: "Interrupted",
   stateYourTurn: "Your turn",
   stateWorking: "Working",
 } as const;
@@ -331,6 +333,8 @@ export interface Words {
   bytes(bytes: number): string;
   /** An amount in millionths of a US dollar, as dollars: `$1.24`, `$0.034` under a dollar. */
   usd(micros: number): string;
+  /** A use of a subscription plan's 5-hour window, in millionths of a percent point (5 % is 5_000_000): `5 %`, `0.4 %`. */
+  plan(micros: number): string;
   /** A time of day, in this computer's local time. */
   time(ms: number): string;
   /** A moment in local time, relative within a week: "today 07:30", "tomorrow 07:30", "Monday 07:30", else the date. */
@@ -358,6 +362,9 @@ export function words(locale: string): Words {
   const dollars = new Intl.NumberFormat(loc, { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
   // Under a dollar a third digit counts: a turn often costs less than a cent.
   const cents = new Intl.NumberFormat(loc, { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 3 });
+  // A percent of the plan: one decimal under 10 (a turn is often a fraction), whole above.
+  const tenth = new Intl.NumberFormat(loc, { maximumFractionDigits: 1 });
+  const whole = new Intl.NumberFormat(loc, { maximumFractionDigits: 0 });
   return {
     time: (ms) => format.time(ms),
     when: (ms, now) => {
@@ -378,5 +385,10 @@ export function words(locale: string): Words {
     count: (n) => number.format(n),
     bytes: (bytes) => format.bytes(bytes),
     usd: (micros) => (micros > 0 && micros < 1_000_000 ? cents : dollars).format(micros / 1_000_000),
+    plan: (micros) => {
+      const points = Math.max(0, micros) / 1_000_000;
+      if (points > 0 && points < 0.1) return `<${tenth.format(0.1)} %`;
+      return `${(points < 10 ? tenth : whole).format(points)} %`;
+    },
   };
 }

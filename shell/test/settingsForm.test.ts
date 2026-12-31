@@ -74,7 +74,7 @@ describe("parseCost", () => {
 
   it("refuses negatives, an amount that rounds to nothing, and empty", () => {
     expect(parseCost("-1")).toEqual({ ok: false, error: "Enter 0 or more; 0 means no cap." });
-    expect(parseCost("0.0000001")).toEqual({ ok: false, error: "Enter at least $0.000001, or 0 for no cap." });
+    expect(parseCost("0.0000001")).toEqual({ ok: false, error: "Enter at least 0.000001, or 0 for no cap." });
     expect(parseCost("  ").ok).toBe(false);
   });
 });

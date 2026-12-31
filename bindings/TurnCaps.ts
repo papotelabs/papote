@@ -9,6 +9,8 @@ export type TurnCaps = {
  */
 maxStepsPerTurn: number, 
 /**
- * US dollars one turn may spend before it pauses.
+ * What one turn may spend before it pauses, in the unit of the turn's provider: US dollars
+ * on a pay-per-token provider, percent of the plan's five-hour window (5 is 5 %) on a
+ * provider billed by a subscription plan. A turn's unit is told by its `planMicros`.
  */
 maxCostPerTurn: number, };

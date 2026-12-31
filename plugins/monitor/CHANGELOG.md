@@ -6,6 +6,12 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.1.21] - 2026-12-30
+
+### Fixed
+
+- On Linux, a process's threads (such as papote-server's `tokio-rt-worker`) are no longer listed as processes of their own, each with the process's whole memory: the status bar, the totals and the alerts counted Papote's memory many times over.
+
 ## [0.1.20] - 2026-12-30
 
 ### Changed

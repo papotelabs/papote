@@ -1,6 +1,6 @@
 // Settings › Notifications (row 190, D4; mockup generic/notifications.html): what reaches the
 // person per kind of bell entry (toast, sound, desktop notification), the sounds' volume, Do not
-// disturb, toast durations and each workspace's level. No server storage: kept on this computer in
+// disturb, toast durations, the toasts' corner and each workspace's level. No server storage: kept on this computer in
 // localStorage, like the theme (state/theme.ts), under one key, so every window of the same origin
 // shares them and follows a change made in another (the `storage` event). Every default is the
 // mockup's. Parsing is pure and never throws: a stored value that does not read keeps its default.
@@ -30,6 +30,13 @@ export const TOAST_SECONDS_MIN = 2;
 export const TOAST_SECONDS_MAX = 60;
 export const TOAST_SECONDS_DEFAULT = 8;
 
+/**
+ * The window's corner the toasts stand in from regular width (Advanced): left and right are the
+ * window's physical sides, also right to left. A phone's stack is always at the bottom.
+ */
+export const TOAST_POSITIONS = ["top-left", "top-right", "bottom-left", "bottom-right"] as const;
+export type ToastPosition = (typeof TOAST_POSITIONS)[number];
+
 /** A workspace's level: everything, only what needs the person, or the bell alone. */
 export const WORKSPACE_MODES = ["everything", "needs-me", "bell-only"] as const;
 export type WorkspaceMode = (typeof WORKSPACE_MODES)[number];
@@ -58,6 +65,7 @@ export interface NotificationPrefs {
   toastDuration: ToastDuration;
   /** How long a timed toast stays, `TOAST_SECONDS_MIN` to `TOAST_SECONDS_MAX`. */
   toastSeconds: number;
+  toastPosition: ToastPosition;
   /** By workspace slug; absent is `everything`. */
   workspaces: Record<string, WorkspaceMode>;
 }
@@ -78,6 +86,7 @@ export const DEFAULT_PREFS: NotificationPrefs = {
   showText: true,
   toastDuration: "all-10s",
   toastSeconds: TOAST_SECONDS_DEFAULT,
+  toastPosition: "bottom-left",
   workspaces: {},
 };
 
@@ -126,6 +135,7 @@ export function parsePrefs(value: unknown): NotificationPrefs {
       typeof value.toastSeconds === "number" && Number.isFinite(value.toastSeconds)
         ? Math.round(Math.min(TOAST_SECONDS_MAX, Math.max(TOAST_SECONDS_MIN, value.toastSeconds)))
         : d.toastSeconds,
+    toastPosition: oneOf(TOAST_POSITIONS, value.toastPosition, d.toastPosition),
     workspaces,
   };
 }

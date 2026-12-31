@@ -15,8 +15,12 @@ pub struct WorkspaceSettings {
     /// Model calls one turn may make before it pauses on `budget-paused` (`cap: "steps"`).
     /// **0: no cap**; default 0. A workspace made before that default keeps its stored value.
     pub max_steps_per_turn: u32,
-    /// US dollars one turn may spend before it pauses on `budget-paused` (`cap: "cost"`).
-    /// **0: no cap**; default 0. A workspace made before that default keeps its stored value.
+    /// What one turn may spend before it pauses on `budget-paused` (`cap: "cost"`), in the
+    /// unit of the turn's provider: US dollars on a pay-per-token provider, percent of the
+    /// subscription plan's five-hour window (5 is 5 %) on a provider billed by a plan (the
+    /// turn's `planMicros` is then present). **0: no cap**; default 0. A workspace made before
+    /// that default keeps its stored value. Otherwise 0.000001 to 10000 ([`COST_CAP_MAX_USD`]),
+    /// in either unit.
     pub max_cost_per_turn: f64,
     /// Days an Activity entry is kept, 1 to 3650 ([`ACTIVITY_KEEP_DAYS_RANGE`]); older ones
     /// are removed. Default 30; rows written before it existed load the default.
@@ -158,12 +162,19 @@ pub const ACTIVITY_KEEP_DAYS_RANGE: std::ops::RangeInclusive<u32> = 1..=3_650;
 pub const ACTIVITY_MAX_ENTRIES_RANGE: std::ops::RangeInclusive<u32> = 1_000..=1_000_000;
 
 /// Why a [`WorkspaceSettings::max_cost_per_turn`] was refused: the field and its bounds.
-pub const COST_CAP_INVALID: &str = "maxCostPerTurn must be 0 (no cap) or at least 0.000001 USD";
+pub const COST_CAP_INVALID: &str =
+    "maxCostPerTurn must be 0 (no cap) or from 0.000001 to 10000 USD";
+
+/// The most one turn may be capped at, in US dollars ($10,000). The shell's Limits page uses
+/// the same number.
+pub const COST_CAP_MAX_USD: f64 = 10_000.0;
 
 /// Whether `usd` is a valid [`WorkspaceSettings::max_cost_per_turn`]: 0 (no cap) or a finite
-/// amount of at least a millionth of a dollar, so a tiny amount never rounds to "no cap".
+/// amount from a millionth of a dollar (so a tiny amount never rounds to "no cap") to
+/// [`COST_CAP_MAX_USD`]. The upper bound is checked on the amount as given, before any
+/// rounding to micros.
 pub fn is_valid_cost_cap(usd: f64) -> bool {
-    usd == 0.0 || (usd.is_finite() && super::usd_to_micros(usd) > 0)
+    usd == 0.0 || (usd.is_finite() && usd <= COST_CAP_MAX_USD && super::usd_to_micros(usd) > 0)
 }
 
 fn default_keep_days() -> u32 {
@@ -212,7 +223,9 @@ pub struct SettingsPatch {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub max_steps_per_turn: Option<u32>,
-    /// New max cost per turn in USD, 0 or more, finite; 0: no cap.
+    /// New max cost per turn; 0: no cap, otherwise 0.000001 to 10000 ([`COST_CAP_MAX_USD`]).
+    /// US dollars, or percent of the plan's five-hour window on a subscription provider
+    /// ([`WorkspaceSettings::max_cost_per_turn`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub max_cost_per_turn: Option<f64>,

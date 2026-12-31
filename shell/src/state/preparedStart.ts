@@ -1,12 +1,18 @@
-// `startPrepared`: a click on a preset (a menu item, a wand's list) starts its conversation with the
-// real effects: the workspace's options asked of the backend, `conversation.create`, the draft and
-// note stores, the router. The flow itself is preparedFlow.ts. Never sends.
+// `startPrepared`: a click on a preset (a menu item, a wand's list, the New menu) starts its
+// conversation with the real effects: the workspace's options asked of the backend,
+// `prepared.render`, `conversation.create`, the draft and note stores, the router. The flow itself
+// is preparedFlow.ts. A preset with a Start dialog opens it instead (preparedDialog.ts). Never sends.
 
+import type { ConversationCreateParams } from "@bindings/ConversationCreateParams";
+import type { PresetId } from "@bindings/PresetId";
 import { choices, workspaceAgents } from "./choices";
-import { connection, createConversation, messageOf } from "./client";
+import { connection, messageOf } from "./client";
 import { setDraft } from "./drafts";
+import { cutFact, factsToSend } from "./prepared";
+import { openStartDialog } from "./preparedDialog";
+import { prt } from "./preparedStrings";
 import { preparedHref, runPrepared, type PlaceRequest, type PreparedDeps, type PreparedOutcome, type PresetToStart, type SetupOptions } from "./preparedFlow";
-import type { PresetItem } from "./preparedMenu";
+import { corePlace, type PresetItem } from "./preparedMenu";
 import { requestComposerFocus, setNote } from "./preparedNotes";
 import { navigate, route, withConversation, workspaceParam } from "./router";
 import { toasts } from "./toasts";
@@ -30,21 +36,43 @@ async function optionsOf(workspace: string): Promise<SetupOptions> {
   }
 }
 
+/** `conversation.create` in `workspace`, from `preset` when given (the row then says "prepared: name"). */
+async function create(workspace: string, choice: ConversationCreateParams["choice"], preset?: PresetId): Promise<string> {
+  const params: ConversationCreateParams = { workspace, ...(choice === undefined ? {} : { choice }), ...(preset === undefined ? {} : { preset }) };
+  return (await connection.request("conversation.create", params)).conversation.id;
+}
+
+/** Opens a started or prepared conversation in this window's panel (preparedHref), its composer focused. */
+export function openPrepared(conversation: string, workspace: string): void {
+  requestComposerFocus(conversation);
+  navigate(preparedHref(route(), conversation, workspace, withConversation, workspaceParam()));
+}
+
 const deps: PreparedDeps = {
   options: optionsOf,
-  create: createConversation,
+  render: (params) => connection.request("prepared.render", params),
+  create,
   setDraft,
   setNote,
-  open: (conversation, workspace) => {
-    requestComposerFocus(conversation);
-    navigate(preparedHref(route(), conversation, workspace, withConversation, workspaceParam()));
-  },
+  open: openPrepared,
 };
+
+/** Says `message` in a toast signed by Papote. */
+export function sayPreparedFailure(message: string): void {
+  toasts.pushView(owner, "prepared", FROM, { text: message, tone: "danger", cause: message }, null);
+}
+
+/** A Start dialog's start answered after the dialog was dropped: the message went, said with a way to open it. */
+export function sayStartedLate(conversation: string, workspace: string): void {
+  toasts.pushView(owner, `started:${conversation}`, FROM, { text: prt("startedLate"), tone: "success", action: { label: prt("startedLate.open") } }, () => {
+    openPrepared(conversation, workspace);
+  });
+}
 
 /**
  * Starts `preset` at the place of `request`: a new conversation with the preset's setup (less what
- * the workspace lacks, noted in it) and the expanded prompt in its composer, opened in this
- * window's panel, the composer focused. A missing fact or a failed `create` is said in a toast and
+ * the workspace lacks, noted in it) and the rendered message in its composer, opened in this
+ * window's panel, the composer focused. A failed render or `create` is said in a toast and
  * nothing is created.
  */
 export async function startPrepared(preset: PresetToStart, request: PlaceRequest): Promise<PreparedOutcome> {
@@ -54,17 +82,59 @@ export async function startPrepared(preset: PresetToStart, request: PlaceRequest
   } catch (error) {
     outcome = { ok: false, message: messageOf(error) };
   }
-  if (!outcome.ok) toasts.pushView(owner, "prepared", FROM, { text: outcome.message, tone: "danger", cause: outcome.message }, null);
+  if (!outcome.ok) sayPreparedFailure(outcome.message);
   return outcome;
 }
 
 /**
- * Picks a preset of a menu or a wand: starts it at the place's workspace and facts, then calls
- * `onStarted` (the New-conversation form closes). One lacking a fact is disabled where it is
- * drawn; this does nothing for it.
+ * The text selected in the open tab (`#work-area`), both ends in it; undefined when nothing is.
+ * Read before a menu or a dialog takes the focus.
  */
-export async function runPreset(place: PlaceRequest & { onStarted?: (() => void) }, item: PresetItem): Promise<void> {
+export function selectionInTab(): string | undefined {
+  const sel = window.getSelection();
+  if (!sel || sel.isCollapsed) return undefined;
+  const area = document.getElementById("work-area");
+  if (!area || !sel.anchorNode || !sel.focusNode || !area.contains(sel.anchorNode) || !area.contains(sel.focusNode)) return undefined;
+  const text = sel.toString();
+  return text.trim() === "" ? undefined : text;
+}
+
+/** A place's `papote.selection`: the code editor's selected text (its `selection` fact), else the open tab's. */
+export function selectionOf(context: Readonly<Record<string, unknown>>, inTab: string | undefined): string | undefined {
+  const own = Object.hasOwn(context, "selection") ? context.selection : undefined;
+  return typeof own === "string" && own !== "" ? own : inTab;
+}
+
+/** Where a preset is picked: the place, its facts, and what the window gave when it was opened. */
+export type PickPlace = PlaceRequest & { place: string; onStarted?: (() => void) };
+
+/**
+ * Picks a preset of a menu or a wand: one with a Start dialog opens it; another starts at the
+ * place's workspace and facts, then calls `onStarted` (the New-conversation form closes). One
+ * lacking a fact is disabled where it is drawn; this does nothing for it. Both paths get the
+ * selection cut to its limit once, here, and the place as the core holds it (the preset's own
+ * `places` entry, not the shell's normalised form).
+ */
+export async function runPreset(place: PickPlace, item: PresetItem): Promise<void> {
   if (item.missing.length > 0) return;
-  const outcome = await startPrepared(item.preset, { workspace: place.workspace, context: place.context });
+  const picked = selectionOf(place.context, place.selection);
+  const selection = picked === undefined ? undefined : cutFact("selection", picked);
+  const at = corePlace(item.preset, place.place);
+  const given = {
+    ...(selection === undefined ? {} : { selection }),
+    ...(place.file === undefined ? {} : { file: place.file }),
+  };
+  if (item.preset.needsDialog) {
+    openStartDialog({
+      workspace: place.workspace,
+      place: at,
+      facts: factsToSend(place.context),
+      preset: item.preset,
+      ...given,
+      ...(place.onStarted ? { onStarted: place.onStarted } : {}),
+    });
+    return;
+  }
+  const outcome = await startPrepared(item.preset, { workspace: place.workspace, place: at, context: place.context, ...given });
   if (outcome.ok) place.onStarted?.();
 }

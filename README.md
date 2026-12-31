@@ -34,7 +34,7 @@ You decide what that tool can reach. Papote lists the files, programs, addresses
 
 ![The Papote window on a pizza shop project: tabs for files, Git, scripts, terminal and wiki, the diff of a new test, and the conversation where an agent added a pizza and ran the tests](docs/images/papote-window.png)
 
-It is still early, before 1.0, and has only been tested on Windows, not yet on Linux or macOS.
+It is still early, before 1.0, and made for Windows. On Linux it has only had a first trial from source, with no installer yet; on macOS it has not been tested.
 
 ## Table of contents
 

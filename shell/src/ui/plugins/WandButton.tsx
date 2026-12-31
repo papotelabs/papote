@@ -9,7 +9,7 @@ import { Show, createMemo } from "solid-js";
 import { usePlugins, workFacts } from "../../state/plugins";
 import { presetsAt } from "../../state/preparedMenu";
 import { usePresets, wandHiddenAt } from "../../state/preparedPresets";
-import { runPreset } from "../../state/preparedStart";
+import { runPreset, selectionInTab } from "../../state/preparedStart";
 import { prt } from "../../state/preparedStrings";
 import { factsOf, openShellMenu } from "../../state/shellMenu";
 import { IconButton } from "../lib";
@@ -61,7 +61,17 @@ export function WandButton(props: WandProps) {
     const only = single();
     const onStarted = props.onStarted;
     if (only !== undefined && only.missing.length === 0) {
-      void runPreset({ workspace, context, ...(onStarted ? { onStarted } : {}) }, only);
+      // Read now, before the dialog or the new conversation takes the focus.
+      const selection = selectionInTab();
+      const file = workFacts(plugins().data, workspace).file;
+      void runPreset({
+        workspace,
+        place: props.place,
+        context,
+        ...(selection === undefined ? {} : { selection }),
+        ...(file === null ? {} : { file }),
+        ...(onStarted ? { onStarted } : {}),
+      }, only);
       return;
     }
     openShellMenu({

@@ -19,9 +19,15 @@ pub struct RecordingSink {
     dismissals: Mutex<Vec<crate::notification::NotificationsDismissed>>,
     notices: Mutex<Vec<crate::view::Notice>>,
     turns_ended: Mutex<Vec<crate::turn_ended::TurnEnded>>,
+    gone: Mutex<Vec<Topic>>,
 }
 
 impl RecordingSink {
+    /// The topics told gone so far, in order.
+    pub fn gone_topics(&self) -> Vec<Topic> {
+        lock(&self.gone).clone()
+    }
+
     /// The `linksChanged` relayed so far.
     pub fn links_changed(&self) -> Vec<LinksChanged> {
         lock(&self.links_changed).clone()
@@ -88,6 +94,10 @@ impl RecordingSink {
 impl EventSink for RecordingSink {
     fn publish(&self, topic: &Topic, ops: Vec<PatchOp>) {
         lock(&self.ops).extend(ops.into_iter().map(|op| (topic.clone(), op)));
+    }
+
+    fn gone(&self, topic: &Topic) {
+        lock(&self.gone).push(topic.clone());
     }
 
     fn plugin_event(&self, event: PluginEvent) {

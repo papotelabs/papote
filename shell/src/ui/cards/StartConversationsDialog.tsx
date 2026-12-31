@@ -7,7 +7,7 @@ import { For, Show, createSignal } from "solid-js";
 import type { ConversationStartPrepared } from "@bindings/ConversationStartPrepared";
 import { cancelStart, confirmStart, startCard, startSending } from "../../state/conversationStart";
 import { scs, scsCount } from "../../state/conversationStartStrings";
-import { escapeHidden } from "../../state/escapeHidden";
+import { escapeHidden, escapeHiddenText } from "../../state/escapeHidden";
 import { Button, Dialog, DialogFooter } from "../lib";
 
 /** The id of the line that signs the card, the dialog's accessible description. */
@@ -34,7 +34,7 @@ function Entry(props: { entry: ConversationStartPrepared }) {
         <span class="text-xs text-muted">{scs("agent")}: <span class="font-mono" data-start-agent="">{escapeHidden(props.entry.agent)}</span></span>
       </div>
       <p class="m-0 whitespace-pre-wrap text-sm text-muted [overflow-wrap:anywhere]" data-start-task="">
-        {escapeHidden(open() ? props.entry.task : preview().text)}
+        {escapeHiddenText(open() ? props.entry.task : preview().text)}
         <Show when={!open() && preview().more}>…</Show>
       </p>
       <Show when={preview().more}>

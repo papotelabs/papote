@@ -1,11 +1,12 @@
 // The images a question card was answered with, on its settled line: small thumbnails, read-only,
-// fetched through the cache of sent images (`attachment.get`). One the server no longer has is
-// left out.
+// fetched through the cache of sent images (`attachment.get`); a press opens one large, with zoom
+// and pan. One the server no longer has is left out.
 
 import type { AttachmentId } from "@bindings/AttachmentId";
 import { For, Show, createResource } from "solid-js";
 import { attachmentCache } from "../../state/attach";
 import * as I from "../dock/imageLook";
+import { ZoomableImg } from "../lib/diagrams/ZoomableImg";
 
 function AnswerImage(props: { conversation: string; attachment: AttachmentId; n: number }) {
   const [src] = createResource(async () => {
@@ -14,7 +15,7 @@ function AnswerImage(props: { conversation: string; attachment: AttachmentId; n:
   });
   return (
     <Show when={src()}>
-      {(s) => <img class={I.THUMB_IMG} src={s()} alt={`Image ${props.n}`} data-answer-image={props.attachment} />}
+      {(s) => <ZoomableImg class={I.THUMB_IMG} src={s()} alt={`Image ${props.n}`} data-answer-image={props.attachment} />}
     </Show>
   );
 }

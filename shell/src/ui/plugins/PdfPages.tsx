@@ -7,6 +7,7 @@
 // `rev`) keeps the scroll and each page's old canvas until its own is drawn (or fails: then blank).
 
 import { Index, Show, createEffect, createMemo, createSignal, onCleanup, onMount } from "solid-js";
+import { SCROLL_FOCUS } from "../lib/scrollFocus";
 import type { PageSize, PdfDocument } from "./pdfEngine";
 import { PDF_CANVAS, PDF_COLUMN, PDF_PAGE, PDF_SCROLL, pdt } from "./pdfLook";
 
@@ -50,7 +51,7 @@ export function PdfPages(props: { doc: PdfDocument; label: string }) {
 
   const numbers = createMemo(() => Array.from({ length: props.doc.pages }, (_, i) => i + 1));
   return (
-    <div ref={scroller} class={PDF_SCROLL} tabIndex={0} role="region" aria-label={props.label} data-pages={props.doc.pages}>
+    <div ref={scroller} class={PDF_SCROLL} {...SCROLL_FOCUS} role="region" aria-label={props.label} data-pages={props.doc.pages}>
       <div ref={column} class={PDF_COLUMN}>
         <Index each={numbers()}>
           {(n) => <PdfPage doc={props.doc} n={n()} pages={props.doc.pages} width={width()} watch={watch} />}

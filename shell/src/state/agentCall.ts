@@ -8,7 +8,7 @@ import type { Card } from "@bindings/Card";
 import type { Turn } from "@bindings/Turn";
 import { createSignal } from "solid-js";
 import { catalogue } from "./catalog";
-import { formatCost } from "./format";
+import { turnCostText } from "./planCost";
 import { formatDuration } from "./outside";
 
 export type AgentCallRecord = Extract<Card, { kind: "agent-call" }>;
@@ -57,7 +57,7 @@ export function firstLine(task: string): string {
 export function agentCallFigures(turn: Turn | undefined, now: number): { cost: string; duration: string } | null {
   if (turn === undefined) return null;
   const end = turn.endedAt ?? now;
-  return { cost: formatCost(turn.costMicros), duration: formatDuration(Math.max(0, (end - turn.startedAt) / 1000)) };
+  return { cost: turnCostText(turn), duration: formatDuration(Math.max(0, (end - turn.startedAt) / 1000)) };
 }
 
 /** Whether the line is still moving: its duration counts up. */

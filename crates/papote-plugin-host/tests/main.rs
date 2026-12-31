@@ -35,6 +35,7 @@ mod repository_manifests;
 mod required_by;
 mod served_slots;
 mod shipped_manifests;
+mod shipped_program_env;
 mod shutdown;
 mod slot_lists;
 mod store_page;

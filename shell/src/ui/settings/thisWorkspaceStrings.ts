@@ -1,7 +1,7 @@
 // The words of Settings › Workspace's own cards (ThisWorkspace.tsx, TurnCap.tsx,
 // WorkspaceFolder.tsx, OwnFolderByDefault.tsx), as the other `*Strings.ts`: the shell's English catalogue for them, values
 // put in by name, numbers in the locale, plurals by the locale's rules (state/catalog.ts). The
-// shared Save, Saved. and the database note are limitStrings.ts's.
+// database note is limitStrings.ts's, Saving… and Saved. saveStatusStrings.ts's.
 
 import { catalogue } from "../../state/catalog";
 
@@ -14,9 +14,10 @@ const EN = {
   "cap.stepsUnit.one": "step",
   "cap.stepsUnit.other": "steps",
   "cap.cost": "Max cost per turn",
-  "cap.costLabel": "Max cost per turn, in dollars",
-  "cap.costHint": "The turn's cost, agents it calls with {tool} included. 0 means no cap, the default.",
-  "cap.currency": "$",
+  "cap.costLabel": "Max cost per turn, in dollars or percent of the plan's 5-hour window",
+  "cap.costHint": "The turn's cost, agents it calls with {tool} included: dollars on a pay-per-token provider, percent of the plan's 5-hour window on a subscription. 5 means $5.00 or 5 % of the plan. 0 means no cap, the default; at most 10,000.",
+  "cap.costUnit": "$ or %",
+  "cap.both": "{usd} or {plan} of the plan",
   "cap.reached": "When one is reached: {continue} allows another {steps} or {cost}; {stop} ends the turn.",
   "cap.reachedOne": "When it is reached: {continue} allows another {amount}; {stop} ends the turn.",
   "cap.reachedNone": "With both at 0 a turn runs uncapped and never pauses here. Enter a limit above 0 to cap it.",
@@ -41,8 +42,6 @@ const EN = {
   "folder.clear": "Clear",
   "folder.clearTitle": "Clear the folder of {workspace}?",
   "folder.clearText": "{workspace} will no longer work in {folder}, and the plugins that need a folder stop until one is set. The files on disk are not touched: nothing is moved or deleted.",
-  "folder.cleared": "Folder cleared.",
-  "folder.unchanged": "Nothing to save: this is the folder in use.",
   // New conversations
   "ownFolder.section": "New conversations",
   "ownFolder.label": "Own working folder by default",

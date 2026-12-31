@@ -6,22 +6,22 @@
 // which is drawn read only under its banner (AutomatedRun.tsx).
 
 import type { Message } from "@bindings/Message";
+import { SCROLL_FOCUS } from "../lib/scrollFocus";
 import type { ConversationSnapshot } from "@bindings/ConversationSnapshot";
 import type { Workspace } from "@bindings/Workspace";
 import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, type JSX } from "solid-js";
 import { InvestigateError } from "../InvestigateButton";
 import { NotFound, namesNothing } from "../brand/NotFound";
 import { et, failedLine } from "../../state/emptyStrings";
-import { agentsOf, chooseFor, choices } from "../../state/choices";
+import { agentsOf, choices } from "../../state/choices";
 import { kindOf, liveSession } from "../../state/outside";
 import { knownConversation, useConversation, workspaces } from "../../state/client";
 import { resultsByCall } from "../../state/command";
 import { declinedCalls } from "../../state/toolSteps";
 import { DeclinedContext } from "./declinedContext";
 import { ToolNamesProvider } from "./toolNames";
-import { timeline, waitsForPlace } from "../../state/format";
+import { timeline } from "../../state/format";
 import { createPromptViews } from "../../state/promptSources";
-import { CostAndContext } from "./CostAndContext";
 import { titleOrUntitled } from "../../state/conversationStrings";
 import { agentLabel } from "../../state/pame";
 import { AskerContext, NextAgentContext } from "../cards/askerContext";
@@ -31,41 +31,37 @@ import { hiddenByFold } from "../../state/agentCall";
 import { nestedRunsOf, type NestedRun } from "../../state/nestedRuns";
 import { messageCountText, tt } from "../../state/turnStrings";
 import { fragment, navigate, withConversation } from "../../state/router";
-import { AgentAvatar } from "../brand/Avatar";
 import { Loader } from "../brand/Loader";
 import { CardView } from "../cards/CardView";
 import { Replaceable } from "../plugins/Replaceable";
 import { anchorToasts } from "../frame/toastAnchor";
-import { AgentChip } from "./AgentChip";
-import { RunAgent, RunBanner } from "./AutomatedRun";
-import { WorkingFolderChip } from "./WorkingFolderChip";
+import { RunBanner } from "./AutomatedRun";
 import { Composer } from "./Composer";
 import { ReviewPanel } from "./ReviewPanel";
-import { preparedReview, taskUnsent } from "./suggestion";
-import { sharedFolderNote } from "../../state/sharedFolder";
+import { preparedReview } from "./suggestion";
 import { ConversationMenu } from "./ConversationMenu";
-import { StateChip } from "./Dock";
 import { LinkScopeProvider } from "../links/LinkScope";
 import { FenceWorkspaceContext } from "../lib/diagrams/fenceWorkspace";
 import { MessageView } from "./MessageView";
+import { useMessageLends } from "./messageLends";
 import type { ToolsView } from "./ToolGroup";
 import { layoutTools, type Unit, type UnitKind } from "../../state/toolGroups";
 import { CompactedHere } from "./CompactedHere";
 import { ToolChangeLine } from "./ToolChangeLine";
 import { withToolLines } from "../../state/conversationTools";
 import { Veiled } from "./CompactingVeil";
-import { compacting } from "../../state/conversationCompact";
 import { RunLines } from "./ProviderNotes";
 import { QueuedMessages } from "./QueuedMessages";
 import { EDGE, ScrollEnds, createFollowEnd, keepPlace, type FollowEnd } from "./ScrollEnds";
 import { MESSAGES_FRAME } from "./endsLook";
 import { createProgressiveTail } from "./progressiveTail";
 import { presentMessages, queuedOf, recordedIds } from "../../state/queued";
+import { StatusLine, StatusLineLoading } from "./StatusLine";
 import { StopButton } from "./StopButton";
-import { TagList } from "./TagList";
 import { WaitLine, type TurnView } from "./TurnLines";
 import { IconButton } from "../lib";
 import { cx } from "../lib/native";
+import * as H from "./headLook";
 import * as L from "./look";
 import { FORM_ERROR, VIEW_ERROR } from "../look";
 
@@ -96,7 +92,7 @@ export function ConversationView(props: { id: string; frame: Workspace | null; f
       </Match>
       <Match when={true}>
         <section class={L.CV} aria-label="Conversation" aria-busy="true">
-          <Head title="Loading…" onBack={back} />
+          <Head title="Loading…" status={<StatusLineLoading />} onBack={back} />
           <output class={L.OPENING} data-conversation-opening>
             <Loader size={40} decorative />
             <p class={L.OPENING_TEXT}>{tt("opening")}</p>
@@ -118,25 +114,19 @@ function unitKindOf(b: Message["blocks"][number], runningCall: string | null): U
   return b.type === "thinking" || b.type === "redactedThinking" || empty ? "soft" : "other";
 }
 
-/** The header: ←, the agent's avatar (a blank tile while it loads), the title over the chip and meta line and the tags' line, then the buttons. */
-function Head(props: { title: string; agent?: string; workspace?: string | null; chip?: JSX.Element; meta?: JSX.Element; tags?: JSX.Element; children?: JSX.Element; onBack: () => void; ref?: (el: HTMLDivElement) => void }) {
+/**
+ * The header, two rows at every width (headLook.ts). Row 1: ←, the title (whole in its tooltip),
+ * then the buttons (`children`: Stop, ⋯). Row 2: `status`, the status line (StatusLine.tsx).
+ */
+function Head(props: { title: string; status?: JSX.Element; children?: JSX.Element; onBack: () => void; ref?: (el: HTMLDivElement) => void }) {
   return (
-    <div class={L.CONVO_HEAD} ref={(el) => { anchorToasts(el); props.ref?.(el); }} data-conversation-head="">
-      <IconButton icon="arrow-left" label="Back to the list" class="back-btn" data-action="back-to-list" onPress={() => { props.onBack(); }} />
-      <Show when={props.agent} fallback={<span class={L.FACE_PENDING} aria-hidden="true" />}>
-        {(agent) => <AgentAvatar name={agent()} workspace={props.workspace} size={24} />}
-      </Show>
-      <div class={L.CV_ID}>
-        <h2 class={L.CONVO_TITLE}><span class={L.CONVO_TITLE_TEXT}>{props.title}</span></h2>
-        <Show when={props.chip || props.meta}>
-          <div class={L.CV_SUB}>
-            {props.chip}
-            <Show when={props.meta}><span class={L.CV_META}>{props.meta}</span></Show>
-          </div>
-        </Show>
-        {props.tags}
+    <div class={H.HEAD} ref={(el) => { anchorToasts(el); props.ref?.(el); }} data-conversation-head="">
+      <div class={H.HEAD_TOP}>
+        <IconButton icon="arrow-left" label="Back to the list" class="back-btn" data-action="back-to-list" onPress={() => { props.onBack(); }} />
+        <h2 class={H.HEAD_TITLE} title={props.title}>{props.title}</h2>
+        {props.children}
       </div>
-      {props.children}
+      {props.status}
     </div>
   );
 }
@@ -147,6 +137,8 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
   const run = () => conv().automation;
   // The workspace whose plugins draw the fences of its messages, on any address (null: none).
   const conversationWorkspace = () => conv().workspace;
+  /** What a message's right-click adds: its workspace's plugins' items and prepared conversations. */
+  const lends = useMessageLends(conversationWorkspace);
   /** The workspace it lives in: the frame's own record when it is the frame's, else Home's list. */
   const home = createMemo((): Workspace | null => {
     const slug = conv().workspace;
@@ -280,33 +272,10 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
     <section class={L.CV} id="cv-open" aria-label={titleOrUntitled(conv().title)} data-conversation={conv().id}>
       <Head
         title={titleOrUntitled(conv().title)}
-        agent={conv().agent}
-        workspace={conv().workspace}
-        chip={
-          <Show when={!run()} fallback={<RunAgent conversation={conv()} />}>
-            <AgentChip
-              value={conv()}
-              workspace={conv().workspace}
-              panelId={`pame-${conv().id}`}
-              noAvatar
-              hasMessages={hasMessages()}
-              conversation={conv()}
-              plan={plan()}
-              onChoose={(choice) => chooseFor(conv().id, choice)}
-            />
-            <Show when={conv().workingFolder}>
-              {(folder) => (
-                <WorkingFolderChip folder={folder()} panelId={`wf-${conv().id}`} workspace={conv().workspace} note={sharedFolderNote(conv())} />
-              )}
-            </Show>
-          </Show>
-        }
-        meta={<CostAndContext conversation={conv()} />}
-        tags={<TagList class={L.CV_TAGS} conversation={conv()} />}
+        status={<StatusLine conversation={conv()} head={head()} hasMessages={hasMessages()} plan={plan()} />}
         onBack={props.onBack}
         ref={setHead}
       >
-        <StateChip state={conv().state} compacting={compacting(conv().id)} unsent={taskUnsent(conv())} waiting={waitsForPlace(conv())} />
         <Show when={!run()}>
           <StopButton conversation={conv()} onError={setActionError} />
           <ConversationMenu
@@ -332,7 +301,7 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
         messages={
       <Replaceable id="conversation.transcript">
       <div class={review() ? L.MESSAGES_AWAY : MESSAGES_FRAME}>
-      <div class={L.MESSAGES} ref={list} role="region" aria-label="Messages" tabindex="0" onScroll={onListScroll} onWheel={onListInput} onTouchStart={onListInput} onPointerDown={onListInput} onKeyDown={onListInput}>
+      <div class={L.MESSAGES} ref={list} role="region" aria-label="Messages" {...SCROLL_FOCUS} onScroll={onListScroll} onWheel={onListInput} onTouchStart={onListInput} onPointerDown={onListInput} onKeyDown={onListInput}>
         <Show when={items().length === 0 && !run()}>
           <span class={L.SYSLINE}>Nothing yet: write the first message below.</span>
         </Show>
@@ -356,6 +325,7 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
                           messageOf={(id) => props.snapshot.messages[id]}
                           task={run ? label(run.caller) : undefined}
                           prompt={promptOf}
+                          lends={lends}
                         />
                         <For each={(conv().compactions ?? []).filter((c) => c.upTo === m().id)}>
                           {(c) => <CompactedHere compaction={c} />}

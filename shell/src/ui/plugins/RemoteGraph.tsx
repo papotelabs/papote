@@ -248,6 +248,7 @@ export const RemoteGraph: Part = (props) => {
         bind(el, props.node.id, props.ctx);
       }}
       class="ui-graph"
+      role="presentation"
       data-node={props.node.id}
       onClick={(e) => { press(e.target); }}
       onKeyDown={(e) => {

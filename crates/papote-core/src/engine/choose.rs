@@ -96,18 +96,8 @@ impl Engine {
         choice: &ChoicePatch,
         own_working_folder: Option<bool>,
     ) -> Result<Conversation, EngineError> {
-        let (mut conv, ws) = self.resolved_conversation(slug, choice).await?;
-        if let (Some(slug), Some(ws)) = (slug, &ws) {
-            let wanted = own_working_folder.unwrap_or(ws.settings.own_working_folder_by_default);
-            conv.own_working_folder = wanted && self.has_working_folder_filler(slug).await?;
-        }
-        self.commit(ChangeSet {
-            conversations: vec![conv.clone()],
-            ..Default::default()
-        })
-        .await?;
-        self.publish_conversation(&conv);
-        Ok(conv)
+        self.create_marked(slug, choice, own_working_folder, None)
+            .await
     }
 
     /// A new conversation's header in `slug`, its agent, provider, model, effort and approval
@@ -178,6 +168,7 @@ impl Engine {
             working_folder: None,
             proposed_by: None,
             prepared_by: None,
+            preset_title: None,
             tool_bound: Vec::new(),
             automation: None,
             waiting_for_place_since: None,

@@ -26,6 +26,7 @@ const EN = {
   /** An option's preview, focusable so the keys scroll it: its accessible name. */
   "question.preview": "Preview of {option}",
   "budget.continued": "✓ You continued once: another {round} for this turn",
+  "budget.unmeasured": "Turn paused: the plan's usage was not reported, so the cap could not be checked",
   "budget.stopped": "■ You stopped the turn at its cap",
   "add.reason": "Why {agent} proposes it:",
   "add.reaches": "its tools reach {agent} from its next step",

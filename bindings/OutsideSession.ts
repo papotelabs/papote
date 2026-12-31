@@ -30,6 +30,20 @@ synced: MessageId | null,
  */
 plan: PlanUsage | null, 
 /**
+ * What the conversation's turns on the subscription used of the plan's five-hour window,
+ * in millionths of a percent point (5 % is `5_000_000`): the sum of those turns'
+ * `planMicros`. Kept apart from `Conversation::cost_micros`, which also holds those turns'
+ * estimated dollars ([`Self::plan_cost_micros`]): a view shows a subscription's share as a
+ * percent and the rest as dollars, never the two added.
+ */
+planMicros: number, 
+/**
+ * The part of `Conversation::cost_micros` those turns on the subscription account for, in
+ * millionths of a US dollar: an estimate at list price, not money spent. What the
+ * conversation spent in dollars is `costMicros - planCostMicros`.
+ */
+planCostMicros: number, 
+/**
  * The latest notice of the running turn ("Claude Code is retrying: overloaded"); cleared
  * when a segment starts.
  */

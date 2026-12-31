@@ -1,105 +1,88 @@
 // The numeric-limit forms of Settings › This workspace (the per-turn cap, Claude Code, Commands,
-// Activity, the idle stop), built one way: the fields show the snapshot until the person types; Save checks the drafts
-// and sends one `settings.set` with what changed (state/settingsForm.ts's `sendChecked`); the new
-// values come back as the snapshot's patch. Another workspace in `?ws=` drops what was typed, so it
-// is never saved to the wrong one.
+// Messages, Activity, the idle stop), built one way, each field saved on its own
+// (state/fieldSaves.ts): a field shows the snapshot until the person types; leaving it or Enter
+// checks it as `settings.set` will (the form's `save*` of state/settingsForm.ts and the like, given
+// that field alone) and sends what changed; Escape puts back the value in use; a switch (Never) or
+// Reset sends at once. The new values come back as the snapshot's patch. A field refused for a rule
+// across two (the command head below its result lines) is tried again once the other one is saved.
+// Another workspace in `?ws=` first sends what was typed to the workspace it was typed for.
 //
-// `createLimitsForm` holds a form's state and its Save; `LimitRow` draws one number field with its
-// label, hint, unit, optional Reset and error; `LimitsActions` the Save button and its outcome;
-// `LimitsForm` a whole card from a table of fields (Claude Code, Commands).
+// `createLimitsForm` holds a form's state and its saves; `LimitRow` draws one number field with its
+// label, hint, unit, optional Reset and error; `LimitsForm` a whole card from a table of fields
+// (Claude Code, Commands, Messages). SaveStatus says Saving… and Saved.
 
 import type { Workspace } from "@bindings/Workspace";
 import type { WorkspaceSettings } from "@bindings/WorkspaceSettings";
-import { For, Show, createEffect, createSignal, on, type Accessor, type JSX } from "solid-js";
-import { InvestigateError } from "../InvestigateButton";
+import { For, Show, type Accessor, type JSX } from "solid-js";
+import { RpcFailure, codes } from "../../api/rpc";
 import { messageOf, setSettings } from "../../state/client";
+import { createFieldSaves, type FieldOutcome } from "../../state/fieldSaves";
 import type { SaveOutcome, SettingsRequest } from "../../state/settingsForm";
 import { Button, Glyph, TextField } from "../lib";
 import { NMAIN, NMETA } from "../look";
+import { commitKeys } from "./commitKeys";
 import { lim } from "./limitStrings";
 import { limitRange, limitUnit, unitColumn } from "./limitText";
-import { CARD, NOTE_LINE, SETROW_STACK, WS_ACTIONS, WS_FIELD, WS_POST, WS_PRE, WS_ROW_ERROR, WS_UNIT } from "./look";
+import { CARD, NOTE_LINE, SETROW_STACK, WS_FIELD, WS_POST, WS_PRE, WS_ROW_ERROR, WS_UNIT } from "./look";
+import { SaveStatus, lostToast } from "./SaveStatus";
+import { sst } from "./saveStatusStrings";
 
-/** What a form's Save does with the drafts, and what it shows: as the `save*` of the state modules. */
-export interface LimitsFormOptions<D, E> {
-  /** The workspace's slug now. */
-  slug: Accessor<string>;
-  /** The drafts and errors of a form nobody has typed in. */
-  blank: () => { drafts: D; errors: E };
-  save: (slug: string, drafts: D, request: SettingsRequest) => Promise<SaveOutcome<E>>;
-  /** The line under Save once it went through, or found nothing changed. */
-  doneText: (outcome: "saved" | "unchanged") => string;
+/** A form's drafts: per field, what was typed (or ticked), or null while it shows the value in use. */
+export type LimitDrafts = Record<string, string | boolean | null | undefined>;
+/** The drafts with a value each, as one field's commit holds it. */
+type Typed<D> = { [Q in keyof D]-?: NonNullable<D[Q]> };
+
+/** Where a form's saves go: the workspace, its name and its settings as they were then. */
+interface Place {
+  slug: string;
+  name: string;
+  settings: WorkspaceSettings;
 }
 
-export interface LimitsFormState<D, E> {
-  drafts: Accessor<D>;
-  /** Changes the drafts, clearing the last outcome. */
-  setDrafts: (next: D) => void;
-  errors: Accessor<E>;
-  setErrors: (next: E) => void;
-  /** Why the last Save failed. */
-  saveError: Accessor<string | null>;
-  saving: Accessor<boolean>;
-  done: Accessor<string | null>;
-  /** The form's `onSubmit`. */
-  submit: (event: SubmitEvent) => Promise<void>;
+export interface LimitsFormOptions<D extends LimitDrafts> {
+  workspace: Accessor<Workspace>;
+  /** The drafts of a form nobody typed in. */
+  blank: D;
+  /** Checks `drafts` (one field set, the others as `blank`) against `saved` and sends what changed through `request`. */
+  save: (slug: string, drafts: D, saved: WorkspaceSettings, request: SettingsRequest) => Promise<SaveOutcome<Partial<Record<keyof D & string, string | null>>>>;
+  /** A field's name, for a save said in a toast once the page moved to another workspace. */
+  labelOf: (key: keyof D & string) => string;
 }
 
-export function createLimitsForm<D, E>(opts: LimitsFormOptions<D, E>): LimitsFormState<D, E> {
-  const [drafts, setDraftsNow] = createSignal<D>(opts.blank().drafts);
-  const [errors, setErrors] = createSignal<E>(opts.blank().errors);
-  const [saveError, setSaveError] = createSignal<string | null>(null);
-  const [saving, setSaving] = createSignal(false);
-  const [done, setDone] = createSignal<string | null>(null);
-
-  const reset = () => {
-    const blank = opts.blank();
-    setDraftsNow(() => blank.drafts);
-    setErrors(() => blank.errors);
-  };
-  // Another workspace in `?ws=`: what was typed for the previous one must not be saved to this one.
-  createEffect(on(opts.slug, () => {
-    reset();
-    setSaveError(null);
-    setDone(null);
-  }, { defer: true }));
-
-  const submit = async (event: SubmitEvent) => {
-    event.preventDefault();
-    if (saving()) return;
-    setSaveError(null);
-    setDone(null);
-    setSaving(true);
-    const slug = opts.slug();
-    const outcome = await opts.save(slug, drafts(), setSettings);
-    setSaving(false);
-    if (opts.slug() !== slug) return;
-    switch (outcome.kind) {
-      case "invalid":
-        setErrors(() => outcome.errors);
-        return;
-      case "failed":
-        setErrors(() => opts.blank().errors);
-        setSaveError(messageOf(outcome.error));
-        return;
-      case "unchanged":
-      case "saved":
-        reset();
-        setDone(opts.doneText(outcome.kind));
+/** A `save*` outcome as one field's: its own error, a refusal of the server's (-32602) as the field's. */
+function fieldOutcome(key: string, outcome: SaveOutcome<Partial<Record<string, string | null>>>): FieldOutcome {
+  switch (outcome.kind) {
+    case "invalid": {
+      const error = outcome.errors[key] ?? Object.values(outcome.errors).find((e) => typeof e === "string") ?? "";
+      return { kind: "invalid", error };
     }
-  };
-
-  return {
-    drafts,
-    setDrafts: (next) => { setDraftsNow(() => next); setDone(null); setSaveError(null); },
-    errors,
-    setErrors: (next) => { setErrors(() => next); },
-    saveError,
-    saving,
-    done,
-    submit,
-  };
+    case "failed":
+      return outcome.error instanceof RpcFailure && outcome.error.code === codes.invalidParams
+        ? { kind: "refused", error: outcome.error.message }
+        : { kind: "failed", error: messageOf(outcome.error) };
+    default:
+      return outcome;
+  }
 }
+
+export function createLimitsForm<D extends LimitDrafts>(opts: LimitsFormOptions<D>) {
+  return createFieldSaves<Typed<D>, Place, WorkspaceSettings>({
+    place: () => { const w = opts.workspace(); return { slug: w.slug, name: w.name, settings: { ...w.settings } }; },
+    samePlace: (a, b) => a.slug === b.slug,
+    valuesOf: (p) => p.settings,
+    retryRefused: true,
+    save: async (key, draft, at) => {
+      const drafts: D = { ...opts.blank, [key]: draft };
+      const outcome = await opts.save(at.place.slug, drafts, at.values, (slug, patch) => at.send(patch, () => setSettings(slug, patch)));
+      return fieldOutcome(key, outcome);
+    },
+    lost: (key, error, place) => {
+      lostToast(`${place.slug}:${key}`, sst("lost", { field: opts.labelOf(key), workspace: place.name, reason: error }), error);
+    },
+  });
+}
+
+export type LimitsFormState<D extends LimitDrafts> = ReturnType<typeof createLimitsForm<D>>;
 
 /** One number field of a limits form, its ids from `id` (`<id>-label`, `-hint`, `-error`). */
 export function LimitRow(props: {
@@ -112,6 +95,8 @@ export function LimitRow(props: {
   unit?: string;
   /** The currency before a money field ("$"), which takes decimals. */
   currency?: string;
+  /** The field takes decimals without a currency before it (a cost in dollars or percent). */
+  decimal?: boolean;
   /** The field's own name when its label does not say its unit ("Max cost per turn, in dollars"). */
   fieldLabel?: string;
   min: number;
@@ -119,11 +104,18 @@ export function LimitRow(props: {
   value: string;
   error: string | null | undefined;
   onInput: (text: string) => void;
+  /** The field was left, or Enter pressed: what was typed is saved. */
+  onCommit: () => void;
+  /** Escape: the value in use is shown again; false when it was shown already. */
+  onRevert: () => boolean;
   /** Reset to the default, when the row has one: drawn only while the field holds another value. */
   reset?: { atDefault: boolean; label: string; text: string; onPress: () => void };
   ref?: (el: HTMLInputElement) => void;
 }) {
   let input: HTMLInputElement | undefined;
+  const decimal = () => props.decimal === true || props.currency !== undefined;
+  // eslint-disable-next-line solid/reactivity -- read in the field's blur and key handlers
+  const keys = commitKeys(() => { props.onCommit(); }, () => props.onRevert());
   return (
     <div class={SETROW_STACK}>
       <div class={NMAIN}>
@@ -138,10 +130,10 @@ export function LimitRow(props: {
             ref={(el: HTMLInputElement) => { input = el; props.ref?.(el); }}
             class="font-mono"
             type="number"
-            inputmode={props.currency === undefined ? "numeric" : "decimal"}
+            inputmode={decimal() ? "decimal" : "numeric"}
             min={props.min}
             max={props.max}
-            step={props.currency === undefined ? "1" : "any"}
+            step={decimal() ? "any" : "1"}
             name={props.name}
             data-setting={props.name}
             aria-labelledby={props.fieldLabel === undefined ? `${props.id}-label` : undefined}
@@ -150,6 +142,8 @@ export function LimitRow(props: {
             aria-invalid={props.error ? "true" : undefined}
             value={props.value}
             onInput={(v) => { props.onInput(v); }}
+            onBlur={keys.onBlur}
+            onKeyDown={keys.onKeyDown}
           />
           <span class={WS_POST}>{props.unit ?? ""}</span>
         </label>
@@ -165,21 +159,6 @@ export function LimitRow(props: {
       <Show when={props.error}>
         {(m) => <p class={WS_ROW_ERROR} id={`${props.id}-error`} role="alert">{m()}</p>}
       </Show>
-    </div>
-  );
-}
-
-/** Save, why it failed, and what it did. */
-export function LimitsActions(props: { action: string; saving: boolean; save: string; savingText: string; failed: string | null; done: string | null }) {
-  return (
-    <div class={WS_ACTIONS}>
-      <Button type="submit" tone="primary" disabled={props.saving} data-action={props.action}>
-        {props.saving ? props.savingText : props.save}
-      </Button>
-      <Show when={props.failed}>
-        {(m) => <><p class="text-xs text-bad-text" role="alert" data-save-error="">{m()}</p><InvestigateError surface="settings" area="Limits" message={m()} /></>}
-      </Show>
-      <output class="block text-xs text-muted">{props.done ?? ""}</output>
     </div>
   );
 }
@@ -208,7 +187,6 @@ export function LimitsForm<K extends LimitKey, F extends LimitField<K>>(props: {
   /** Whether a field's text is its default: Reset is then not drawn. */
   isDefault: (field: F, text: string) => boolean;
   id: string;
-  action: string;
   title?: string;
   intro?: string;
   /** The bare form's accessible name. */
@@ -219,15 +197,13 @@ export function LimitsForm<K extends LimitKey, F extends LimitField<K>>(props: {
   save: (slug: string, drafts: Partial<Record<K, string | null>>, saved: WorkspaceSettings, request: SettingsRequest) => Promise<SaveOutcome<Partial<Record<K, string>>>>;
   children?: JSX.Element;
 }) {
-  const saved = () => props.workspace.settings;
-  const form = createLimitsForm<Partial<Record<K, string | null>>, Partial<Record<K, string>>>({
-    slug: () => props.workspace.slug,
-    blank: () => ({ drafts: {}, errors: {} }),
-    save: (slug, drafts, request) => props.save(slug, drafts, saved(), request),
-    doneText: (outcome) => lim(outcome),
+  const form = createLimitsForm<Partial<Record<K, string | null>>>({
+    workspace: () => props.workspace,
+    blank: {},
+    save: (slug, drafts, saved, request) => props.save(slug, drafts, saved, request),
+    labelOf: (key) => props.labelOf(key),
   });
-  const text = (field: F) => form.drafts()[field.key] ?? String(saved()[field.key]);
-  const edit = (key: K, value: string) => { form.setDrafts({ ...form.drafts(), [key]: value }); };
+  const text = (field: F) => form.draft(field.key) ?? String(form.values()[field.key]);
 
   return (
     <form
@@ -237,7 +213,7 @@ export function LimitsForm<K extends LimitKey, F extends LimitField<K>>(props: {
       aria-labelledby={props.title ? `${props.id}-h` : undefined}
       style={{ "--ws-post": unitColumn(props.fields) }}
       novalidate
-      onSubmit={(e) => void form.submit(e)}
+      onSubmit={(e) => { e.preventDefault(); }}
     >
       <Show when={props.title}>
         {(title) => (
@@ -259,26 +235,26 @@ export function LimitsForm<K extends LimitKey, F extends LimitField<K>>(props: {
               min={field.min}
               max={field.max}
               value={text(field)}
-              error={form.errors()[field.key]}
-              onInput={(v) => { edit(field.key, v); }}
+              error={form.error(field.key)}
+              onInput={(v) => { form.edit(field.key, v); }}
+              onCommit={() => { form.commit(field.key); }}
+              onRevert={() => form.revert(field.key)}
               reset={{
                 atDefault: props.isDefault(field, text(field)),
                 label: lim("resetLabel", { field: props.labelOf(field.key) }),
                 text: lim("reset"),
-                onPress: () => { edit(field.key, String(field.default)); },
+                onPress: () => { form.set(field.key, String(field.default)); },
               }}
             />
           )}
         </For>
       </div>
       {props.children}
-      <LimitsActions
-        action={props.action}
-        saving={form.saving()}
-        save={lim("save")}
-        savingText={lim("saving")}
-        failed={(() => { const m = form.saveError(); return m === null ? null : props.word("failed", { error: m }); })()}
-        done={form.done()}
+      <SaveStatus
+        status={form.status()}
+        failed={(() => { const m = form.failed(); return m === null ? null : props.word("failed", { error: m }); })()}
+        area="Limits"
+        data-save-status={props.id}
       />
       <Show when={props.title}>
         <div class={NOTE_LINE}>

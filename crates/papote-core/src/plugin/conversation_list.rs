@@ -45,7 +45,8 @@ pub const LIST_MAX: u32 = 200;
 #[ts(export)]
 pub struct ConversationListParams {
     /// Only the conversations in one of these states (as the list shows them: `needs-you`
-    /// while a card waits for the person). Absent or empty: every state.
+    /// while a card waits for the person; `needs-you` also keeps the `interrupted` ones).
+    /// Absent or empty: every state.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub states: Option<Vec<ConversationState>>,
@@ -104,7 +105,11 @@ impl ConversationQuery {
 
     /// Whether `conv`, shown in `state`, is one the query keeps.
     pub fn keeps(&self, conv: &Conversation, state: ConversationState) -> bool {
-        (self.states.is_empty() || self.states.contains(&state))
+        // An interrupted conversation needs the person too: `needs-you` keeps it.
+        let wanted = |s: ConversationState| self.states.contains(&s);
+        (self.states.is_empty()
+            || wanted(state)
+            || (state == ConversationState::Interrupted && wanted(ConversationState::NeedsYou)))
             && self.tag.as_ref().is_none_or(|t| conv.tags.contains(t))
             && self.since.is_none_or(|since| conv.updated_at >= since)
     }
@@ -142,9 +147,21 @@ pub struct ListedConversation {
     pub created_at: Timestamp,
     /// When it last changed.
     pub last_active_at: Timestamp,
-    /// Its total spend, in millionths of a US dollar.
+    /// Its total spend, in millionths of a US dollar. On a subscription plan it is an estimate
+    /// at list price that the plan covers: of it, `planCostMicros` is that estimate for the turns
+    /// on a plan, so the dollars it spent are `costMicros - planCostMicros`.
     #[ts(type = "number")]
     pub cost_micros: u64,
+    /// What its turns on a subscription plan used of the plan's five-hour window, in millionths
+    /// of a percent point (5 % is `5_000_000`); 0 when none ran on a plan. Shown as a percent,
+    /// never added to dollars.
+    #[serde(default)]
+    #[ts(type = "number")]
+    pub plan_micros: u64,
+    /// The part of `costMicros` that is the estimated dollars of its turns on a plan.
+    #[serde(default)]
+    #[ts(type = "number")]
+    pub plan_cost_micros: u64,
     /// Its turn in progress, running or waiting on a card; absent when none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -175,9 +192,17 @@ pub struct TurnNow {
     /// Spent so far, its nested runs included, in millionths of a US dollar.
     #[ts(type = "number")]
     pub cost_micros: u64,
-    /// Spend allowed before it pauses, in millionths of a US dollar; 0: no cap.
+    /// Spend allowed before it pauses; 0: no cap. In millionths of a US dollar, or, when
+    /// `planMicros` is present, in millionths of a percent point of the plan's five-hour window
+    /// (the cap `maxCostPerTurn` is in the unit of the turn's provider).
     #[ts(type = "number")]
     pub cost_allowance_micros: u64,
+    /// What it has used of a subscription plan's five-hour window, its nested runs included, in
+    /// millionths of a percent point (5 % is `5_000_000`). Present only for a turn on a plan:
+    /// then the turn's cost is this, and `costMicros` is a dollar estimate the plan covers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(type = "number", optional)]
+    pub plan_micros: Option<u64>,
 }
 
 /// The family of the card a conversation that needs the person waits on.
@@ -222,6 +247,12 @@ pub struct TurnSpend {
     /// What it spent, its nested runs included, in millionths of a US dollar.
     #[ts(type = "number")]
     pub cost_micros: u64,
+    /// What it used of a subscription plan's five-hour window, in millionths of a percent point
+    /// (5 % is `5_000_000`); present only for a turn on a plan, whose `costMicros` is then a
+    /// dollar estimate the plan covers, not to be added to the dollars of other turns.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(type = "number", optional)]
+    pub plan_micros: Option<u64>,
 }
 
 /// The workspace's caps on one turn; 0 is no cap.
@@ -231,7 +262,9 @@ pub struct TurnSpend {
 pub struct TurnCaps {
     /// Model calls one turn may make before it pauses.
     pub max_steps_per_turn: u32,
-    /// US dollars one turn may spend before it pauses.
+    /// What one turn may spend before it pauses, in the unit of the turn's provider: US dollars
+    /// on a pay-per-token provider, percent of the plan's five-hour window (5 is 5 %) on a
+    /// provider billed by a subscription plan. A turn's unit is told by its `planMicros`.
     pub max_cost_per_turn: f64,
 }
 
@@ -279,6 +312,11 @@ pub fn turn_now(turns: &[Turn]) -> Option<TurnNow> {
         .iter()
         .filter(|t| t.is_nested() && open(t.status) && t.started_at >= top.started_at)
         .fold(0, |sum, t| sum.saturating_add(t.cost_micros));
+    // A caller not on a plan does not count a nested run's plan use: its cap has one unit.
+    let nested_plan: u64 = turns
+        .iter()
+        .filter(|t| t.is_nested() && open(t.status) && t.started_at >= top.started_at)
+        .fold(0, |sum, t| sum.saturating_add(t.plan_micros.unwrap_or(0)));
     Some(TurnNow {
         status: top.status,
         started_at: top.started_at,
@@ -286,6 +324,7 @@ pub fn turn_now(turns: &[Turn]) -> Option<TurnNow> {
         step_allowance: top.step_allowance,
         cost_micros: top.cost_micros.saturating_add(nested),
         cost_allowance_micros: top.cost_allowance_micros,
+        plan_micros: top.plan_micros.map(|p| p.saturating_add(nested_plan)),
     })
 }
 
@@ -298,6 +337,7 @@ pub fn spend_since(turns: &[Turn], since: Timestamp) -> Vec<TurnSpend> {
         .map(|t| TurnSpend {
             started_at: t.started_at,
             cost_micros: t.cost_micros,
+            plan_micros: t.plan_micros,
         })
         .collect();
     out.sort_by_key(|s| s.started_at);
@@ -312,6 +352,10 @@ pub fn row(
     waiting_on: Option<WaitingOn>,
     spend: Option<Vec<TurnSpend>>,
 ) -> ListedConversation {
+    let (plan_micros, plan_cost_micros) = conv
+        .outside_session
+        .as_deref()
+        .map_or((0, 0), |s| (s.plan_micros, s.plan_cost_micros));
     ListedConversation {
         id: conv.id,
         title: conv.title,
@@ -321,6 +365,8 @@ pub fn row(
         created_at: conv.created_at,
         last_active_at: conv.updated_at,
         cost_micros: conv.cost_micros,
+        plan_micros,
+        plan_cost_micros,
         turn,
         waiting_on,
         spend,

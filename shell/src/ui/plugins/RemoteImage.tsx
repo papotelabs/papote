@@ -12,7 +12,8 @@ import { Match, Show, Switch, batch, createEffect, createMemo, createSignal, on,
 import { textOf } from "../../plugins/components";
 import { imageUrlOf } from "../../plugins/imageData";
 import { callError } from "../../plugins/runtimeErrors";
-import { IMAGE_BOX, IMAGE_NOTE, imgClass, imt, stageClass } from "./imageLook";
+import { ImageViewer } from "../lib/diagrams/ImageViewer";
+import { CHECKER, IMAGE_BOX, IMAGE_NOTE, imgClass, imt, stageClass } from "./imageLook";
 import { ImagePointer, wirePointer } from "./imagePointer";
 import { bind, type Part } from "./remoteCtx";
 
@@ -90,6 +91,9 @@ export const RemoteImage: Part = (props) => {
     );
   }));
 
+  // With `zoom`, once the image is drawn (so its size is known) the viewer shows it, and the plain
+  // stage keeps only the <img> that loads it.
+  const zoomed = () => props.node.props.zoom === true && drawn();
   const loaded = (img: HTMLImageElement) => {
     size = { width: img.naturalWidth, height: img.naturalHeight };
     setDrawn(true);
@@ -133,9 +137,20 @@ export const RemoteImage: Part = (props) => {
           </Show>
           <Show when={url()}>
             {(src) => (
+              <>
+              <Show when={zoomed()}>
+                <ImageViewer
+                  src={src()}
+                  label={label()}
+                  size={size && size.width > 0 && size.height > 0 ? { w: size.width, h: size.height } : null}
+                  fit={fit()}
+                  imgClass={backdrop() === "checker" ? CHECKER : undefined}
+                  onBroken={() => { fail("decode", "The image could not be decoded."); }}
+                />
+              </Show>
               <div
                 class={stageClass(fit(), backdrop())}
-                hidden={!drawn()}
+                hidden={!drawn() || zoomed()}
                 // At its own size it may scroll: the keyboard reaches it, and it is named.
                 tabIndex={fit() === "none" ? 0 : undefined}
                 role={fit() === "none" ? "group" : undefined}
@@ -153,6 +168,7 @@ export const RemoteImage: Part = (props) => {
                   onError={() => { fail("decode", "The image could not be decoded."); }}
                 />
               </div>
+              </>
             )}
           </Show>
         </Match>

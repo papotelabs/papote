@@ -5,9 +5,10 @@
 //!   Detect first, about 10 s), answering `{ cli, planPending? }`. Nothing else slow is done in
 //!   the same call.
 //! - `quota.read`: the core's `claude.status`, answering `{ plan, planPending? }` (`plan` `null`
-//!   before any turn). `planPending: true`, the core's, while its reading of the plan still runs
-//!   past what the answer could wait (within 11 s): `plan` is then the last known one, and asking
-//!   again joins the reading. Left out otherwise.
+//!   before any turn). `planPending: true`, the core's, while its reading of the plan still runs:
+//!   the core answers at once with the last known plan while it reads in the background, and
+//!   waits, bounded, only when none is known. Asking again joins the reading (the views ask about
+//!   a second apart at first, views/pending.ts). Left out otherwise.
 //! - `status.read { fresh? }`: the status page, answering `{ status, readAt }`; an answer read
 //!   less than a minute ago is shared, unless `fresh`.
 //! - `settings.read`: `{ refreshMinutes }`, also sent as the event `settings` when it changes.

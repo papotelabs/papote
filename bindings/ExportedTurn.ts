@@ -2,6 +2,7 @@
 import type { ConversationId } from "./ConversationId";
 import type { ExportedCard } from "./ExportedCard";
 import type { Message } from "./Message";
+import type { PlanWindow } from "./PlanWindow";
 import type { RunId } from "./RunId";
 import type { Timestamp } from "./Timestamp";
 import type { TurnParent } from "./TurnParent";
@@ -50,6 +51,24 @@ costMicros: number,
  * setting's 0.
  */
 costAllowanceMicros: number, 
+/**
+ * What the turn has used of a subscription plan's five-hour window, in millionths of a
+ * percent point (5 % is `5_000_000`): how much the window's utilization rose during the
+ * turn ([`crate::outside::PlanWindow::rise_micros`]). Present once the turn is known to
+ * run on a plan (the conversation's session had a five-hour reading when it started, or
+ * the provider reported one meanwhile); absent on a pay-per-token turn. When present it
+ * is the turn's cost, in `costMicros`'s place: `costAllowanceMicros` and the cost cap
+ * (`maxCostPerTurn`) are then percent points in millionths, not dollars, and
+ * `costMicros` stays an estimate in dollars the plan covers. A nested run's use is added
+ * to its caller's when it ends.
+ */
+planMicros?: number, 
+/**
+ * The last five-hour reading `planMicros` counted up to; the next one counts from it.
+ * Absent until the provider reports the window during the turn: the first report counts
+ * from the reading the session held when the turn started.
+ */
+planMark?: PlanWindow, 
 /**
  * Set when Papote restarted mid-step: on resume, tool calls without a result are reported
  * to the model as cut off instead of being run again.

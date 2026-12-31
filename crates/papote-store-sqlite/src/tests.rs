@@ -35,8 +35,7 @@ pub(crate) fn records() -> ChangeSet {
         model_chosen: false,
         effort_chosen: false,
         cost_micros: 12,
-        // The two messages below: the store sets it from them.
-        message_count: 2,
+        message_count: 2, // The two messages below: the store sets it from them.
         outside_session: None,
         next_message: None,
         compactions: Vec::new(),
@@ -48,6 +47,7 @@ pub(crate) fn records() -> ChangeSet {
         working_folder: None,
         proposed_by: None,
         prepared_by: None,
+        preset_title: None,
         tool_bound: Vec::new(),
         automation: None,
         waiting_for_place_since: None,
@@ -62,6 +62,8 @@ pub(crate) fn records() -> ChangeSet {
         step_allowance: 100,
         cost_micros: 12,
         cost_allowance_micros: 5_000_000,
+        plan_micros: None,
+        plan_mark: None,
         interrupted: false,
         started_at: Timestamp(1),
         ended_at: None,

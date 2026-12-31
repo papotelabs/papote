@@ -17,6 +17,14 @@ pub const BROWSER_API: u64 = 1;
 /// The hosts an agent's page opens without asking, whatever the settings say (piece 4).
 pub const LOCAL_HOSTS: [&str; 3] = ["localhost", "127.0.0.1", "[::1]"];
 
+/// How long the core waits for a page the person opens (`timeoutMs` of `browser.open`), in
+/// milliseconds. The plugin host gives up on a view call after 15 s and the plugin handles calls
+/// in turn: with the core's default 30 s an unreachable address blocked every later call of the
+/// tab. Under that deadline the plugin answers (the core then says the address did not answer in
+/// time) and is free for the tab's next calls; the engine keeps loading and the tab's poll shows
+/// where it ends.
+pub const PERSON_OPEN_TIMEOUT_MS: u64 = 10_000;
+
 /// What the plugin asks of Papote: the runner's `papote:plugin/browser` import, or a test's
 /// stand-in.
 pub trait Core {
@@ -163,7 +171,7 @@ impl Browser {
                 if !has_web_scheme(&address) {
                     return Err(RpcError::invalid_params("page.open: only http, https and about:blank addresses open"));
                 }
-                ("browser.open", json!({ "v": BROWSER_API, "url": address }))
+                ("browser.open", json!({ "v": BROWSER_API, "url": address, "timeoutMs": PERSON_OPEN_TIMEOUT_MS }))
             }
             "page.navigate" => {
                 let action = params["action"].as_str().unwrap_or_default();

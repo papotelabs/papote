@@ -11,7 +11,7 @@ export type LearnRow = Pick<Conversation, "id" | "title" | "workspace" | "state"
 export function learnWhy(c: Pick<LearnRow, "workspace" | "state" | "messageCount">): string | null {
   if (c.workspace === null) return "in a workspace only";
   if (c.state === "working") return "once its turn ends";
-  if (c.state === "needs-you") return "answer it first";
+  if (c.state === "needs-you" || c.state === "interrupted") return "answer it first";
   if (c.messageCount === 0) return "nothing to learn from yet";
   return null;
 }

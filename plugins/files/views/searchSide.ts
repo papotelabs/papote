@@ -387,11 +387,16 @@ export class SearchSide {
       this.failed(false, "the backend answered something else");
       return;
     }
+    const outcome = outcomeOf(answer, query, asked.caseSensitive, this.strings());
+    if (outcome.kind === "failed") {
+      this.failed(false, outcome.reason);
+      return;
+    }
     this.searching = false;
     this.regexError = null;
     this.ran = asked;
     this.results.set(answer.files);
-    this.outcome = outcomeOf(answer, query, asked.caseSensitive);
+    this.outcome = outcome;
     this.paint();
     this.draw();
   }

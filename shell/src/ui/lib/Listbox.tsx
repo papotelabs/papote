@@ -200,6 +200,7 @@ export function Listbox(props: ListboxProps) {
       }}
       class={classes("ui-listbox flex flex-col gap-px min-inline-0", own.class)}
       role="listbox"
+      tabindex="-1"
       aria-label={own.label ?? rest["aria-label"]}
       aria-disabled={own.disabled === true ? "true" : undefined}
       onKeyDown={onKey}

@@ -491,3 +491,4 @@ mod hostile;
 mod notices;
 mod probe;
 mod security;
+mod security_hide;

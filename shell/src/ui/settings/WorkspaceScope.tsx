@@ -9,7 +9,6 @@
 import type { Workspace } from "@bindings/Workspace";
 import { Match, Switch, createMemo, createSignal, createUniqueId, onMount } from "solid-js";
 import { workspaces } from "../../state/client";
-import { formatCost } from "../../state/format";
 import { navigate, route, searchParam, settingsScopeHref, showAddedParam } from "../../state/router";
 import { DEFAULT_PAGE } from "../../state/settingsCategories";
 import { capIsSet } from "../../state/settingsForm";
@@ -19,6 +18,7 @@ import { Loader } from "../brand/Loader";
 import { Chip, Listbox, Popover, type FullChoice } from "../lib";
 import { POP_LABEL } from "../dock/look";
 import { SCOPE_NOTE, SCOPE_NOTE_BAD, SCOPE_POP } from "./look";
+import { capCostText } from "./turnCapText";
 
 /** How long after a pick the page drawn for the picked workspace may still take focus. */
 const REFOCUS_MS = 3000;
@@ -32,7 +32,7 @@ let refocus: { slug: string; until: number } | null = null;
 /** A row's per-turn cap ("40 steps · $5.00 per turn"), naming only the limits that cap: 0 is no cap. */
 export function capsDetail(s: Pick<Workspace["settings"], "maxStepsPerTurn" | "maxCostPerTurn">): string {
   const steps = capIsSet(s.maxStepsPerTurn);
-  const cost = formatCost(s.maxCostPerTurn * 1_000_000);
+  const cost = capCostText(s.maxCostPerTurn);
   if (steps && capIsSet(s.maxCostPerTurn)) return wtCount("scope.caps", s.maxStepsPerTurn, { cost });
   if (steps) return wtCount("scope.capsSteps", s.maxStepsPerTurn);
   if (capIsSet(s.maxCostPerTurn)) return wt("scope.capsCost", { cost });
@@ -87,7 +87,7 @@ export function WorkspaceScope(props: { workspace: Workspace; kind?: ScopeKind }
       >
         {wt(`scope.${kind()}.lead`)}{" "}
         <WorkspaceAvatar slug={props.workspace.slug} avatar={props.workspace.avatar} size={20} />
-        {props.workspace.name}
+        <span class="min-inline-0 truncate" title={props.workspace.name}>{props.workspace.name}</span>
       </Chip>
       <Popover
         open={open()}

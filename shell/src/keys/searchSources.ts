@@ -98,7 +98,7 @@ export function conversationHits(results: readonly ConversationHit[], query: str
   }, query));
 }
 
-const STATES: ReadonlySet<unknown> = new Set<ConversationState>(["your-turn", "working", "needs-you", "done", "ended"]);
+const STATES: ReadonlySet<unknown> = new Set<ConversationState>(["your-turn", "working", "needs-you", "interrupted", "done", "ended"]);
 
 function readSnippet(raw: unknown): ConversationHit["snippet"] | undefined {
   if (raw === null) return null;

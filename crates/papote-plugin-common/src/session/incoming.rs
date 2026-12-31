@@ -20,13 +20,23 @@ impl<S: Server> Session<S> {
         let params = message.get("params").unwrap_or(&Value::Null);
         match (method, message.get("id")) {
             (Some(method), Some(id)) => {
-                let answer = match self.answer(&method, params) {
+                let pull = method == "workspace/configuration";
+                // A lent configuration's pull, or the pull that returns it.
+                let lent = if pull { self.take_lent() } else { None };
+                let answer = match self.answer(&method, params, lent.as_ref()) {
                     Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
                     Err((code, text)) => {
                         json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": text } })
                     }
                 };
                 let _ = self.send(&answer);
+                // The lent configuration served one pull: the server pulls the kept one back.
+                if lent.is_some() {
+                    let _ = self.notify(
+                        "workspace/didChangeConfiguration",
+                        json!({ "settings": null }),
+                    );
+                }
             }
             (Some(method), None) => self.notified(&method, params),
             (None, Some(id)) => self.replied(id.as_i64(), &message),
@@ -57,10 +67,17 @@ impl<S: Server> Session<S> {
         self.replies.insert(id, reply);
     }
 
-    /// The server's own requests.
-    fn answer(&self, method: &str, params: &Value) -> Result<Value, (i64, String)> {
+    /// The server's own requests; a pull gets `lent` when given, else the kept configuration.
+    fn answer(
+        &self,
+        method: &str,
+        params: &Value,
+        lent: Option<&Value>,
+    ) -> Result<Value, (i64, String)> {
         match method {
-            "workspace/configuration" => Ok(self.configuration(params)),
+            "workspace/configuration" => {
+                Ok(self.configuration(params, lent.unwrap_or(&self.config)))
+            }
             "workspace/workspaceFolders" => {
                 Ok(json!([{ "uri": paths::uri_of(&self.root), "name": "workspace" }]))
             }
@@ -76,9 +93,8 @@ impl<S: Server> Session<S> {
         }
     }
 
-    /// `workspace/configuration`: the configuration for our section (or no section), null for
-    /// any other.
-    fn configuration(&self, params: &Value) -> Value {
+    /// `workspace/configuration`: `config` for our section (or no section), null for any other.
+    fn configuration(&self, params: &Value, config: &Value) -> Value {
         let items = params
             .get("items")
             .and_then(Value::as_array)
@@ -91,8 +107,8 @@ impl<S: Server> Session<S> {
                     S::CONFIG_SECTION,
                     item.get("section").and_then(Value::as_str),
                 ) {
-                    (Some(ours), Some(asked)) if ours == asked => self.config.clone(),
-                    (Some(_), None) => self.config.clone(),
+                    (Some(ours), Some(asked)) if ours == asked => config.clone(),
+                    (Some(_), None) => config.clone(),
                     _ => Value::Null,
                 }
             })
@@ -180,6 +196,9 @@ impl<S: Server> Session<S> {
             .get("quiescent")
             .and_then(Value::as_bool)
             .unwrap_or(true);
+        if !self.quiescent {
+            self.lent_works();
+        }
         let health = params.get("health").and_then(Value::as_str).unwrap_or("ok");
         self.health = (health != "ok").then(|| {
             let message = params

@@ -50,11 +50,11 @@ beforeAll(() => {
 });
 afterEach(() => { dispose?.(); dispose = undefined; document.body.innerHTML = ""; });
 
-function bar(widthRem: number): HTMLElement {
+function bar(widthRem: number, settings = false): HTMLElement {
   media.set(widthRem);
   const host = document.createElement("div");
   document.body.append(host);
-  dispose = render(() => createComponent(Topbar, { workspace: null, settings: false }), host);
+  dispose = render(() => createComponent(Topbar, { workspace: null, settings }), host);
   const header = host.querySelector<HTMLElement>("[data-topbar]");
   if (!header) throw new Error("no bar");
   return header;
@@ -91,6 +91,12 @@ describe("the top bar's order", () => {
     expect(pushed.map((el) => el.dataset.action ?? el.dataset.part ?? el.tagName)).toEqual([]);
     // Below regular width the gear still ends the row.
     expect(header.querySelector('[data-action="open-settings"]')?.classList.contains("max-regular:ms-auto")).toBe(true);
+  });
+
+  it("marks the gear on a Settings page by its icon's colour alone, a box on hover only", () => {
+    const gear = bar(80, true).querySelector<HTMLElement>('[data-action="open-settings"]');
+    expect(gear?.getAttribute("aria-current")).toBe("page");
+    expect([...(gear?.classList ?? [])].filter((c) => c.startsWith("aria-[current=page]:"))).toEqual(["aria-[current=page]:text-[var(--core)]"]);
   });
 
   it("moves the dev pill back after the logo when the window widens, keeping its focus", () => {

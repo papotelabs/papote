@@ -11,10 +11,34 @@ const EN = {
   "note.provider": "Provider {wanted} is not configured here: the default, {used}, was used.",
   "note.model": "Model {wanted} is not offered here: the default, {used}, was used.",
   "note.label": "Setup replaced",
+  /** The Start dialog's line for a setup field the workspace lacks, before the start (the note's words). */
+  "use.agent": "Agent {wanted} is not in this workspace: the workspace's default is used.",
+  "use.provider": "Provider {wanted} is not configured here: the workspace's default is used.",
+  "use.model": "Model {wanted} is not offered here: the workspace's default is used.",
   "note.dismiss": "Dismiss",
+  /** A toast when a Start dialog's start answered after the dialog closed. */
+  "startedLate": "The prepared conversation started and its message was sent.",
+  "startedLate.open": "Open",
   /** A toast when the facts the preset needs vanished between the menu and the click. */
   "missing": "This preset needs {facts}, which this place no longer gives.",
   "malformed": "This preset's prompt has a malformed brace.",
+  /** A toast when the core could not render the message of a preset that opens in the composer. */
+  "renderFailed": "{title} could not be written: {message}",
+  "renderFailedAt": "{title} could not be written (line {line} of its template): {message}",
+  /** How a preset starts, in the New menu. */
+  "starts.composer": "opens in the composer",
+  "starts.ask": "asks {count} things",
+  "starts.askOne": "asks 1 thing",
+  /** A preset with no inputs that reads the machine's env: its dialog asks nothing, it shows what goes. */
+  "starts.preview": "shows the message first",
+  /** The ▾ part of ＋ New: its accessible name and the menu's. */
+  "new.menu": "New from a prepared conversation",
+  /** The New menu's last item: its list stands apart from any surface, so it says what it configures. */
+  "new.configure": "Configure prepared conversations…",
+  /** The New menu's line when no prepared conversation lists it. */
+  "new.none": "None in this menu yet",
+  /** A conversation list row of a conversation started from a preset. */
+  "row.prepared": "prepared: {title}",
   /** The wand button's accessible name. */
   "wand.label": "Start a prepared conversation",
   /** Its tooltip when the place has one preset. */
