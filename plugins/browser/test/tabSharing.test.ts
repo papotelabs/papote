@@ -3,23 +3,11 @@
 
 import { describe, expect, it } from "vitest";
 import type { Node } from "./fakeShell.ts";
-import { agentPage, backend, calls, list, lifecycle, page, person, press, send, settled, shell, start, strip, tabByLabel, type World } from "./harness.ts";
+import { agentPage, backend, calls, dialog, list, lifecycle, menu, menuItem, page, person, press, rightClick, send, settled, share, shareWorld as world, shell, start, strip, tabByLabel } from "./harness.ts";
 
 lifecycle();
 
 const agent = agentPage("c_fixlayout");
-const world = (over: Partial<World> = {}): World => ({
-  tabs: [person(1), person(2)],
-  active: "t1",
-  conversations: [{ id: "c_fixlayout", title: "Claude · Fix layout" }, { id: "c_other", title: "Codex · Tests" }],
-  ...over,
-});
-const share = (level: "read" | "control", over: Record<string, unknown> = {}) => ({ conversation: "c_fixlayout", level, site: "localhost:5171", duration: "untilStopped" as const, ...over });
-
-const menu = () => shell.one("ui-menu");
-const menuItem = (label: string): Node => shell.all("ui-menu-item").find((i) => i.props.label === label) ?? (() => { throw new Error(`no menu item ${label}`); })();
-const dialog = () => shell.one("ui-form-dialog");
-const rightClick = (key: string) => send(strip(), "contextmenu", { key, x: 40, y: 30, via: "mouse" });
 
 describe("the window's layout", () => {
   it("adds no padding of its own, and no box around a part that may be empty: only the page takes the room left", async () => {

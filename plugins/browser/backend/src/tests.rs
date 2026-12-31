@@ -8,6 +8,11 @@ use serde_json::{Value, json};
 use std::cell::RefCell;
 use std::rc::Rc;
 
+#[path = "links_edge_tests.rs"]
+mod links_edge;
+#[path = "plugin_edge_tests.rs"]
+mod plugin_edge;
+
 /// What the stand-in core was asked, and what it answers next.
 #[derive(Default)]
 struct Seen {
