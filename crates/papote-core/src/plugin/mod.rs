@@ -123,6 +123,8 @@ pub mod fake;
 #[cfg(any(test, feature = "fakes"))]
 mod fake_callers;
 #[cfg(any(test, feature = "fakes"))]
+pub mod fake_one_at_a_time;
+#[cfg(any(test, feature = "fakes"))]
 pub mod fake_settings;
 
 #[cfg(test)]
