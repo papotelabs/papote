@@ -229,6 +229,8 @@ impl Engine {
         if let Err(e) = saved {
             return failed(e.to_string());
         }
+        // Its folder may be removed while it is ended: a reopen asks `resolve` again.
+        self.forget_folder(&id);
         self.publish_conversation(&conv);
         self.close_page(&id).await;
         done(closed_text(&id, &title))
