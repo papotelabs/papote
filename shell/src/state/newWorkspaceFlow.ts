@@ -78,6 +78,12 @@ export function createNewWorkspaceFlow(deps: FlowDeps, view: FlowView) {
   const chosen = createMemo(() => chosenDetails(rows(), reads()).map(askedOf));
   const action = () => mainAction(rows());
   const busy = () => phase() !== "idle";
+  /**
+   * Creating or adding: what is ticked was taken when the button was pressed, so a tick now would
+   * look taken and not be. The boxes are disabled and a tick is ignored. While the starters are
+   * still checked nothing was taken yet: a tick then counts.
+   */
+  const sending = () => phase() === "creating" || phase() === "adding";
 
   const clearErrors = () => {
     setNameError(null);
@@ -242,12 +248,16 @@ export function createNewWorkspaceFlow(deps: FlowDeps, view: FlowView) {
   };
 
   return {
-    step, phase, busy, name, folder, nameError, folderError, error, rows, chosen, action, declined, created, failures, adding,
+    step, phase, busy, sending, name, folder, nameError, folderError, error, rows, chosen, action, declined, created, failures, adding,
     open,
     setName: (text: string) => { setName(text); clearErrors(); },
     setFolder: (text: string) => { setFolder(text); clearErrors(); },
-    tick: (id: StarterId, on: boolean) => { setChoice({ ...choice(), [id]: on }); },
+    tick: (id: StarterId, on: boolean) => {
+      if (sending()) return;
+      setChoice({ ...choice(), [id]: on });
+    },
     toggleItem: (plugin: string, item: string, ticked: boolean) => {
+      if (sending()) return;
       setDeclined({ ...declined(), [plugin]: toggled(declined()[plugin] ?? [], item, ticked) });
     },
     submitForm, createAndAdd, retry, back, requestClose,

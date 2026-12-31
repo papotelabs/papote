@@ -6,7 +6,8 @@
 
 import type { AddPlan } from "@bindings/AddPlan";
 import type { PluginDetails } from "@bindings/PluginDetails";
-import { createComponent, createSignal } from "solid-js";
+import type { Workspace } from "@bindings/Workspace";
+import { createComponent, createRoot, createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { RpcFailure, codes } from "../src/api/rpc";
@@ -26,6 +27,7 @@ vi.mock("../src/state/plugins", async (importOriginal) => ({ ...(await importOri
 
 const { NewWorkspaceDialog } = await import("../src/ui/workspace/NewWorkspaceDialog");
 const { workspaceHref } = await import("../src/state/router");
+const { createNewWorkspaceFlow } = await import("../src/state/newWorkspaceFlow");
 
 let dispose: (() => void) | undefined;
 beforeAll(() => {
@@ -244,6 +246,82 @@ describe("step 3: what was not added", () => {
     press(host, "close-dialog");
     expect(h.navigate).toHaveBeenCalledWith(workspaceHref("diet"));
     expect(onClose).toHaveBeenCalled();
+  });
+});
+
+describe("while it creates and adds", () => {
+  it("every box is disabled, and ticks sent then change nothing that is granted", async () => {
+    let created: () => void = () => undefined;
+    h.createWorkspace.mockImplementation((name, folder) => new Promise((resolve) => { created = () => { resolve({ slug: "diet", name, folder }); }; }));
+    const { host } = await onStep2();
+    press(host, "create-and-add");
+    const rg = () => input(host, '[data-grants="files"] [data-request="program:rg"] input');
+    await vi.waitFor(() => { expect(rg().disabled).toBe(true); });
+    expect(input(host, '[data-grants="git"] [data-request="program:git"] input').disabled).toBe(true);
+    expect(box(host, "git").disabled).toBe(true);
+    created();
+    await vi.waitFor(() => { expect(h.navigate).toHaveBeenCalledWith(workspaceHref("diet")); });
+  });
+
+  it("the flow ignores a tick of a starter or an item until it is idle again", async () => {
+    let created: (ws: Workspace) => void = () => undefined;
+    const addPlugin = vi.fn((_ws: string, id: string) => Promise.resolve([id]));
+    const deps = {
+      readDetails: (id: string) => Promise.resolve(details(id)),
+      create: () => new Promise<Workspace>((resolve) => { created = resolve; }),
+      explain: String,
+      planAdd: (_ws: string, id: string) => Promise.resolve(planOf(planned(details(id)))),
+      addPlugin,
+    };
+    const finish = vi.fn();
+    const flow = createRoot((d) => { dispose = d; return createNewWorkspaceFlow(deps, { focusField: () => undefined, focusStep: () => undefined, finish }); });
+    flow.open();
+    flow.setName("Diet");
+    flow.setFolder("C:\\pizza");
+    await flow.submitForm();
+    expect(flow.step()).toBe("asks");
+    const done = flow.createAndAdd();
+    expect(flow.sending()).toBe(true);
+    flow.toggleItem("git", "program:git", false);
+    flow.tick("terminal", false);
+    expect(flow.declined().git).toEqual([]);
+    expect(flow.rows().find((r) => r.id === "terminal")?.ticked).toBe(true);
+    created({ slug: "diet", name: "Diet", folder: "C:\\pizza" } as Workspace);
+    await done;
+    expect(finish).toHaveBeenCalledWith("diet");
+    expect(addPlugin.mock.calls.map((c) => c[1])).toEqual(["files", "git", "terminal"]);
+    const git = addPlugin.mock.calls.find((c) => c[1] === "git") as unknown as [string, string, AddPlan];
+    expect(git[2].plugins[0]?.declined ?? []).toEqual([]);
+    expect(flow.sending()).toBe(false);
+    flow.tick("terminal", false);
+    expect(flow.rows().find((r) => r.id === "terminal")?.ticked).toBe(false);
+  });
+});
+
+describe("step 3: a lost answer, and names", () => {
+  it("a failure names its plugin; Retry of one the core already added is done, not refused again", async () => {
+    let tries = 0;
+    h.addPlugin.mockImplementation((_ws, id) => (id === "git" && tries++ === 0 ? Promise.reject(new RpcFailure({ code: codes.disconnected, message: "closed" })) : Promise.resolve([id])));
+    const { host } = await onStep2();
+    press(host, "create-and-add");
+    await vi.waitFor(() => { expect(step(host)).toBe("result"); });
+    expect(need(host, '[data-failed="git"]').textContent).toMatch(/^Git: /);
+    // The core had saved it: its plan is now refused as already added.
+    h.planAdd.mockImplementation((_ws, id) => Promise.reject(new RpcFailure({ code: codes.conflict, message: "Git is already added.", data: { reason: "already-added", plugin: { id }, plugins: [id] } })));
+    press(host, "retry-starters");
+    await vi.waitFor(() => { expect(h.navigate).toHaveBeenCalledWith(workspaceHref("diet")); });
+    expect(h.addPlugin).toHaveBeenCalledTimes(3);
+  });
+
+  it("step 2 shows the tool folders a program is given, beside its requests", async () => {
+    const homed = (id: string) => {
+      const d = details(id);
+      return id === "files" ? details(id, { permissions: { ...d.permissions, programs: { ...d.permissions.programs, homes: { rg: ["CARGO_HOME"] } } } }) : d;
+    };
+    h.readPluginDetails.mockImplementation((id) => Promise.resolve(homed(id)));
+    const { host } = await onStep2();
+    expect(need(host, '[data-grants="files"] [data-homes="rg"] [data-home="CARGO_HOME"]').textContent).toContain("CARGO_HOME");
+    expect(host.querySelector('[data-grants="git"] [data-homes]')).toBeNull();
   });
 });
 

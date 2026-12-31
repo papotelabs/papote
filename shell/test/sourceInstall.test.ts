@@ -51,7 +51,7 @@ const { refusalText } = await import("../src/state/installStrings");
 const { expireSourceInstall, forgetSourceInstall, isFor, isSourceProblem, prepareSourceInstall, refusedState, shouldAskAgain, sourceInstallState } = await import(
   "../src/state/sourceInstall"
 );
-const { addAfterInstall, addAsksNothingNew } = await import("../src/state/installAdd");
+const { addAfterInstall, addAsksNothingNew, samePermissions } = await import("../src/state/installAdd");
 const { fingerprintEnds, ordinal, replacedLine, sourceRefusalWords, six, sixAround } = await import("../src/state/sourceInstallStrings");
 const { elidedFingerprint } = await import("../src/state/sourceEdit");
 
@@ -164,6 +164,17 @@ describe("Install and add", () => {
     expect(addAsksNothingNew(addPlan(planned("other", shown)), "github", shown)).toBe(false);
     expect(addAsksNothingNew(addPlan(), "github", shown)).toBe(false);
     expect(addAsksNothingNew(addPlan(planned("github", shown, { programFlags: [{} as PlannedPlugin["programFlags"][number]] })), "github", shown)).toBe(false);
+  });
+
+  it("compares the tool folders each program is given, whatever their order", () => {
+    const homed = (homes: PluginPermissions["programs"]["homes"]) => perms({ programs: { always: ["cargo", "rustup"], detect: [], homes } });
+    const both = homed({ cargo: ["CARGO_HOME", "RUSTUP_HOME"], rustup: ["RUSTUP_HOME"] });
+    expect(samePermissions(both, homed({ rustup: ["RUSTUP_HOME"], cargo: ["RUSTUP_HOME", "CARGO_HOME"] }))).toBe(true);
+    expect(samePermissions(both, homed({ cargo: ["CARGO_HOME"], rustup: ["RUSTUP_HOME"] }))).toBe(false);
+    expect(samePermissions(both, homed({ cargo: ["RUSTUP_HOME"], rustup: ["CARGO_HOME", "RUSTUP_HOME"] }))).toBe(false);
+    expect(samePermissions(both, homed(undefined))).toBe(false);
+    expect(samePermissions(homed(undefined), homed({}))).toBe(true);
+    expect(addAsksNothingNew(addPlan(planned("github", both)), "github", homed({ cargo: ["CARGO_HOME"] }))).toBe(false);
   });
 
   it("adds with the plan read, else hands over to the Add dialog, else says why", async () => {

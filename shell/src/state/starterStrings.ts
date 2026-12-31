@@ -26,6 +26,7 @@ const EN = {
   "asks.adding": "Adding {plugin}…",
   "result.created": "{name} was created.",
   "result.notAdded": "These plugins were not added:",
+  "result.failed": "{plugin}: {message}",
   "result.changed": "{plugin} now asks for something else. Check what it asks below, then retry.",
   "result.noFolder": "{plugin} needs the workspace's folder, which is not set. Set one in the workspace's settings, then add it from the Marketplace.",
   "result.cantStart": "{plugin} can't start on this computer.",

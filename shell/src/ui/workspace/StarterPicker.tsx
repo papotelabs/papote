@@ -20,7 +20,12 @@ const REASON: Record<RowState, StarterStringKey | null> = {
   needsOthers: "row.needsOthers",
 };
 
-export function StarterPicker(props: { rows: readonly StarterRow[]; onTick: (id: StarterId, on: boolean) => void }) {
+export function StarterPicker(props: {
+  rows: readonly StarterRow[];
+  onTick: (id: StarterId, on: boolean) => void;
+  /** Every box shown but not pressable, while the workspace is created; false if left out. */
+  disabled?: boolean;
+}) {
   const base = createUniqueId();
   return (
     <fieldset class="m-0 flex min-inline-0 flex-col gap-2 border-0 p-0" data-part="starters">
@@ -35,7 +40,7 @@ export function StarterPicker(props: { rows: readonly StarterRow[]; onTick: (id:
                 label={stt(`${row().id}.name`)}
                 detail={stt(`${row().id}.line`)}
                 checked={row().ticked}
-                disabled={row().disabled}
+                disabled={row().disabled || props.disabled === true}
                 aria-describedby={reason() === null ? undefined : reasonId()}
                 onChange={(on) => { props.onTick(row().id, on); }}
               />

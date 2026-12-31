@@ -129,7 +129,7 @@ export function NewWorkspaceDialog(props: { open: boolean; onClose: () => void }
           }}
         />
         <p class={DIALOG_NOTE} id={folderHintId}>{wt("new.folderHint")}</p>
-        <StarterPicker rows={flow.rows()} onTick={flow.tick} />
+        <StarterPicker rows={flow.rows()} onTick={flow.tick} disabled={flow.sending()} />
         <Show when={flow.step() === "form"}>{errorLine()}</Show>
         <div class={DIALOG_ACTIONS}>
           <Button size="large" disabled={flow.busy() && flow.phase() !== "checking"} data-action="cancel-new-workspace" onPress={() => { flow.requestClose(props.onClose); }}>{wt("cancel")}</Button>
@@ -145,7 +145,7 @@ export function NewWorkspaceDialog(props: { open: boolean; onClose: () => void }
           <div class={PLUG_BODY} data-part="asks-body" role="region" aria-label={stt("asks.heading")} {...SCROLL_FOCUS}>
             <h3 class={STEP_HEADING} tabindex="-1" ref={(el) => { asksHeading = el; }}>{stt("asks.heading")}</h3>
             <p class="m-0 text-sm">{stt("asks.body", { workspace: shownName() })}</p>
-            <StarterAsks asked={flow.chosen()} declined={flow.declined()} onToggle={flow.toggleItem} />
+            <StarterAsks asked={flow.chosen()} declined={flow.declined()} onToggle={flow.toggleItem} disabled={flow.sending()} />
           </div>
           {errorLine()}
           {addingLine()}
@@ -167,6 +167,7 @@ export function NewWorkspaceDialog(props: { open: boolean; onClose: () => void }
                 failures={flow.failures()}
                 declined={flow.declined()}
                 onToggle={flow.toggleItem}
+                disabled={flow.sending()}
                 headingRef={(el) => { resultHeading = el; }}
               />
             </div>

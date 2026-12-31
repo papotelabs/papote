@@ -2,14 +2,19 @@
 // exists: one after the other (the gateway refuses concurrent changes as busy), each by
 // `plugin.addPlan` in the new workspace, then `plugin.add` only when that plan is what the dialog
 // showed from `plugin.details` (the same single plugin, version, requested items with their sizes,
-// scopes and optional marks, permissions, backend, nothing it cannot use there). A plan that
-// differs is not added: it comes back to be shown and confirmed again. Nothing is granted that was
-// not shown. The calls are injected, as submitCreate's are, so the rules are tested without a page.
+// scopes and optional marks, tools with their sizes, permissions, backend, nothing it cannot use
+// there). A plan that differs is not added: it comes back to be shown and confirmed again. Nothing
+// is granted that was not shown. One the core says is already added there was added by an earlier
+// try whose answer was lost: it is done. The calls are injected, as submitCreate's are, so the
+// rules are tested without a page.
 
 import type { AddPlan } from "@bindings/AddPlan";
 import type { PlannedPlugin } from "@bindings/PlannedPlugin";
 import type { RequestView } from "@bindings/RequestView";
+import type { ToolView } from "@bindings/ToolView";
 import type { UnusableRoot } from "@bindings/UnusableRoot";
+import { readRefusal } from "../api/errorData";
+import { RpcFailure, codes } from "../api/rpc";
 import { compareText } from "./compare";
 import { samePermissions } from "./installAdd";
 import { planDeclining } from "./requests";
@@ -46,10 +51,24 @@ function requestKey(r: RequestView): string {
   return JSON.stringify([r.item, r.size, [...(r.scopes ?? [])].sort(compareText), r.optional === true]);
 }
 
-function sameRequests(a: readonly RequestView[] | undefined, b: readonly RequestView[] | undefined): boolean {
-  const left = (a ?? []).map(requestKey).sort(compareText);
-  const right = (b ?? []).map(requestKey).sort(compareText);
+/** One tool as compared: its name and the size the dialog shows beside it. */
+function toolKey(t: ToolView): string {
+  return JSON.stringify([t.name, t.size]);
+}
+
+/** Whether `a` and `b` hold the same keys, whatever their order. */
+function sameKeys(a: readonly string[], b: readonly string[]): boolean {
+  const left = [...a].sort(compareText);
+  const right = [...b].sort(compareText);
   return left.length === right.length && left.every((k, i) => k === right[i]);
+}
+
+function sameRequests(a: readonly RequestView[] | undefined, b: readonly RequestView[] | undefined): boolean {
+  return sameKeys((a ?? []).map(requestKey), (b ?? []).map(requestKey));
+}
+
+function sameTools(a: readonly ToolView[] | undefined, b: readonly ToolView[] | undefined): boolean {
+  return sameKeys((a ?? []).map(toolKey), (b ?? []).map(toolKey));
 }
 
 /** Whether `plan` adds exactly what `shown` showed: anything else must be shown again. */
@@ -64,6 +83,7 @@ export function planIsShown(plan: AddPlan, shown: Asked): boolean {
     only.unusableHere.length === 0 &&
     JSON.stringify(only.ui ?? null) === JSON.stringify(shown.ui ?? null) &&
     sameRequests(only.requests, shown.requests) &&
+    sameTools(only.tools, shown.tools) &&
     samePermissions(only.permissions, shown.permissions)
   );
 }
@@ -94,12 +114,24 @@ function notShown(plan: AddPlan, shown: Asked): StarterOutcome {
   return { kind: "changed", asked: askedOf(only) };
 }
 
+/**
+ * Whether `error` is the core's refusal that `plugin` is already added (`-32002`, reason
+ * `already-added`, naming it): in the workspace just created only an earlier add of ours, whose
+ * answer was lost, put it there, so it is done.
+ */
+export function isAlreadyAdded(error: unknown, plugin: string): boolean {
+  if (!(error instanceof RpcFailure) || error.code !== codes.conflict) return false;
+  const refusal = readRefusal(error.data);
+  return refusal?.reason === "already-added" && refusal.plugin.id === plugin;
+}
+
 /** Adds one confirmed plugin to `workspace`, leaving `declined` ungranted, when its plan is the one shown. */
 export async function addStarter(workspace: string, shown: Asked, declined: readonly string[], deps: StarterDeps): Promise<StarterOutcome> {
   let plan: AddPlan;
   try {
     plan = await deps.planAdd(workspace, shown.id);
   } catch (error: unknown) {
+    if (isAlreadyAdded(error, shown.id)) return { kind: "added" };
     return { kind: "failed", message: deps.explain(error, shown, "plan") };
   }
   if (!planIsShown(plan, shown)) return notShown(plan, shown);
@@ -107,8 +139,14 @@ export async function addStarter(workspace: string, shown: Asked, declined: read
     await deps.addPlugin(workspace, shown.id, planDeclining(plan, { [shown.id]: [...declined] }));
     return { kind: "added" };
   } catch (error: unknown) {
+    if (isAlreadyAdded(error, shown.id)) return { kind: "added" };
     return { kind: "failed", message: deps.explain(error, shown, "add") };
   }
+}
+
+/** A failure's line on step 3: `message`, led by `name` unless it already says it. */
+export function failureLine(name: string, message: string): string {
+  return message.includes(name) ? message : stt("result.failed", { plugin: name, message });
 }
 
 export interface StarterChoice {

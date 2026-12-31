@@ -6,7 +6,8 @@
 import type { AddPlan } from "@bindings/AddPlan";
 import type { RequestView } from "@bindings/RequestView";
 import { describe, expect, it, vi } from "vitest";
-import { addStarter, addStarters, askedOf, planIsShown, type StarterDeps } from "../src/state/starterAdd";
+import { RpcFailure, codes } from "../src/api/rpc";
+import { addStarter, addStarters, askedOf, failureLine, isAlreadyAdded, planIsShown, type StarterDeps } from "../src/state/starterAdd";
 import { details, planOf, planned } from "./starterFixtures";
 
 const files = askedOf(details("files"));
@@ -45,8 +46,46 @@ describe("planIsShown", () => {
     ["a requirement before it", planOf(planned(details("git")), planned(d))],
     ["another plugin", planOf(planned(details("git")))],
     ["a ui claim", planOf(planned(d, { ui: { slots: [] } as never }))],
+    ["a tool more", planOf(planned(d, { tools: [{ name: "grep", size: "small" }] }))],
   ])("fails for %s", (_what, plan) => {
     expect(planIsShown(plan, files)).toBe(false);
+  });
+
+  it("compares the tools by name and size, whatever their order", () => {
+    const tools = [{ name: "grep", size: "small" as const }, { name: "write", size: "medium" as const }];
+    const shown = askedOf(details("files", { tools }));
+    expect(planIsShown(planOf(planned(d, { tools: [...tools].reverse() })), shown)).toBe(true);
+    expect(planIsShown(planOf(planned(d, { tools: [{ name: "grep", size: "small" }, { name: "write", size: "large" }] })), shown)).toBe(false);
+    expect(planIsShown(planOf(planned(d, { tools: [{ name: "grep", size: "small" }, { name: "delete", size: "medium" }] })), shown)).toBe(false);
+    expect(planIsShown(planOf(planned(d, { tools: [] })), shown)).toBe(false);
+  });
+});
+
+describe("isAlreadyAdded", () => {
+  const refusal = (id: string, reason = "already-added") => new RpcFailure({ code: codes.conflict, message: "x", data: { reason, plugin: { id }, plugins: [id] } });
+  it("holds only for the core's already-added refusal naming that plugin", () => {
+    expect(isAlreadyAdded(refusal("files"), "files")).toBe(true);
+    expect(isAlreadyAdded(refusal("git"), "files")).toBe(false);
+    expect(isAlreadyAdded(refusal("files", "changed"), "files")).toBe(false);
+    expect(isAlreadyAdded(new RpcFailure({ code: codes.busy, message: "files is already added" }), "files")).toBe(false);
+    expect(isAlreadyAdded(new Error("already-added"), "files")).toBe(false);
+  });
+
+  it("an add whose answer was lost is done on the next try, by the plan or by the add", async () => {
+    const byPlan = deps({ files: refusal("files") });
+    expect(await addStarter("ws", files, [], byPlan)).toEqual({ kind: "added" });
+    expect(byPlan.addPlugin).not.toHaveBeenCalled();
+    const byAdd = deps({ files: planOf(planned(details("files"))) }, () => Promise.reject(refusal("files")));
+    expect(await addStarter("ws", files, [], byAdd)).toEqual({ kind: "added" });
+    const other = deps({ files: refusal("git") });
+    expect(await addStarter("ws", files, [], other)).toEqual({ kind: "failed", message: "explained: x" });
+  });
+});
+
+describe("failureLine", () => {
+  it("names the plugin, once", () => {
+    expect(failureLine("Git", "Papote is not connected.")).toBe("Git: Papote is not connected.");
+    expect(failureLine("Git", "Git can't start on this computer.")).toBe("Git can't start on this computer.");
   });
 });
 
