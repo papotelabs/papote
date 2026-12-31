@@ -1,8 +1,9 @@
 // A conversation list row's content, inside the list's row (SelectList), in the open
 // conversation's header's order (mockup: conversations/list-redo/1, State-first rows):
 //   1. the agent's avatar, the title (two lines at most), the time at the end;
-//   2. the state in words, under the title; the agent, the model when it fits whole, the working
-//      folder's icon; at the end, a parent's fold toggle, then the cost;
+//   2. the state in words, under the title; the agent ("prepared: name" in its place for one
+//      started from a preset), the model when it fits whole, the working folder's icon; at the
+//      end, a parent's fold toggle, then the cost;
 //   3. when there are any, the tags and the plugins' pills, one line.
 // The effort and the approval level are in the row's tooltip, and so is the cost, which leaves the
 // line under 22rem (listLook.ts). The narrow rules read the panel's width (CSS container queries):
@@ -21,6 +22,8 @@ import { hdt } from "../../state/headStrings";
 import { levelNameIn } from "../../state/levels";
 import { costEstimated } from "../../state/outside";
 import { agentLabel } from "../../state/pame";
+import { presetTitleOf } from "../../state/prepared";
+import { prt } from "../../state/preparedStrings";
 import { sharesFolder } from "../../state/sharedFolder";
 import { AgentAvatar } from "../brand/Avatar";
 import { Chip } from "../lib";
@@ -69,10 +72,15 @@ export function ConversationRow(props: {
   /** The agent and the model, as the line shows them. */
   const who = () => rowMetaParts(c(), choices.options, levelName, agents());
   const cost = () => formatCost(c().costMicros);
-  /** Whatever the line leaves out: who started it, the agent, model, effort, approval level and folder, the cost. */
+  /** "prepared: name" for a conversation started from a preset. */
+  const prepared = () => {
+    const title = presetTitleOf(c());
+    return title === undefined ? undefined : prt("row.prepared", { title });
+  };
+  /** Whatever the line leaves out: who started it, the preset, the agent, model, effort, approval level and folder, the cost. */
   const tooltip = () => {
     const spend = hdt(costEstimated(choices.options, c()) ? "meter.costEstimate" : "meter.cost", { cost: cost() });
-    return [origin(), rowMeta(c(), choices.options, levelName, agents()), spend].filter((line) => line !== undefined).join("\n");
+    return [origin(), prepared(), rowMeta(c(), choices.options, levelName, agents()), spend].filter((line) => line !== undefined).join("\n");
   };
   const pills = () => c().tags.length > 0 || (c().meta?.length ?? 0) > 0;
   /** A click on the toggle is the toggle's alone: it neither selects nor opens the row. */
@@ -101,7 +109,10 @@ export function ConversationRow(props: {
         <span class={L.CROW_LINE} data-part="row-line">
           <StateChip state={c().state} compacting={compacting(c().id)} unsent={taskUnsent(c())} waiting={waitsForPlace(c())} />
           <span class={L.CROW_WHO} data-part="row-who">
-            <span class={L.CROW_AGENT} data-part="row-agent">{who()[0]}</span>
+            {/* Started from a preset: its name stands for the agent, which the tooltip keeps. */}
+            <Show when={prepared()} fallback={<span class={L.CROW_AGENT} data-part="row-agent">{who()[0]}</span>}>
+              {(text) => <span class={L.CROW_AGENT} data-part="row-prepared">{text()}</span>}
+            </Show>
             <Show when={who()[1]}>{(model) => <span class={L.CROW_MODEL} data-part="row-model">· {model()}</span>}</Show>
           </span>
           <Show when={c().workingFolder}>

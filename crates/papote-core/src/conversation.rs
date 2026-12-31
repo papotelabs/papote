@@ -203,6 +203,13 @@ pub struct Conversation {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub prepared_by: Option<PreparedBy>,
+    /// The title of the prepared conversation it was started from (`prepared.start`, or
+    /// `conversation.create` with `preset`), as it was then: the list says "prepared: <title>".
+    /// A title only: never the template, a value, or a setup (and never an approval level).
+    /// Absent for any other conversation; rows written before it existed load none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub preset_title: Option<String>,
     /// The agents whose tools bound this conversation's, for good and across all its turns,
     /// first first: the agent that made it (`papote.call_agent` in mode `new` or `start`) and
     /// each agent a handoff left, each with the tools it had then (its own and those of every

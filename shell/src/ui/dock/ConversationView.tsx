@@ -42,6 +42,7 @@ import { ConversationMenu } from "./ConversationMenu";
 import { LinkScopeProvider } from "../links/LinkScope";
 import { FenceWorkspaceContext } from "../lib/diagrams/fenceWorkspace";
 import { MessageView } from "./MessageView";
+import { useMessageLends } from "./messageLends";
 import type { ToolsView } from "./ToolGroup";
 import { layoutTools, type Unit, type UnitKind } from "../../state/toolGroups";
 import { CompactedHere } from "./CompactedHere";
@@ -135,6 +136,8 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
   const run = () => conv().automation;
   // The workspace whose plugins draw the fences of its messages, on any address (null: none).
   const conversationWorkspace = () => conv().workspace;
+  /** What a message's right-click adds: its workspace's plugins' items and prepared conversations. */
+  const lends = useMessageLends(conversationWorkspace);
   /** The workspace it lives in: the frame's own record when it is the frame's, else Home's list. */
   const home = createMemo((): Workspace | null => {
     const slug = conv().workspace;
@@ -321,6 +324,7 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
                           messageOf={(id) => props.snapshot.messages[id]}
                           task={run ? label(run.caller) : undefined}
                           prompt={promptOf}
+                          lends={lends}
                         />
                         <For each={(conv().compactions ?? []).filter((c) => c.upTo === m().id)}>
                           {(c) => <CompactedHere compaction={c} />}

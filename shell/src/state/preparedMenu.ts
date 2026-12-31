@@ -10,13 +10,15 @@ import type { PluginsSnapshot } from "@bindings/PluginsSnapshot";
 import type { PreparedPreset } from "@bindings/PreparedPreset";
 import { addedPlugins, normalizePlace, type MenuBlock, type MenuItem } from "../plugins/contributions";
 import { whenHolds } from "../plugins/when";
-import { missingFacts } from "./prepared";
-import { factsOf } from "./preparedFlow";
+import { factsLacking } from "./prepared";
 import { prt } from "./preparedStrings";
 import { compareText } from "./compare";
 
 /** The plugin id of the person's own presets. */
 export const OWN = "own";
+
+/** The place of the conversation list's split ＋ New button's ▾ part. */
+export const NEW_MENU = "new-menu";
 
 /** The icon of a preset that names none. */
 export const WAND = "wand";
@@ -40,9 +42,30 @@ export interface PresetPlace {
   file: string | null;
 }
 
-/** The place a preset is offered at, as the shell opens it: a plugin's bare pane id is its own, a tab id lower case. */
+/** The place `place` of a preset as the shell opens it: a plugin's bare pane id is its own, a tab id lower case. */
+function shellPlace(plugin: string, place: string): string {
+  return plugin === OWN ? place : normalizePlace(plugin, place);
+}
+
+/** The first place a preset is offered at, as the shell opens it. */
 export function placeOfPreset(preset: Pick<PreparedPreset, "plugin" | "place">): string {
-  return preset.plugin === OWN ? preset.place : normalizePlace(preset.plugin, preset.place);
+  return shellPlace(preset.plugin, preset.place);
+}
+
+/**
+ * The preset's own `places` entry for the place the shell opened (`pane:explorer/item` for the
+ * shell's `pane:files:explorer/item`): what the core holds, so what `prepared.render` and
+ * `prepared.start` take. The shell's own when none matches.
+ */
+export function corePlace(preset: Pick<PreparedPreset, "plugin" | "place" | "places">, at: string): string {
+  const listed = preset.places.length > 0 ? preset.places : [preset.place];
+  return listed.find((place) => shellPlace(preset.plugin, place) === at) ?? at;
+}
+
+/** Every place a preset is offered at, as the shell opens them (`place` alone when `places` is empty). */
+export function placesOfPreset(preset: Pick<PreparedPreset, "plugin" | "place" | "places">): string[] {
+  const listed = preset.places.length > 0 ? preset.places : [preset.place];
+  return listed.map((place) => shellPlace(preset.plugin, place));
 }
 
 /**
@@ -71,7 +94,7 @@ export function presetsAt(presets: readonly PreparedPreset[] | undefined, snapsh
   for (const p of addedPlugins(snapshot)) if (p.state !== "failed") running.set(p.id, p);
   const facts = { file: at.file, context: at.context };
   const shown = presets.filter((p) => {
-    if (p.hidden || placeOfPreset(p) !== at.place) return false;
+    if (p.hidden || !placesOfPreset(p).includes(at.place)) return false;
     if (p.plugin === OWN) return true;
     const plugin = running.get(p.plugin);
     return plugin !== undefined && whenHolds(p.when, plugin, facts);
@@ -81,8 +104,21 @@ export function presetsAt(presets: readonly PreparedPreset[] | undefined, snapsh
     plugin: preset.plugin === OWN ? null : (running.get(preset.plugin) ?? null),
     id: `prepared.${preset.id}`,
     icon: preset.icon ?? WAND,
-    missing: missingFacts(preset.prompt, factsOf(preset, at)),
+    missing: factsLacking(preset.uses.fact, at.context),
   }));
+}
+
+/** What the New menu says a preset does: "asks 3 things", "shows the message first" (env only), or "opens in the composer". */
+export function startsHow(preset: PreparedPreset): string {
+  if (!preset.needsDialog) return prt("starts.composer");
+  const asked = preset.inputs.length;
+  if (asked === 0) return prt("starts.preview");
+  return prt(asked === 1 ? "starts.askOne" : "starts.ask", { count: asked });
+}
+
+/** The second line of a preset in the New menu: what it needs when disabled, else its setup and how it starts. */
+export function newMenuDetail(item: PresetItem): string {
+  return needsOf(item) ?? [setupSummary(item.preset.choice), startsHow(item.preset)].filter((s) => s !== "").join(" · ");
 }
 
 /** "needs path, lines" for a preset that cannot start here; undefined for one that can. */

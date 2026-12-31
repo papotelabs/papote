@@ -3,7 +3,9 @@
 
 use super::{EndAction, MenuEntry, PropType, RESERVED_SCHEMES, VIEWERS_SUBMENU, ViewerMatch};
 use crate::plugin::names::{PluginId, check_entry_id, check_handler, check_icon};
-use crate::plugin::prepared::{CONVERSATION_ITEM_PLACE, START_PLACE, check_prepared};
+use crate::plugin::prepared::{
+    CONVERSATION_ITEM_PLACE, NEW_MENU_PLACE, START_PLACE, check_prepared,
+};
 
 /// Most end actions a `conversation.workingFolder` entry declares.
 const MAX_END_ACTIONS: usize = 5;
@@ -151,15 +153,50 @@ pub(in crate::plugin) fn check_scope(scope: &str) -> Result<(), String> {
     }
 }
 
+/// Most places one `prepared` item names.
+const MAX_PLACES: usize = 8;
+
+/// The place of a menu item: exactly one of `place` and `places` (`places` only for a `prepared`
+/// item, at most [`MAX_PLACES`], none twice), each in one of the forms of [`check_place`].
+pub(in crate::plugin) fn check_menu_places(m: &MenuEntry) -> Result<(), String> {
+    match (m.place.is_empty(), m.places.is_empty()) {
+        (true, true) => return Err("needs a `place` (or `places` for a `prepared` item)".into()),
+        (false, false) => return Err("sets `place` and `places`: use one".into()),
+        _ => {}
+    }
+    if !m.places.is_empty() && m.prepared.is_none() {
+        return Err("only a `prepared` item takes `places`".into());
+    }
+    if m.places.len() > MAX_PLACES {
+        return Err(format!("`places` names at most {MAX_PLACES} places"));
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    for place in m.each_place() {
+        if !seen.insert(place) {
+            return Err(format!("`places` names {place:?} twice"));
+        }
+        check_place(place)?;
+    }
+    Ok(())
+}
+
 /// `place`, in one of its forms.
 pub(in crate::plugin) fn check_place(place: &str) -> Result<(), String> {
     let bad = || {
         format!(
             "`place` {place:?} must be tab:<tab>/title, pane:<pane>/title, pane:<pane>/item, \
-             conversation/message, {CONVERSATION_ITEM_PLACE}, start or <plugin>.<menu>"
+             conversation/message, {CONVERSATION_ITEM_PLACE}, {START_PLACE}, {NEW_MENU_PLACE} or \
+             <plugin>.<menu>"
         )
     };
-    if place == "conversation/message" || place == CONVERSATION_ITEM_PLACE || place == START_PLACE {
+    if [
+        "conversation/message",
+        CONVERSATION_ITEM_PLACE,
+        START_PLACE,
+        NEW_MENU_PLACE,
+    ]
+    .contains(&place)
+    {
         return Ok(());
     }
     if let Some(tab) = place
@@ -233,16 +270,16 @@ pub(in crate::plugin) fn check_menu_action(m: &MenuEntry) -> Result<(), String> 
         ),
     };
     action?;
-    if m.place == START_PLACE && m.prepared.is_none() {
-        return Err(format!(
-            "the place {START_PLACE:?} takes only `prepared` items"
-        ));
-    }
-    if m.place == CONVERSATION_ITEM_PLACE && (m.submenu.is_some() || m.prepared.is_some()) {
-        return Err(format!(
-            "the place {CONVERSATION_ITEM_PLACE:?} takes only `handler`, `command` and `copy` \
-             items: a conversation's menu draws no `submenu` and no `prepared` item"
-        ));
+    for place in m.each_place() {
+        if (place == START_PLACE || place == NEW_MENU_PLACE) && m.prepared.is_none() {
+            return Err(format!("the place {place:?} takes only `prepared` items"));
+        }
+        if place == CONVERSATION_ITEM_PLACE && (m.submenu.is_some() || m.prepared.is_some()) {
+            return Err(format!(
+                "the place {CONVERSATION_ITEM_PLACE:?} takes only `handler`, `command` and \
+                 `copy` items: a conversation's menu draws no `submenu` and no `prepared` item"
+            ));
+        }
     }
     match (&m.title, &m.command) {
         (Some(t), _) => check_title(t),

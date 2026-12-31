@@ -12,7 +12,8 @@ use super::names::{PluginId, check_entry_id};
 use super::offer::{OfferEntry, SlotKind};
 use super::slots::MenuEntry;
 use crate::choice::ChoicePatch;
-use crate::prepared_template::{TemplateInfo, TemplateSyntax, check_as};
+use crate::prepared_template::{TemplateError, TemplateInfo, TemplateSyntax, check_as};
+use crate::presets::inputs::{PresetInput, check_declared, check_inputs};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use ts_rs::TS;
@@ -20,6 +21,10 @@ use ts_rs::TS;
 /// The place of the New-conversation form's wand, offered by the shell; its only facts are
 /// the ones every place has.
 pub const START_PLACE: &str = "start";
+
+/// The place of the conversation list's New menu (the split part of **+ New**), offered by the
+/// shell; its only facts are the ones every place has. It takes presets only.
+pub const NEW_MENU_PLACE: &str = "new-menu";
 
 /// The place of a conversation's own menu (a right-click on its row, its `⋯` menu, the open
 /// conversation's header), offered by the shell and left out when several conversations are
@@ -62,6 +67,10 @@ pub struct PreparedConversation {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub choice: Option<ChoicePatch>,
+    /// The inputs the person fills in a Start dialog, each `input.<name>` in the template.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<PresetInput>>")]
+    pub inputs: Vec<PresetInput>,
 }
 
 /// The placeholders of `prompt`, in order, repeats kept; an error names a malformed brace or
@@ -107,7 +116,20 @@ pub(super) fn check_prepared(m: &MenuEntry) -> Result<(), String> {
     if m.danger {
         return Err("a `prepared` item is never `danger`".into());
     }
-    check_template("prepared.", &p.prompt, p.syntax, p.choice.as_ref())
+    check_template("prepared.", &p.prompt, p.syntax, p.choice.as_ref())?;
+    check_inputs_used("prepared.", &p.prompt, p.syntax, &p.inputs)
+}
+
+/// Checks a preset's declared inputs, and that its template names only declared ones.
+pub fn check_inputs_used(
+    prefix: &str,
+    prompt: &str,
+    syntax: TemplateSyntax,
+    inputs: &[PresetInput],
+) -> Result<(), String> {
+    check_inputs(inputs).map_err(|e| format!("`{prefix}inputs`: {e}"))?;
+    let info = template_info(prompt, syntax).map_err(|e| format!("`{prefix}prompt`: {e}"))?;
+    check_declared(&info, inputs).map_err(|e| format!("`{prefix}prompt`: {e}"))
 }
 
 /// Checks a preset's template and setup, a plugin's or the person's (wiki: Prepared
@@ -138,16 +160,30 @@ pub fn check_template(
 /// reader (its errors name the brace), then converted and checked as MiniJinja, and its facts
 /// are its placeholders; a MiniJinja one is checked as it is.
 pub fn template_info(prompt: &str, syntax: TemplateSyntax) -> Result<TemplateInfo, String> {
+    template_check(prompt, syntax).map_err(|e| e.to_string())
+}
+
+/// [`template_info`] with the error's line kept apart, for the editor's live check.
+pub fn template_check(prompt: &str, syntax: TemplateSyntax) -> Result<TemplateInfo, TemplateError> {
     let facts = if syntax.is_legacy() {
-        Some(placeholders(prompt)?)
+        Some(placeholders(prompt).map_err(|e| TemplateError::new(None, e))?)
     } else {
         None
     };
-    let mut info = check_as(prompt, syntax).map_err(|e| e.to_string())?;
+    let mut info = check_as(prompt, syntax)?;
     if let Some(facts) = facts {
         info.fact = facts.into_iter().map(str::to_owned).collect();
     }
     Ok(info)
+}
+
+/// The refusal of a plugin's preset `entry` that names `env.<name>` (wiki: Prepared
+/// conversations, Security), whether its manifest or the person's change of it names it.
+pub fn env_refusal(entry: &str, plugin: &str, name: &str) -> String {
+    format!(
+        "prepared conversation {entry} of plugin {plugin} uses env.{name}: only your own \
+         prepared conversations may read your machine's variables"
+    )
 }
 
 /// Checks a preset's setup: it sets no `approvalMode`, which is not part of a setup.
@@ -184,7 +220,7 @@ pub fn core_place_facts(place: &str) -> Option<BTreeSet<&str>> {
 /// The facts of a core place, without [`ALWAYS_FACTS`]: `None` when `place` is an owner-named
 /// menu, `Some(None)` for a pane's item (its view sets the row's `menuContext`).
 fn core_facts(place: &str) -> Option<Option<Vec<&'static str>>> {
-    if place == START_PLACE {
+    if place == START_PLACE || place == NEW_MENU_PLACE {
         Some(Some(Vec::new()))
     } else if place == "conversation/message" {
         Some(Some(vec!["conversation", "message", "role"]))
@@ -229,21 +265,72 @@ pub(super) fn check_place_facts(
 ) -> Result<(), String> {
     for (i, m) in contribute.menus.iter().enumerate() {
         let Some(p) = &m.prepared else { continue };
-        let Some(facts) = place_facts(&m.place, plugin, offer) else {
-            continue;
-        };
+        let places: Vec<&str> = m.each_place().collect();
         let info = template_info(&p.prompt, p.syntax)?;
-        if let Some(unknown) = info.fact.iter().find(|name| !facts.contains(name.as_str())) {
-            let known: Vec<&str> = facts.into_iter().collect();
+        let lacking = lacking_facts(&places, &info.fact, |place| {
+            place_facts(place, plugin, offer)
+        });
+        if let Some(refused) = refused_everywhere(&places, &lacking) {
+            let gives: Vec<&str> = place_facts(&refused.place, plugin, offer)
+                .into_iter()
+                .flatten()
+                .collect();
             return Err(format!(
-                "contribute[\"shell.menu\"][{i}]: `prepared.prompt` names {{{unknown}}}, which \
-                 the place {:?} does not give; it gives {}",
-                m.place,
-                known.join(", ")
+                "contribute[\"shell.menu\"][{i}]: `prepared.prompt` names {{{}}}, which the place \
+                 {:?} does not give; it gives {}",
+                refused.facts[0],
+                refused.place,
+                gives.join(", ")
             ));
         }
     }
     Ok(())
+}
+
+/// A place that lacks facts a template names: the item is greyed there ("needs fact").
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PlaceNeeds {
+    /// The place.
+    pub place: String,
+    /// The facts the template names that it does not give, sorted.
+    pub facts: Vec<String>,
+}
+
+/// For each of `places` whose facts `facts_of` knows, the `names` it does not give; a place
+/// that lacks none, or whose facts are not known, is left out.
+pub fn lacking_facts<'a>(
+    places: &[&'a str],
+    names: &BTreeSet<String>,
+    facts_of: impl Fn(&'a str) -> Option<BTreeSet<&'a str>>,
+) -> Vec<PlaceNeeds> {
+    places
+        .iter()
+        .filter_map(|&place| {
+            let facts = facts_of(place)?;
+            let facts: Vec<String> = names
+                .iter()
+                .filter(|n| !facts.contains(n.as_str()))
+                .cloned()
+                .collect();
+            (!facts.is_empty()).then(|| PlaceNeeds {
+                place: place.to_owned(),
+                facts,
+            })
+        })
+        .collect()
+}
+
+/// The first of `lacking` when the preset is offered nowhere: every one of `places` lacks a
+/// fact. A preset some place serves in full is kept, greyed at the others.
+pub fn refused_everywhere<'a>(
+    places: &[&str],
+    lacking: &'a [PlaceNeeds],
+) -> Option<&'a PlaceNeeds> {
+    (!places.is_empty() && lacking.len() == places.len())
+        .then(|| lacking.first())
+        .flatten()
 }
 
 /// A plugin's preset names no `env.*`: only the person's own prepared conversations may read
@@ -253,11 +340,7 @@ pub(super) fn check_no_env(plugin: &PluginId, contribute: &Contributions) -> Res
         let Some(p) = &m.prepared else { continue };
         let info = template_info(&p.prompt, p.syntax)?;
         if let Some(name) = info.env.first() {
-            return Err(format!(
-                "prepared conversation {} of plugin {plugin} uses env.{name}: only your own \
-                 prepared conversations may read your machine's variables",
-                m.id
-            ));
+            return Err(env_refusal(&m.id, plugin.as_str(), name));
         }
     }
     Ok(())

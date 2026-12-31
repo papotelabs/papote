@@ -92,6 +92,18 @@ describe("a State-first row", () => {
     expect(cost?.className).toContain("@max-[22rem]/dock:sr-only");
   });
 
+  it("says \"prepared: name\" in the agent's place for one started from a preset, and in its tooltip", () => {
+    const { row } = mount([make("p", { presetTitle: "Review ticket" }), make("q", { presetTitle: " " })]);
+    const who = row("p").querySelector('[data-part="row-who"]');
+    expect(who?.querySelector('[data-part="row-prepared"]')?.textContent).toBe("prepared: Review ticket");
+    expect(who?.querySelector('[data-part="row-agent"]')).toBeNull();
+    const tip = row("p").title.split("\n");
+    expect(tip[0]).toBe("prepared: Review ticket");
+    expect(tip[1]).toMatch(/^Assistant · /);
+    // A blank title is none: the agent stays.
+    expect(row("q").querySelector('[data-part="row-agent"]')).not.toBeNull();
+  });
+
   it("has a third line only for its tags", () => {
     const { row } = mount([make("a", { tags: ["ui"] }), make("b")]);
     expect(row("a").querySelector('[data-part="row-pills"] [data-tag="ui"]')).not.toBeNull();

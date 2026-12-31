@@ -29,15 +29,16 @@ The list is `CORE_SLOTS` in [contribute_parse.rs](file:crates/papote-core/src/pl
 
 ## Menu places
 
-A `shell.menu` entry's `place` is one of these ([slot_checks.rs](file:crates/papote-core/src/plugin/slot_checks.rs)); every place also has the facts `workspace` and `plugin` ([prepared.rs](file:crates/papote-core/src/plugin/prepared.rs)).
+A `shell.menu` entry's `place` is one of these ([slot_checks.rs](file:crates/papote-core/src/plugin/slot_checks.rs)); every place also has the facts `workspace` and `plugin` ([prepared.rs](file:crates/papote-core/src/plugin/prepared.rs)). A `prepared` item may set `places` instead, one to 8 of these, and its `prompt` is a MiniJinja template when `syntax` is `"jinja"`, the old `{fact}` syntax otherwise ([[Prepared conversations]]).
 
 | Place | Menu | Takes | Facts |
 |---|---|---|---|
 | `tab:<tab>/title`, `pane:<pane>/title` | A tab's or a pane's title | Any item | `tab` (a tab's), `pane` (a pane's) |
 | `pane:<pane>/item` | A row of a pane | Any item | The row's `menuContext`, set by the pane's view |
-| `conversation/message` | A message | Any item | `conversation`, `message`, `role` |
+| `conversation/message` | A message's right-click, after its copy items | Any item but a handler's `submenu`, which this menu does not show yet ([messageLends.ts](file:shell/src/ui/dock/messageLends.ts)) | `conversation` (its id), `message` (its text, its text blocks joined; left out when it has none), `role` |
 | `conversation/item` | A conversation's own menu: right-click on its row, its `⋯` menu, the open conversation's header | `handler`, `command` and `copy` only; a `submenu` or `prepared` item refuses the manifest, and a person's preset cannot name it | `conversation`, `title`, `workPlace`, `folder` |
 | `start` | The New-conversation form's wand | `prepared` only | None of its own |
+| `new-menu` | The ▾ part of the conversation list's **＋ New** | `prepared` only | None of its own |
 | `<plugin>.<menu>` | A menu a plugin offers (`files.tree-row`) | Any item | Declared by the owner |
 
 `workPlace` is `own` (a folder of its own), `shared` (a folder made for another conversation), `own-pending` (its own, not made yet) or `workspace` (the workspace folder); `folder`, the working folder's path relative to the workspace folder, is given only for `own` and `shared`. The shell draws `conversation/item` items from the plugins of the conversation's own workspace, none for a conversation outside any workspace or when several conversations are selected ([conversationPluginItems.ts](file:shell/src/state/conversationPluginItems.ts)). **Built 2026-12-26.**

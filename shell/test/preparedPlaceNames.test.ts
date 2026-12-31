@@ -7,6 +7,7 @@ import type { PluginsSnapshot } from "@bindings/PluginsSnapshot";
 import { describe, expect, it } from "vitest";
 import { scopeName } from "../src/keys/scopeWords";
 import { placeLabel, placeNamesOf, placesOf } from "../src/state/preparedSettings";
+import { presetFixture } from "./preparedFixtures";
 
 function plugin(id: string, name: string, over: Partial<PluginView> = {}): PluginView {
   const added = { plugin: id, addedAt: 1 } as unknown as PluginGrant;
@@ -57,9 +58,11 @@ describe("a place in words", () => {
   });
 
   it("gives the editor's places their words and a plugin preset's source its plugin's name", () => {
-    const docker = { id: "docker.logs", plugin: "docker", place: "docker.log", title: "Logs", prompt: "x", priority: 0, hidden: false, edited: false, missing: [] };
-    const places = placesOf(snapshot, [docker], null);
+    const docker = presetFixture("docker.logs", { places: ["docker.log", "docker.events"] });
+    const places = placesOf(snapshot, [docker], []);
     expect(places.find((p) => p.place === "docker.log")).toMatchObject({ label: "Docker: log", plugin: "Docker" });
+    expect(places.find((p) => p.place === "docker.events")).toMatchObject({ label: "Docker: events", plugin: "Docker" });
+    expect(placeLabel("new-menu", names)).toBe("New menu (＋ New ▾)");
   });
 });
 

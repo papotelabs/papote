@@ -51,8 +51,8 @@ The words the wiki and the code use, as they mean in Papote. Where a page detail
 | **PluginHost** | The trait (port) in `papote-core` that the plugin host adapter implements ([host_port.rs](file:crates/papote-core/src/plugin/host_port.rs)). |
 | **Port / adapter** | `papote-core` defines traits (ports); outer crates implement them (adapters), so the core does no IO. |
 | **Power plugin** | A plugin with `"power": true`: it may have a native backend and change Papote's own interface. Only the person turns it on ([[Plugin isolation]]). |
-| **Prepared conversation** | A new conversation started from a place in the app with a preset setup and prompt, opened with the prompt in the composer and never sent for the person. |
-| **Preset (prepared)** | One entry of the **wand**: a title, place, setup and prompt template ([mod.rs](file:crates/papote-core/src/presets/mod.rs)). |
+| **Prepared conversation** | A new conversation started from a place in the app with a preset setup and a message rendered from a template: unsent in the composer, or, for one with inputs or env variables, sent by the person's **Start** in the Start dialog. |
+| **Preset (prepared)** | One entry of the **wand** or the New menu: a title, places, setup, input variables and a MiniJinja prompt template ([mod.rs](file:crates/papote-core/src/presets/mod.rs)). |
 | **Program** | An executable a plugin may run: a `program:` item resolved to a path recorded at add time, run as the person ([[Plugin isolation]]). |
 | **Proxy** | The `papote-proxy` crate: the checked route for the network traffic of the programs a plugin runs. |
 | **Risk size** | Small, medium or large: how far an item reaches. The Risk sizes table ships with Papote and the person may edit it ([size.rs](file:crates/papote-core/src/permission_items/size.rs)). A large item always needs the person's card. |
