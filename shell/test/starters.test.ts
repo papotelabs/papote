@@ -1,11 +1,12 @@
 // The New workspace dialog's starter rows (state/starters.ts): which plugins need the workspace's
 // folder (from what they ask, never by id), what a row shows while read, ready, off or missing,
-// and the main button's choice.
+// the main button's choice, and their order (the default tab order's).
 
 import { describe, expect, it } from "vitest";
 import { RpcFailure, codes } from "../src/api/rpc";
-import { chosenDetails, loadingReads, mainAction, needsWorkspaceFolder, readFailure, settled, starterRow, type StarterRead } from "../src/state/starters";
-import { details } from "./starterFixtures";
+import { CORE_TAB_PLUGINS } from "../src/plugins/slots";
+import { STARTERS, chosenDetails, loadingReads, mainAction, needsWorkspaceFolder, readFailure, settled, starterRow, type StarterRead } from "../src/state/starters";
+import { STARTER_IDS, details } from "./starterFixtures";
 
 const ready = (id: string, over = {}): StarterRead => ({ status: "ready", details: details(id, over) });
 
@@ -13,6 +14,9 @@ describe("needsWorkspaceFolder", () => {
   it("is true for a wasm plugin with a ${workspace} root, or one under it, in any list", () => {
     expect(needsWorkspaceFolder(details("files"))).toBe(true);
     expect(needsWorkspaceFolder(details("git"))).toBe(true);
+    // The Dashboard's `${workspace}/.papote/dashboard`: its capabilities alone would not tell.
+    expect(needsWorkspaceFolder(details("dashboard"))).toBe(true);
+    expect(needsWorkspaceFolder(details("x", { permissions: { ...details("dashboard").permissions, files: { read: [], write: [], cache: [] } } }))).toBe(false);
     const under = details("x", { permissions: { ...details("x").permissions, files: { read: [], write: [], cache: ["${workspace}/.cache"] } } });
     expect(needsWorkspaceFolder(under)).toBe(true);
   });
@@ -67,9 +71,16 @@ describe("the rest", () => {
   it("settles once every read answered, and lists the ticked ready ones' details in order", () => {
     const reads = loadingReads();
     expect(settled(reads)).toBe(false);
-    const all = { files: ready("files"), git: ready("git"), terminal: { status: "missing" } as StarterRead };
+    expect(settled({ ...reads, files: ready("files"), git: ready("git"), terminal: ready("terminal") })).toBe(false);
+    const all = { dashboard: ready("dashboard"), files: ready("files"), git: ready("git"), terminal: { status: "missing" } as StarterRead };
     expect(settled(all)).toBe(true);
-    const rows = [starterRow("files", all.files, true, true), starterRow("git", all.git, false, true), starterRow("terminal", all.terminal, true, true)];
-    expect(chosenDetails(rows, all).map((d) => d.id)).toEqual(["files"]);
+    const rows = STARTERS.map((id) => starterRow(id, all[id], id !== "git", true));
+    expect(chosenDetails(rows, all).map((d) => d.id)).toEqual(["dashboard", "files"]);
+  });
+
+  it("offers the starters in the default tab order, Dashboard first", () => {
+    expect(STARTERS).toEqual(STARTER_IDS);
+    expect(CORE_TAB_PLUGINS.filter((id) => (STARTERS as readonly string[]).includes(id))).toEqual([...STARTERS]);
+    expect(Object.keys(loadingReads())).toEqual([...STARTERS]);
   });
 });

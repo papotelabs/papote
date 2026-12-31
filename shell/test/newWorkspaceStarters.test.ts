@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The New workspace dialog's starter plugins (ui/workspace/NewWorkspaceDialog.tsx and its steps,
-// state/newWorkspaceFlow.ts): Files, Git and Terminal offered, ticked once a folder is set; what
+// state/newWorkspaceFlow.ts): Dashboard, Files, Git and Terminal offered, ticked once a folder is set; what
 // they ask shown before anything is created; then created and added, each only as shown, with
 // what was not added said and retried without creating the workspace again.
 
@@ -11,7 +11,7 @@ import { createComponent, createRoot, createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { RpcFailure, codes } from "../src/api/rpc";
-import { details, planOf, planned } from "./starterFixtures";
+import { STARTER_IDS, details, planOf, planned } from "./starterFixtures";
 
 const h = vi.hoisted(() => ({
   createWorkspace: vi.fn<(name: string, folder: string | null) => Promise<unknown>>(),
@@ -77,7 +77,7 @@ const box = (host: ParentNode, id: string) => input(row(host, id), 'input[type="
 const step = (host: ParentNode) => need(host, '[data-dialog="new-workspace"]').dataset.step;
 const press = (host: ParentNode, action: string) => { need(host, `[data-action="${action}"]`).click(); };
 async function settled(host: ParentNode): Promise<void> {
-  await vi.waitFor(() => { for (const id of ["files", "git", "terminal"]) expect(row(host, id).dataset.state).not.toBe("checking"); });
+  await vi.waitFor(() => { for (const id of STARTER_IDS) expect(row(host, id).dataset.state).not.toBe("checking"); });
 }
 /** Step 1 filled, its starters read, Continue pressed: step 2 shows. */
 async function onStep2(folder = "C:\\pizza") {
@@ -95,7 +95,8 @@ describe("step 1: Start with", () => {
     const { host, onClose } = mount();
     typeIn(host, '[data-field="workspace-name"]', "Diet");
     await settled(host);
-    for (const id of ["files", "git", "terminal"]) {
+    expect([...host.querySelectorAll<HTMLElement>("[data-starter]")].map((r) => r.dataset.starter)).toEqual(STARTER_IDS);
+    for (const id of STARTER_IDS) {
       expect(row(host, id).dataset.state).toBe("needsFolder");
       expect(box(host, id).checked).toBe(false);
       expect(box(host, id).disabled).toBe(true);
@@ -115,14 +116,16 @@ describe("step 1: Start with", () => {
     const { host } = mount();
     typeIn(host, 'input[name="folder"]', "C:\\pizza");
     await settled(host);
-    expect(["files", "git", "terminal"].map((id) => box(host, id).checked)).toEqual([true, true, true]);
+    expect(STARTER_IDS.map((id) => box(host, id).checked)).toEqual([true, true, true, true]);
+    expect(row(host, "dashboard").textContent).toContain("Dashboard");
     expect(need(host, '[data-action="create-workspace"]').textContent).toBe("Continue");
     box(host, "git").click();
     typeIn(host, 'input[name="folder"]', "");
     expect(box(host, "files").checked).toBe(false);
     typeIn(host, 'input[name="folder"]', "C:\\other");
-    expect([box(host, "files").checked, box(host, "git").checked, box(host, "terminal").checked]).toEqual([true, false, true]);
+    expect(STARTER_IDS.map((id) => box(host, id).checked)).toEqual([true, true, false, true]);
     // None ticked: Create again.
+    box(host, "dashboard").click();
     box(host, "files").click();
     box(host, "terminal").click();
     expect(need(host, '[data-action="create-workspace"]').textContent).toBe("Create");
@@ -133,7 +136,22 @@ describe("step 1: Start with", () => {
     const { host } = await onStep2();
     expect(row(host, "git").dataset.state).toBe("missing");
     expect(row(host, "git").textContent).toContain("Not installed in this Papote.");
-    expect(need(host, '[data-part="starter-asks"]').dataset.plan).toBe("files terminal");
+    expect(need(host, '[data-part="starter-asks"]').dataset.plan).toBe("dashboard files terminal");
+  });
+
+  it("the Dashboard unticked is neither shown in step 2 nor added", async () => {
+    const m = mount();
+    typeIn(m.host, '[data-field="workspace-name"]', "Diet");
+    typeIn(m.host, 'input[name="folder"]', "C:\\pizza");
+    await settled(m.host);
+    box(m.host, "dashboard").click();
+    press(m.host, "create-workspace");
+    await vi.waitFor(() => { expect(step(m.host)).toBe("asks"); });
+    expect(need(m.host, '[data-part="starter-asks"]').dataset.plan).toBe("files git terminal");
+    expect(m.host.querySelector('[data-grants="dashboard"]')).toBeNull();
+    press(m.host, "create-and-add");
+    await vi.waitFor(() => { expect(h.navigate).toHaveBeenCalledWith(workspaceHref("diet")); });
+    expect(h.planAdd.mock.calls.map((c) => c[1])).toEqual(["files", "git", "terminal"]);
   });
 
   it("pressed while the starters are read, it waits for them rather than skip what they ask", async () => {
@@ -175,14 +193,20 @@ describe("step 2: what they ask for", () => {
     expect(h.addPlugin).not.toHaveBeenCalled();
     expect(document.activeElement?.textContent).toBe("What these plugins ask for");
     expect(need(host, '[data-grants="files"] [data-request="program:rg"]').dataset.ticked).toBe("false");
+    // The Dashboard's asks, its two capabilities in words, ticked as any required item.
+    const dash = need(host, '[data-grants="dashboard"]');
+    expect(dash.textContent).toContain("Runs agents on their own, on a schedule, paid from your providers");
+    expect(dash.textContent).toContain("Sees this workspace's conversations, never what is said in them");
+    expect(need(dash, '[data-request="capability:automation"]').dataset.ticked).toBe("true");
+    input(host, '[data-grants="dashboard"] [data-request="capability:automation"] input').click();
     input(host, '[data-grants="git"] [data-request="program:git"] input').click();
     press(host, "create-and-add");
     await vi.waitFor(() => { expect(h.navigate).toHaveBeenCalledWith(workspaceHref("diet")); });
     expect(h.createWorkspace).toHaveBeenCalledTimes(1);
     expect(h.createWorkspace).toHaveBeenCalledWith("Diet", "C:\\pizza");
-    expect(h.planAdd.mock.calls.map((c) => c[1])).toEqual(["files", "git", "terminal"]);
+    expect(h.planAdd.mock.calls.map((c) => c[1])).toEqual(STARTER_IDS);
     const sent = Object.fromEntries(h.addPlugin.mock.calls.map(([, id, plan]) => [id, plan.plugins[0]?.declined ?? []]));
-    expect(sent).toEqual({ files: ["program:rg"], git: ["program:git"], terminal: [] });
+    expect(sent).toEqual({ dashboard: ["capability:automation"], files: ["program:rg"], git: ["program:git"], terminal: [] });
     expect(onClose).toHaveBeenCalled();
   });
 
@@ -218,13 +242,13 @@ describe("step 3: what was not added", () => {
     const { host } = await onStep2();
     press(host, "create-and-add");
     await vi.waitFor(() => { expect(step(host)).toBe("result"); });
-    expect(h.addPlugin.mock.calls.map((c) => c[1])).toEqual(["git", "terminal"]);
+    expect(h.addPlugin.mock.calls.map((c) => c[1])).toEqual(["dashboard", "git", "terminal"]);
     expect(need(host, '[data-failed="files"]').dataset.outcome).toBe("changed");
     expect(need(host, '[data-part="starter-result"] [data-grants="files"]').textContent).toContain("2.0.0");
     expect(document.activeElement?.textContent).toBe("Diet was created.");
     press(host, "retry-starters");
     await vi.waitFor(() => { expect(h.navigate).toHaveBeenCalledWith(workspaceHref("diet")); });
-    expect(h.addPlugin.mock.calls.map((c) => c[1])).toEqual(["git", "terminal", "files"]);
+    expect(h.addPlugin.mock.calls.map((c) => c[1])).toEqual(["dashboard", "git", "terminal", "files"]);
     expect(h.createWorkspace).toHaveBeenCalledTimes(1);
   });
 
@@ -289,7 +313,7 @@ describe("while it creates and adds", () => {
     created({ slug: "diet", name: "Diet", folder: "C:\\pizza" } as Workspace);
     await done;
     expect(finish).toHaveBeenCalledWith("diet");
-    expect(addPlugin.mock.calls.map((c) => c[1])).toEqual(["files", "git", "terminal"]);
+    expect(addPlugin.mock.calls.map((c) => c[1])).toEqual(STARTER_IDS);
     const git = addPlugin.mock.calls.find((c) => c[1] === "git") as unknown as [string, string, AddPlan];
     expect(git[2].plugins[0]?.declined ?? []).toEqual([]);
     expect(flow.sending()).toBe(false);
@@ -310,7 +334,8 @@ describe("step 3: a lost answer, and names", () => {
     h.planAdd.mockImplementation((_ws, id) => Promise.reject(new RpcFailure({ code: codes.conflict, message: "Git is already added.", data: { reason: "already-added", plugin: { id }, plugins: [id] } })));
     press(host, "retry-starters");
     await vi.waitFor(() => { expect(h.navigate).toHaveBeenCalledWith(workspaceHref("diet")); });
-    expect(h.addPlugin).toHaveBeenCalledTimes(3);
+    // One add per starter: Retry sent none again.
+    expect(h.addPlugin).toHaveBeenCalledTimes(STARTER_IDS.length);
   });
 
   it("step 2 shows the tool folders a program is given, beside its requests", async () => {
@@ -339,7 +364,7 @@ describe("each opening", () => {
     for (const answer of late) answer(details("files"));
     // The earlier opening's answers and the steps chained on them run first.
     for (let i = 0; i < 5; i += 1) await Promise.resolve();
-    expect(["files", "git", "terminal"].map((id) => row(host, id).dataset.state)).toEqual(["missing", "missing", "missing"]);
+    expect(STARTER_IDS.map((id) => row(host, id).dataset.state)).toEqual(["missing", "missing", "missing", "missing"]);
     expect(input(host, '[data-field="workspace-name"]').value).toBe("");
     expect(input(host, 'input[name="folder"]').value).toBe("");
   });
