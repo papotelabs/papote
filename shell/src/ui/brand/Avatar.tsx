@@ -1,6 +1,7 @@
 // A workspace's or an agent's avatar (logo mockup, chat-o.html, "Avatars"). An agent wears a bubble
-// (round, its bottom-left corner the tail): its role's Lucide icon in its field's colouring, and from
-// 32 px a plugin's own agent carries the plugin's mark in a round badge (agentLook.ts decides). The
+// (round, its bottom-left corner the tail): the Lucide icon and colouring its file sets, else its role's
+// icon in its field's colouring, and from 32 px a plugin's own agent carries the plugin's mark in a
+// round badge (agentLook.ts decides). The
 // Assistant, Papote's own, wears the wordmark's tangerine bubble "o" instead. A workspace wears its
 // initial on a pale tile in one of five colourings, on a rounded square, or what was chosen in
 // Settings › This workspace: a tangram figure on its tile (from 32 px the pieces show a thin gap in the
@@ -13,8 +14,9 @@ import type { AvatarPlace } from "@bindings/AvatarPlace";
 import type { WorkspaceAvatar as AvatarChoice } from "@bindings/WorkspaceAvatar";
 import { For, Match, Show, Switch, createMemo } from "solid-js";
 import { ASSISTANT } from "../../state/pame";
+import { useFileLook } from "../../state/agentsTopic";
 import { usePlugins } from "../../state/plugins";
-import { LucideIcon } from "../lib/Icon";
+import { LucideIcon, iconDrawable } from "../lib/Icon";
 import { SICO_STROKE } from "../lib/look";
 import { cx } from "../lib/native";
 import { agentLookOf, type AgentLook } from "./agentLook";
@@ -191,7 +193,12 @@ function AssistantMark(props: { size: AvatarSize; class?: string }) {
  */
 function AgentTile(props: { size: AvatarSize; look: AgentLook; class?: string }) {
   const paint = () => AGENT_PAINT[props.look.colouring];
-  const icon = () => <LucideIcon name={props.look.icon} class={AGENT_ROLE_ICON} />;
+  // A file's icon that turns out not to be drawn (Lucide lacks it): the name's own, not the placeholder.
+  const iconName = () => {
+    const { icon, nameIcon } = props.look;
+    return icon !== nameIcon && iconDrawable(icon) === false ? nameIcon : icon;
+  };
+  const icon = () => <LucideIcon name={iconName()} class={AGENT_ROLE_ICON} />;
   const badge = () => (showsBadge(props.size) ? props.look.badge : null);
   return (
     <Show
@@ -227,13 +234,15 @@ function AgentTile(props: { size: AvatarSize; look: AgentLook; class?: string })
 }
 
 /**
- * An agent's avatar, from its name: the Assistant's is Papote's "o"; any other agent's is a bubble with
- * its role's icon in its field's colouring (agentLook.ts), the field read from `workspace`'s plugins
- * (none known, or no `workspace`: the neutral grey).
+ * An agent's avatar: the Assistant's is Papote's "o"; any other agent's is a bubble with the icon and
+ * colouring its file sets in `workspace`'s agents, else its role's icon in its field's colouring
+ * (agentLook.ts), the field read from `workspace`'s plugins (none known, or no `workspace`: the
+ * neutral grey). Until the agents arrive, or for one not among them, the name's rule alone.
  */
 export function AgentAvatar(props: { name: string; size: AvatarSize; class?: string; workspace?: string | null }) {
   const plugins = usePlugins(() => props.workspace ?? null);
-  const look = createMemo(() => agentLookOf(props.name, plugins().data?.plugins));
+  const file = useFileLook(() => (props.name === ASSISTANT ? null : props.workspace ?? null), () => props.name);
+  const look = createMemo(() => agentLookOf(props.name, plugins().data?.plugins, file()));
   return (
     <Show when={props.name !== ASSISTANT} fallback={<AssistantMark size={props.size} class={props.class} />}>
       <AgentTile size={props.size} look={look()} class={props.class} />

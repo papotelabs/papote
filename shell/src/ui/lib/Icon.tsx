@@ -8,7 +8,7 @@ import { Show, type JSX } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { GLYPH, ICON, SICO } from "./look";
 import { cx } from "./native";
-import { Placeholder, drawingFor } from "./lucide/draw";
+import { Placeholder, drawable, drawingFor } from "./lucide/draw";
 import { WandGlyph } from "./wandIcon";
 import { PLUGIN_ICON_DRAWINGS } from "./pluginIcons";
 import { ROLE_ICON_DRAWINGS } from "./roleIcons";
@@ -463,6 +463,9 @@ const builtIn = (name: string) => (Object.hasOwn(ICONS, name) ? ICONS[name] : un
 export function iconFor(name: string | null | undefined): () => JSX.Element {
   return (name ? builtIn(name) : undefined) ?? Placeholder;
 }
+
+/** Whether LucideIcon draws `name` (lucide/draw.tsx's drawable): undefined while the library loads. */
+export const iconDrawable = (name: string): boolean | undefined => drawable(name, builtIn);
 
 /** A Lucide icon: the shell's line-icon look (look.ts's SICO) unless `class` gives another. */
 export function LucideIcon(props: { name: string | undefined | null; class?: string }) {

@@ -78,7 +78,15 @@ describe("agentLookOf", () => {
     }
     expect(agentLookOf("diet-planner", PLUGINS).icon).toBe("bot");
     expect(agentLookOf("plugin-writer", PLUGINS).icon).toBe("pencil");
-    expect(agentLookOf("rust.writer", null)).toEqual({ icon: "pencil", colouring: "neutral", field: null, badge: null });
+    expect(agentLookOf("rust.writer", null)).toEqual({ icon: "pencil", nameIcon: "pencil", colouring: "neutral", field: null, badge: null });
+  });
+
+  it("takes its file's icon and colour over the name's rule, each on its own, keeping the field and the badge", () => {
+    expect(agentLookOf("wiki.writer", PLUGINS, { icon: "rocket", color: "iris" })).toEqual({ icon: "rocket", nameIcon: "pencil", colouring: "iris", field: "wiki", badge: WIKI });
+    expect(agentLookOf("rust.debugger", PLUGINS, { color: "neutral" })).toMatchObject({ icon: "bug", nameIcon: "bug", colouring: "neutral", badge: RUST });
+    expect(agentLookOf("diet-planner", PLUGINS, { icon: "salad" })).toMatchObject({ icon: "salad", nameIcon: "bot", colouring: "neutral" });
+    expect(agentLookOf("ts-engineer", PLUGINS, {})).toEqual(agentLookOf("ts-engineer", PLUGINS));
+    expect(agentLookOf("ts-engineer", PLUGINS, null)).toEqual(agentLookOf("ts-engineer", PLUGINS));
   });
 
   it("gives the badge to a plugin's own agents only", () => {

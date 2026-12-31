@@ -93,9 +93,9 @@ export function toolsText(agent: Pick<AgentEntry, "tools" | "disallowedTools">, 
   return denied.length === 0 ? allowed : at("tools.withNot", { tools: allowed, denied: listOf(denied) });
 }
 
-/** How many things of its file were ignored: unknown keys, tools without an equivalent, a bare model id. */
-export function ignoredCount(agent: Pick<AgentEntry, "ignored" | "unmappedTools" | "ignoredModel">): number {
-  return agent.ignored.length + agent.unmappedTools.length + (agent.ignoredModel === undefined ? 0 : 1);
+/** How many things of its file were ignored: unknown keys, tools without an equivalent, a bare model id, bad values (an `icon`, a `color`). */
+export function ignoredCount(agent: Pick<AgentEntry, "ignored" | "unmappedTools" | "ignoredModel" | "ignoredValues">): number {
+  return agent.ignored.length + agent.unmappedTools.length + (agent.ignoredModel === undefined ? 0 : 1) + (agent.ignoredValues?.length ?? 0);
 }
 
 /** Whether Show me can open the agent's file: a workspace file; a plugin's is in its own folder. */

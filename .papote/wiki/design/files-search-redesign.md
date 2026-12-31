@@ -259,7 +259,6 @@ Needs the shell or the SDK:
 - A toolbar item's tooltip is its name, so Alt C and Alt R are shown nowhere.
 - The count is not announced to screen readers: there is no live-region component.
 - A row's trailing box does not shrink, so the folder is cut to a fixed length whatever the width.
-- The no-match state should use the icon `search-x`, which the shell does not have.
 
 Small, in the plugin:
 
