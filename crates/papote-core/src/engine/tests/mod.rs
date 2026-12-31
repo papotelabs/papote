@@ -30,6 +30,7 @@ mod call_start_nested;
 mod call_start_pool;
 mod call_start_wait;
 mod caps;
+mod child_gate;
 mod choose;
 mod claude_limits;
 mod command;

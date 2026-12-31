@@ -40,6 +40,14 @@ describe("rule items", () => {
     expect(itemWords("files.write:${workspace}/**")).toBe("Writes the workspace/**");
     expect(itemWords("nonsense")).toBe("nonsense");
   });
+
+  it("says what an act on a conversation the agent started lets happen", () => {
+    expect(itemWords("conversation.child:*")).toBe("Acts on any conversation the agent started");
+    expect(itemWords("conversation.child:send")).toBe("Sends a message to a conversation the agent started");
+    expect(itemWords("conversation.child:start")).toBe("Starts a conversation in the background");
+    expect(itemWords("conversation.child:other")).toBe("Acts on a conversation the agent started (other)");
+    expect(kindWords("conversation.child")).toBe("Act on a conversation it started");
+  });
 });
 
 describe("where a rule goes", () => {

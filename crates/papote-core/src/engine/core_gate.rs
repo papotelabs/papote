@@ -9,6 +9,7 @@
 //! plugin tool does ([`Engine::large_needs_card`]).
 
 use super::Engine;
+use super::child_gate::child_tool_act;
 use super::core_tools::failed;
 use super::drive::Run;
 use super::tools::ToolStep;
@@ -89,6 +90,10 @@ impl Engine {
         name: &str,
         input: &Value,
     ) -> Option<ToolStep> {
+        // Waiting for, stopping and closing a conversation the caller started: their own acts.
+        if child_tool_act(name).is_some() {
+            return self.child_tool_gate(run, id, name, input).await;
+        }
         match self.core_tool_verdict(run, name, input).await?.state {
             State::Allow => None,
             State::Deny => Some(failed(format!(

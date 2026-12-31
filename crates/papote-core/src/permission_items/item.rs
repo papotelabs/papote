@@ -73,11 +73,16 @@ pub enum Kind {
     /// Deleting a workspace.
     #[serde(rename = "workspace.delete")]
     WorkspaceDelete,
+    /// An act on a conversation the calling one started, directly or through ones it started
+    /// (its child): `conversation.child:<act>`, the act being `start`, `send`, `stop`, `close`
+    /// or `wait`. Acts on any other conversation are judged by the tools' own rows.
+    #[serde(rename = "conversation.child")]
+    ConversationChild,
 }
 
 impl Kind {
     /// Every kind, in the order of the wiki's table.
-    pub const ALL: [Kind; 17] = [
+    pub const ALL: [Kind; 18] = [
         Kind::Program,
         Kind::FilesRead,
         Kind::FilesWrite,
@@ -95,6 +100,7 @@ impl Kind {
         Kind::PluginAdd,
         Kind::PluginGrant,
         Kind::WorkspaceDelete,
+        Kind::ConversationChild,
     ];
 
     /// The kind as written before the colon.
@@ -117,6 +123,7 @@ impl Kind {
             Kind::PluginAdd => "plugin.add",
             Kind::PluginGrant => "plugin.grant",
             Kind::WorkspaceDelete => "workspace.delete",
+            Kind::ConversationChild => "conversation.child",
         }
     }
 
