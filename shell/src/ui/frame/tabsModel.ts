@@ -51,6 +51,7 @@ export function createTabsModel(opts: TabsModelOptions) {
   const all = createMemo(() => arrangeTabs(tabs(), prefs()));
   const hidden = createMemo(() => new Set(prefs().hidden));
   const shown = createMemo(() => all().filter((t) => !hidden().has(t.segment)));
+  // The open tab: none on another page of the workspace's (Settings), never the first one by default.
   const current = createMemo(() => {
     const r = route();
     return r.name === "workspace" && r.slug === opts.slug() ? tabAt(tabs(), r.tab)?.segment ?? null : null;
