@@ -15,6 +15,10 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 - An instruction text too large to show says its limit in MB (4 MB, 1 KB being 1,024 bytes), as the rest of Papote writes sizes.
 
+### Fixed
+
+- **Search in all files** found nothing in a large folder when `rg` was not granted: Files' own search listed the whole folder before reading any file, so the tab's time ran out first and it said "No match". It now reads each file as it finds it, so a search cut at its time lists what it found; and a search cut before it found anything says so, with the reason (searched without rg), instead of "No match". The `search.run` answer's `searchedWith` is read by the tab. No new permission.
+
 ## [0.15.9] - 2026-12-30
 
 ### Changed

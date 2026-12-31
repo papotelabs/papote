@@ -31,6 +31,7 @@ mod trash_tests;
 mod unit_tests;
 mod view_tests;
 mod view_worktree_tests;
+mod walk_search_tests;
 mod worktree_tests;
 mod write_tests;
 
