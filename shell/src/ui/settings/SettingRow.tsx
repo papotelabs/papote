@@ -2,7 +2,9 @@
 // form"): its title and description (its inline Markdown drawn), the control its type and format
 // call for, what the file holds that does not apply (and Approve for a `sensitive` value), the
 // core's refusal of the last save, and Reset to default when the file overrides it, whose tooltip
-// says the default. The row carries `data-setting="<key>"`, so a link can point at it.
+// says the default. The row carries `data-setting="<key>"`, so a link can point at it. A switch, a
+// choice, a list's change or a pick is saved at once (`onSet`); typed text when the field is left
+// or on Enter (`onEdit`, then `onCommit`), Escape putting the value in use back (`onRevert`).
 
 import type { SettingIssue } from "@bindings/SettingIssue";
 import type { SettingSchema } from "@bindings/SettingSchema";
@@ -15,6 +17,7 @@ import { Button, Select, SwitchControl, TextField, Tooltip } from "../lib";
 import { contextMenu } from "../lib/contextMenu";
 import { settingEntries } from "./settingsMenus";
 import { NMAIN, NMETA } from "../look";
+import { commitKeys } from "./commitKeys";
 import { PS_BLOCK, PS_CONTROL, PS_ISSUE, SETROW_STACK, WS_FIELD_ERROR, WS_UNIT } from "./look";
 import { st } from "./pluginSettingsStrings";
 import { PathList, SettingFolder, SettingPath, StringList, type ListBrowse } from "./SettingLists";
@@ -31,11 +34,20 @@ export interface SettingRowProps {
   issue: SettingIssue | undefined;
   /** The core's refusal of the last save, or the form's own check. */
   error: string | undefined;
-  /** Saving is not possible now (no folder, a folder gone), or a save runs. */
+  /** Saving is not possible now (no folder, a folder gone). */
   disabled: boolean;
   file: string;
   browse: ListBrowse;
-  onDraft: (draft: Draft) => void;
+  /** Typed text changed: kept until committed. */
+  onEdit: (draft: Draft) => void;
+  /** The typed field was left, or Enter pressed. */
+  onCommit: () => void;
+  /** Escape: the value in use shown again; false when it was already. */
+  onRevert: () => boolean;
+  /** A switch, a choice, a list or a pick changed: saved at once. */
+  onSet: (draft: Draft) => void;
+  /** A path field, which keeps its text until it is checked, was typed in: what to save should the page move on first. */
+  onType: (draft: Draft) => void;
   onReset: () => void;
   onApprove: (value: unknown) => void;
 }
@@ -67,6 +79,8 @@ export function SettingRow(props: SettingRowProps) {
   const wide = () => ["glob-list", "path-list", "text-list", "choice-list", "path", "unsupported"].includes(kind());
   const describedBy = () => [`${id()}-hint`, props.error ? `${id()}-error` : undefined].filter(Boolean).join(" ");
   const invalid = () => (props.error ? "true" : undefined);
+  // eslint-disable-next-line solid/reactivity -- read in the field's blur and key handlers
+  const typed = commitKeys(() => { props.onCommit(); }, () => props.onRevert());
   /** Reset to default when overridden | Copy key; a field inside keeps its edit menu. */
   const menu = (el: HTMLElement) => {
     // eslint-disable-next-line solid/reactivity -- read when the menu opens, as an onClick is
@@ -119,7 +133,7 @@ export function SettingRow(props: SettingRowProps) {
   const control = () => (
     <Switch>
       <Match when={kind() === "switch"}>
-        <SwitchControl label={title()} labelHidden checked={props.draft === true} disabled={props.disabled} aria-describedby={describedBy()} onChange={(on) => { props.onDraft(on); }} />
+        <SwitchControl label={title()} labelHidden checked={props.draft === true} disabled={props.disabled} aria-describedby={describedBy()} onChange={(on) => { props.onSet(on); }} />
       </Match>
       <Match when={kind() === "number"}>
         <label class={WS_UNIT}>
@@ -134,7 +148,9 @@ export function SettingRow(props: SettingRowProps) {
             aria-invalid={invalid()}
             value={asText(props.draft)}
             disabled={props.disabled}
-            onInput={(v) => { props.onDraft(v); }}
+            onInput={(v) => { props.onEdit(v); }}
+            onBlur={typed.onBlur}
+            onKeyDown={typed.onKeyDown}
           />
           <Show when={props.schema.unit}>{(u) => <span>{u()}</span>}</Show>
         </label>
@@ -147,7 +163,7 @@ export function SettingRow(props: SettingRowProps) {
           value={asText(props.draft)}
           options={optionsOf(props.schema)}
           disabled={props.disabled}
-          onChange={(v) => { props.onDraft(v); }}
+          onChange={(v) => { props.onSet(v); }}
         />
       </Match>
       <Match when={kind() === "text"}>
@@ -158,7 +174,9 @@ export function SettingRow(props: SettingRowProps) {
           spellcheck={false}
           value={asText(props.draft)}
           disabled={props.disabled}
-          onInput={(v) => { props.onDraft(v); }}
+          onInput={(v) => { props.onEdit(v); }}
+          onBlur={typed.onBlur}
+          onKeyDown={typed.onKeyDown}
         />
       </Match>
       <Match when={kind() === "path" && machine()}>
@@ -169,7 +187,9 @@ export function SettingRow(props: SettingRowProps) {
           writable={props.schema.pathAccess === "write"}
           disabled={props.disabled}
           error={props.error}
-          onChange={(v) => { props.onDraft(v); }}
+          onChange={(v) => { props.onSet(v); }}
+          onType={(v) => { props.onType(v); }}
+          onRevert={() => props.onRevert()}
         />
       </Match>
       <Match when={kind() === "path"}>
@@ -183,7 +203,9 @@ export function SettingRow(props: SettingRowProps) {
           disabled={props.disabled}
           error={props.error}
           browse={props.browse}
-          onChange={(v) => { props.onDraft(v); }}
+          onChange={(v) => { props.onSet(v); }}
+          onType={(v) => { props.onType(v); }}
+          onRevert={() => props.onRevert()}
         />
       </Match>
       <Match when={kind() === "glob-list" || kind() === "text-list"}>
@@ -194,7 +216,7 @@ export function SettingRow(props: SettingRowProps) {
           glob={kind() === "glob-list"}
           disabled={props.disabled}
           browse={kind() === "glob-list" ? props.browse : undefined}
-          onChange={(items) => { props.onDraft(items); }}
+          onChange={(items) => { props.onSet(items); }}
         />
       </Match>
       <Match when={kind() === "choice-list"}>
@@ -205,7 +227,7 @@ export function SettingRow(props: SettingRowProps) {
           disabled={props.disabled}
           labelledBy={`${id()}-label`}
           describedBy={describedBy()}
-          onChange={(items) => { props.onDraft(items); }}
+          onChange={(items) => { props.onSet(items); }}
         />
       </Match>
       <Match when={kind() === "path-list"}>
@@ -217,7 +239,8 @@ export function SettingRow(props: SettingRowProps) {
           extensions={props.schema.pathExtensions ?? []}
           disabled={props.disabled}
           browse={props.browse}
-          onChange={(items) => { props.onDraft(items); }}
+          onChange={(items) => { props.onSet(items); }}
+          onType={(items) => { props.onType(items); }}
         />
       </Match>
       <Match when={kind() === "secret"}>

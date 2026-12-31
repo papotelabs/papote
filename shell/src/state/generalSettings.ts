@@ -1,6 +1,6 @@
 // Settings › General's "New workspaces go in", "Auto title" and "Automations" (wiki: Updates and
 // distribution › Settings › General): `general.get` read when a card first shows and after a reconnect,
-// `general.changed` (to every window, the sender included) followed live. The pure parts (what Save
+// `general.changed` (to every window, the sender included) followed live. The pure parts (what a save
 // sends, what the field shows; state/autoTitle.ts for the auto title's) are apart from the store so
 // the tests reach them. The server checks what is set; its words show.
 
@@ -21,7 +21,7 @@ export type NewWorkspacesOutcome =
   | { kind: "failed"; message: string };
 
 /**
- * The folder Save sends for what is typed (`draft` null: untouched, so the saved folder): the
+ * The folder a commit sends for what is typed (`draft` null: untouched, so the saved folder): the
  * trimmed path, `null` when it is the saved one (nothing to send), or an error for a blank field.
  */
 export function folderToSave(draft: string | null, saved: string | null): { ok: true; folder: string | null } | { ok: false; error: string } {
@@ -30,7 +30,7 @@ export function folderToSave(draft: string | null, saved: string | null): { ok: 
   return { ok: true, folder: path === saved ? null : path };
 }
 
-/** The field's text: what is typed, else the saved folder; empty (the placeholder shows the default) when none. */
+/** The field's text: what was committed and refused, else the saved folder; empty (the placeholder shows the default) when none. */
 export function fieldText(draft: string | null, saved: string | null): string {
   return draft ?? saved ?? "";
 }
@@ -50,7 +50,7 @@ export async function saveNewWorkspaces(
   draft: string | null,
   saved: string | null,
   useDefault: boolean,
-  request: (newWorkspacesFolder: string | null) => Promise<GeneralSettingsView>,
+  request: (newWorkspacesFolder: string | null) => Promise<unknown>,
 ): Promise<NewWorkspacesOutcome> {
   let folder: string | null;
   if (useDefault) {
