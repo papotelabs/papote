@@ -26,9 +26,13 @@ const FINDINGS: &str = "findings.json";
 const IGNORED: &str = "ignored.json";
 const RUN: &str = "run.json";
 
-/// The QA folder (`/workspace/.papote/qa` in the component).
+/// The QA folder (`/workspace/.papote/qa` in the component), or a worktree's, for its scenarios
+/// only ([`crate::worktree`]).
 pub struct Store {
     pub(crate) dir: PathBuf,
+    /// The folder as messages name it, relative to the workspace folder: [`SHOWN_DIR`], or
+    /// `.papote/work/<name>/.papote/qa` for a worktree's.
+    pub(crate) shown_dir: String,
 }
 
 pub(crate) fn shown(parts: &[&str]) -> String {
@@ -56,7 +60,20 @@ fn pretty(value: &Value) -> String {
 
 impl Store {
     pub fn new(dir: impl Into<PathBuf>) -> Store {
-        Store { dir: dir.into() }
+        Store::shown_as(dir, SHOWN_DIR)
+    }
+
+    /// The QA folder `dir`, which messages name `shown_dir`.
+    pub fn shown_as(dir: impl Into<PathBuf>, shown_dir: impl Into<String>) -> Store {
+        Store {
+            dir: dir.into(),
+            shown_dir: shown_dir.into(),
+        }
+    }
+
+    /// `parts` under this folder, as messages name it.
+    pub(crate) fn shown(&self, parts: &[&str]) -> String {
+        format!("{}/{}", self.shown_dir, parts.join("/"))
     }
 
     /// The text of `path`; `None` while it does not exist.
