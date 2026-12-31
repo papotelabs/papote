@@ -24,6 +24,7 @@ test("which files Sonar measures", () => {
   assert.ok(!isCoverageSource("packages/plugin-common/src/testing/h.ts"));
   assert.ok(!isCoverageSource("packages/plugin-common/src/build-backend.d.mts"));
   assert.ok(!isCoverageSource("shell/src/env.d.ts"));
+  assert.ok(!isCoverageSource("plugins/git/vitest.config.ts"));
   assert.ok(!isCoverageSource("plugins/files/test/a.ts"));
   assert.ok(!isCoverageSource("packages/plugin/src/a.test.ts"));
   assert.ok(!isCoverageSource("plugins/files/dist/a.js"));
