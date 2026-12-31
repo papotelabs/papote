@@ -87,7 +87,7 @@ export function WorkspaceScope(props: { workspace: Workspace; kind?: ScopeKind }
       >
         {wt(`scope.${kind()}.lead`)}{" "}
         <WorkspaceAvatar slug={props.workspace.slug} avatar={props.workspace.avatar} size={20} />
-        {props.workspace.name}
+        <span class="min-inline-0 truncate" title={props.workspace.name}>{props.workspace.name}</span>
       </Chip>
       <Popover
         open={open()}
