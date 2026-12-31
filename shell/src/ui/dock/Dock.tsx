@@ -22,6 +22,7 @@ import { WorkspaceAvatar } from "../brand/Avatar";
 import { avatarOfWorkspace } from "../../state/workspaceAvatars";
 import { EmptyState } from "../brand/EmptyState";
 import { et } from "../../state/emptyStrings";
+import { cutName } from "../../state/textCut";
 import { ConversationRow } from "./ConversationRow";
 import { ConversationView } from "./ConversationView";
 import { createRowMenu } from "./RowMenu";
@@ -262,7 +263,7 @@ export function ConversationList(props: {
             <EmptyState
               figure="cat"
               area="pane"
-              title={props.workspaceName === null ? et("conversations.title") : et("conversations.titleIn", { name: props.workspaceName })}
+              title={props.workspaceName === null ? et("conversations.title") : et("conversations.titleIn", { name: cutName(props.workspaceName) })}
               actions={<Button size="large" data-action="empty-new-conversation" onPress={() => { props.onNew(); }}>{et("conversations.new")}</Button>}
               name="conversations"
             >
@@ -294,7 +295,7 @@ export function ConversationList(props: {
             groupItems={(group) => group.rows}
             groupLabel={(group) => (
               <>
-                <WorkspaceMark slug={group.slug} /> {group.slug === null ? OUTSIDE_LABEL : group.name}{" "}
+                <WorkspaceMark slug={group.slug} /> {group.slug === null ? OUTSIDE_LABEL : <span title={group.name}>{cutName(group.name)}</span>}{" "}
                 <span class={LL.CLIST_COUNT}>· {group.rows.length}</span>
               </>
             )}

@@ -350,7 +350,7 @@ export function WorkspaceSwitcher(props: { current: Workspace | null }) {
                 >
                   <WorkspaceAvatar slug={ws.slug} avatar={ws.avatar} size={28} />
                   <span class={NMAIN}>
-                    <b class="text-sm">{ws.name}</b>{" "}
+                    <b class="text-sm truncate" title={ws.name}>{ws.name}</b>{" "}
                     <Show when={ws.folder}>{(folder) => <FolderLine path={folder()} />}</Show>
                   </span>
                 </a>

@@ -13,6 +13,7 @@ import { conversationParam, followLink, navigate, paneParam, pluginQuery, route,
 import { rememberTabPlace } from "../../state/tabPlaces";
 import { EmptyState } from "../brand/EmptyState";
 import { et } from "../../state/emptyStrings";
+import { cutName } from "../../state/textCut";
 import { marketplaceHref } from "../../state/routes";
 import { Button, ButtonLink } from "../lib";
 import { PaneRail, TabPane } from "../plugins/Panes";
@@ -157,7 +158,7 @@ export function WorkArea(props: { slug: string; name: string }) {
                 }
                 name="work"
               >
-                {hasPlugins() ? et("work.noTabsLine", { name: props.name }) : et("work.noPluginsLine", { name: props.name })}
+                {hasPlugins() ? et("work.noTabsLine", { name: cutName(props.name) }) : et("work.noPluginsLine", { name: cutName(props.name) })}
               </EmptyState>
             </main>
           </Match>
