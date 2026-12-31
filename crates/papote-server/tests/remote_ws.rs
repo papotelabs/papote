@@ -50,6 +50,22 @@ async fn the_shell_is_served_over_tls_with_its_headers() {
 }
 
 #[tokio::test]
+async fn a_page_address_with_a_broken_escape_gets_the_shell_not_a_bad_request() {
+    let r = start(tls_setup()).await;
+    let (status, head, body) = r.get("/w/%E0%A4%A").await;
+    assert_eq!(
+        (status, body.as_str()),
+        (200, "<html>shell</html>"),
+        "{head}"
+    );
+    assert!(
+        head.to_lowercase().contains("cache-control: no-cache"),
+        "{head}"
+    );
+    assert_eq!(r.get("/assets/a%ZZ.js").await.0, 400);
+}
+
+#[tokio::test]
 async fn a_session_signs_in_opens_the_socket_and_signs_out() {
     let r = start(tls_setup()).await;
     let (status, head, body) = r.sign_in(TOKEN).await;
