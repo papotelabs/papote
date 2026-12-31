@@ -6,8 +6,7 @@
 //!
 //! Around the requests the plugin keeps three things of its own: the tab layout in its data folder
 //! ([`Layout`], read with `layout`, its order set with `order`, a tab started anew with `restart`
-//! and ended tabs dropped with `forget`), the count of running sessions for the status item ([`status`]) and the widget's
-//! props from the settings ([`look`], handler `look`). And the person's custom profiles
+//! and ended tabs dropped with `forget`) and the widget's props from the settings ([`look`], handler `look`). And the person's custom profiles
 //! ([`custom`]: `custom_profiles`, `save_profile`, `remove_profile`), merged into `list_profiles`
 //! and resolved by `create` and `restart`; the tab's handlers only, never an agent's tool.
 //!
@@ -19,7 +18,7 @@ use crate::custom::{Custom, Store};
 use crate::layout::{Layout, Tab};
 use crate::look;
 use crate::menu;
-use crate::status;
+use crate::route;
 use crate::tools;
 use papote_plugin_sdk::{Args, Outbox, RpcError, ToolResult};
 use serde_json::{Map, Value, json};
@@ -53,9 +52,7 @@ pub struct Terminal {
     layout: Layout,
     /// The person's custom profiles, in the same data folder.
     custom: Store,
-    /// Running sessions, as the core last pushed them; `None` until its first notification.
-    running: Option<usize>,
-    /// The workspace, from the last handler that named it (the status item's, a command's).
+    /// The workspace, from the last command that named it.
     workspace: Option<String>,
     /// The widget's props from the settings ([`look`]); empty until Papote sent them.
     look: Value,
@@ -84,7 +81,7 @@ impl Terminal {
     /// The plugin over `core`, its layout kept in `data`.
     pub fn new(core: Box<dyn Core>, data: impl Into<std::path::PathBuf>) -> Terminal {
         let data = data.into();
-        Terminal { core, custom: Store::open(&data), layout: Layout::open(data), running: None, workspace: None, look: json!({}), new_tokens: Vec::new() }
+        Terminal { core, custom: Store::open(&data), layout: Layout::open(data), workspace: None, look: json!({}), new_tokens: Vec::new() }
     }
 
     /// The layout, for a test to look into.
@@ -94,14 +91,13 @@ impl Terminal {
 
     /// Answers handler `method`; a menu item goes to the view through `out`.
     pub fn handle(&mut self, method: &str, params: &Value, out: &mut Outbox) -> Result<Value, RpcError> {
-        // Papote names the workspace to a status handler and a command; a view's call does not.
-        if matches!(method, "status" | "newTerminal")
+        // Papote names the workspace to a command; a view's call does not.
+        if method == "newTerminal"
             && let Some(ws) = params.get("workspace").and_then(Value::as_str)
         {
             self.workspace = Some(ws.to_owned());
         }
         match method {
-            "status" => Ok(status::value(self.running, self.workspace.as_deref())),
             "newTerminal" => self.new_terminal(),
             "take_new" => {
                 let args = Args::new(params);
@@ -183,7 +179,7 @@ impl Terminal {
     /// acts for the person, creates it (step 17 reads `new=<token>`, and `take_new` says whether
     /// the token is one this command gave: a session starts only for the person's command).
     fn new_terminal(&mut self) -> Result<Value, RpcError> {
-        let Some(route) = self.workspace.as_deref().and_then(status::route) else {
+        let Some(route) = self.workspace.as_deref().and_then(route::route) else {
             return Err(RpcError::invalid_params("newTerminal: the workspace is missing or not a workspace slug"));
         };
         let token = new_token();
@@ -316,20 +312,16 @@ impl Terminal {
         self.layout.sync(rows);
     }
 
-    /// Hears a notification of the core: `terminal.sessions_changed` gives the running count,
-    /// and the status item is told when it changed. Any other is ignored.
+    /// Hears a notification of the core: `terminal.sessions_changed`, relayed to the views. Any
+    /// other is ignored.
     pub fn notification(&mut self, method: &str, params: &Value, out: &mut Outbox) {
         if method != TERMINAL_SESSIONS_CHANGED {
             return;
         }
-        let Some(running) = params["running"].as_u64().and_then(|n| usize::try_from(n).ok()) else {
+        let Some(running) = params["running"].as_u64() else {
             eprintln!("terminal: {method} without a running count: {params}");
             return;
         };
-        if self.running != Some(running) {
-            self.running = Some(running);
-            out.status(status::ITEM, status::value(self.running, self.workspace.as_deref()));
-        }
         // The views list the sessions again on this, instead of on a timer. The core sends it
         // when a session starts, ends or is closed, a burst merged, and once per start.
         let ended = params["ended"].as_u64().unwrap_or(0);

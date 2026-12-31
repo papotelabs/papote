@@ -128,8 +128,10 @@ impl PluginGateway {
         for m in &plan {
             let mut grant = PluginGrant::of(m, now);
             let planned = shown.plugins.iter().find(|p| p.id == m.id.as_str());
-            // What the person left unticked is not granted; it must be something it requested.
+            // What the person left unticked is not granted, and not asked again by an update or
+            // a start (dismissed); it must be something it requested.
             let declined = planned.map_or(&[][..], |p| p.declined.as_slice());
+            let mut left = Vec::new();
             for text in declined {
                 let item = crate::permission_items::Item::parse(text)
                     .map_err(|e| PluginError::Invalid(format!("declined {text}: {e}")))?;
@@ -143,7 +145,11 @@ impl PluginGateway {
                     ))
                     .into());
                 }
+                if !account {
+                    left.push(item);
+                }
             }
+            grant.dismiss(left);
             // The copy the person was shown, or the add is refused: another one took its id.
             grant.place = self.host.place_of(m.id.as_str());
             if let Some(shown_place) = planned.and_then(|p| p.place.as_ref())

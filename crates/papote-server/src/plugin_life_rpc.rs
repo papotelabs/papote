@@ -6,6 +6,7 @@
 use papote_core::ids::WorkspaceSlug;
 use papote_core::plugin::permissions::Permissions;
 use papote_core::plugin::program_check::ProgramCheck;
+use papote_core::plugin::reload::PluginReload;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -59,10 +60,11 @@ pub struct PluginReloadParams {
     pub plugin: String,
 }
 
-/// `plugin.grantNew` params: the person confirmed, in `workspace`, what `plugin.reload` said
-/// the manifest asks for beyond the grant there. Answers `{}`; refused `-32002` `changed` when
-/// `permissions` is no longer exactly what is new (reload and ask again), `-32003` while
-/// another change of the workspace's plugins is under way.
+/// `plugin.grantNew` params: the person confirmed, in `workspace`, what `plugin.reload`, an
+/// update or `plugin.ungranted` said the manifest asks for beyond the grant there. Answers
+/// `{}`; refused `-32002` `changed` when `permissions` is no longer exactly what is new (read
+/// it again and ask again), `-32003` while another change of the workspace's plugins is under
+/// way.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 #[ts(export)]
@@ -74,10 +76,55 @@ pub struct PluginGrantNewParams {
     /// `ungranted[].permissions` of that workspace, as shown.
     pub permissions: Permissions,
     /// The new items left unticked on the update card (`ungranted[].requests[].item`): not
-    /// granted, they stay not listed. Each must be one of the new items, else `-32602`.
+    /// granted, and not asked again. Each must be one of the new items, else `-32602`.
     #[serde(default)]
     #[ts(as = "Option<Vec<String>>", optional)]
     pub declined: Vec<String>,
+}
+
+/// `plugin.ungranted` params: what the added plugins' manifests, as read now (at start, from
+/// disk), ask for beyond their grants, which no Reload or update asked the person yet. A window
+/// calls it when it connects. Answers [`PluginUngrantedResult`]; an unknown `workspace` is
+/// `-32001`. Read only: it grants, starts and changes nothing.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct PluginUngrantedParams {
+    /// Only this workspace; every workspace when left out.
+    #[serde(default)]
+    #[ts(optional)]
+    pub workspace: Option<WorkspaceSlug>,
+}
+
+/// `plugin.ungranted` result.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PluginUngrantedResult {
+    /// One entry per plugin with something to ask, in the shape `plugin.reload` answers (its
+    /// `ungranted` never empty, its `heldBack` always empty: a held-back plugin shows failed on
+    /// the plugins topic), the workspaces in order: confirmed per workspace with
+    /// `plugin.grantNew`, or dismissed with `plugin.dismissNew`. Leaves out what a grant
+    /// covers, what is blocked, and what the person left unticked, removed or dismissed; a
+    /// manifest asking for something else is listed again.
+    pub plugins: Vec<PluginReload>,
+}
+
+/// `plugin.dismissNew` params: the person closed the card that asked for `permissions`
+/// (`ungranted[].permissions` of that workspace, from `plugin.ungranted`, `plugin.reload` or an
+/// update) without granting them. Each item of it still new is recorded with the grant and not
+/// asked again; one no longer new is passed over. Answers `{}`; nothing is granted or blocked.
+/// A workspace or plugin unknown or not added is `-32001`; another change of the workspace's
+/// plugins under way `-32003`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct PluginDismissNewParams {
+    /// The workspace it is added to.
+    pub workspace: WorkspaceSlug,
+    /// The plugin's id.
+    pub plugin: String,
+    /// What the card showed.
+    pub permissions: Permissions,
 }
 
 /// `plugin.revoke` params: take `permissions` out of the plugin's grant in `workspace` (the

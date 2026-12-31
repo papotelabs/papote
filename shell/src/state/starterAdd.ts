@@ -10,6 +10,7 @@ import type { AddPlan } from "@bindings/AddPlan";
 import type { PlannedPlugin } from "@bindings/PlannedPlugin";
 import type { RequestView } from "@bindings/RequestView";
 import type { UnusableRoot } from "@bindings/UnusableRoot";
+import { compareText } from "./compare";
 import { samePermissions } from "./installAdd";
 import { planDeclining } from "./requests";
 import { stt } from "./starterStrings";
@@ -42,12 +43,12 @@ export function askedOf(p: Asked): Asked {
 
 /** One requested item as compared: its item, size, scopes and optional mark. */
 function requestKey(r: RequestView): string {
-  return JSON.stringify([r.item, r.size, [...(r.scopes ?? [])].sort(), r.optional === true]);
+  return JSON.stringify([r.item, r.size, [...(r.scopes ?? [])].sort(compareText), r.optional === true]);
 }
 
 function sameRequests(a: readonly RequestView[] | undefined, b: readonly RequestView[] | undefined): boolean {
-  const left = (a ?? []).map(requestKey).sort();
-  const right = (b ?? []).map(requestKey).sort();
+  const left = (a ?? []).map(requestKey).sort(compareText);
+  const right = (b ?? []).map(requestKey).sort(compareText);
   return left.length === right.length && left.every((k, i) => k === right[i]);
 }
 

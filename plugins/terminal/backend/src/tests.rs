@@ -3,7 +3,7 @@
 use crate::core::Core;
 use crate::layout::{FILE, Layout};
 use crate::plugin::{CALLS, Terminal, params_of};
-use crate::status;
+use crate::route;
 use papote_plugin_sdk::Server;
 use serde_json::{Value, json};
 use std::cell::RefCell;
@@ -107,21 +107,6 @@ impl Rig {
 
     pub(crate) fn asked(&self) -> Vec<(String, Value)> {
         self.core.0.borrow().asked.clone()
-    }
-
-    /// The `status.changed` values sent since the last look.
-    fn statuses(&mut self) -> Vec<Value> {
-        self.server
-            .outbox()
-            .take()
-            .iter()
-            .map(|m| serde_json::from_str::<Value>(m).unwrap())
-            .filter(|m| m["method"] == "status.changed")
-            .map(|m| {
-                assert_eq!(m["params"]["id"], status::ITEM);
-                m["params"]["value"].clone()
-            })
-            .collect()
     }
 }
 
@@ -266,43 +251,19 @@ impl Rig {
 }
 
 #[test]
-fn the_status_item_shows_the_cores_count() {
+fn there_is_no_status_item() {
     let mut rig = Rig::new();
-    let before = rig.call("status", json!({ "workspace": "dev", "id": "sessions" })).unwrap();
-    assert_eq!(before["text"], "Terminals", "unknown until the core's first push");
-    assert_eq!(before["link"], "/w/dev/terminal");
-
-    rig.push(0, 0);
-    let first = rig.statuses();
-    assert_eq!(first.len(), 1, "the first 0/0 is told too");
-    assert_eq!(first[0]["text"], "No terminal running");
-    rig.push(0, 0);
-    assert!(rig.statuses().is_empty(), "told once per change");
-
+    assert_eq!(rig.call("status", json!({ "workspace": "dev", "id": "sessions" })).unwrap_err()["code"], -32601);
     rig.push(1, 0);
-    assert_eq!(rig.statuses().last().unwrap()["text"], "1 terminal running");
-    rig.push(2, 1);
-    assert_eq!(
-        rig.statuses(),
-        [
-            json!({ "text": "2 terminals running", "icon": "terminal", "tooltip": "Sessions running in this workspace, yours and the agents'.", "link": "/w/dev/terminal" })
-        ]
-    );
-    rig.push(2, 3);
-    assert!(rig.statuses().is_empty(), "an ended count alone changes nothing shown");
-    assert_eq!(rig.call("status", json!({ "workspace": "dev", "id": "sessions" })).unwrap()["text"], "2 terminals running");
-
-    // Create, list and close no longer touch the count; a malformed push is ignored.
-    rig.call("create", json!({})).unwrap();
-    rig.call("list_sessions", json!({})).unwrap();
-    rig.call("close", json!({ "session": "t_1" })).unwrap();
-    rig.server.handle(&json!({ "jsonrpc": "2.0", "method": "terminal.sessions_changed", "params": { "v": 1 } }).to_string());
-    assert!(rig.statuses().is_empty());
+    let sent: Vec<Value> = rig.server.outbox().take().iter().map(|m| serde_json::from_str::<Value>(m).unwrap()).collect();
+    assert!(sent.iter().all(|m| m["method"] != "status.changed"), "{sent:?}");
 }
 
 #[test]
 fn the_views_hear_the_sessions_change() {
     let mut rig = Rig::new();
+    // A malformed push is ignored.
+    rig.server.handle(&json!({ "jsonrpc": "2.0", "method": "terminal.sessions_changed", "params": { "v": 1 } }).to_string());
     rig.push(1, 2);
     let events: Vec<Value> = rig
         .server
@@ -369,10 +330,9 @@ fn new_terminal_routes_to_the_tab_which_creates_the_session() {
 }
 
 #[test]
-fn a_status_route_never_carries_an_odd_workspace() {
-    assert_eq!(status::route("my-ws_2").as_deref(), Some("/w/my-ws_2/terminal"));
+fn the_tab_route_never_carries_an_odd_workspace() {
+    assert_eq!(route::route("my-ws_2").as_deref(), Some("/w/my-ws_2/terminal"));
     for bad in ["", "a/b", "a?b", "../x", "a b"] {
-        assert_eq!(status::route(bad), None, "{bad}");
+        assert_eq!(route::route(bad), None, "{bad}");
     }
-    assert!(status::value(Some(3), Some("a/b")).get("link").is_none());
 }

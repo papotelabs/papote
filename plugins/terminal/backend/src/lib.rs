@@ -2,7 +2,7 @@
 //! component on `papote-plugin-sdk`. The sessions, the shells, the screen and the access rules
 //! are the core's (`papote-terminal`, the `terminal.*` family, Decision 1); the plugin forwards the
 //! Terminal tab's calls to it, gives agents their tools ([`tools`]), keeps the tab layout and the person's custom profiles in its data
-//! folder and feeds the status item.
+//! folder.
 //! Its grant is `permissions: ["capability:terminal", "capability:terminal.person"]`; no file root, program or
 //! network of its own (the data folder is every plugin's).
 //!
@@ -18,7 +18,7 @@ pub mod layout;
 pub mod look;
 pub mod menu;
 pub mod plugin;
-pub mod status;
+pub mod route;
 pub mod tools;
 pub mod versioned;
 
