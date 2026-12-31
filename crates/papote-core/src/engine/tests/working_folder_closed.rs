@@ -63,6 +63,30 @@ fn an_end_that_keeps_the_folder_forgets_it_so_a_reopen_checks_it_again() {
 }
 
 #[test]
+fn an_end_that_removed_the_folder_forgets_it_even_when_the_save_fails() {
+    let w = with_folder();
+    w.plugins.answer_method(
+        "wt",
+        "worktree.end",
+        Ok(json!({ "ok": true, "removed": true, "message": "Removed" })),
+    );
+    w.store.fail_commits(true);
+    assert!(block_on(w.engine.end_conversation(&w.conv, "discard", None)).is_err());
+    w.store.fail_commits(false);
+    // Still open with the old folder saved, but the folder is gone: a failing `resolve` stops
+    // the next turn.
+    assert_eq!(w.conversation().state, ConversationState::YourTurn);
+    assert!(!w.engine.folder_known(&w.conv), "forgotten");
+    let asked = w.provider.requests().len();
+    w.plugins
+        .answer_method("wt", "worktree.resolve", failing("the plugin is busy"));
+    let run: RunId = w.send("Again.");
+    assert_eq!(w.turn(&run).status, TurnStatus::Waiting);
+    assert!(matches!(card(&w).body, CardBody::WorkingFolderFailed(_)));
+    assert_eq!(w.provider.requests().len(), asked, "no model call");
+}
+
+#[test]
 fn a_turn_that_closes_its_conversation_forgets_the_folder() {
     let w = with_filler();
     w.plugins.push_handler(Ok(made(".papote/work/a")));

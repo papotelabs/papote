@@ -126,6 +126,8 @@ impl Engine {
         done.warnings = with_warning(warning, std::mem::take(&mut done.warnings));
         if done.removed {
             conv.leave_working_folder();
+            // Gone whether the save below succeeds or not.
+            self.forget_folder(id);
         }
         conv.state = ConversationState::Ended;
         conv.updated_at = self.ports.clock.now();
