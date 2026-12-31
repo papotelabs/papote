@@ -2,7 +2,7 @@
 //! field by field, and the body after it.
 
 use super::filter::{ToolName, map_tool};
-use super::{AgentModel, AgentProblem, Tier};
+use super::{AgentColor, AgentModel, AgentProblem, Tier};
 use crate::choice::Effort;
 use serde_json::{Map, Value};
 
@@ -14,6 +14,8 @@ const KNOWN: &[&str] = &[
     "effort",
     "tools",
     "disallowedTools",
+    "icon",
+    "color",
 ];
 
 /// The longest agent name.
@@ -41,6 +43,12 @@ pub struct ParsedAgent {
     pub ignored: Vec<String>,
     /// Tool names with no Papote equivalent, in the order met, once each.
     pub unmapped_tools: Vec<String>,
+    /// The Lucide icon the agent wears ([`super::look`]); `None`: derived from its name.
+    pub icon: Option<String>,
+    /// The colouring the agent wears; `None`: derived from its name.
+    pub color: Option<AgentColor>,
+    /// Values dropped with a warning (a bad `icon` or `color`), each with its field.
+    pub ignored_values: Vec<AgentProblem>,
     /// The instructions, trimmed.
     pub body: String,
 }
@@ -92,6 +100,7 @@ fn parsed(
         .collect();
     ignored.sort();
     let (model, ignored_model) = model(fields.get("model"))?;
+    let look = super::look::look(fields);
     Ok(ParsedAgent {
         name,
         description,
@@ -102,6 +111,9 @@ fn parsed(
         disallowed_tools,
         ignored,
         unmapped_tools: unmapped,
+        icon: look.icon,
+        color: look.color,
+        ignored_values: look.ignored,
         body: body.trim().to_owned(),
     })
 }

@@ -18,6 +18,7 @@ description: Reviews code.
 model: fake/fake-small
 effort: low
 tools: Read, NotebookEdit
+icon: search-check
 color: blue
 ---
 Review the code the person points at.
@@ -98,6 +99,10 @@ async fn the_workspace_files_are_listed_offered_applied_and_followed() {
         json!({ "kind": "tier", "tier": "best" }),
         "{snap}"
     );
+    // The two of Papote's own with no known role wear the icon their files set.
+    assert_eq!(listed[2]["icon"], "settings", "{snap}");
+    assert_eq!(listed[3]["icon"], "layout-dashboard", "{snap}");
+    assert!(listed[0].get("icon").is_none(), "{snap}");
     assert_eq!(listed[4]["ignoredModel"], "claude-opus-4-6", "{snap}");
     assert!(listed[4].get("problem").is_none(), "{snap}");
     assert_eq!(listed[5]["problem"]["field"], "description", "{snap}");
@@ -112,8 +117,14 @@ async fn the_workspace_files_are_listed_offered_applied_and_followed() {
             "effort": "low",
             "tools": ["files.read"],
             "disallowedTools": [],
-            "ignored": ["color"],
+            "ignored": [],
             "unmappedTools": ["NotebookEdit"],
+            // Claude Code's own colour is no Papote colouring: dropped, the agent still loads.
+            "icon": "search-check",
+            "ignoredValues": [{
+                "field": "color",
+                "message": "“color: blue” is ignored: write fig, lagoon, sage, iris, honey or neutral.",
+            }],
         })
     );
 

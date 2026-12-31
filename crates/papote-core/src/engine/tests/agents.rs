@@ -2,7 +2,7 @@
 //! conversation run by one (its model and effort, its instructions as layer 4, its tools).
 
 use super::{World, world};
-use crate::agent_file::{AgentFiles, AgentOrigin, AgentText};
+use crate::agent_file::{AgentColor, AgentFiles, AgentOrigin, AgentText};
 use crate::choice::{ChoicePatch, Effort};
 use crate::fakes::block_on;
 use crate::plugin::added::{Found, PluginGrant};
@@ -32,7 +32,9 @@ description: Reviews code.
 model: fake/fake-model
 effort: high
 tools: [files.read, papote.guide]
-color: blue
+icon: search-check
+color: sage
+permissionMode: plan
 ---
 Review the code the person points at.
 ";
@@ -126,7 +128,12 @@ fn a_workspace_lists_its_files_and_its_plugins_agents() {
             ("git.engineer", true)
         ]
     );
-    assert_eq!(snapshot.agents[5].ignored, vec!["color".to_owned()]);
+    let reviewer = &snapshot.agents[5];
+    assert_eq!(reviewer.ignored, vec!["permissionMode".to_owned()]);
+    assert_eq!(
+        (reviewer.icon.as_deref(), reviewer.color),
+        (Some("search-check"), Some(AgentColor::Sage))
+    );
     assert_eq!(
         snapshot.agents[6].origin,
         AgentOrigin::Plugin {

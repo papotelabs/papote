@@ -46,7 +46,7 @@ Strict JSON: no comments, no trailing commas. **An unknown key is refused**, at 
 | `settings` | Optional: a form Papote draws on the plugin's settings page; values reach the backend in `initialize` (section 4). Each key has a `type` (`boolean`, `integer`, `number`, `string`, `array`, `secret`), `title`, `default`. |
 | `guide` | Optional: a Markdown file of the plugin, served to agents by `papote__guide { "plugin": "<id>" }`. |
 | `note` | Optional: one short line added to every agent's instructions in the workspace. |
-| `agents` | Optional: globs of agent files in the plugin, `["agents/*.md"]`. Each is Markdown with YAML front matter: `name` and `description` (required), `model` (`fast`, `balanced`, `best`), `effort`, `tools` (`[files.read, <plugin id>.*]`). Quote any value holding `: `. Outside the plugin an agent is `<plugin id>.<name>`. |
+| `agents` | Optional: globs of agent files in the plugin, `["agents/*.md"]`. Each is Markdown with YAML front matter: `name` and `description` (required), `model` (`fast`, `balanced`, `best`), `effort`, `tools` (`[files.read, <plugin id>.*]`), `icon` (a Lucide name) and `color` (`fig`, `lagoon`, `sage`, `iris`, `honey`, `neutral`) for its avatar. Quote any value holding `: `. Outside the plugin an agent is `<plugin id>.<name>`. |
 
 **`backend`.** A workspace plugin uses `"kind": "native"`:
 

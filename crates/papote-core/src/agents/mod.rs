@@ -210,6 +210,9 @@ fn shipped(text: &str, name: &str) -> ParsedAgent {
         ignored_model: None,
         ignored: Vec::new(),
         unmapped_tools: Vec::new(),
+        icon: None,
+        color: None,
+        ignored_values: Vec::new(),
         body: text.trim().to_owned(),
     })
 }
@@ -247,7 +250,23 @@ mod tests {
                 p.unmapped_tools
             );
             assert_eq!(p.ignored_model, None, "{name}");
+            assert!(
+                p.ignored_values.is_empty(),
+                "{name}: {:?}",
+                p.ignored_values
+            );
         }
+        // The two with no role the shell knows wear an icon of their own, no colour.
+        assert_eq!(settings().icon.as_deref(), Some("settings"));
+        assert_eq!(
+            workspace_configurator().icon.as_deref(),
+            Some("layout-dashboard")
+        );
+        assert_eq!(
+            (settings().color, workspace_configurator().color),
+            (None, None)
+        );
+        assert_eq!(assistant().icon, None, "the Assistant wears Papote's mark");
         assert_eq!(assistant(), &parse(ASSISTANT_FILE).unwrap());
         assert_eq!(home(), &parse(HOME_FILE).unwrap());
         assert_eq!(agent_writer(), &parse(AGENT_WRITER_FILE).unwrap());

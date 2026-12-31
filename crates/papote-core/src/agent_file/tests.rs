@@ -25,6 +25,7 @@ description: Reviews code for bugs and style.\r
 model: sonnet\r
 tools: Read, Grep, Glob, NotebookEdit\r
 color: blue\r
+permissionMode: plan\r
 ---\r
 Review the code the person points at.\r
 ";
@@ -62,7 +63,11 @@ fn maps_a_claude_code_file_and_warns_of_the_rest() {
         a.tools,
         Some(vec!["files.read".to_owned(), "files.search".to_owned()])
     );
-    assert_eq!(a.ignored, vec!["color".to_owned()]);
+    assert_eq!(a.ignored, vec!["permissionMode".to_owned()]);
+    // Claude Code's own `color` is not one of Papote's: dropped with a warning, not a problem.
+    assert_eq!(a.color, None);
+    assert_eq!(a.ignored_values.len(), 1);
+    assert_eq!(a.ignored_values[0].field.as_deref(), Some("color"));
     assert_eq!(a.unmapped_tools, vec!["NotebookEdit".to_owned()]);
     assert_eq!(a.body, "Review the code the person points at.");
 }
@@ -453,8 +458,12 @@ fn the_entry_serializes_as_the_shell_reads_it() {
             "model": { "kind": "tier", "tier": "balanced" },
             "tools": ["files.read", "files.search"],
             "disallowedTools": [],
-            "ignored": ["color"],
+            "ignored": ["permissionMode"],
             "unmappedTools": ["NotebookEdit"],
+            "ignoredValues": [{
+                "field": "color",
+                "message": "“color: blue” is ignored: write fig, lagoon, sage, iris, honey or neutral.",
+            }],
         })
     );
 }
