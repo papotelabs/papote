@@ -1,10 +1,11 @@
 //! The scenario files, `.papote/qa/scenarios/<id>.md` (the id may hold folders, see
-//! [`crate::scenario_dirs`]), read and written by [`Store`]. The list never fails for one bad
-//! file: a file that cannot be read is a problem of the list, and is left as it is.
+//! [`crate::scenario_dirs`]), read and written by [`Store`]: the main checkout's, or a worktree's
+//! ([`crate::worktree`]), each naming its own folder in messages ([`Store::shown`]). The list never
+//! fails for one bad file: a file that cannot be read is a problem of the list, and is left as it is.
 
 use crate::scenario::{Scenario, check_id};
 use crate::scenario_dirs::{FOLDER, MAX_DEPTH, check_dir, check_scenario_id, dir_of, join_id};
-use crate::store::{Store, shown, write_atomic};
+use crate::store::{Store, write_atomic};
 use serde_json::{Value, json};
 use std::fs;
 use std::io::ErrorKind;
@@ -23,6 +24,23 @@ pub struct Listing {
     pub dirs: Vec<String>,
 }
 
+impl Listing {
+    /// Sorts the scenarios by folder then name, the problems by file and the folders.
+    pub(crate) fn sort(&mut self) {
+        self.scenarios.sort_by_cached_key(|s| {
+            (
+                dir_of(&s.id).to_owned(),
+                s.name.to_lowercase(),
+                s.id.clone(),
+            )
+        });
+        self.problems
+            .sort_by_key(|p| p["file"].as_str().map(str::to_owned));
+        self.dirs.sort();
+        self.dirs.dedup();
+    }
+}
+
 fn problem(shown: &str, why: &str) -> Value {
     json!({ "file": shown, "problem": why })
 }
@@ -31,7 +49,15 @@ impl Store {
     fn scenario_file(&self, id: &str) -> Result<(PathBuf, String), String> {
         check_scenario_id(id)?;
         let name = format!("{id}{EXTENSION}");
-        Ok((self.dir.join(FOLDER).join(&name), shown(&[FOLDER, &name])))
+        Ok((
+            self.dir.join(FOLDER).join(&name),
+            self.shown(&[FOLDER, &name]),
+        ))
+    }
+
+    /// The scenario `id`'s file, relative to the workspace folder.
+    pub(crate) fn scenario_shown(&self, id: &str) -> Result<String, String> {
+        self.scenario_file(id).map(|(_, shown)| shown)
     }
 
     /// Every scenario in every folder, and what could not be read. Links are skipped.
@@ -41,19 +67,9 @@ impl Store {
         match fs::read_dir(&top) {
             Ok(_) => self.walk(&top, "", &mut found),
             Err(e) if e.kind() == ErrorKind::NotFound => return Ok(found),
-            Err(e) => return Err(format!("Could not read {}: {e}.", shown(&[FOLDER]))),
+            Err(e) => return Err(format!("Could not read {}: {e}.", self.shown(&[FOLDER]))),
         }
-        found.scenarios.sort_by_cached_key(|s| {
-            (
-                dir_of(&s.id).to_owned(),
-                s.name.to_lowercase(),
-                s.id.clone(),
-            )
-        });
-        found
-            .problems
-            .sort_by_key(|p| p["file"].as_str().map(str::to_owned));
-        found.dirs.sort();
+        found.sort();
         Ok(found)
     }
 
@@ -61,7 +77,9 @@ impl Store {
     fn walk(&self, path: &Path, rel: &str, found: &mut Listing) {
         let Ok(entries) = fs::read_dir(path) else {
             let why = "The folder could not be read.";
-            found.problems.push(problem(&shown(&[FOLDER, rel]), why));
+            found
+                .problems
+                .push(problem(&self.shown(&[FOLDER, rel]), why));
             return;
         };
         for entry in entries.flatten() {
@@ -80,13 +98,13 @@ impl Store {
             if kind.is_dir() {
                 self.walk_folder(&entry.path(), &here, found);
             } else if let Some(name) = file.strip_suffix(EXTENSION) {
-                Self::read_scenario_file(&entry.path(), rel, name, found);
+                self.read_scenario_file(&entry.path(), rel, name, found);
             }
         }
     }
 
     fn walk_folder(&self, path: &Path, here: &str, found: &mut Listing) {
-        let shown = shown(&[FOLDER, here]);
+        let shown = self.shown(&[FOLDER, here]);
         if check_dir(here).is_err() {
             let why = if here.split('/').count() >= MAX_DEPTH {
                 "The folder is too deep: a scenario's id has at most 8 parts, its name included."
@@ -100,8 +118,8 @@ impl Store {
         self.walk(path, here, found);
     }
 
-    fn read_scenario_file(path: &Path, dir: &str, name: &str, found: &mut Listing) {
-        let shown = shown(&[
+    fn read_scenario_file(&self, path: &Path, dir: &str, name: &str, found: &mut Listing) {
+        let shown = self.shown(&[
             FOLDER,
             &if dir.is_empty() {
                 format!("{name}{EXTENSION}")

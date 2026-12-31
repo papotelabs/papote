@@ -61,7 +61,7 @@ fn a_scenario_is_read_whole_with_its_last_run() {
         json!({
             "id": "sign-in", "dir": "", "name": "Sign in", "script": "dev", "tags": ["auth"],
             "goal": "A goal", "steps": ["One", "Two"], "expected": "It works",
-            "proposed": false, "last": null,
+            "proposed": false, "last": null, "folder": ".",
         })
     );
     let run = f.begin();

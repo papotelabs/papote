@@ -144,6 +144,7 @@ pub fn task(settings: &Settings, run_id: &str, scenario: &Scenario) -> Result<St
              {body}\n\n\
              {video}\n\
              {caps}\n\n\
+             This run plays the main checkout's copy of the scenario, what the QA tab shows, even from your worktree: when you read it with qa.read_scenario, give this run's runId.\n\n\
              Orders, in this order:\n\
              1. Call qa.begin_run first, with runId \"{run_id}\" and the branch you test (toCommit and target when you know them).\n\
              2. Start the Runner script {script:?} in its own worktree with runner.start, and wait until the app is ready.\n\
@@ -169,7 +170,7 @@ pub fn task(settings: &Settings, run_id: &str, scenario: &Scenario) -> Result<St
     }
     let id = &scenario.id;
     let read = format!(
-        "The scenario {id:?} is too long to be given here. Right after qa.begin_run, read it whole with qa.read_scenario {{ id: {id:?} }}: when it answers in parts, call it again with from set to its next until next is null and join the texts. Then play exactly its steps and check its Expected; never play it from its name alone."
+        "The scenario {id:?} is too long to be given here. Right after qa.begin_run, read it whole with qa.read_scenario {{ id: {id:?} }} and this run's runId: when it answers in parts, call it again with from set to its next until next is null and join the texts. Then play exactly its steps and check its Expected; never play it from its name alone."
     );
     checked(build(
         &label(&scenario.name, LABEL),
