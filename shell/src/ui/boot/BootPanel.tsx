@@ -5,6 +5,7 @@
 // - couldn't start: the reason, Retry and Open logs. The loader stands still (boot.css, :has).
 
 import { For, Match, Show, Switch, createSignal } from "solid-js";
+import { SCROLL_FOCUS } from "../lib/scrollFocus";
 import { failureReason, formatLogLine, stepText, waitingLine } from "../../state/boot";
 import type { Boot } from "../../state/bootController";
 import { Button } from "../lib";
@@ -57,7 +58,7 @@ function BootSlow(props: { boot: Boot }) {
       </p>
       <Show when={open()}>
         {/* Focusable: it scrolls, and a keyboard must reach it. */}
-        <pre class="boot-log" id="boot-log" role="region" tabindex="0" aria-label="Start-up log">
+        <pre class="boot-log" id="boot-log" role="region" {...SCROLL_FOCUS} aria-label="Start-up log">
           <For each={log()}>
             {(line) => (
               <>

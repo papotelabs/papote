@@ -14,6 +14,7 @@ import type { WorkspaceSettings } from "@bindings/WorkspaceSettings";
 import { Match, Show, Switch } from "solid-js";
 import { consentLayerOn, waitsInLayer } from "../consent/consentMode";
 import { workspaces } from "../../state/client";
+import { cutName } from "../../state/textCut";
 import { buildCardText, cardKey } from "../../state/explain";
 import { ExplainOpen } from "../ExplainBlock";
 import { ExplainButton, ExplainContext, createExplain } from "../ExplainButton";
@@ -69,9 +70,10 @@ export function CardView(props: {
   /** Drawn by the consent layer itself: never the line pointing to it. */
   inLayer?: boolean;
 }) {
-  // The workspace's display name, for the cards that say it ("Add the Dice plugin to Dev?").
+  // The workspace's display name, for the cards that say it ("Add the Dice plugin to Dev?"), cut
+  // as a sentence shows a name so a very long one never floods the card.
   const workspaceName = () =>
-    workspaces.list.find((w) => w.slug === props.workspace)?.name ?? props.workspace ?? "this workspace";
+    cutName(workspaces.list.find((w) => w.slug === props.workspace)?.name ?? props.workspace ?? "this workspace");
   // In the transcript, a card the consent layer draws: its frame stays, with the line only (a
   // secret card's value is then never in the transcript).
   const elsewhere = () => props.inLayer !== true && waitsInLayer(props.card) && consentLayerOn();

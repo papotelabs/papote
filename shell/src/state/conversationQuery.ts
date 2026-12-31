@@ -109,7 +109,13 @@ export function statesNamed(value: string): ChipState[] {
   });
 }
 
-const FIELD = /^([a-z]+):(.+)$/su;
+/** `name:value` as `[text, name, value]`: lower-case letters, a colon, then at least one character; `null` otherwise. */
+export function fieldOf(text: string): [string, string, string] | null {
+  let end = 0;
+  while (end < text.length && text.charAt(end) >= "a" && text.charAt(end) <= "z") end += 1;
+  if (end === 0 || text.charAt(end) !== ":" || end + 1 >= text.length) return null;
+  return [text, text.slice(0, end), text.slice(end + 1)];
+}
 
 /** Adds `name:value` to the query when `name` is a field and the value says something. */
 function addField(q: ListQuery, name: string, value: string): boolean {
@@ -136,7 +142,7 @@ export function parseQuery(query: string): ListQuery {
   const plain: string[] = [];
   for (const token of queryTokens(foldText(query))) {
     const quoted = token.name !== undefined;
-    const field = quoted ? [token.text, token.name, token.value] : FIELD.exec(token.text);
+    const field = quoted ? [token.text, token.name, token.value] : fieldOf(token.text);
     if (field !== null && addField(q, field[1] ?? "", field[2] ?? "")) continue;
     if (quoted) plain.push(...token.text.split(/\s+/u));
     else plain.push(token.text);

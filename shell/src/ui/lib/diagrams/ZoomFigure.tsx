@@ -7,6 +7,7 @@
 import { Show, createSignal, type JSX } from "solid-js";
 import { Portal } from "solid-js/web";
 import { IconButton } from "../Button";
+import { scrollFocus } from "../scrollFocus";
 import { diagramWords } from "./diagramStrings";
 import { BAR_HIDDEN, Bar, Pane, onKey, type PaneApi } from "./ZoomPane";
 import type { Size } from "./zoom";
@@ -58,7 +59,7 @@ export function ZoomFigure(props: ZoomFigureProps) {
       class={props.bare ? FRAME_BARE : (props.frameClass ?? FRAME)}
       role="group"
       aria-label={props.label}
-      tabindex={zoomable() ? 0 : undefined}
+      {...scrollFocus(zoomable())}
       onKeyDown={(e) => { if (e.target === e.currentTarget && onKey(e, docApi, open)) e.preventDefault(); }}
     >
       <Show when={props.lang}>{(l) => <span class={LANG} aria-hidden="true">{l()}</span>}</Show>

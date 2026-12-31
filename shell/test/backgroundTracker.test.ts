@@ -245,3 +245,25 @@ describe("a new connection", () => {
     expect(t.of("begin")[1]?.params).toEqual({ label: "Downloading", progress: 0.4, estimate: { remainingMs: 5_000 } });
   });
 });
+
+describe("a port's rejection is handled", () => {
+  it("takes a begin, an update and an end that reject as refusals, never unhandled", async () => {
+    // A rejection nobody handled would fail the whole run (vitest reports it), so reaching the end proves they were.
+    const refuse = () => Promise.reject(new RpcFailure({ code: codes.disconnected, message: "Not connected" }));
+    const rejecting: BackgroundPorts = { begin: refuse, update: refuse, end: refuse };
+    const made = new BackgroundTracker(rejecting);
+    const refused = made.begin({ label: "Refused" });
+    refused.update({ progress: 0.5 });
+    refused.end();
+    const p = fakePorts();
+    const okBegin: BackgroundPorts = { begin: (params) => p.ports.begin(params), update: refuse, end: refuse };
+    const accepted = new BackgroundTracker(okBegin).begin({ label: "Accepted" });
+    p.sent[0]?.resolve({ id: "bg_1" });
+    await settle();
+    accepted.update({ progress: 0.2 });
+    await settle();
+    accepted.end();
+    await settle();
+    expect(made.running).toBe(0);
+  });
+});

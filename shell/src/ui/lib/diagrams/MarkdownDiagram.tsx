@@ -14,6 +14,7 @@ import { drawSafely, drawingError, type Drawn } from "../../../state/diagram";
 import { drawInFrame, framesAvailable } from "../../../state/frames";
 import { themeMode } from "../../../state/theme";
 import { DOC_LOOK, MD_DETAILS } from "../markdownLook";
+import { SCROLL_FOCUS } from "../scrollFocus";
 import { DiagramViewer } from "./DiagramViewer";
 import { diagramTheme } from "./diagramTheme";
 import { diagramWords, fenceNoun } from "./diagramStrings";
@@ -49,9 +50,6 @@ export function fenceFailure(error: unknown): FenceFailure {
   if (!(error instanceof FrameError)) return { reason: drawingError(error), detail: null };
   return { reason: diagramWords.t(PLAIN[error.kind]), detail: error.kind === "start" ? drawingError(error) : null };
 }
-
-/** A scrollable box the keyboard reaches: a named group, as a document's code blocks are. */
-const SCROLL_FOCUS = { tabindex: 0 } as const;
 
 /**
  * The block as plain code, nothing drawn and nothing said, its box named by what the block is: where

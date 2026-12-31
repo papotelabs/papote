@@ -121,7 +121,7 @@ export function ConversationRow(props: {
           </Show>
           <span class={L.CROW_GAP} />
           <Show when={children() > 0}>
-            <span class={L.CROW_FOLD} onClick={keep} onDblClick={keep}>
+            <span class={L.CROW_FOLD} role="presentation" onClick={keep} onDblClick={keep}>
               <Chip
                 tone={hidesNeeds() > 0 ? "danger" : "primary"}
                 aria-label={foldText(below(), folded(), hidesNeeds())}

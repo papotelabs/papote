@@ -12,6 +12,7 @@ import { InvestigateError } from "../InvestigateButton";
 import { deleteWorkspace, messageOf, readWorkspace, renameWorkspace, useTopic } from "../../state/client";
 import { HOST_OS } from "../../state/unusable";
 import { conversationName, deleteChecked, deleteFailure, submitRename, trashName, trashOffer } from "../../state/workspaceMenu";
+import { cutName } from "../../state/textCut";
 import { wt } from "../../state/workspaceStrings";
 import { Button, Checkbox, Dialog, TextField } from "../lib";
 import { FORM_ERROR } from "../look";
@@ -112,7 +113,7 @@ export function DeleteWorkspaceDialog(props: { open: boolean; workspace: Workspa
   return (
     <Dialog
       open={props.open}
-      title={wt("delete.title", { name: props.workspace.name })}
+      title={wt("delete.title", { name: cutName(props.workspace.name) })}
       size="small"
       data-dialog="delete-workspace"
       data-workspace={props.workspace.slug}

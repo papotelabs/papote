@@ -10,8 +10,9 @@ export type SettingsPatch = {
  */
 maxStepsPerTurn?: number, 
 /**
- * New max cost per turn, 0 or more, finite; 0: no cap. US dollars, or percent of the
- * plan's five-hour window on a subscription provider ([`WorkspaceSettings::max_cost_per_turn`]).
+ * New max cost per turn; 0: no cap, otherwise 0.000001 to 10000 ([`COST_CAP_MAX_USD`]).
+ * US dollars, or percent of the plan's five-hour window on a subscription provider
+ * ([`WorkspaceSettings::max_cost_per_turn`]).
  */
 maxCostPerTurn?: number, 
 /**

@@ -1,5 +1,5 @@
-// One workspace: from regular width the tabs rail (TabsRail.tsx; not on a page such as Settings,
-// whose top bar says "Settings"), the page (left bar and the work area, showing the tab the address names; or
+// One workspace: from regular width the tabs rail (TabsRail.tsx; on a page such as Settings too,
+// no tab marked open there, each leading back to where it was left), the page (left bar and the work area, showing the tab the address names; or
 // another page of the workspace's, such as Settings › This workspace), the splitter, the conversations panel, the Activity
 // pane (`?rpane=activity`, in the conversations' place) or a plugin's right pane (`?rpane=<plugin>:<id>`),
 // the pane bar, the status bar, and the phone's bottom bar. The conversations panel and the status
@@ -104,12 +104,13 @@ function Frame(props: { snapshot: WorkspaceSnapshot; page: FramePage | undefined
     const r = route();
     return r.name === "workspace" ? { tab: r.tab, path: r.path, query: pluginQuery() } : { tab: null, path: [], query: {} };
   });
-  // From regular width the tabs stand in the rail beside the page; under it, in the top bar.
+  // From regular width the tabs stand in the rail beside the page, a Settings page included; under
+  // it, in the top bar.
   const layout = createBarLayout();
   return (
     <>
       <div class={WITH_RAIL} data-part="frame-row">
-        <Show when={layout() === "regular" && !props.page}>
+        <Show when={layout() === "regular"}>
           <TabsRail slug={props.snapshot.workspace.slug} />
         </Show>
         <FrameShell workspace={props.snapshot.workspace.slug}>

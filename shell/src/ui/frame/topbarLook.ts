@@ -91,8 +91,12 @@ export const BAR_BREAK = "hidden basis-full max-[44rem]:block";
 /** Back and Forward (HistoryNav.tsx): 8px after the logo's box; under 44rem, first on the bar's second row. */
 export const HISTORY_NAV = "regular:ms-2";
 
-/** The switcher's buttons: shrink, the name cut with an ellipsis, from regular width and under 44rem, where they take what the first row leaves. */
-export const SWITCHER_BOX = "inline-flex flex-none items-center regular:flex-[0_1_auto] max-[44rem]:min-inline-0 max-[44rem]:flex-[1_1_0%]";
+/**
+ * The switcher's buttons: shrink at every width, the name cut with an ellipsis (a very long
+ * workspace name otherwise widens the box past the bar, under the search field); under 44rem they
+ * take what the first row leaves.
+ */
+export const SWITCHER_BOX = "inline-flex min-inline-0 flex-[0_1_auto] items-center max-[44rem]:flex-[1_1_0%]";
 
 /**
  * Items after the switcher (the Git plugin's branch and checkout chips). From regular width they

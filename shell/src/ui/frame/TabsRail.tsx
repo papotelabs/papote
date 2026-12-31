@@ -2,7 +2,8 @@
 // workspace's tabs down the window's start edge, beside the page, from regular width (under it they
 // stay in the top bar, HeaderTabs.tsx). One per plugin tab whose `when` holds, in the person's
 // order, less those they hid; the order, Hide, the moves and the menu are tabsModel.ts's, shared
-// with the strip. Each tab leads back to where it was left; the open one is a filled row.
+// with the strip. Each tab leads back to where it was left; the open one is a filled row. It
+// stands on the workspace's Settings pages too, where no tab is open (nothing filled).
 //
 // Its form follows the window and the person (railForm.ts): icon beside label, 176 px, from about
 // 1440 px; icon over label, 72 px, under it; icons alone, 48 px, once collapsed, each tab then

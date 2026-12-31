@@ -15,7 +15,7 @@ const EN = {
   "cap.stepsUnit.other": "steps",
   "cap.cost": "Max cost per turn",
   "cap.costLabel": "Max cost per turn, in dollars or percent of the plan's 5-hour window",
-  "cap.costHint": "The turn's cost, agents it calls with {tool} included: dollars on a pay-per-token provider, percent of the plan's 5-hour window on a subscription. 5 means $5.00 or 5 % of the plan. 0 means no cap, the default.",
+  "cap.costHint": "The turn's cost, agents it calls with {tool} included: dollars on a pay-per-token provider, percent of the plan's 5-hour window on a subscription. 5 means $5.00 or 5 % of the plan. 0 means no cap, the default; at most 10,000.",
   "cap.costUnit": "$ or %",
   "cap.both": "{usd} or {plan} of the plan",
   "cap.reached": "When one is reached: {continue} allows another {steps} or {cost}; {stop} ends the turn.",

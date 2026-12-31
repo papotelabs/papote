@@ -11,8 +11,8 @@
 // are not in the bar there: they stand in the tabs rail beside the page.
 //
 // Under regular width the bar is as before the rail: one row that wraps, Search an icon among the
-// tools, the tabs on a row of their own last (HeaderTabs.tsx; none on a Settings page, where the
-// violet gear says it); under 44rem a second row for Back and Forward, a dev build's pill, the
+// tools, the tabs on a row of their own last (HeaderTabs.tsx; on a Settings page too, none marked
+// open there, the violet gear saying where the person is); under 44rem a second row for Back and Forward, a dev build's pill, the
 // workspace items and the header items (topbarLook.ts's BAR). Power plugins' views placed at
 // `header.start` and `header.end` (InjectPlace) come first and last. The nodes are in the page in
 // the order each width draws them (barLayout.ts), so Tab follows what is seen.
@@ -145,10 +145,10 @@ export function Topbar(props: { workspace: Workspace | null; settings: boolean }
   // The dev build's pill: after the logo; under 44rem on the second row, after Back and Forward,
   // so the first row's room goes to the workspace's name (about 40px: "Ho…" became "Home").
   const dev = <DevPill />;
-  // Under regular width, the workspace's tabs on a row of their own; none on a Settings page.
+  // Under regular width, the workspace's tabs on a row of their own, on a Settings page too.
   const tabs = (
     <span class="contents" data-part="bar-tabs">
-      <Show when={!props.settings && props.workspace?.slug}>{(slug) => <HeaderTabs slug={slug()} />}</Show>
+      <Show when={props.workspace?.slug}>{(slug) => <HeaderTabs slug={slug()} />}</Show>
     </span>
   );
   const here = (
@@ -350,7 +350,7 @@ export function WorkspaceSwitcher(props: { current: Workspace | null }) {
                 >
                   <WorkspaceAvatar slug={ws.slug} avatar={ws.avatar} size={28} />
                   <span class={NMAIN}>
-                    <b class="text-sm">{ws.name}</b>{" "}
+                    <b class="text-sm truncate" title={ws.name}>{ws.name}</b>{" "}
                     <Show when={ws.folder}>{(folder) => <FolderLine path={folder()} />}</Show>
                   </span>
                 </a>

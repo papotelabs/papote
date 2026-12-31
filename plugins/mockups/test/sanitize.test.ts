@@ -15,6 +15,20 @@ describe("stripCssUrls", () => {
     expect(stripCssUrls("a{background:u\\72l(https://x.test/)}")).toBe("");
   });
 
+  it("replaces each function on its own, in any case, and leaves an unclosed or unfinished one", () => {
+    expect(stripCssUrls("a{b:url(a) url(b);c:Image-Set(d)}")).toBe("a{b:none none;c:none}");
+    expect(stripCssUrls("url(a)url(b)")).toBe("nonenone");
+    expect(stripCssUrls("a{b:urlx(a);c:imag(a);d:url a;e:image-}")).toBe("a{b:urlx(a);c:imag(a);d:url a;e:image-}");
+    expect(stripCssUrls("a{b:url(a) c:url(b")).toBe("a{b:none c:url(b");
+    expect(stripCssUrls("a{b:url(a)}c:url(")).toBe("a{b:none}c:url(");
+    expect(stripCssUrls("")).toBe("");
+  });
+
+  it("takes many unclosed functions in linear time", () => {
+    const css = "url(".repeat(50_000);
+    expect(stripCssUrls(css)).toBe(css);
+  });
+
   it("keeps CSS without a loading function", () => {
     expect(stripCssUrls("a{color:red;margin:0}")).toBe("a{color:red;margin:0}");
   });

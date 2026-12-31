@@ -5,6 +5,7 @@
 // (aria-describedby): a screen reader reads it with the focused option.
 
 import { createSignal, type Accessor, type JSX } from "solid-js";
+import { SCROLL_FOCUS } from "../lib/scrollFocus";
 import { cw } from "./cardWords";
 
 /** The sketch: the card's small text in mono, in a quiet frame, scrolling sideways rather than wrapping. */
@@ -21,7 +22,7 @@ export function OptionPreview(props: { id: string; option: string; text: string;
       hidden={!props.shown}
       role="group"
       aria-label={cw("question.preview", { option: props.option })}
-      tabindex="0"
+      {...SCROLL_FOCUS}
       data-question-preview=""
       data-shown={props.shown ? "" : undefined}
     >
