@@ -20,6 +20,7 @@ import { PageBoundary, lazyPage } from "./frame/PageBoundary";
 import { GearIcon } from "./icons";
 import { Toasts } from "./frame/Toasts";
 import { InstallGrantsHost } from "./settings/InstallGrantsHost";
+import { StartGrantsHost } from "./settings/StartGrantsHost";
 import { LearnDialog } from "./dock/LearnDialog";
 import { EndDialog, EndKey } from "./dock/EndDialog";
 import { NoProviderDialog } from "./frame/NoProviderDialog";
@@ -136,6 +137,7 @@ export function App() {
       <Toasts />
       <DevRestartHost />
       <InstallGrantsHost />
+      <StartGrantsHost />
       <LearnDialog />
       <EndDialog />
       <EndKey />

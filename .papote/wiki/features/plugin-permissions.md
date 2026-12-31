@@ -24,7 +24,7 @@ flowchart TD
 ## What the person can do
 
 - Each item names a kind of reach (programs, reading or writing files, a network address, a page, a secret and so on) and has a size: small, medium or large.
-- The items a plugin's manifest asks for are granted when the person adds the plugin. The plugin's settings page under Settings › Plugins shows its Granted and Blocked items for the person to change. A change reaches a running plugin at once for network, program and secret items; a file item applies when the plugin restarts.
+- The items a plugin's manifest asks for are granted when the person adds the plugin, except those left unticked. When the manifest later asks for more (an update, a **Reload**, or a `plugin.json` changed while Papote was closed, found when a window connects), nothing more is granted until the person confirms it in the new-permissions dialog; **Not now** is remembered, and that item is not asked again ([[Plugin grants#Dismissed items]]). The plugin's settings page under Settings › Plugins shows its Granted and Blocked items for the person to change. A change reaches a running plugin at once for network, program and secret items; a file item applies when the plugin restarts.
 - When an agent finds a plugin lacks an item, it asks for it. Depending on the conversation's level ([[Approval levels]]) the item is added at once, a card asks the person, or the request is refused. A large item always asks, at every level.
 - An agent that lacks a tool, not a permission, can ask for it too: it is added to this conversation only, from its next step.
 

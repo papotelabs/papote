@@ -1,7 +1,8 @@
 // What follows an install or an Undo (wiki: Installing from a folder or a zip; Plugin updates):
 // a toast saying what is installed now, with **Undo** when a version was replaced and kept; and,
 // where the plugin is added, what the new version asks for beyond the grant there, confirmed
-// with `plugin.grantNew` as after a Reload (GrantNewDialog, mounted by InstallGrantsHost).
+// with `plugin.grantNew` as after a Reload (GrantNewDialog, mounted by InstallGrantsHost), and
+// dismissed with `plugin.dismissNew` when it closes on what is left.
 //
 // Kept here, not in the install view: the toast outlives the view (the person lands on the store
 // page), and its Undo can ask for grants of its own.
@@ -13,7 +14,8 @@ import { messageOf, workspaces } from "./client";
 import type { AddOutcome } from "./installAdd";
 import { heldBackText, installedText, refusalText, undoable, withSentence } from "./installStrings";
 import { undoInstall } from "./pluginInstall";
-import { newGrantsOfResult, type NewGrant } from "./pluginReload";
+import { dismissEach, grantKey, newGrantsOfResult, type NewGrant } from "./pluginReload";
+import { dismissNewPermissions } from "./pluginNewAsks";
 import { six } from "./sourceInstallStrings";
 import { toasts } from "./toasts";
 
@@ -21,14 +23,17 @@ import { toasts } from "./toasts";
 const OWNER = {};
 
 const [grants, setGrants] = createSignal<readonly NewGrant[]>([]);
-const [asking, setAsking] = createSignal(false);
+/** What the open confirmation shows, fixed when it opened (a new object: a new dialog); null when closed. */
+const [opened, setOpened] = createSignal<{ grants: readonly NewGrant[] } | null>(null);
 /** Names by plugin id, for the grant confirmation's sentences. */
 const names = new Map<string, string>();
 
 /** What the last install or Undo asks for beyond the grants, not granted yet. */
 export const installGrants = grants;
 /** The grant confirmation is open. */
-export const askingGrants = asking;
+export const askingGrants = (): boolean => opened() !== null;
+/** What the open grant confirmation shows; null when it is closed. */
+export const shownGrants = opened;
 
 /** The name the grant confirmation uses for `plugin`. */
 export function rememberName(plugin: string, name: string): void {
@@ -39,10 +44,17 @@ export function installedName(plugin: string): string {
   return names.get(plugin) ?? plugin;
 }
 
-/** The confirmation closed: what is left is what it did not grant. */
-export function grantsAnswered(left: readonly NewGrant[]): void {
-  setGrants(left);
-  setAsking(false);
+/**
+ * The confirmation closed: what is `left` is dismissed (`plugin.dismissNew`; one that fails is
+ * asked again at the next connection), and what an install added while it was open is asked next.
+ * Answers those whose dismissal failed.
+ */
+export function grantsAnswered(left: readonly NewGrant[]): Promise<NewGrant[]> {
+  const seen = new Set((opened()?.grants ?? []).map(grantKey));
+  const later = grants().filter((g) => !seen.has(grantKey(g)));
+  setGrants(later);
+  setOpened(later.length > 0 ? { grants: later } : null);
+  return dismissEach(left, (g) => dismissNewPermissions(g.workspace, g.plugin, g.permissions));
 }
 
 function workspaceName(slug: string): string {
@@ -53,8 +65,10 @@ function workspaceName(slug: string): string {
 export function askFor(result: PluginInstallResult): void {
   const fresh = newGrantsOfResult(result);
   if (fresh.length === 0) return;
-  setGrants([...grants().filter((g) => g.plugin !== result.plugin), ...fresh]);
-  setAsking(true);
+  const now = [...grants().filter((g) => g.plugin !== result.plugin), ...fresh];
+  setGrants(now);
+  // While it is open it keeps what it shows; the rest is asked once it closes.
+  if (opened() === null) setOpened({ grants: now });
 }
 
 /** What the toast after an install says beyond the install itself. */

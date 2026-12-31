@@ -60,6 +60,7 @@ pub mod mcp;
 pub mod missing_program;
 pub mod names;
 pub mod network;
+pub mod new_asks;
 mod no_plugins;
 pub mod offer;
 pub mod offers;
