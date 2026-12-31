@@ -1,35 +1,16 @@
 // The Browser tab never stays stuck loading: an address refused in the view, a refusal from the
 // backend, Stop while a slow open runs, and a newer open over an older one.
 
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { backend, button, calls, field, lifecycle, note, noteNode, opened, person, send, shell, start, type World } from "./harness.ts";
+import { describe, expect, it, vi } from "vitest";
+import { backend, calls, field, hasButton, lifecycle, note, noteNode, opened, person, send, shell, slowCalls as slowOpens, start, submitSlow, turns, type World } from "./harness.ts";
 
 lifecycle();
 
 const world = (over: Partial<World> = {}): World => ({ tabs: [person(1), person(2)], active: "t1", ...over });
-const hasButton = (label: string): boolean => { try { button(label); return true; } catch { return false; } };
 const typed = async (value: string) => { await send(field(), "input", { value }); await send(field(), "submit", { value }); };
 /** How many times the view wrote the bar's text: a bar that keeps what was typed is not written. */
 const barWrites = () => shell.records.filter((r) => r.op === "prop" && r.id === field().id && r.name === "value").length;
-/** Turns of the timer queue: `settle` would wait for the open that is held on purpose. */
-const turns = async () => { for (let i = 0; i < 10; i += 1) await new Promise((r) => setTimeout(r, 0)); };
 
-/** `page.open` handlers that answer when the test says so; all are released after each test. */
-let held: (() => void)[] = [];
-afterEach(() => { for (const release of held) release(); held = []; });
-function slowOpens() {
-  const pending: { resolve: () => void; reject: (e: Error) => void }[] = [];
-  const handler = () => new Promise<unknown>((resolve, reject) => {
-    pending.push({ resolve: () => resolve({}), reject });
-    held.push(() => resolve({}));
-  });
-  return { pending, handler };
-}
-
-const submitSlow = async (value: string) => {
-  shell.event(field(), "submit", { value });
-  await vi.waitFor(() => { expect(hasButton("Stop")).toBe(true); });
-};
 const pressStop = async () => {
   shell.event(shell.one("ui-icon-button", { label: "Stop" }), "press");
   await vi.waitFor(() => { expect(hasButton("Reload")).toBe(true); });

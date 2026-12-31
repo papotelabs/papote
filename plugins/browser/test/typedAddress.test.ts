@@ -21,4 +21,33 @@ describe("addressRefusal", () => {
   ])("lets %j be tried", (text) => {
     expect(addressRefusal(text)).toBeNull();
   });
+
+  it.each(["[::1]:3000", "[::1]:3000/path?q=1", "http://[::1]:3000/", "localhost:3000/a", "my-host.test:8443", "a.test:1/x#y"])("takes %j as a host and port, not a scheme", (text) => {
+    expect(addressRefusal(text)).toBeNull();
+  });
+
+  it.each([
+    ["  docs.rs", null], ["docs.rs  ", null], ["\thttp://a.test/\n", null],
+    ["  javascript:alert(1)  ", "addrScheme"], ["\nfile:///etc/passwd", "addrScheme"], ["  a b  ", "addrNotAddress"],
+  ] as const)("trims %j before judging it", (text, expected) => {
+    expect(addressRefusal(text)).toBe(expected);
+  });
+
+  it.each([
+    ["HTTP://A.TEST/", null], ["Https://a.test", null], ["FTP://x.test", "addrScheme"], ["JAVASCRIPT:alert(1)", "addrScheme"],
+    ["DATA:text/plain,x", "addrScheme"], ["View-Source:http://a.test", "addrScheme"], ["WS://a.test", "addrScheme"],
+  ] as const)("reads the scheme of %j whatever its case", (text, expected) => {
+    expect(addressRefusal(text)).toBe(expected);
+  });
+
+  it("lets a very long address be tried, and refuses one with a space however long", () => {
+    const long = `https://a.test/${"a".repeat(100_000)}`;
+    expect(addressRefusal(long)).toBeNull();
+    expect(addressRefusal(`${long} b`)).toBe("addrNotAddress");
+    expect(addressRefusal(`ftp://${"a".repeat(100_000)}`)).toBe("addrScheme");
+  });
+
+  it.each(["a.test/\nx", "a.test/\rx", "a.test/\u000bx", "a.test/\u000cx", "a.test/\u00a0x", "a.test/\u2028x"])("refuses %j, which holds a line break or a space of another kind", (text) => {
+    expect(addressRefusal(text)).toBe("addrNotAddress");
+  });
 });
