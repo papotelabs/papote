@@ -51,16 +51,21 @@ export function restored(kept: TabState | undefined, tab: Tab | undefined): TabS
   const fresh: TabState = { ...initial(), address: tab !== undefined && tab.agent === null && !isNewTab(tab) ? tab.url : "" };
   if (kept === undefined) return fresh;
   const held = kept.editing || kept.opening !== null || kept.refused !== null;
-  return { ...fresh, address: held ? kept.address : fresh.address, editing: kept.editing, asked: kept.asked, busy: kept.busy, refused: kept.refused, opening: kept.opening };
+  // A call's failure that came while the tab was hidden is shown; any other old notice is not.
+  return { ...fresh, address: held ? kept.address : fresh.address, editing: kept.editing, asked: kept.asked, busy: kept.busy, refused: kept.refused, opening: kept.opening, opened: kept.opened, error: kept.unread };
 }
 
 /**
  * The load the person asked for ended: no call runs and the tab no longer loads. The bar follows
  * the page again, unless the load failed (the tab shows the engine's error page), where the address
  * asked for names that page and stays. A tab still at about:blank has not loaded it yet: the core's
- * list says so before the load starts, and answers a tab's last state while another call holds it.
+ * list says so before the load starts, and answers a tab's last state while another call holds it:
+ * so does a tab still at the page the open began at, until it was seen loading or moved on.
  */
 export function loadEnded(s: TabState, tab: Tab | undefined): TabState {
-  if (s.opening === null || s.busy || tab === undefined || tab.loading || tab.loadError !== null || isNewTab(tab)) return s;
+  if (s.opening === null || s.busy || tab === undefined || tab.loadError !== null || isNewTab(tab)) return s;
+  if (tab.loading) return s.opened !== null && !s.opened.loading ? { ...s, opened: { ...s.opened, loading: true } } : s;
+  // Still the page the open began at, never seen loading: the list may be the core's last saved state.
+  if (s.opened !== null && !s.opened.loading && tab.url === s.opened.from) return s;
   return { ...s, opening: null, address: s.editing ? s.address : tab.url };
 }

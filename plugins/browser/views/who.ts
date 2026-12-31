@@ -35,10 +35,10 @@ export interface WhoActions {
 /** The parts in their slots: `draw` answers the records that bring them to the state, `again` has the next draw rebuild their words. */
 export function whoParts(slots: { site: Slot; chip: Slot; banner: Slot }, act: WhoActions): { draw(out: MutationRecord[], s: WhoState): void; again(): void } {
   let siteKey = "";
-  let chipKey: string | null = null;
+  let chipKey: string | null | undefined = null;
   let bannerKey: string | null = null;
   return {
-    again: () => { siteKey = ""; chipKey = null; bannerKey = null; },
+    again: () => { siteKey = ""; chipKey = undefined; bannerKey = null; },
     draw(out, { w, tab, problem, compact, nameOf }) {
       const kind = siteKind(tab?.url ?? "", problem);
       if (kind !== siteKey) {

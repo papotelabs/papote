@@ -35,9 +35,17 @@ export interface TabState {
    * end of the load, or its failure, comes through the tab list (tabStates.ts `loadEnded`).
    */
   opening: string | null;
+  /**
+   * Where an open began (the tab's address then, `from`) and whether the tab was seen loading since: a
+   * tab list that still shows that page, not loading, may be the core's last saved state, not the
+   * load's end (tabStates.ts `loadEnded`). `null`: no open, or its start unknown.
+   */
+  opened: { from: string; loading: boolean } | null;
+  /** A call's failure that happened while the tab was hidden, not yet shown: it comes back with the tab (tabStates.ts `restored`). */
+  unread: string | null;
 }
 
-export const initial = (): TabState => ({ address: "", editing: false, history: null, live: false, busy: false, error: null, asked: null, refused: null, opening: null });
+export const initial = (): TabState => ({ address: "", editing: false, history: null, live: false, busy: false, error: null, asked: null, refused: null, opening: null, opened: null, unread: null });
 
 /** The bar's text changed by the person. */
 export function typed(s: TabState, address: string): TabState {
@@ -51,15 +59,15 @@ export function barOf(url: string): string {
 
 /** The page moved: the bar follows unless the person is typing in it, or an address they opened still loads. */
 export function moved(s: TabState, history: History): TabState {
-  return { ...s, history, address: s.editing ? s.address : (s.opening ?? barOf(history.url)), error: null, refused: null };
+  return { ...s, history, address: s.editing ? s.address : (s.opening ?? barOf(history.url)), error: null, refused: null, unread: null };
 }
 
 /**
  * A call started; `opening` the address it opens, when it was the bar's own (Enter): the bar stops
  * being edited and holds that address while it loads. Any other call (Back, Reload…) drops it.
  */
-export function started(s: TabState, opening: string | null = null): TabState {
-  return { ...s, busy: true, error: null, refused: null, asked: null, editing: opening !== null ? false : s.editing, opening, address: opening ?? s.address };
+export function started(s: TabState, opening: string | null = null, from: string | null = null): TabState {
+  return { ...s, busy: true, error: null, unread: null, refused: null, asked: null, editing: opening !== null ? false : s.editing, opening, opened: opening !== null && from !== null ? { from, loading: false } : null, address: opening ?? s.address };
 }
 
 /** The tab's own call ended, with its failure if any: Reload shows again. */

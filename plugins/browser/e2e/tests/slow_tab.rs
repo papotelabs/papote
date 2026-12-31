@@ -142,6 +142,13 @@ async fn a_stream_resizing_a_loading_tab_never_holds_the_browser_tabs_calls() {
     let _second = casts
         .watch(PageOwner::Tab(t2), box_of(820, 580), Arc::new(Viewer))
         .expect("a stream");
+    // The resize runs in a task of its own: the calls below mean nothing until it holds the
+    // tab's slot, which the browser says (it holds it while the load is pending).
+    let deadline = Instant::now() + PROMPT;
+    while browser.resizing() == 0 {
+        assert!(Instant::now() < deadline, "the resize never took t2's slot");
+        tokio::time::sleep(LOOK).await;
+    }
 
     let calls = [
         ("page.history", json!({ "tab": "t2" })),

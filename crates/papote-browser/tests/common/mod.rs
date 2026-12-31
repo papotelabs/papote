@@ -5,7 +5,9 @@
 #![allow(dead_code)]
 
 use papote_browser::{Browser, BrowserError, BrowserService, EngineConfig};
-use papote_core::plugin::browser::{OriginRules, PageAccess, PageOwner};
+use papote_core::plugin::browser::{
+    BrowserAnswer, BrowserRequest, BrowserSource, OriginRules, PageAccess, PageOwner, TabList,
+};
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::ops::Deref;
@@ -212,4 +214,57 @@ pub async fn serve_on(ip: &str, routes: HashMap<&'static str, Route>) -> String 
     let address = format!("http://{}", listener.local_addr().expect("an address"));
     serve_from(listener, routes);
     address
+}
+
+/// How long [`wait_for_tabs`] looks for its condition: a cold engine on a slow runner takes
+/// several seconds to load a page.
+const TABS_DEADLINE: Duration = Duration::from_secs(30);
+
+/// Polls the person's tab list until `ready` holds for it, and answers that list. The person's
+/// `open` answers after a second at most while the page goes on loading, so what the tab shows
+/// of the loaded page (its title, its address, its `loadError`) comes later.
+pub async fn wait_for_tabs(
+    browser: &Browser,
+    what: &str,
+    ready: impl Fn(&TabList) -> bool,
+) -> TabList {
+    let until = std::time::Instant::now() + TABS_DEADLINE;
+    loop {
+        let request =
+            BrowserRequest::parse("browser.tabs", &serde_json::json!({})).expect("a tabs request");
+        let answer = browser
+            .call(PageOwner::Person, PageAccess::Unrestricted, request)
+            .await;
+        let Ok(BrowserAnswer::Tabs(list)) = answer else {
+            panic!("a list, not {answer:?}")
+        };
+        if ready(&list) {
+            return list;
+        }
+        assert!(
+            std::time::Instant::now() < until,
+            "never {what}: {:?}",
+            list.tabs
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
+/// Waits until the tab `id` shows `title`.
+pub async fn title_becomes(browser: &Browser, id: &str, title: &str) -> TabList {
+    wait_for_tabs(browser, &format!("{id} titled {title:?}"), |list| {
+        list.tabs.iter().any(|t| t.id == id && t.title == title)
+    })
+    .await
+}
+
+/// Waits until the first tab is done loading with `want` as its `loadError`: a call answers
+/// before the engine commits the document it leads to.
+pub async fn load_error_becomes(browser: &Browser, want: Option<&str>) {
+    wait_for_tabs(browser, &format!("a loadError of {want:?}"), |list| {
+        list.tabs
+            .first()
+            .is_some_and(|t| !t.loading && t.load_error.as_deref() == want)
+    })
+    .await;
 }

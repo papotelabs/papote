@@ -40,8 +40,8 @@ export function StringList(props: {
   setting: string;
   title: string;
   items: readonly string[];
-  /** The text of an entry the core refused, for the add field: the list shows only what is saved. */
-  returned?: string | null;
+  /** The entries the core refused, for the add field one after the other: the list shows only what is saved. */
+  returned?: readonly string[];
   glob: boolean;
   disabled: boolean;
   browse?: ListBrowse;
@@ -52,11 +52,26 @@ export function StringList(props: {
   const [note, setNote] = createSignal<string | null>(null);
   const [open, setOpen] = createSignal(false);
   // Each refusal (a save clears the last one as it starts) puts its entry back, unless something else was typed since.
-  createEffect(on(() => props.returned, (text) => {
-    if (text == null || adding().trim() !== "") return;
+  // Several refused at once come back one after the other: the next takes the field once the last was added.
+  const [waiting, setWaiting] = createSignal<readonly string[]>([]);
+  createEffect(on(() => props.returned, (texts) => {
+    const fresh = (texts ?? []).filter((text) => text !== adding() && !waiting().includes(text));
+    if (fresh.length === 0) return;
+    if (adding().trim() !== "") {
+      // Something is in the field: the refused entries wait behind it.
+      setWaiting([...waiting(), ...fresh]);
+      return;
+    }
     setFlash(null);
-    setAdding(text);
+    setAdding(fresh[0] ?? "");
+    setWaiting([...waiting(), ...fresh.slice(1)]);
   }));
+  /** The add field once its text was taken: the next refused entry, else empty. */
+  const emptied = () => {
+    const [next, ...rest] = waiting();
+    setWaiting(rest);
+    setAdding(next ?? "");
+  };
 
   /** Adds `entry`, or marks the row that already holds it. */
   const add = (entry: string) => {
@@ -81,7 +96,7 @@ export function StringList(props: {
     if (!(e.target instanceof HTMLInputElement) || (next instanceof Node && e.currentTarget.contains(next))) return;
     if (adding().trim() === "" || props.disabled) return;
     add(adding());
-    setAdding("");
+    emptied();
   };
 
   return (
@@ -114,7 +129,7 @@ export function StringList(props: {
               // Empties the field only: a panel or dialog around keeps Escape for the next press.
               e.preventDefault();
               e.stopPropagation();
-              setAdding("");
+              emptied();
               setNote(null);
               return;
             }
@@ -122,10 +137,10 @@ export function StringList(props: {
             // Enter adds the entry, saved at once; it does not submit the form.
             e.preventDefault();
             add(adding());
-            setAdding("");
+            emptied();
           }}
         />
-        <IconButton icon="plus" label={st("list.add")} disabled={props.disabled || adding().trim() === ""} data-action="add-entry" onPress={() => { add(adding()); setAdding(""); }} />
+        <IconButton icon="plus" label={st("list.add")} disabled={props.disabled || adding().trim() === ""} data-action="add-entry" onPress={() => { add(adding()); emptied(); }} />
         <Show when={props.browse}>
           {(b) => (
             <Button

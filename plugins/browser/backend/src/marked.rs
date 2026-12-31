@@ -25,6 +25,11 @@ const MARKER_STEMS: [&str; 2] = ["[untrusted page content", "[end of untrusted p
 /// when they hold one marked span, marked again otherwise.
 const WRAPPED: [&str; 8] = ["title", "clicked", "typed", "to", "over", "element", "text", "summary"];
 
+/// The key of a CSS selector the core built (`wheel`'s `scrolled`, `layout`'s and `audit`'s examples,
+/// `screenshot`'s `highlighted`): an agent reuses it as it is in a later call, so a marker spelt in
+/// it is defused by [`defuse_selector`], which keeps the element it names.
+const SELECTOR: &str = "selector";
+
 /// The keys left as they are: an image's bytes (base64, no marker can be spelt in it).
 const KEPT: [&str; 1] = ["data"];
 
@@ -62,6 +67,7 @@ pub fn marked_answer(answer: &Value) -> Value {
                 .map(|(key, value)| {
                     let value = match value {
                         Value::String(_) if KEPT.contains(&key.as_str()) => value.clone(),
+                        Value::String(text) if key == SELECTOR => Value::String(defuse_selector(text)),
                         Value::String(text) if WRAPPED.contains(&key.as_str()) => Value::String(marked_once(text)),
                         other => marked_answer(other),
                     };
@@ -80,12 +86,27 @@ pub fn marked_answer(answer: &Value) -> Value {
 /// hidden characters left out, fullwidth letters and brackets and look-alikes as the ASCII ones,
 /// and a space after the bracket allowed.
 pub fn defuse(text: &str) -> String {
+    defuse_as(text, false)
+}
+
+/// `text`, a CSS selector, defused as [`defuse`] does but without changing what it selects: each
+/// bracket it swaps is written as the CSS hex escape of its own character (`\FF3B `), which a
+/// selector reads as that character (an id or a class name holding it stays valid and names
+/// the same element), where `(` or `)` would end the selector or make it invalid.
+pub fn defuse_selector(text: &str) -> String {
+    defuse_as(text, true)
+}
+
+/// [`defuse`] (with `css` false) or [`defuse_selector`]. Linear in the text: each marker's
+/// closing bracket is looked up in a table made once ([`next_stops`]).
+fn defuse_as(text: &str, css: bool) -> String {
     // Most text holds no bracket at all: it skips the scan.
     if !text.chars().any(|c| plain(c) == '[') {
         return text.to_owned();
     }
     let folded = fold(text);
-    let mut swaps: Vec<(usize, usize, char)> = Vec::new();
+    let mut stops: Option<Vec<Option<usize>>> = None;
+    let mut swaps: Vec<(usize, usize, String)> = Vec::new();
     let mut next = 0;
     for at in 0..folded.len() {
         if at < next || folded[at].c != '[' {
@@ -94,10 +115,11 @@ pub fn defuse(text: &str) -> String {
         let Some(end) = MARKER_STEMS.iter().find_map(|stem| stem_end(&folded, at, stem)) else {
             continue;
         };
-        swaps.push((folded[at].at, folded[at].len, '('));
+        swaps.push(swap(text, &folded[at], '(', css));
         next = end;
-        if let Some(close) = closing_bracket(&folded, end) {
-            swaps.push((folded[close].at, folded[close].len, ')'));
+        let stops = stops.get_or_insert_with(|| next_stops(&folded));
+        if let Some(close) = closing_bracket(&folded, stops, end) {
+            swaps.push(swap(text, &folded[close], ')', css));
             next = close + 1;
         }
     }
@@ -105,11 +127,24 @@ pub fn defuse(text: &str) -> String {
     let mut from = 0;
     for (at, len, with) in swaps {
         out.push_str(&text[from..at]);
-        out.push(with);
+        out.push_str(&with);
         from = at + len;
     }
     out.push_str(&text[from..]);
     out
+}
+
+/// What replaces the bracket `folded` stands for, as the byte range of `text` it covers and the
+/// text written there: `plain` (a parenthesis), or with `css` the CSS hex escape of the bracket's
+/// own character, taking in the backslash before it when that one already escaped it.
+fn swap(text: &str, folded: &Folded, plain: char, css: bool) -> (usize, usize, String) {
+    if !css {
+        return (folded.at, folded.len, plain.to_string());
+    }
+    let bracket = text[folded.at..].chars().next().unwrap_or(plain);
+    let slashes = text[..folded.at].bytes().rev().take_while(|&b| b == b'\\').count();
+    let (at, len) = if slashes % 2 == 1 { (folded.at - 1, folded.len + 1) } else { (folded.at, folded.len) };
+    (at, len, format!("\\{:X} ", u32::from(bracket)))
 }
 
 /// One character of the text as markers are matched, and the original character it stands for.
@@ -203,9 +238,24 @@ fn stem_end(folded: &[Folded], at: usize, stem: &str) -> Option<usize> {
     Some(i)
 }
 
-/// The marker's own closing bracket from `from`, if one comes before the line ends.
-fn closing_bracket(folded: &[Folded], from: usize) -> Option<usize> {
-    folded[from..].iter().position(|f| f.c == ']' || f.breaks).map(|i| from + i).filter(|&i| folded[i].c == ']')
+/// For each index of `folded`, the first index from it on that is a `]` or holds a line break.
+fn next_stops(folded: &[Folded]) -> Vec<Option<usize>> {
+    let mut stops = vec![None; folded.len()];
+    let mut stop = None;
+    for (i, f) in folded.iter().enumerate().rev() {
+        if f.c == ']' || f.breaks {
+            stop = Some(i);
+        }
+        stops[i] = stop;
+    }
+    stops
+}
+
+/// The marker's own closing bracket from `from`, if one comes before the line ends (`stops` is
+/// [`next_stops`] of `folded`).
+fn closing_bracket(folded: &[Folded], stops: &[Option<usize>], from: usize) -> Option<usize> {
+    let stop = (*stops.get(from)?)?;
+    (folded[stop].c == ']').then_some(stop)
 }
 
 #[cfg(test)]

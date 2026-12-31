@@ -83,7 +83,7 @@ const tabArg = (): Record<string, string> => {
 const stateOf = (id: string | null): TabState => (id === shownId ? s : (others.peek(id ?? "") ?? restored(undefined, tabs?.tabs.find((t) => t.id === id))));
 const setState = (id: string | null, next: TabState): void => {
   if (id === shownId) s = next;
-  else if (id !== null) others.keep(id, next);
+  else if (id !== null) others.keep(id, { ...next, unread: next.error }); // a hidden tab's error is a call's: it waits for the tab's return
 };
 const nameOf = (conversation: string): string =>
   agentName(conversation, new Map(known.map((c) => [c.id, c.title])), (id) => w.t("conversationFallback", { id }));
@@ -148,7 +148,8 @@ function noteNow(): Note | null {
 function draw(): void {
   const t = shown();
   const out: MutationRecord[] = [];
-  if ((t?.id ?? null) !== shownId) {
+  const switched = (t?.id ?? null) !== shownId;
+  if (switched) {
     // A link's address asked while no tab was shown waits in the bar of the first one shown (made for it, or read).
     const asked = shownId === null && own(t) ? s.asked : null;
     if (shownId !== null) others.keep(shownId, s); // the tab left keeps its call, its load and what was typed in it
@@ -186,7 +187,7 @@ function draw(): void {
   );
   noteDraw.draw(out, noteNow());
   if (theirs) out.push(setProp(field, "value", barOf(t.url)));
-  else if (!s.editing || s.asked !== null) out.push(setProp(field, "value", s.address));
+  else if (switched || !s.editing || s.asked !== null) out.push(setProp(field, "value", s.address));
   const problem = loadProblem(t, s);
   who.draw(out, { w, tab: t, problem, compact: environment()?.size === "compact", nameOf });
   out.push(...body.draw({ w, tab: t, problem, opening: s.opening !== null, sites: recentSites(tabs?.tabs ?? [], seen, removed) }));
@@ -279,7 +280,7 @@ async function run(what: () => Promise<History | null>, opening?: string, id: st
   pollSeq += 1; // a poll in flight now would answer for the page as it was
   const mine = others.nextRun(id ?? "");
   const over = errorPageOf(tabs?.tabs.find((t) => t.id === id)); // the error page a refusal of `opening` stands over
-  setState(id, started(stateOf(id), opening ?? null));
+  setState(id, started(stateOf(id), opening ?? null, tabs?.tabs.find((t) => t.id === id)?.url ?? null));
   draw();
   const late = () => mine !== others.lastRun(id ?? ""); // a closed tab's count is gone: late too
   try {

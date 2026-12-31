@@ -302,7 +302,7 @@ describe("Reset to default and Approve", () => {
     handlers.set("plugin.settings", () => saved(["docs.rs"]));
     handlers.set("plugin.settings.set", (p) => {
       const list = p.value as string[];
-      if (list.includes("https://x.com/a")) throw new RpcFailure({ code: codes.invalidParams, message: "Allowed hosts: \"https://x.com/a\" is not a host." });
+      if (list.some((entry) => entry === "https://x.com/a")) throw new RpcFailure({ code: codes.invalidParams, message: "Allowed hosts: \"https://x.com/a\" is not a host." });
       return saved(list);
     });
     const host = open();
@@ -325,6 +325,36 @@ describe("Reset to default and Approve", () => {
     await vi.waitFor(() => { expect(chips()).toEqual(["docs.rs", "x.com"]); });
     expect(host.querySelector('[data-setting="hosts"] [role="alert"]')).toBeNull();
     expect(field().value).toBe("");
+  });
+
+  it("gives back every entry refused together, one after the other in the add field", async () => {
+    const hosts: SettingSchema = { type: "array", title: "Allowed hosts", items: { type: "string", format: "host" } } as unknown as SettingSchema;
+    const saved = (list: string[]) => page({ schema: { hosts }, values: { hosts: list } });
+    const url = "https://x.com/a";
+    let release: () => void = () => { /* set below */ };
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    handlers.set("plugin.settings", () => saved(["docs.rs"]));
+    handlers.set("plugin.settings.set", async (p) => {
+      await gate;
+      const list = p.value as string[];
+      if (list.some((entry) => entry === url)) throw new RpcFailure({ code: codes.invalidParams, message: "Allowed hosts: refused." });
+      return saved(list);
+    });
+    const host = open();
+    await loaded(host);
+    const chips = () => [...host.querySelectorAll('[data-list="hosts"] [data-entry]')].map((e) => e.getAttribute("data-entry"));
+    const field = () => q<HTMLInputElement>(host, '[data-setting="hosts"] [data-part="add-entry"]');
+    const enter = () => { field().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); };
+    type(field(), url);
+    enter();
+    type(field(), "example.org");
+    enter();
+    release();
+    await vi.waitFor(() => { expect(host.querySelector('[data-setting="hosts"] [role="alert"]')).not.toBeNull(); });
+    expect(chips()).toEqual(["docs.rs"]);
+    await vi.waitFor(() => { expect(field().value).toBe(url); });
+    enter();
+    await vi.waitFor(() => { expect(field().value).toBe("example.org"); });
   });
 
   it("says why a value of the file is ignored", async () => {

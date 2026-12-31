@@ -72,13 +72,13 @@ const asList = (d: Draft) => (Array.isArray(d) ? d : []);
 
 /**
  * A list's entries as drawn: what is saved once its change was refused (`error`), never the
- * refused entry; and that entry's text for the add field, when one entry was added.
+ * refused entry; and the text of each refused entry for the add field.
  */
-function listOf(draft: Draft, inUse: Draft | undefined, error: string | undefined): { items: string[]; returned: string | null } {
-  if (error === undefined || inUse === undefined) return { items: asList(draft), returned: null };
+function listOf(draft: Draft, inUse: Draft | undefined, error: string | undefined): { items: string[]; returned: string[] } {
+  if (error === undefined || inUse === undefined) return { items: asList(draft), returned: [] };
   const saved = asList(inUse);
   const added = asList(draft).filter((entry) => !saved.includes(entry));
-  return { items: saved, returned: added.length === 1 ? (added[0] ?? null) : null };
+  return { items: saved, returned: added };
 }
 
 export function SettingRow(props: SettingRowProps) {

@@ -12,6 +12,9 @@ describe("a tab shown again", () => {
     expect(restored(undefined, modelTab({ url: "about:blank" })).address).toBe("");
     const loading = { ...started(initial(), "b.test"), live: true, error: "old notice" };
     expect(restored(loading, modelTab({ url: "about:blank", loading: true }))).toMatchObject({ address: "b.test", opening: "b.test", busy: true, live: false, error: null });
+    // A call's failure that came while the tab was hidden comes back with it; an old notice does not.
+    expect(restored({ ...initial(), unread: "the core is gone", error: "the core is gone" }, modelTab()).error).toBe("the core is gone");
+    expect(restored({ ...initial(), error: "stream notice" }, modelTab()).error).toBeNull();
     const kept = { ...initial(), address: "https://a.test/old", refused: { url: "http://127.0.0.1:9/", code: "net::ERR_UNSAFE_PORT", over: null } };
     expect(restored(kept, modelTab({ url: "https://a.test/now" }))).toMatchObject({ address: "https://a.test/old", refused: kept.refused });
     // Nothing held: the tab's address now.
@@ -27,6 +30,23 @@ describe("the end of a load", () => {
     expect(loadEnded({ ...opening, busy: true }, modelTab())).toMatchObject({ opening: "slow.test" });
     expect(loadEnded(opening, modelTab({ loadError: "net::ERR_TIMED_OUT" }))).toBe(opening);
     expect(loadEnded(opening, undefined)).toBe(opening);
+  });
+
+  it("holds the address while the list still shows the page the open began at, until the tab is seen loading or moves on", () => {
+    const from = "https://old.test/";
+    const opened = { ...started(initial(), "slow.test", from), busy: false };
+    expect(opened.opened).toEqual({ from, loading: false });
+    // A list answered from the core's last saved state: the old page, loaded.
+    expect(loadEnded(opened, modelTab({ url: from }))).toBe(opened);
+    // Seen loading, then loaded at the same address: the load ended.
+    const seen = loadEnded(opened, modelTab({ url: from, loading: true }));
+    expect(seen.opened).toEqual({ from, loading: true });
+    expect(seen.opening).toBe("slow.test");
+    expect(loadEnded(seen, modelTab({ url: from }))).toMatchObject({ opening: null, address: from });
+    // Moved on without a list showing the load: the load ended.
+    expect(loadEnded(opened, modelTab({ url: "https://slow.test/" }))).toMatchObject({ opening: null, address: "https://slow.test/" });
+    // Another call than an open knows no start.
+    expect(started(initial(), null, from).opened).toBeNull();
   });
 
   it("gives the bar back to the page once it loaded, unless the person types", () => {

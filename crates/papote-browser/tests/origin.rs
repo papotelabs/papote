@@ -254,8 +254,18 @@ async fn an_agents_page_is_held_to_the_rules_and_the_persons_is_not() {
     )
     .await
     .expect("the person's page opens");
-    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-    let person = logs(&browser, PageOwner::Person).await;
+    // The page's requests go on after the open answers: wait for the one that fails.
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    let person = loop {
+        let person = logs(&browser, PageOwner::Person).await;
+        let sent = person.entries.iter().any(
+            |e| matches!(e, LogEntry::FailedRequest { url, .. } if url.ends_with("/blocked.png")),
+        );
+        if sent || std::time::Instant::now() >= until {
+            break person;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    };
     println!("{person:#?}");
     assert!(blocked(&person).is_empty(), "nothing blocked: {person:?}");
     assert!(
