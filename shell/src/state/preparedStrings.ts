@@ -35,6 +35,8 @@ const EN = {
   "new.menu": "New from a prepared conversation",
   /** The New menu's last item: its list stands apart from any surface, so it says what it configures. */
   "new.configure": "Configure prepared conversations…",
+  /** The New menu's line when no prepared conversation lists it. */
+  "new.none": "None in this menu yet",
   /** A conversation list row of a conversation started from a preset. */
   "row.prepared": "prepared: {title}",
   /** The wand button's accessible name. */

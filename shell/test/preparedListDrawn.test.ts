@@ -132,6 +132,13 @@ describe("the empty state", () => {
     expect(document.querySelectorAll("[data-input]")).toHaveLength(2);
     expect(request).not.toHaveBeenCalledWith("prepared.set", expect.anything());
   });
+
+  it("lists the New menu's switch with no preset, since its ▾ part shows", () => {
+    mount([]);
+    const sw = document.querySelector<HTMLButtonElement>('[data-wand-place="new-menu"] [data-action="wand-switch"]');
+    expect(sw?.getAttribute("aria-label")).toBe("Show the split ▾ part of ＋ New (the New menu place)");
+    expect(sw?.getAttribute("aria-checked")).toBe("true");
+  });
 });
 
 describe("Edit this prepared conversation", () => {
