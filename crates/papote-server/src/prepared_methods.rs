@@ -85,6 +85,9 @@ impl App {
             "prepared.set" => self.prepared_set(params).await,
             "prepared.reset" => self.prepared_reset(params).await,
             "prepared.delete" => self.prepared_delete(params).await,
+            "prepared.render" => self.prepared_render(params).await,
+            "prepared.start" => self.prepared_start(params).await,
+            "prepared.check" => self.prepared_check(params).await,
             _ => return None,
         })
     }

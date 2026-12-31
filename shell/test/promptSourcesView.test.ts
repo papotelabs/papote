@@ -2,7 +2,7 @@
 // The instructions of each model call in an open conversation (ConversationView.tsx, MessageView.tsx):
 // a turn's first reply carries "Instructions" beside its name line; a later reply of the turn shows
 // "Instructions changed" only when its call was given other instructions; a reply without the
-// field shows nothing. The head's meta line still says the cost and the context (CostAndContext.tsx).
+// field shows nothing. The head's usage meter still says the cost and the context (UsageMeter.tsx).
 
 import type { Conversation } from "@bindings/Conversation";
 import type { ConversationSnapshot } from "@bindings/ConversationSnapshot";
@@ -90,14 +90,14 @@ describe("a conversation's instructions", () => {
     expect(rows.map((r) => [r.getAttribute("data-change"), r.getAttribute("data-prompt-source")])).toEqual([["added", WS.path]]);
   });
 
-  it("keeps the cost and the context in the head's meta line", () => {
+  it("keeps the cost and the context in the head's usage meter", () => {
     open({ ...header, contextTokens: 84_000 });
-    expect(host.querySelector("[data-context-tokens]")?.textContent).toBe("84k tokens");
+    expect(host.querySelector('[data-meter="tokens"]')?.textContent).toBe("84k tokens");
     dispose?.();
     open({ ...header, contextTokens: 500, contextWindow: 200_000 });
-    expect(host.querySelector("[data-context-window]")?.textContent).toBe("<1% context");
+    expect(host.querySelector('[data-meter="share"]')?.textContent).toBe("<1%");
     dispose?.();
     open({ ...header, contextTokens: 16_000, contextWindow: 200_000 });
-    expect(host.querySelector("[data-context-window]")?.textContent).toBe("8% context");
+    expect(host.querySelector('[data-meter="share"]')?.textContent).toBe("8%");
   });
 });

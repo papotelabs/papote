@@ -323,6 +323,85 @@ fn a_load_outrun_by_more_patches_than_kept_is_not_kept() {
     assert_eq!(rx.try_recv().unwrap(), r#"{"a":7}"#);
 }
 
+fn conversation() -> Topic {
+    Topic::parse("conversation/c_01J00000000000000000000000").unwrap()
+}
+
+#[test]
+fn gone_sends_the_subscribers_an_empty_patch_after_a_skipped_seq_and_drops_the_view() {
+    let conv = conversation();
+    let hub = Hub::default();
+    let (tx, mut rx) = Outbox::new(64);
+    assert!(matches!(
+        hub.sub_step(&conv, 1, &tx, |_, _| String::new()),
+        SubStep::Load
+    ));
+    hub.loaded(&conv, Some(json!({ "a": 1 })));
+    assert!(matches!(
+        hub.sub_step(&conv, 1, &tx, |_, _| String::new()),
+        SubStep::Attached
+    ));
+    rx.try_recv().unwrap();
+
+    hub.gone(&conv);
+    let patch: Value = serde_json::from_str(&rx.try_recv().unwrap()).unwrap();
+    assert_eq!(patch["method"], "patch");
+    assert_eq!(patch["params"]["topic"], conv.to_string());
+    assert_eq!(patch["params"]["seq"], 2, "seq 1 is skipped: {patch}");
+    assert_eq!(patch["params"]["ops"], json!([]));
+    assert!(rx.try_recv().is_err(), "one notice only");
+
+    // The cached view is gone: the next sub loads from the store.
+    let (other, mut seen) = Outbox::new(64);
+    assert!(matches!(
+        hub.sub_step(&conv, 2, &other, |_, _| String::new()),
+        SubStep::Load
+    ));
+    assert!(seen.try_recv().is_err(), "the old view is not served");
+    // The subscriber is kept: it hears of the next patches once the topic loads again.
+    hub.loaded(&conv, None);
+    assert!(rx.try_recv().is_err());
+}
+
+#[test]
+fn gone_with_nobody_subscribed_removes_the_topic_state() {
+    let conv = conversation();
+    let hub = Hub::default();
+    assert!(matches!(hub.prepare(&conv), Prepared::Load));
+    hub.loaded(&conv, Some(json!({ "a": 1 })));
+    assert!(matches!(hub.prepare(&conv), Prepared::Ready));
+
+    hub.gone(&conv);
+    assert!(hub.lock().get(&conv).is_none(), "nothing is kept");
+    assert!(matches!(hub.prepare(&conv), Prepared::Load));
+}
+
+#[test]
+fn gone_on_an_unknown_topic_does_nothing() {
+    let hub = Hub::default();
+    hub.gone(&conversation());
+    assert!(hub.lock().is_empty());
+}
+
+#[test]
+fn a_snapshot_loaded_while_gone_is_not_kept() {
+    let conv = conversation();
+    let hub = Hub::default();
+    assert!(matches!(hub.prepare(&conv), Prepared::Load));
+    hub.publish(&conv, vec![PatchOp::set(path!["a"], &1)]);
+    hub.gone(&conv);
+    // The read began before the delete: what it found is stale.
+    hub.loaded(&conv, Some(json!({ "a": 0 })));
+    assert!(
+        matches!(hub.prepare(&conv), Prepared::Load),
+        "the stale snapshot is loaded again"
+    );
+    hub.loaded(&conv, Some(json!({ "a": 5 })));
+    let (tx, mut rx) = Outbox::new(64);
+    assert!(hub.attach(&conv, 1, &tx, |_, v| v.to_string()));
+    assert_eq!(rx.try_recv().unwrap(), r#"{"a":5}"#);
+}
+
 #[test]
 fn a_later_set_supersedes_every_buffered_patch_under_it() {
     let conv = Topic::parse("conversation/c_01J00000000000000000000000").unwrap();

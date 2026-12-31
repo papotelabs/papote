@@ -164,6 +164,7 @@ describe("the shell's own index", () => {
     expect(at("model")).toEqual(expect.arrayContaining([["papote/general", "Auto title"], ["agents/model-tiers", null]]));
     expect(at("silence timeout")).toEqual([["workspace/limits", "Claude Code"]]);
     expect(at("folder path")).toEqual([["workspace/folder", "Folder"]]);
+    for (const q of ["toast position", "corner", "bottom left"]) expect(at(q)).toContainEqual(["papote/notifications", "Toast position"]);
   });
 
   it("never finds MCP servers while its flag is off", () => {

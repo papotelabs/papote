@@ -15,17 +15,29 @@
 //!
 //! The executable and command line are asked of a process only until they came, a few tries at
 //! most ([`Asked`]): a protected process would otherwise be opened again at every sample.
+//!
+//! **Threads are not processes.** On Linux, sysinfo lists each task (thread) of a process as an
+//! entry of its own, its process as parent and the process's whole memory as its own, unless a
+//! refresh leaves tasks out: every refresh here does ([`nothing`]), and the table is read through
+//! [`processes`], which drops an entry sysinfo still marks as a thread. Windows and macOS list
+//! processes only.
 
 use crate::asked::Asked;
 use crate::history::{Key, Other, Proc, Snapshot};
 use crate::kind::{Kind, Seen, classify};
 use crate::owners::{Owned, Owners};
-use crate::tree::{Row, descendants};
+use crate::tree::{Listed, Row, descendants, processes};
 use std::collections::{HashMap, HashSet};
 use sysinfo::{
     CpuRefreshKind, MemoryRefreshKind, Pid, ProcessRefreshKind, ProcessesToUpdate, RefreshKind,
-    System, UpdateKind,
+    System, ThreadKind, UpdateKind,
 };
+
+/// What every refresh starts from: nothing read, and no Linux task listed as a process
+/// (`ProcessRefreshKind::nothing()` still lists them, and reads each process's task folder).
+pub(crate) fn nothing() -> ProcessRefreshKind {
+    ProcessRefreshKind::nothing().without_tasks()
+}
 
 /// The live reader.
 pub struct Sampler {
@@ -48,20 +60,12 @@ impl Sampler {
                 .with_memory(MemoryRefreshKind::nothing().with_ram()),
         );
         let me = sysinfo::get_current_pid().map_err(|e| format!("no PID of my own: {e}"))?;
-        sys.refresh_processes_specifics(
-            ProcessesToUpdate::Some(&[me]),
-            true,
-            ProcessRefreshKind::nothing(),
-        );
+        sys.refresh_processes_specifics(ProcessesToUpdate::Some(&[me]), true, nothing());
         let root = sys
             .process(me)
             .and_then(|p| p.parent())
             .ok_or("this process has no parent: papote-server starts Monitor")?;
-        sys.refresh_processes_specifics(
-            ProcessesToUpdate::Some(&[root]),
-            true,
-            ProcessRefreshKind::nothing(),
-        );
+        sys.refresh_processes_specifics(ProcessesToUpdate::Some(&[root]), true, nothing());
         let name = sys
             .process(root)
             .map(|p| p.name().to_string_lossy().into_owned())
@@ -97,21 +101,24 @@ impl Sampler {
     /// computer (not Papote's tree; PID 0, the idle pseudo-process, left out), else none. Each
     /// process of the tree gets its owner from `owners`, the core's last answer, or its parent's.
     pub fn sample(&mut self, at: u64, all: bool, owners: &Owners) -> (Snapshot, Vec<Other>) {
-        self.sys.refresh_processes_specifics(
-            ProcessesToUpdate::All,
-            true,
-            ProcessRefreshKind::nothing(),
-        );
-        let rows: Vec<Row> = self
+        self.sys
+            .refresh_processes_specifics(ProcessesToUpdate::All, true, nothing());
+        let listed: Vec<Listed> = self
             .sys
             .processes()
             .values()
-            .map(|p| Row {
-                pid: p.pid().as_u32(),
-                parent: p.parent().map(Pid::as_u32),
-                start: p.start_time(),
+            .map(|p| Listed {
+                row: Row {
+                    pid: p.pid().as_u32(),
+                    parent: p.parent().map(Pid::as_u32),
+                    start: p.start_time(),
+                },
+                // A kernel thread is listed as a process of its own (`ps -e` shows it), and is
+                // never Papote's: its parent is kthreadd.
+                thread: p.thread_kind() == Some(ThreadKind::Userland),
             })
             .collect();
+        let rows = processes(&listed);
         let members = descendants(self.root, &rows);
         let starts: HashMap<u32, u64> = rows.iter().map(|r| (r.pid, r.start)).collect();
         let keys: Vec<Key> = members
@@ -209,7 +216,7 @@ impl Sampler {
         self.sys.refresh_processes_specifics(
             ProcessesToUpdate::Some(&shells),
             false,
-            ProcessRefreshKind::nothing().with_cwd(UpdateKind::Always),
+            nothing().with_cwd(UpdateKind::Always),
         );
         for p in procs
             .iter_mut()
@@ -230,7 +237,7 @@ impl Sampler {
 fn refresh(sys: &mut System, asked: &mut Asked, keys: &[Key], cmd: bool) {
     let (ask, known): (Vec<Key>, Vec<Key>) = keys.iter().partition(|k| asked.to_ask(**k));
     let pids = |keys: &[Key]| -> Vec<Pid> { keys.iter().map(|(p, _)| Pid::from_u32(*p)).collect() };
-    let usage = ProcessRefreshKind::nothing().with_cpu().with_memory();
+    let usage = nothing().with_cpu().with_memory();
     sys.refresh_processes_specifics(ProcessesToUpdate::Some(&pids(&known)), true, usage);
     let mut asking = usage.with_exe(UpdateKind::OnlyIfNotSet);
     if cmd {
@@ -245,3 +252,8 @@ fn refresh(sys: &mut System, asked: &mut Asked, keys: &[Key], cmd: bool) {
     }
     asked.keep_only(&keys.iter().copied().collect());
 }
+
+/// The live table on Linux, where sysinfo would list threads as processes.
+#[cfg(all(test, target_os = "linux"))]
+#[path = "sampler_tests.rs"]
+mod tests;

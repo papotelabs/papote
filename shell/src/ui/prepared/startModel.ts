@@ -1,0 +1,294 @@
+// The Start dialog's state (wiki: Prepared conversations › Sending, Screens › 2 and 2b): the inputs'
+// values, the one-off env values (never stored: they live as long as the dialog), the preview the
+// core renders (debounced; a late answer never replaces a newer one), and the start, which sends
+// exactly the preview shown: `expect` and `at` of that render, `changed` rendered again and said.
+// Test start (`draft`) renders the same way and never starts. The effects come in as `StartDeps`.
+
+import type { ChoicePatch } from "@bindings/ChoicePatch";
+import type { MissingSetup } from "@bindings/MissingSetup";
+import type { PresetInput } from "@bindings/PresetInput";
+import { batch, createEffect, createMemo, createSignal, on, onCleanup, untrack, type Accessor } from "solid-js";
+import { createStore } from "solid-js/store";
+import type { PreparedRenderResult, PreparedRunParams, PreparedStartResult } from "../../api/preparedWire";
+import { RpcFailure, codes } from "../../api/rpc";
+import { messageOf } from "../../state/client";
+import type { StartDialogRequest } from "../../state/preparedDialog";
+import { prt } from "../../state/preparedStrings";
+
+/** How long typing rests before the preview is asked again. */
+export const RENDER_DEBOUNCE_MS = 250;
+
+export interface StartDeps {
+  render: (params: PreparedRunParams) => Promise<PreparedRenderResult>;
+  start: (params: PreparedRunParams) => Promise<PreparedStartResult>;
+  /** Opens the started conversation in the window's panel. */
+  opened: (conversation: string, workspace: string) => void;
+  /** A start answered after its dialog was dropped: says so, with a way to open the conversation. */
+  lost: (conversation: string, workspace: string) => void;
+}
+
+/** A control's value: text (a list as its lines) or a switch. */
+export type InputValue = string | boolean;
+
+/** A render the dialog shows, with the values it was rendered for. */
+export interface Shown {
+  key: string;
+  result: PreparedRenderResult;
+}
+
+/** The inputs the dialog asks for: the draft's (Test start), else the preset's. */
+export function inputsOf(request: StartDialogRequest): PresetInput[] {
+  return request.draft?.inputs ?? request.preset.inputs;
+}
+
+/** A control's first value: the input's default, as its control holds it. */
+export function initialValue(input: PresetInput): InputValue {
+  const d = input.default;
+  if (input.type === "bool") return d === true;
+  if (Array.isArray(d)) return d.join("\n");
+  return typeof d === "string" ? d : "";
+}
+
+/** A control's value as `prepared.render` takes it: a list's lines, blank ones dropped. */
+export function wireValue(input: PresetInput, value: InputValue | undefined): string | boolean | string[] {
+  if (input.type === "bool") return value === true;
+  const text = typeof value === "string" ? value : "";
+  if (input.type === "list") return text.split(/\r?\n/).filter((line) => line.trim() !== "");
+  return text;
+}
+
+/** Whether a required input still lacks a value (a yes/no never does). */
+export function isEmpty(input: PresetInput, value: InputValue | undefined): boolean {
+  const wire = wireValue(input, value);
+  if (typeof wire === "boolean") return false;
+  return Array.isArray(wire) ? wire.length === 0 : wire.trim() === "";
+}
+
+/** The one-off env values typed, the blank ones left out. */
+function typedEnv(env: Readonly<Record<string, string>>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [name, value] of Object.entries(env)) if (value !== "") out[name] = value;
+  return out;
+}
+
+/** The params of a render or a start at the values given, without `at` and `expect`. */
+export function paramsOf(request: StartDialogRequest, values: Readonly<Record<string, InputValue>>, env: Readonly<Record<string, string>>): PreparedRunParams {
+  const inputs: Record<string, unknown> = {};
+  for (const input of inputsOf(request)) inputs[input.name] = wireValue(input, values[input.name]);
+  const once = typedEnv(env);
+  const preset = request.preset.id;
+  return {
+    workspace: request.workspace,
+    place: request.place,
+    facts: { ...request.facts },
+    ...(preset === "" ? {} : { preset }),
+    ...(request.draft === undefined ? {} : { draft: request.draft }),
+    inputs,
+    ...(request.selection === undefined ? {} : { selection: request.selection }),
+    ...(request.file === undefined ? {} : { file: request.file }),
+    ...(Object.keys(once).length === 0 ? {} : { env: once }),
+  };
+}
+
+/** What tells two renders' values apart: the inputs and the one-off env values. */
+function keyOf(params: PreparedRunParams): string {
+  return JSON.stringify([params.inputs ?? {}, params.env ?? {}]);
+}
+
+export interface StartModel {
+  inputs: PresetInput[];
+  values: Readonly<Record<string, InputValue>>;
+  setValue: (name: string, value: InputValue) => void;
+  env: Readonly<Record<string, string>>;
+  setEnv: (name: string, value: string) => void;
+  /** The env names asked a one-off value: each stays for the dialog's life once a render lacked it. */
+  missingEnv: Accessor<string[]>;
+  shown: Accessor<Shown | null>;
+  /** A render is asked or waits for typing to rest. */
+  rendering: Accessor<boolean>;
+  /** The labels of the required inputs still empty. */
+  emptyRequired: Accessor<string[]>;
+  /** A request that failed (offline, refused): said on the error line. */
+  error: Accessor<string | null>;
+  /** The error line is a failed render request: it offers Retry. */
+  renderFailed: Accessor<boolean>;
+  /** Asks the preview again now. */
+  retry: () => void;
+  /** The start answered `changed`: the preview was rendered again. */
+  changed: Accessor<boolean>;
+  /** The connection was lost or timed out during the start: the message may have been sent; Start stays off. */
+  unknown: Accessor<boolean>;
+  starting: Accessor<boolean>;
+  canStart: Accessor<boolean>;
+  start: () => void;
+}
+
+/** The label of an input, as its control shows it. */
+export function labelOf(input: PresetInput): string {
+  return input.label !== undefined && input.label.trim() !== "" ? input.label : input.name;
+}
+
+/** The setup the start gets: `choice` without the fields the workspace lacks (the server uses its default for them). */
+export function setupUsed(choice: ChoicePatch | undefined, missing: readonly MissingSetup[]): ChoicePatch | undefined {
+  if (choice === undefined) return undefined;
+  const lacking = (field: MissingSetup["field"]) => missing.some((m) => m.field === field && choice[field] === m.value);
+  const out: ChoicePatch = { ...choice };
+  if (lacking("agent")) delete out.agent;
+  if (lacking("provider")) delete out.provider;
+  if (lacking("model")) delete out.model;
+  return out;
+}
+
+/** What of `choice` the workspace's default replaces, in the words of the unsent path's note. */
+export function setupReplacedLines(choice: ChoicePatch | undefined, missing: readonly MissingSetup[]): string[] {
+  return missing.filter((m) => choice?.[m.field] === m.value).map((m) => prt(`use.${m.field}`, { wanted: m.value }));
+}
+
+/** A start that failed with no answer: the server may have sent the message all the same. */
+function outcomeUnknown(e: unknown): boolean {
+  return e instanceof RpcFailure && (e.code === codes.disconnected || e.code === codes.timeout);
+}
+
+/**
+ * Call in the dialog's component: everything is dropped with it, but a start still running, whose
+ * conversation `deps.lost` then names. `done` closes the dialog after a start.
+ */
+export function createStartModel(request: StartDialogRequest, deps: StartDeps, done: () => void): StartModel {
+  const inputs = inputsOf(request);
+  const [values, setValues] = createStore<Record<string, InputValue>>(Object.fromEntries(inputs.map((i) => [i.name, initialValue(i)])));
+  const [env, setEnvs] = createStore<Record<string, string>>({});
+  const [shown, setShown] = createSignal<Shown | null>(null);
+  const [waiting, setWaiting] = createSignal(true);
+  const [error, setError] = createSignal<string | null>(null);
+  const [renderFailed, setRenderFailed] = createSignal(false);
+  const [changed, setChanged] = createSignal(false);
+  const [unknown, setUnknown] = createSignal(false);
+  const [starting, setStarting] = createSignal(false);
+  /** The instant of `papote.date` and `papote.time`: the first render's, kept so the preview does not move. */
+  let at: string | undefined;
+  let asked = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let alive = true;
+  onCleanup(() => {
+    alive = false;
+    clearTimeout(timer);
+  });
+
+  const params = createMemo(() => paramsOf(request, values, env), undefined, { equals: (a, b) => keyOf(a) === keyOf(b) });
+  const ask = (p: PreparedRunParams) => {
+    const mine = ++asked;
+    setWaiting(true);
+    deps.render(at === undefined ? p : { ...p, at }).then(
+      (result) => {
+        if (!alive || mine !== asked) return;
+        if (result.status === "rendered") at ??= result.at;
+        batch(() => {
+          setShown({ key: keyOf(p), result });
+          if (renderFailed()) setError(null);
+          setRenderFailed(false);
+          setWaiting(false);
+        });
+      },
+      (e: unknown) => {
+        if (!alive || mine !== asked) return;
+        batch(() => {
+          setShown(null);
+          setError(messageOf(e));
+          setRenderFailed(true);
+          setWaiting(false);
+        });
+      },
+    );
+  };
+  // The first render at once; then once typing rests.
+  createEffect(on(params, (p, before) => {
+    clearTimeout(timer);
+    if (before === undefined) {
+      ask(p);
+      return;
+    }
+    setWaiting(true);
+    timer = setTimeout(() => { ask(untrack(params)); }, RENDER_DEBOUNCE_MS);
+  }));
+  const retry = () => {
+    clearTimeout(timer);
+    ask(untrack(params));
+  };
+
+  // A field once asked stays: emptying it must not take away the field being typed in.
+  const [askedEnv, setAskedEnv] = createSignal<string[]>([]);
+  createEffect(on(shown, (s) => {
+    const names = s?.result.status === "failed" ? s.result.missingEnv : [];
+    const more = names.filter((n) => !untrack(askedEnv).includes(n));
+    if (more.length > 0) setAskedEnv([...untrack(askedEnv), ...more]);
+  }));
+  const emptyRequired = createMemo(() => inputs.filter((i) => i.required === true && isEmpty(i, values[i.name])).map(labelOf));
+  const canStart = createMemo(() => {
+    const s = shown();
+    return request.draft === undefined && !starting() && !unknown() && !waiting() && s !== null && s.key === keyOf(params())
+      && s.result.status === "rendered" && s.result.missingInputs.length === 0 && emptyRequired().length === 0;
+  });
+
+  const start = () => {
+    const s = shown();
+    if (!canStart() || s === null || s.result.status !== "rendered") return;
+    const sent = { ...params(), expect: s.result.text, at: s.result.at };
+    batch(() => {
+      setStarting(true);
+      setChanged(false);
+      setError(null);
+      setRenderFailed(false);
+    });
+    deps.start(sent).then(
+      (result) => {
+        if (result.status === "started") {
+          // Dropped meanwhile (the window moved, another dialog replaced it): the message went all the same.
+          if (!alive) {
+            deps.lost(result.conversation, request.workspace);
+            return;
+          }
+          done();
+          deps.opened(result.conversation, request.workspace);
+          request.onStarted?.();
+          return;
+        }
+        if (!alive) return;
+        // The message is no longer the one shown: shown again, at a new instant, and nothing sent.
+        at = undefined;
+        batch(() => {
+          setStarting(false);
+          setChanged(true);
+        });
+        ask(params());
+      },
+      (e: unknown) => {
+        if (!alive) return;
+        batch(() => {
+          setStarting(false);
+          if (outcomeUnknown(e)) setUnknown(true);
+          else setError(messageOf(e));
+        });
+      },
+    );
+  };
+
+  return {
+    inputs,
+    values,
+    setValue: (name, value) => { setValues(name, value); },
+    env,
+    setEnv: (name, value) => { setEnvs(name, value); },
+    missingEnv: askedEnv,
+    shown,
+    rendering: waiting,
+    emptyRequired,
+    error,
+    renderFailed,
+    retry,
+    changed,
+    unknown,
+    starting,
+    canStart,
+    start,
+  };
+}

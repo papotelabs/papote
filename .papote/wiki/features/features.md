@@ -18,7 +18,7 @@ The core features of Papote: what Papote itself does for the person, whatever pl
 | Feature | What it does |
 |---|---|
 | [[Conversations]] | The panel and full list; five states; queued messages, stop, rename, tags, delete with undo |
-| [[Prepared conversations]] | A new conversation started from a menu or wand with a preset setup and a prompt filled from what was clicked |
+| [[Prepared conversations]] | A new conversation started from a menu, a wand or the New menu with a preset setup and a message rendered from a template, unsent or sent from a Start dialog |
 | [[Learning from conversations]] | A teacher agent reads past conversations and proposes lessons that edit what agents are told |
 | [[Compaction]] | The person shrinks what the model reads of a long conversation, keeping every message visible |
 | [[Attachments]] | Images and files added to a message |

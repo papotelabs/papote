@@ -139,3 +139,28 @@ async fn items_survive_a_reopened_file() {
     drop(reopened);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The title of the prepared conversation a conversation started from is kept in the header's
+/// body like its other optional fields: no migration, and an older row loads none.
+#[tokio::test]
+async fn the_preset_title_is_kept_and_an_older_row_has_none() {
+    let store = SqliteStore::open_in_memory().unwrap();
+    let mut changes = records();
+    changes.conversations[0].preset_title = Some("Review ticket".into());
+    let id = changes.conversations[0].id.clone();
+    store.commit(changes).await.unwrap();
+    let saved = store.conversation(&id).await.unwrap().unwrap();
+    assert_eq!(saved.preset_title.as_deref(), Some("Review ticket"));
+    store
+        .conn
+        .lock()
+        .unwrap()
+        .execute(
+            "UPDATE conversations SET body = json_remove(body, '$.presetTitle') WHERE id = ?1",
+            [id.as_str()],
+        )
+        .unwrap();
+    let old = store.conversation(&id).await.unwrap().unwrap();
+    assert_eq!(old.preset_title, None);
+    assert_eq!(old.title, saved.title);
+}

@@ -4,9 +4,9 @@ use serde_json::json;
 
 use super::*;
 
-const TAG: &str = "papote-security-scanners:0123456789abcdef";
+pub(super) const TAG: &str = "papote-security-scanners:0123456789abcdef";
 
-fn call(setup: &mut Setup, args: Value) -> Result<Value, String> {
+pub(super) fn call(setup: &mut Setup, args: Value) -> Result<Value, String> {
     // The first run sweeps leftover scanner containers: none, unless a test answered `docker ps`.
     if args["op"] == "run" && !setup.answers.lock().unwrap().contains_key("docker ps") {
         setup.on("docker ps", Ok((0, "", "")));
@@ -14,7 +14,7 @@ fn call(setup: &mut Setup, args: Value) -> Result<Value, String> {
     setup.call("security_container", json!({ "workspace": WS, "slot": "security.container", "args": args }))
 }
 
-fn run_args(extra: Value) -> Value {
+pub(super) fn run_args(extra: Value) -> Value {
     let mut args = json!({ "op": "run", "tag": TAG, "argv": ["gitleaks", "detect"], "network": false, "timeoutMs": 60_000 });
     for (key, value) in extra.as_object().unwrap() {
         args[key] = value.clone();
@@ -22,7 +22,7 @@ fn run_args(extra: Value) -> Value {
     args
 }
 
-fn started(setup: &Setup) -> Vec<(Run, Vec<u8>)> {
+pub(super) fn started(setup: &Setup) -> Vec<(Run, Vec<u8>)> {
     setup.started.lock().unwrap().clone()
 }
 

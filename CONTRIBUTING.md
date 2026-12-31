@@ -24,7 +24,7 @@ Comment `recheck` to run the check again. You keep the copyright in your contrib
 
 `rust-toolchain.toml` pins 1.90.0 with rustfmt and clippy. `.cargo/config.toml` links with `rust-lld` on `x86_64-pc-windows-msvc`; Windows is the platform the scripts are written and used on.
 
-**Supported OSes: Windows; other platforms untested.** The only installer built is the Windows NSIS one. The Rust code has Unix branches (`cfg(unix)`) and the manifest has Linux and macOS run overrides, but nothing has been run off Windows. CI also builds and tests on `ubuntu-latest`: that shows the code compiles and the tests pass there, not that the app is supported on Linux. macOS and Linux bundles are planned.
+**Supported OS: Windows.** The only installer built is the Windows NSIS one; macOS and Linux bundles are planned. Linux has had a first trial: on 2026-12-30 a debug build of the app started in an Ubuntu 24.04 container and most plugins worked, but it has not been tried on a real desktop session, and what is missing there is on the wiki's [Roadmap](.papote/wiki/wip/roadmap.md#platforms-and-remote). CI also builds and tests on `ubuntu-latest`, which shows that the code compiles and the tests pass there, not that the app is supported. macOS is untested.
 
 ## Build and run from source
 
@@ -57,7 +57,7 @@ Run these before opening a pull request.
 
 A plugin's `pnpm test` runs vitest, then `cargo fmt --check` and `cargo test` on its backend; its `pnpm lint` runs `cargo clippy ... -- -D warnings` on the backend (see for example `plugins/git/package.json`). `cargo test` also regenerates the TypeScript types in `bindings/` (ts-rs, `TS_RS_EXPORT_DIR` in `.cargo/config.toml`): commit them with the change that alters the Rust types.
 
-CI (`.github/workflows/ci.yml`) runs these checks on every pull request. Its jobs run on `windows-latest` and `ubuntu-latest`. The required checks are "Rust (windows-latest)", "Shell (windows-latest)" and "Plugins (windows-latest)": they must pass before a merge. The Ubuntu ones ("Rust (ubuntu-latest)" and so on) become required once they are green; for now only the Windows ones are. It runs the workspace-level `cargo clippy` with `-D warnings`, so a warning fails it; the flag is not set in a config file. The workflow files are in `.github/workflows/`.
+CI (`.github/workflows/ci.yml`) runs these checks on every pull request. Its jobs run on `windows-latest` and `ubuntu-latest`. The required checks are "Rust", "Shell" and "Plugins", each on both systems ("Rust (windows-latest)", "Rust (ubuntu-latest)" and so on): all six must pass before a merge. It runs the workspace-level `cargo clippy` with `-D warnings`, so a warning fails it; the flag is not set in a config file. The workflow files are in `.github/workflows/`.
 
 ### Branches
 

@@ -13,6 +13,14 @@
 //! than the rows answered), nor does a refusal (no grant): then, as for a run with no
 //! conversation, a run whose agent has not acted on it for [`RUNNING_HOURS`] is stopped instead.
 //!
+//! A `pending` run with an attached conversation is checked too: the core stores that
+//! conversation's first turn before the tab attaches it, so one listed with no turn in progress
+//! ended its turn before `begin_run`, and the run is `failed` with [`NEVER_BEGUN`] (not
+//! [`AUTO_STOPPED`]: it is not resumable). A run of a batch (a `batch` key) waits for its parent,
+//! which may idle between its children's reports: only a conversation whose state is `ended`
+//! fails it. A conversation still in a turn, one not listed, or no answer leaves it to the
+//! one-hour rule of `Qa::fresh`.
+//!
 //! A run stopped here is marked [`AUTO_STOPPED`] (with [`AUTO_STOPPED_AT`]): should its agent come
 //! back to it (`add_finding`, `mark_fixed`, `end_run`), it is running again
 //! ([`Qa::run_for_agent`]); pruning keeps it for [`KEEP_STOPPED_DAYS`] ([`resumable`]).
@@ -39,6 +47,8 @@ pub const AUTO_STOPPED_AT: &str = "autoStoppedAt";
 pub const AGENT_AT: &str = "agentAt";
 /// The note of a run whose agent's turn ended before `end_run`.
 pub const TURN_ENDED: &str = "The agent's turn ended without end_run: its conversation has no turn in progress, or a later one.";
+/// The note of a pending run whose conversation's turn ended before its agent began it.
+pub const NEVER_BEGUN: &str = "The conversation's turn ended (failed, stopped, or the conversation was ended or closed) before its agent began the run with begin_run.";
 
 /// The core's `conversation.*` requests.
 pub trait Conversations {
@@ -62,8 +72,8 @@ pub fn list_params() -> Value {
 /// What the core's answer says of one conversation it lists.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Seen {
-    /// No turn in progress.
-    Idle,
+    /// No turn in progress; `ended` when the conversation's state is `ended`.
+    Idle { ended: bool },
     /// A turn in progress (working, or waiting on the person), started then when known.
     Turn(Option<u64>),
 }
@@ -79,7 +89,9 @@ pub fn seen(answer: &Value) -> Option<HashMap<String, Seen>> {
             let what = if live {
                 Seen::Turn(r["turn"]["startedAt"].as_u64())
             } else {
-                Seen::Idle
+                Seen::Idle {
+                    ended: r["state"] == "ended",
+                }
             };
             Some((id, what))
         })
@@ -125,12 +137,23 @@ fn agent_at(run: &Value) -> u64 {
 fn over(run: &Value, seen: Option<&HashMap<String, Seen>>, now: u64) -> Option<String> {
     let acted = agent_at(run);
     match watched(run).and_then(|id| seen?.get(id)) {
-        Some(Seen::Idle) => Some(TURN_ENDED.to_owned()),
+        Some(Seen::Idle { .. }) => Some(TURN_ENDED.to_owned()),
         Some(Seen::Turn(Some(started))) if *started > acted => Some(TURN_ENDED.to_owned()),
         Some(Seen::Turn(_)) => None,
         None => (now.saturating_sub(acted) > RUNNING_HOURS * 3_600_000).then(|| {
             format!("Its agent did not act on it for {RUNNING_HOURS} hours, and its conversation could not be checked.")
         }),
+    }
+}
+
+/// Whether the pending `run`, which the tab attached a conversation to, is over: the core stores
+/// the conversation's first turn before the tab attaches it, so one listed with no turn in
+/// progress ended its turn before `begin_run`. A batch's pending run waits for its parent, which
+/// may idle between its children's reports: only an `ended` conversation fails it.
+fn pending_over(run: &Value, seen: Option<&HashMap<String, Seen>>) -> bool {
+    match watched(run).and_then(|id| seen?.get(id)) {
+        Some(Seen::Idle { ended }) => *ended || run["batch"].is_null(),
+        _ => false,
     }
 }
 
@@ -145,7 +168,12 @@ impl Qa {
     /// Stops each running run of `runs` whose agent's turn is over; a stop the store refused is
     /// not one (the run stays running, and is checked again at the next reading).
     pub(crate) fn settle(&self, runs: &mut [Value]) {
-        if !runs.iter().any(|r| str_of(r, "state") == "running") {
+        let checked = |r: &Value| match str_of(r, "state") {
+            "running" => true,
+            "pending" => watched(r).is_some(),
+            _ => false,
+        };
+        if !runs.iter().any(checked) {
             return;
         }
         // A refusal (no grant) is logged by the core; the age limit stands in for it.
@@ -153,6 +181,19 @@ impl Qa {
         let seen = answer.as_ref().and_then(seen);
         let now = (self.sources.now)();
         for run in runs.iter_mut() {
+            if str_of(run, "state") == "pending" {
+                if pending_over(run, seen.as_ref()) {
+                    let mut failed = run.clone();
+                    failed["state"] = json!("failed");
+                    failed["endedAt"] = json!(now);
+                    failed["note"] = json!(NEVER_BEGUN);
+                    match self.store.save_run(&failed) {
+                        Ok(()) => *run = failed,
+                        Err(e) => eprintln!("{e}"),
+                    }
+                }
+                continue;
+            }
             if str_of(run, "state") != "running" {
                 continue;
             }

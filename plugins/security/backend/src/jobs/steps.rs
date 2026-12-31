@@ -113,7 +113,7 @@ impl InDocker {
 fn container(program: &str, how: InDocker, tool: &[String], timeout_ms: u32) -> Container {
     let mut argv = vec![program.to_owned()];
     argv.extend(tool.iter().cloned());
-    Container { argv, network: how.network == Network::Needed, workdir: how.workdir, cache: how.cache, timeout_ms }
+    Container { argv, network: how.network == Network::Needed, workdir: how.workdir, cache: how.cache, timeout_ms, hide: Vec::new() }
 }
 
 /// A step that runs `program` in the workspace, or, when it is missing and Docker is allowed, in

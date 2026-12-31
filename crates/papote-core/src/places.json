@@ -167,6 +167,14 @@
     "anchor": "notifications-sounds"
   },
   {
+    "id": "shell.settings-notifications.nt-position-h",
+    "title": "Toast position",
+    "description": "The corner of the window where in-app toasts appear: top or bottom, left or right. Bottom left by default; on a phone always at the bottom.",
+    "where": "Settings › Papote › Notifications › Advanced",
+    "route": "/settings/papote/notifications",
+    "anchor": "nt-position-h"
+  },
+  {
     "id": "shell.settings-appearance.appearance-theme",
     "title": "Theme",
     "description": "Papote's colour theme on this computer.",

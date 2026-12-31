@@ -9,6 +9,9 @@ use crate::run_watch::{
 };
 use std::cell::RefCell;
 
+#[path = "run_watch_pending_tests.rs"]
+mod pending_tests;
+
 const SETTINGS: &str = "---\nname: Settings\nscript: dev\n---\n## Goal\nA user opens the settings.\n## Steps\n1. Open the settings\n## Expected\nThe settings open.\n";
 const HOUR: u64 = 3_600_000;
 
@@ -359,7 +362,7 @@ fn the_callers_conversation_and_the_listed_ones_are_read_with_care() {
     let got = seen(&list(rows)).unwrap();
     assert_eq!(got.len(), 3);
     assert_eq!(got["c_1"], Seen::Turn(Some(9)));
-    assert_eq!(got["c_2"], Seen::Idle);
+    assert_eq!(got["c_2"], Seen::Idle { ended: false });
     assert_eq!(got["c_3"], Seen::Turn(None));
     assert_eq!(seen(&json!("no")), None);
 }

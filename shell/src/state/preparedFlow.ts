@@ -1,30 +1,61 @@
-// Starting a prepared conversation (wiki: Prepared conversations › From click to a prefilled
-// conversation, steps 2 to 5): expand the prompt, drop from the setup what the workspace lacks,
-// `conversation.create`, prefill the draft, note what was replaced, open it with the composer
-// focused. Never sends. The effects come in as `PreparedDeps` so the flow is tested without a
-// socket; preparedStart.ts wires the real ones.
+// Starting a prepared conversation that opens unsent (wiki: Prepared conversations › Sending, a
+// preset with no Start dialog): the core renders the message (`prepared.render`), the setup loses
+// what the workspace lacks, `conversation.create` (with the preset, so the row says
+// "prepared: name"), the draft prefilled, what was replaced noted, the conversation opened with the
+// composer focused. Never sends. The effects come in as `PreparedDeps` so the flow is tested
+// without a socket; preparedStart.ts wires the real ones.
 
 import type { AgentOption } from "@bindings/AgentOption";
 import type { ChoicePatch } from "@bindings/ChoicePatch";
 import type { ProviderOption } from "@bindings/ProviderOption";
 import type { SetupField } from "@bindings/SetupField";
+import type { PreparedRenderResult, PreparedRunParams } from "../api/preparedWire";
 import { RpcFailure, codes } from "../api/rpc";
-import { expandPrompt, type Facts } from "./prepared";
+import { cutPrompt, factsToSend } from "./prepared";
 import { prt } from "./preparedStrings";
 import { workspaceHref, type Route } from "./routes";
 
-/** What of a preset the start needs; a `PreparedPreset` and a menu entry's preset both fit. */
+/** What of a preset the start needs; a `PreparedPreset` fits. */
 export interface PresetToStart {
-  /** The plugin that shipped it, `own` for the person's: the `{plugin}` fact. */
+  /** The stored preset the core renders; absent: none (the Settings agent's start), its composer left empty. */
+  id?: string;
+  /** The plugin that shipped it, `own` for the person's. */
   plugin: string;
-  prompt: string;
+  /** Its label, which a failure's toast names. */
+  title?: string;
   choice?: ChoicePatch;
 }
 
-/** Where it was clicked; a `MenuRequest` fits. */
+/** Where it was started; a `MenuRequest` fits. */
 export interface PlaceRequest {
   workspace: string;
+  /** The place: one of the preset's `places`. */
+  place?: string;
   context: Readonly<Record<string, unknown>>;
+  /** `papote.selection`: the text selected in the open tab when started. */
+  selection?: string;
+  /** `papote.file`: the file open in the focused tab, relative to the workspace folder. */
+  file?: string;
+}
+
+/** `prepared.render`'s params for `preset` at `request`: the facts cut to their limits (the selection is cut by its picker). */
+export function runParams(preset: string, request: PlaceRequest): PreparedRunParams {
+  return {
+    workspace: request.workspace,
+    preset,
+    place: request.place ?? "",
+    facts: factsToSend(request.context),
+    ...(request.selection === undefined || request.selection === "" ? {} : { selection: request.selection }),
+    ...(request.file === undefined || request.file === "" ? {} : { file: request.file }),
+  };
+}
+
+/** A failed render, in words for a toast: the preset's title, the template's line when known. */
+function renderFailure(preset: PresetToStart, failed: Extract<PreparedRenderResult, { status: "failed" }>): string {
+  const title = preset.title ?? preset.id ?? "";
+  return failed.line === undefined
+    ? prt("renderFailed", { title, message: failed.message })
+    : prt("renderFailedAt", { title, line: failed.line, message: failed.message });
 }
 
 /** A setup field the workspace lacked, and the value the preset asked for. */
@@ -85,7 +116,10 @@ function namedFields(choice: ChoicePatch): SetupReplacement[] {
 export interface PreparedDeps {
   /** The workspace's options (`conversation.choices { workspace }`); never rejects. */
   options: (workspace: string) => Promise<SetupOptions>;
-  create: (workspace: string, choice: ChoicePatch) => Promise<string>;
+  /** `prepared.render`: the text the composer gets. */
+  render: (params: PreparedRunParams) => Promise<PreparedRenderResult>;
+  /** `conversation.create`, with the stored preset it starts from when there is one. */
+  create: (workspace: string, choice: ChoicePatch, preset?: string) => Promise<string>;
   setDraft: (conversation: string, text: string) => void;
   setNote: (conversation: string, replaced: readonly SetupReplacement[]) => void;
   /** Opens the conversation in the window's panel and asks its composer for the focus. */
@@ -94,41 +128,38 @@ export interface PreparedDeps {
 
 export type PreparedOutcome =
   | { ok: true; conversation: string; replaced: SetupReplacement[]; cut: boolean }
-  /** A fact was missing or the template malformed: nothing was created; `message` is for a toast. */
+  /** The core could not render the message: nothing was created; `message` is for a toast. */
   | { ok: false; message: string };
 
-/** The facts of the place, with `workspace` and `plugin`, which the shell always adds. */
-export function factsOf(preset: PresetToStart, request: PlaceRequest): Facts {
-  return { ...request.context, workspace: request.workspace, plugin: preset.plugin };
-}
-
 /**
- * Steps 2 to 5 of the flow. A missing fact stops before `create`. A `-32602` from `create` (the
- * options changed since the check) is retried once with an empty setup, every named field then
- * noted as replaced. Another failure of `create` is thrown: nothing was created, no draft set.
+ * Renders the message (a stored preset's), then creates, prefills and opens the conversation. A
+ * failed render stops before `create`. A `-32602` from `create` (the options changed since the
+ * check) is retried once with an empty setup, every named field then noted as replaced. Another
+ * failure of `render` or `create` is thrown: nothing was created, no draft set.
  */
 export async function runPrepared(preset: PresetToStart, request: PlaceRequest, deps: PreparedDeps): Promise<PreparedOutcome> {
-  const expanded = expandPrompt(preset.prompt, factsOf(preset, request));
-  if (!expanded.ok) {
-    const message = expanded.reason === "missing"
-      ? prt("missing", { facts: expanded.missing.join(", ") })
-      : prt("malformed");
-    return { ok: false, message };
+  let text = { prompt: "", cut: false };
+  if (preset.id !== undefined) {
+    const rendered = await deps.render(runParams(preset.id, request));
+    if (rendered.status === "failed") return { ok: false, message: renderFailure(preset, rendered) };
+    text = cutPrompt(rendered.text);
   }
+  const id = preset.id;
+  const create = (choice: ChoicePatch) => (id === undefined ? deps.create(request.workspace, choice) : deps.create(request.workspace, choice, id));
   let { choice, replaced } = fitSetup(preset.choice, await deps.options(request.workspace));
   let conversation: string;
   try {
-    conversation = await deps.create(request.workspace, choice);
+    conversation = await create(choice);
   } catch (error) {
     if (!(error instanceof RpcFailure && error.code === codes.invalidParams)) throw error;
     replaced = [...replaced, ...namedFields(choice)];
     choice = {};
-    conversation = await deps.create(request.workspace, choice);
+    conversation = await create(choice);
   }
-  deps.setDraft(conversation, expanded.prompt);
+  deps.setDraft(conversation, text.prompt);
   if (replaced.length > 0) deps.setNote(conversation, replaced);
   deps.open(conversation, request.workspace);
-  return { ok: true, conversation, replaced, cut: expanded.cut };
+  return { ok: true, conversation, replaced, cut: text.cut };
 }
 
 /**

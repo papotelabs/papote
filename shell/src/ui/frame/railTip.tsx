@@ -1,5 +1,5 @@
 // The tabs rail's tooltip (TabsRail.tsx): a control's name beside the rail, for the collapse
-// button always and for every tab and All tabs while the rail shows its icons alone. As `ui-rail`'s
+// button always and for every tab, Marketplace and All tabs while the rail shows its icons alone. As `ui-rail`'s
 // (ui/lib/Rail.tsx): after RAIL_TIP_DELAY_MS under the pointer, at once on keyboard focus, gone on
 // a blur, a press, Escape or the pointer leaving, and not again after a press until the pointer has
 // left. Drawn `fixed` beside the control rather than inside it, for the rail's list scrolls and would

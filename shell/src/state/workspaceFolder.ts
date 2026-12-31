@@ -32,14 +32,15 @@ export function folderPatch(
 }
 
 /**
- * What the field shows after a save until the topic's patch brings it: the folder just sent
- * (`""` once cleared), or undefined (show the snapshot) when the snapshot already has it.
+ * What the field shows while a save is under way or until the topic's patch brings it (`folder`:
+ * the folder sent or taken, state/fieldSaves.ts's `values`): that folder (`""` once cleared), or
+ * undefined (show the snapshot) when the snapshot already has it.
  */
 export function pendingAfterSave(folder: string | null, saved: string | null): string | undefined {
   return folder === saved ? undefined : (folder ?? "");
 }
 
-/** The field's text: what is typed, else the folder just saved, else the snapshot's. */
+/** The field's text: what was committed and refused, else the folder just saved, else the snapshot's. */
 export function folderFieldText(draft: string | null, pending: string | undefined, saved: string | null): string {
   return draft ?? pending ?? saved ?? "";
 }
@@ -51,15 +52,6 @@ export function folderFieldText(draft: string | null, pending: string | undefine
 export function shownFolder(pending: string | undefined, saved: string | null): string | null {
   if (pending === undefined) return saved;
   return pending === "" ? null : pending;
-}
-
-/**
- * Clear: hidden while no folder is shown, disabled while a save waits for its patch (the
- * snapshot's folder is about to change: clearing it again would send a stale request).
- */
-export function clearButton(pending: string | undefined, saved: string | null): "hidden" | "disabled" | "enabled" {
-  if (shownFolder(pending, saved) === null) return "hidden";
-  return pending === undefined ? "enabled" : "disabled";
 }
 
 /** Sends `settings.set` once, with the typed path or with `null` when `clear` is set. */

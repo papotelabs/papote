@@ -199,6 +199,11 @@ export async function setConversationState(conversation: string, state: "done" |
   await connection.request("conversation.setState", { conversation, state });
 }
 
+/** Resumes an interrupted conversation (answers its turn-failed card with Resume); its patches come first. Rejects with `-32002` when it has no such card. */
+export async function resumeConversation(conversation: string): Promise<void> {
+  await connection.request("conversation.resume", { conversation });
+}
+
 /** Renames a conversation; its patches come first. Rejects with `-32602` (bad title) or `-32002` (a turn runs). */
 export async function renameConversation(conversation: string, title: string): Promise<void> {
   await connection.request("conversation.rename", { conversation, title });

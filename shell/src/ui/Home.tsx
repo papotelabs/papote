@@ -35,7 +35,7 @@ export function Home(props: { full: boolean }) {
   const conversations = () => topic().data?.conversations ?? {};
   const groups = createMemo(() => groupConversations(conversations(), workspaces.list));
   const list = createMemo((): ListSource => ({ status: topic().status, error: topic().error, groups: groups() }));
-  const needsYou = createMemo(() => presentConversations(conversations()).filter((c) => c.state === "needs-you").length);
+  const needsYou = createMemo(() => presentConversations(conversations()).filter((c) => c.state === "needs-you" || c.state === "interrupted").length);
   /** The open conversation's workspace: a workspace card keeps it open only if it is that one's. */
   const openIn = () => {
     const id = conversationParam();
@@ -79,7 +79,7 @@ export function Home(props: { full: boolean }) {
 
 /** A workspace on Home: a card that is a link, its border in the accent on hover. */
 const WORKSPACE_CARD = cx(
-  "flex flex-col gap-3 rounded-lg border border-border bg-surface p-4 text-start text-inherit no-underline shadow-[0_1px_2px_rgb(40_30_10/0.04)]",
+  "flex min-inline-0 flex-col gap-3 rounded-lg border border-border bg-surface p-4 text-start text-inherit no-underline shadow-[0_1px_2px_rgb(40_30_10/0.04)]",
   "hover:border-accent hover:shadow-card",
 );
 
@@ -149,8 +149,8 @@ function HomePage(props: { openIn: string | null }) {
                     <div class="flex items-center gap-2">
                       <WorkspaceAvatar slug={ws.slug} avatar={ws.avatar} size={40} />
                     </div>
-                    <div>
-                      <h3 class="text-md">{ws.name}</h3>
+                    <div class="min-inline-0">
+                      <h3 class="text-md truncate" title={ws.name}>{ws.name}</h3>
                     </div>
                     <Show when={ws.plugins.length > 0} fallback={<p class="text-sm text-muted" data-empty="plugins">{wt("card.noPlugins")}</p>}>
                       <ul class="m-0 flex list-none flex-wrap gap-1.5 p-0" aria-label={wt("card.plugins")} data-plugins>

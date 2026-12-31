@@ -148,7 +148,7 @@ async fn a_refused_key_is_an_authentication_failure() {
     let (_, err) = drain(&provider_at(url)).await;
     let err = err.expect("an error");
     assert_eq!(err.kind, ProviderErrorKind::Authentication);
-    assert_eq!(err.message, "Incorrect API key");
+    assert_eq!(err.message, "Unauthorized");
     assert_eq!(seen.lock().unwrap().len(), 1, "not retried");
 }
 

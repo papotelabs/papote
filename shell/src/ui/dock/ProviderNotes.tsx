@@ -1,6 +1,6 @@
 // What the shell says about the provider that runs a conversation (wiki: Claude Code provider ›
 // What the person sees, and its As built note): the demo strip above a composer, "Demo" beside
-// the chip's dot (AgentChip), the outside agent's model and notice lines under the conversation's head, "est."
+// the chip's dot (AgentChip), the outside agent's notice line under the conversation's head, "est."
 // beside an estimated cost, and the plan's usage in the chip's panel. The words are in
 // state/providerStrings.ts, the logic in state/outside.ts.
 
@@ -9,7 +9,7 @@ import type { ProviderStatus } from "@bindings/ProviderStatus";
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
 import { choices } from "../../state/choices";
 import { providerDot } from "../../state/pame";
-import { costEstimated, demoNotice, noticeLine, planParts, ranLine, type ProviderOf } from "../../state/outside";
+import { costEstimated, demoNotice, noticeLine, planParts, type ProviderOf } from "../../state/outside";
 import { loadProviderRows, providerRows, unusableNotice, whyUnusable } from "../../state/providerRows";
 import { pt, ptParts } from "../../state/providerStrings";
 import { followLink, settingsHref } from "../../state/router";
@@ -109,17 +109,15 @@ export function UnusableNotes(props: { rows: readonly ProviderStatus[]; onLeave:
 }
 
 /**
- * Under the conversation's head, while its outside agent has said them: the model it ran ("Claude
- * Code ran claude-opus-5-5") and the running turn's notice (retrying, paid extra usage, the session
- * replaced). The notice is a live region: it is announced when it appears.
+ * Under the conversation's head, while it lasts: the running turn's notice from its outside agent
+ * (retrying, paid extra usage, the session replaced). The model it ran is in the usage meter's
+ * Details and the agent chip's tooltip. The notice is a live region: it is announced when it appears.
  */
 export function RunLines(props: { conversation: ProviderOf }) {
-  const ran = () => ranLine(choices.options, props.conversation);
   const notice = () => noticeLine(props.conversation);
   return (
     // The live region stays in the page, so that a notice appearing in it is announced.
-    <div class={ran() || notice() ? L.RUN_LINES : L.RUN_LINES_EMPTY} data-run-lines>
-      <Show when={ran()}>{(r) => <span class={L.RUN_RAN} data-run="model">{r()}</span>}</Show>
+    <div class={notice() ? L.RUN_LINES : L.RUN_LINES_EMPTY} data-run-lines>
       <output class={L.RUN_NOTICE} data-run="notice">
         <Show when={notice()}>{(m) => <>{m()}</>}</Show>
       </output>

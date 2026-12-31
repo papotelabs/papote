@@ -53,4 +53,26 @@ describe("Notifications › Advanced", () => {
     change.mock.calls[0]?.[0](prefs);
     expect(prefs.nightly).toBe(!notificationPrefs.nightly);
   });
+
+  it("offers the four corners, first, bottom left marked as the default, and asks for the one pressed", () => {
+    const change = vi.fn<(fn: (p: NotificationPrefs) => void) => void>();
+    const host = document.createElement("div");
+    document.body.append(host);
+    dispose = render(() => createComponent(NotificationAdvanced, { change }), host);
+
+    const group = host.querySelector<HTMLElement>('[role="radiogroup"][data-setting="toastPosition"]');
+    expect(host.querySelector("h3")?.textContent).toBe("Toast position");
+    expect(group?.getAttribute("aria-label")).toBe("Toast position");
+    // The hint says a phone keeps them at the bottom and the system places its own.
+    expect(host.querySelector(`[id="${group?.getAttribute("aria-describedby") ?? ""}"]`)?.textContent).toBe(ns("adv.positionNote"));
+    const radios = [...(group?.querySelectorAll<HTMLInputElement>('input[type="radio"]') ?? [])];
+    expect(radios.map((r) => r.closest("label")?.textContent)).toEqual(["Top left", "Top right", "Bottom left default", "Bottom right"]);
+    expect(radios.find((r) => r.checked)?.value).toBe("bottom-left");
+
+    radios[1]?.click();
+    expect(change).toHaveBeenCalledTimes(1);
+    const prefs = { ...notificationPrefs };
+    change.mock.calls[0]?.[0](prefs);
+    expect(prefs.toastPosition).toBe("top-right");
+  });
 });

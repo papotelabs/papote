@@ -12,12 +12,8 @@ const EN = {
   "search.placeholder": "Search conversations…",
   "search.hint": "Words match titles, tags, agents, models and workspaces. A * stands for any run of characters and makes a pattern for the whole title (*pill*). Fields: title:, tag:, agent:, status:",
   "filter.group": "Show",
-  "filter.all": "All · {count}",
-  "filter.needs-you": "⏸ Needs you · {count}",
-  "filter.your-turn": "↩ Your turn · {count}",
-  "filter.working": "◐ Working · {count}",
-  "filter.done": "✓ Done · {count}",
-  "filter.ended": "– Ended · {count}",
+  "filter.all": "All",
+  "filter.title": "{state}: {count}",
   "filter.clear": "Clear",
   "filter.clearHint": "Clear the search, the states and the tags",
   "filter.shown": "{count} of {total} shown",
@@ -43,6 +39,9 @@ const EN = {
   "children.show.other": "Show {count} sub-conversations",
   "children.hide.one": "Hide {count} sub-conversation",
   "children.hide.other": "Hide {count} sub-conversations",
+  "children.needs.one": "{count} needs you",
+  "children.needs.other": "{count} need you",
+  "children.withNeeds": "{fold}: {needs}",
   "none.title": "No conversation matches",
   "none.query": "Nothing matches “{query}”.",
   "none.filter": "None is in the states picked and carries every tag picked.",
@@ -64,9 +63,13 @@ export function railNeedsYouName(count: number): string {
   return strings.count("rail.needsYou", count);
 }
 
-/** A parent's fold toggle: `Hide 6 sub-conversations` while they show, `Show 6 sub-conversations` once folded. */
-export function foldText(count: number, folded: boolean): string {
-  return strings.count(folded ? "children.show" : "children.hide", count);
+/**
+ * A parent's fold toggle: `Hide 6 sub-conversations` while they show, `Show 6 sub-conversations`
+ * once folded, with how many of those hidden need an answer: `Show 2 sub-conversations: 1 needs you`.
+ */
+export function foldText(count: number, folded: boolean, needsYou = 0): string {
+  const fold = strings.count(folded ? "children.show" : "children.hide", count);
+  return needsYou > 0 ? clt("children.withNeeds", { fold, needs: strings.count("children.needs", needsYou) }) : fold;
 }
 
 /**

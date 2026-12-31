@@ -75,8 +75,8 @@ const EN = {
   "ownFolder.defaultOff": "Off by default in this workspace:",
   "ownFolder.settings": "Settings › Workspace › Folder",
   // The header's working-folder chip (ui/dock/WorkingFolderChip.tsx)
-  "folderChip.title": "Works in its own folder: {path}",
-  "folderChip.sharedTitle": "Works in a folder it does not own: {path}",
+  "folderChip.title": "Works in its own folder: {label}\n{path}",
+  "folderChip.sharedTitle": "Works in a folder it does not own: {label}\n{path}",
   // A folder the conversation works in without owning it (state/sharedFolder.ts): in the chip's
   // popover, the end dialog and a card's choices; the shorter ones under a menu's End conversation.
   // `note` and `end` when a conversation owns the folder (`preparedBy.sharedFolder`), which is not

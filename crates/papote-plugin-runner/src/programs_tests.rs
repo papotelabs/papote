@@ -244,6 +244,52 @@ async fn refusals_are_reported_and_nothing_runs() {
     assert!(!lab.data.join(RUNS_FOLDER).exists(), "no run was prepared");
 }
 
+/// The Rust plugin turns cargo's compiler wrappers off, with the empty value, on cargo and
+/// rust-analyzer while a project is not trusted: the run starts with both. Any other value, any
+/// other casing and any toolchain are still refused.
+#[tokio::test]
+async fn an_empty_compiler_wrapper_is_passed_and_any_other_is_refused() {
+    let lab = lab();
+    let (program, args) = shell();
+    let mut command = request(&program.name, args);
+    for name in ["RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER"] {
+        command.env.push((name.into(), String::new()));
+    }
+    let out = run(&lab.broker, command, None).await.unwrap();
+    assert_eq!(
+        out.exit_code,
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    if cfg!(unix) {
+        let text = String::from_utf8_lossy(&out.stdout).into_owned();
+        assert!(text.lines().any(|l| l == "RUSTC_WRAPPER="), "{text}");
+        assert!(
+            text.lines().any(|l| l == "RUSTC_WORKSPACE_WRAPPER="),
+            "{text}"
+        );
+    }
+    for (key, value) in [
+        ("RUSTC_WRAPPER", "sccache"),
+        ("RUSTC_WRAPPER", " "),
+        ("rustc_wrapper", ""),
+        ("RUSTC_WORKSPACE_WRAPPER", "/cache/wrapper"),
+        ("RUSTUP_TOOLCHAIN", "1.89.0"),
+        ("RUSTUP_TOOLCHAIN", ""),
+    ] {
+        let req = Request {
+            env: vec![(key.into(), value.into())],
+            ..request(&program.name, vec![])
+        };
+        let got = run(&lab.broker, req, None).await;
+        assert!(
+            matches!(got, Err(RunError::EnvRefused(_))),
+            "{key}={value:?}: {got:?}"
+        );
+    }
+}
+
 #[test]
 fn a_missing_optional_program_raises_no_notice_and_a_required_one_does() {
     use papote_core::plugin::missing_program::PROGRAM_MISSING;

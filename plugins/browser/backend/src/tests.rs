@@ -375,6 +375,15 @@ fn an_address_without_a_scheme_gets_one() {
 }
 
 #[test]
+fn the_tabs_open_gives_up_before_the_hosts_view_call_deadline() {
+    let (mut b, seen) = browser();
+    b.view_call("page.open", &json!({ "url": "192.168.0.1" })).unwrap();
+    let asked = seen.borrow().requests.clone();
+    assert_eq!(asked[0].1["timeoutMs"], json!(10_000));
+    const { assert!(crate::plugin::PERSON_OPEN_TIMEOUT_MS < 15_000) };
+}
+
+#[test]
 fn the_tab_calls_one_request_each_on_the_core() {
     let (mut b, seen) = browser();
     b.view_call("page.open", &json!({ "url": " docs.rs " })).unwrap();
@@ -383,7 +392,7 @@ fn the_tab_calls_one_request_each_on_the_core() {
     b.view_call("page.agents", &json!({})).unwrap();
     let asked = seen.borrow().requests.clone();
     assert_eq!(asked[3], ("browser.pages".into(), json!({ "v": 1 })));
-    assert_eq!(asked[0], ("browser.open".into(), json!({ "v": 1, "url": "https://docs.rs" })));
+    assert_eq!(asked[0], ("browser.open".into(), json!({ "v": 1, "url": "https://docs.rs", "timeoutMs": 10_000 })));
     assert_eq!(asked[1], ("browser.navigate".into(), json!({ "v": 1, "action": "back" })));
     assert_eq!(asked[2], ("browser.history".into(), json!({ "v": 1 })));
     assert!(b.view_call("page.open", &json!({})).is_err());

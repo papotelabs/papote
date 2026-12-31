@@ -106,10 +106,6 @@ const EN = {
   "retention.applies": "A change applies at once: entries beyond the new limits are removed. The Activity pane shows the newest 1000 and loads older ones on demand.",
   "retention.failed": "The Activity settings were not saved: {message}",
   "retention.note": "Kept on this computer, in Papote's own database, like the log itself.",
-  save: "Save",
-  saving: "Saving…",
-  saved: "Saved.",
-  unchanged: "Nothing to save: these are the values in use.",
 } as const;
 
 export type GeneralKey = keyof typeof EN;

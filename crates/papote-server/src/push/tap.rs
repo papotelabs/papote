@@ -31,6 +31,10 @@ impl EventSink for PushTap {
         self.inner.publish(topic, ops);
     }
 
+    fn gone(&self, topic: &Topic) {
+        self.inner.gone(topic);
+    }
+
     fn plugin_event(&self, event: PluginEvent) {
         self.inner.plugin_event(event);
     }

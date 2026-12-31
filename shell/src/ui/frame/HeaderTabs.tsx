@@ -8,6 +8,7 @@
 // tab, hidden ones too. The strip scrolls sideways (tabStrip.ts): the open tab is kept in view, its
 // edges fade where more tabs are, a vertical wheel scrolls it, and it is one Tab stop whose ← →
 // Home End move the focus. While the open tab is scrolled out of view, "All tabs" stands for it.
+// It is drawn on the workspace's Settings pages too, where no tab is open.
 
 import { For, Show, createMemo } from "solid-js";
 import { lentLabel } from "../../plugins/viewLabel";

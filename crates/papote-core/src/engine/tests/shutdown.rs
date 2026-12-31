@@ -40,7 +40,7 @@ fn shutdown_while_streaming_leaves_the_turn_interrupted_and_resume_finishes_it()
     assert_eq!(msgs[1].role, Role::Assistant);
     assert_eq!(msgs[1].status, MessageStatus::Interrupted);
     assert!(msgs[1].blocks.is_empty(), "the partial text is not kept");
-    assert_eq!(w.conversation().state, ConversationState::NeedsYou);
+    assert_eq!(w.conversation().state, ConversationState::Interrupted);
     let card = w.pending_card();
     let CardBody::TurnFailed(data) = &card.body else {
         panic!("not turn-failed: {card:?}")
