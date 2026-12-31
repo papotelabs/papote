@@ -11,7 +11,7 @@ const EXCLUDED = [
 ];
 const COVERAGE_EXCLUDED = [
   /^packages\/plugin-common\/src\/testing\//u, /^plugins\/[^/]+\/scripts\/[^/]*-smoke\.mjs$/u, /^plugins\/[^/]+\/scripts\/build-backend\.mjs$/u,
-  /\.d\.[cm]?ts$/u,
+  /(?:^|\/)vitest\.config\.ts$/u, /\.d\.[cm]?ts$/u,
 ];
 const CODE = /\.(?:[cm]?[jt]s|[jt]sx)$/u;
 
