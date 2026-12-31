@@ -86,8 +86,16 @@ const GEAR = cx(
 );
 /** The gear's dot while an update of Papote can be downloaded or installed. */
 const UPDATE_DOT = "absolute inset-bs-[4px] end-[4px] block-[8px] inline-[8px] rounded-[50%] border-2 border-surface bg-accent";
-/** The switcher's button: the compact button, less tall (the bar's 32px from regular width), its name at the tabs' size. */
-const SWITCH_BUTTON = "min-inline-0 py-[0.125rem]! regular:block-[2rem] text-sm! font-semibold max-[44rem]:gap-1! max-[44rem]:px-[0.4rem]!";
+/**
+ * The switcher's button: the compact button, less tall (the bar's 32px from regular width), its name at the tabs' size.
+ * From regular width a grid of auto columns, the name's at least 4ch: its narrowest is then the
+ * icon, four characters and the ▾ (a flex row's narrowest counts the whole name), and it never
+ * shrinks below that, so nothing of it is drawn over the items after it.
+ */
+const SWITCH_BUTTON = cx(
+  "min-inline-0 py-[0.125rem]! regular:block-[2rem] text-sm! font-semibold max-[44rem]:gap-1! max-[44rem]:px-[0.4rem]!",
+  "regular:min-inline-auto regular:inline-grid regular:grid-flow-col regular:grid-cols-[auto_minmax(4ch,auto)]",
+);
 /**
  * Its name, cut with an ellipsis; it keeps about four characters from regular width (the breadcrumb's
  * other parts give way first) and under 44rem, the bar's tools on row 1 leaving that much.

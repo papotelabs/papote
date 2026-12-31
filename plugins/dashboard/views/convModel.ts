@@ -1,7 +1,10 @@
 // The conversation panels' pure part (wiki: Dashboard plugin › Conversation panels): the core's
 // `conversation.list` answer checked before anything is drawn (bindings/ConversationList.ts; a
 // core of another version may differ), what each panel asks for, and what it shows of the answer.
-// Costs are in millionths of a US dollar; times in milliseconds since the epoch.
+// Costs are in millionths of a US dollar; times in milliseconds since the epoch. A turn on a
+// subscription plan carries `planMicros` instead: its use of the plan's 5-hour window in millionths
+// of a percent point (5 % is 5_000_000), shown as a percent and never added to dollars (its
+// `costMicros` is then only an estimate the plan covers).
 
 import { isObject } from "@papote/plugin/view";
 import { BY_TAG, NEEDS_YOU, SPEND, WORKING, type ConversationPanel } from "../shared/types.ts";
@@ -14,18 +17,24 @@ const WAITS: readonly WaitingOn[] = ["approval", "question", "cap", "other"];
 /** The states of a conversation that is not over, as asked for: the core answers `needs-you` with the `interrupted` ones too. */
 export const OPEN_STATES: readonly ConvState[] = ["needs-you", "your-turn", "working"];
 
-/** A turn in progress: its counters; an allowance of 0 is no cap. */
+/**
+ * A turn in progress: its counters; an allowance of 0 is no cap. With `planMicros` the turn is on a
+ * plan: that is its cost, and `costAllowanceMicros` is in the same unit (percent micros).
+ */
 export interface TurnNow {
   running: boolean;
   steps: number;
   stepAllowance: number;
   costMicros: number;
   costAllowanceMicros: number;
+  planMicros?: number;
 }
 
 export interface TurnSpend {
   startedAt: number;
   costMicros: number;
+  /** Present for a turn on a plan: its use of the 5-hour window, in place of `costMicros`. */
+  planMicros?: number;
 }
 
 /** One row of the answer, checked. */
@@ -37,6 +46,10 @@ export interface Listed {
   agent: string;
   lastActiveAt: number;
   costMicros: number;
+  /** What its plan turns used of the 5-hour window; absent when none ran on a plan. */
+  planMicros?: number;
+  /** The dollar estimate of those turns, part of `costMicros`: the dollars spent are the rest. */
+  planCostMicros?: number;
   turn?: TurnNow;
   waitingOn?: WaitingOn;
   spend?: TurnSpend[];
@@ -46,7 +59,7 @@ export interface ConvList {
   conversations: Listed[];
   /** How many matched, the limit aside. */
   total: number;
-  /** The per-turn caps; 0 is no cap. `maxCostPerTurn` in US dollars. */
+  /** The per-turn caps; 0 is no cap. `maxCostPerTurn` is dollars on a pay-per-token provider, percent of the plan's window on a subscription. */
   caps: { maxStepsPerTurn: number; maxCostPerTurn: number };
 }
 
@@ -57,9 +70,14 @@ function amount(v: unknown, fallback = 0): number {
 
 const oneOf = <T extends string>(list: readonly T[], v: unknown): T | undefined => (list as readonly unknown[]).includes(v) ? (v as T) : undefined;
 
+/** `{ key: n }` for a plan amount the answer holds (a number from 0), else nothing: absent is a turn in dollars. */
+function planField<K extends string>(key: K, v: unknown): { [P in K]?: number } {
+  return typeof v === "number" && Number.isFinite(v) && v >= 0 ? ({ [key]: v } as { [P in K]?: number }) : {};
+}
+
 function asTurn(v: unknown): TurnNow | undefined {
   if (!isObject(v)) return undefined;
-  return { running: v.status === "running", steps: amount(v.steps), stepAllowance: amount(v.stepAllowance), costMicros: amount(v.costMicros), costAllowanceMicros: amount(v.costAllowanceMicros) };
+  return { running: v.status === "running", steps: amount(v.steps), stepAllowance: amount(v.stepAllowance), costMicros: amount(v.costMicros), costAllowanceMicros: amount(v.costAllowanceMicros), ...planField("planMicros", v.planMicros) };
 }
 
 function asListed(v: unknown): Listed | null {
@@ -68,7 +86,7 @@ function asListed(v: unknown): Listed | null {
   if (state === undefined) return null;
   const turn = asTurn(v.turn);
   const waitingOn = oneOf(WAITS, v.waitingOn);
-  const spend = Array.isArray(v.spend) ? v.spend.filter(isObject).map((s) => ({ startedAt: amount(s.startedAt), costMicros: amount(s.costMicros) })) : undefined;
+  const spend = Array.isArray(v.spend) ? v.spend.filter(isObject).map((s) => ({ startedAt: amount(s.startedAt), costMicros: amount(s.costMicros), ...planField("planMicros", s.planMicros) })) : undefined;
   return {
     id: v.id,
     title: typeof v.title === "string" ? v.title : "",
@@ -77,6 +95,8 @@ function asListed(v: unknown): Listed | null {
     agent: typeof v.agent === "string" ? v.agent : "",
     lastActiveAt: amount(v.lastActiveAt),
     costMicros: amount(v.costMicros),
+    ...planField("planMicros", v.planMicros),
+    ...planField("planCostMicros", v.planCostMicros),
     ...(turn ? { turn } : {}),
     ...(waitingOn ? { waitingOn } : {}),
     ...(spend ? { spend } : {}),
@@ -161,45 +181,62 @@ export function rowsOf(list: ConvList, keep: (c: Listed) => boolean): { rows: Li
   return { rows, more: Math.max(0, left) };
 }
 
+/** What was spent, in the two units that are never added: dollars, and the plan's 5-hour window. */
+export interface Spent {
+  /** Dollars, in millionths, of the turns that ran pay-per-token. */
+  todayMicros: number;
+  weekMicros: number;
+  /** Use of the plan's window, in millionths of a percent point, of the turns that ran on a plan. */
+  todayPlanMicros: number;
+  weekPlanMicros: number;
+}
+
+const SPENT_KEYS = ["todayMicros", "weekMicros", "todayPlanMicros", "weekPlanMicros"] as const;
+
 /** One line of a Spend panel's top: a conversation or an agent. */
-export interface SpendLine {
+export interface SpendLine extends Spent {
   key: string;
   /** The conversation's title (`""`: untitled) or the agent's name. */
   label: string;
   /** The conversation's id, for its link; none for an agent. */
   conversation?: string;
-  todayMicros: number;
-  weekMicros: number;
 }
 
-export interface SpendSummary {
-  todayMicros: number;
-  weekMicros: number;
-  /** The five that spent most over the 7 days, the most first. */
+export interface SpendSummary extends Spent {
+  /** The five that spent most over the 7 days, the most dollars first, then the most of the plan. */
   top: SpendLine[];
   /** The answer held only the most recently active: the totals count those. */
   partial: boolean;
 }
 
-/** The spend of the last 7 days and of today, from an answer asked with `since` ({@link paramsOf}). */
+/**
+ * The spend of the last 7 days and of today, from an answer asked with `since` ({@link paramsOf}).
+ * A turn with `planMicros` counts in the plan's unit, one without in dollars: its `costMicros` is
+ * an estimate the plan covers when it has both.
+ */
 export function spendOf(list: ConvList, by: SpendBy, now: number): SpendSummary {
   const today = dayStart(now);
   const lines = new Map<string, SpendLine>();
-  let todayMicros = 0;
-  let weekMicros = 0;
+  const total: Spent = { todayMicros: 0, weekMicros: 0, todayPlanMicros: 0, weekPlanMicros: 0 };
   for (const c of list.conversations) {
-    const turns = c.spend ?? [];
-    const week = turns.reduce((n, t) => n + t.costMicros, 0);
-    const day = turns.filter((t) => t.startedAt >= today).reduce((n, t) => n + t.costMicros, 0);
-    if (week === 0) continue;
-    todayMicros += day;
-    weekMicros += week;
+    const mine: Spent = { todayMicros: 0, weekMicros: 0, todayPlanMicros: 0, weekPlanMicros: 0 };
+    for (const t of c.spend ?? []) {
+      const onPlan = t.planMicros !== undefined;
+      const used = t.planMicros ?? t.costMicros;
+      mine[onPlan ? "weekPlanMicros" : "weekMicros"] += used;
+      if (t.startedAt >= today) mine[onPlan ? "todayPlanMicros" : "todayMicros"] += used;
+    }
+    if (mine.weekMicros === 0 && mine.weekPlanMicros === 0) continue;
     const key = by === "agent" ? `agent:${c.agent}` : c.id;
-    const line = lines.get(key) ?? { key, label: by === "agent" ? c.agent : c.title, ...(by === "agent" ? {} : { conversation: c.id }), todayMicros: 0, weekMicros: 0 };
-    line.todayMicros += day;
-    line.weekMicros += week;
+    const line = lines.get(key) ?? { key, label: by === "agent" ? c.agent : c.title, ...(by === "agent" ? {} : { conversation: c.id }), todayMicros: 0, weekMicros: 0, todayPlanMicros: 0, weekPlanMicros: 0 };
+    for (const k of SPENT_KEYS) {
+      total[k] += mine[k];
+      line[k] += mine[k];
+    }
     lines.set(key, line);
   }
-  const top = [...lines.values()].sort((a, b) => b.weekMicros - a.weekMicros || b.todayMicros - a.todayMicros || a.key.localeCompare(b.key)).slice(0, 5);
-  return { todayMicros, weekMicros, top, partial: list.total > list.conversations.length };
+  const top = [...lines.values()]
+    .sort((a, b) => b.weekMicros - a.weekMicros || b.weekPlanMicros - a.weekPlanMicros || b.todayMicros - a.todayMicros || b.todayPlanMicros - a.todayPlanMicros || a.key.localeCompare(b.key))
+    .slice(0, 5);
+  return { ...total, top, partial: list.total > list.conversations.length };
 }

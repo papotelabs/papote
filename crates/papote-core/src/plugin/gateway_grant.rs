@@ -220,7 +220,8 @@ impl PluginGateway {
         permissions_view::of_grant_with(grant, requests, sizes)
     }
 
-    /// A change of the plugin's lists from its page: the items of `change.remove` leave Granted,
+    /// A change of the plugin's lists from its page: the items of `change.remove` leave Granted
+    /// (and are dismissed: no update or start asks for them again, [`PluginGrant::dismiss`]),
     /// those of `change.block` join Blocked (and leave Granted), those of `change.unblock` leave
     /// Blocked, and those of `change.grant` (**Grant again**: only what the manifest asks for
     /// and the grant lacks, never a blocked item) join Granted, a program with where it is found
@@ -272,6 +273,8 @@ impl PluginGateway {
             files_left |= item.kind().is_files();
             entries.push(grant_log::item_removed(workspace, &owner, item));
         }
+        // The person's no: an update or a start does not ask for it again.
+        grant.dismiss(remove.iter().cloned());
         for item in &block {
             if grant.remove_granted(item) {
                 files_left |= item.kind().is_files();
@@ -342,7 +345,8 @@ impl PluginGateway {
     }
 
     /// `plugin.revoke`: takes `entries` out of the plugin's grant in `workspace`, all of them or
-    /// none ([`revoke`]): one no longer in the grant refuses the call with
+    /// none ([`revoke`]), each then dismissed ([`PluginGrant::dismiss`]: no update or start
+    /// asks for it again): one no longer in the grant refuses the call with
     /// [`ChangeRefusal::GrantChanged`] (read the grant again and ask the person again), naming
     /// none is [`PluginError::Invalid`]. The recorded path and check of a program no longer granted are
     /// forgotten, so an **Always allow** of it later finds it anew.
@@ -372,6 +376,8 @@ impl PluginGateway {
                 }
             })?;
         grant.replace_permissions(permissions);
+        // The person's no: an update or a start does not ask for it again.
+        grant.dismiss(crate::permission_items::legacy::items_of(plugin, entries));
         let owner = GrantOwner::from(&grant.plugin);
         forget_ungranted_programs(grant);
         self.store

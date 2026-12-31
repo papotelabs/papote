@@ -36,8 +36,10 @@ describe("the context's use", () => {
 
 describe("the meter's name", () => {
   it("says the cost, whether it is an estimate, and the context, then what a press does", () => {
-    expect(meterName(4_500_000, true, { tokens: 68_212, window: 200_000, percent: 34.1 })).toBe("Cost $4.50, an estimate, context 34% full. Show the details");
-    expect(meterName(0, false, null)).toBe("Cost $0.00. Show the details");
-    expect(meterName(80_000, false, { tokens: 84_000, window: null, percent: null })).toBe("Cost $0.08, context 84k tokens. Show the details");
+    expect(meterName("$4.50", true, { tokens: 68_212, window: 200_000, percent: 34.1 })).toBe("Cost $4.50, an estimate, context 34% full. Show the details");
+    expect(meterName("$0.00", false, null)).toBe("Cost $0.00. Show the details");
+    expect(meterName("$0.08", false, { tokens: 84_000, window: null, percent: null })).toBe("Cost $0.08, context 84k tokens. Show the details");
+    // A subscription's share of the plan's 5-hour window, as the header gives it.
+    expect(meterName("5 %", false, null)).toBe("Cost 5 %. Show the details");
   });
 });

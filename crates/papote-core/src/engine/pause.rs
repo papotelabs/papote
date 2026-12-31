@@ -4,7 +4,7 @@
 use super::drive::Run;
 use super::start_pool::pool_cap;
 use super::{Engine, EngineError};
-use crate::card::{BudgetPausedData, BudgetScope, CardBody, TurnCap};
+use crate::card::{BudgetPausedData, BudgetScope, CapUnit, CardBody, TurnCap};
 use crate::conversation::micros_to_usd;
 
 impl Engine {
@@ -34,6 +34,9 @@ impl Engine {
                 run.turn.cost_allowance_micros,
             ),
         };
+        // The cost cap is in percent of the plan's window on a turn that runs on a plan: the
+        // pool's and the ceiling's micros are then millionths of a percent point.
+        let on_plan = run.turn.plan_micros.is_some();
         let (spent, limit, currency) = match cap {
             TurnCap::Steps => (
                 f64::from(pool.steps),
@@ -54,12 +57,20 @@ impl Engine {
                 } else {
                     settings.max_cost_per_turn
                 },
-                Some("USD".to_owned()),
+                (!on_plan).then(|| "USD".to_owned()),
             ),
         };
+        let cost = cap == TurnCap::Cost;
+        let unit = cost.then_some(if on_plan {
+            CapUnit::PlanPercent
+        } else {
+            CapUnit::Usd
+        });
+        let measured = (cost && on_plan).then(|| run.turn.plan_mark.is_some());
         // Nobody is there to continue once: the cap ends an automation's run.
+        let unit_of = unit.unwrap_or(CapUnit::Usd);
         if run.turn.unattended {
-            let reached = cap_words(cap, spent, limit);
+            let reached = cap_words(cap, unit_of, spent, limit);
             return self.fail_unattended(run, reached).await;
         }
         let data = BudgetPausedData {
@@ -69,9 +80,11 @@ impl Engine {
             spent,
             limit,
             currency,
+            unit,
+            measured,
             period: None,
         };
-        let fallback = cap_reached(cap, spent, limit);
+        let fallback = cap_reached(cap, unit_of, spent, limit);
         let card = self.new_card(&run.turn, None, CardBody::BudgetPaused(data), fallback);
         self.wait_on(run, card).await
     }
@@ -79,32 +92,46 @@ impl Engine {
 
 /// The card's text where it is not drawn (the bell, an export, a desktop notification): the
 /// steps as whole numbers, a cost to the cent.
-fn cap_reached(cap: TurnCap, spent: f64, limit: f64) -> String {
-    format!("{}. Turn paused.", cap_words(cap, spent, limit))
+fn cap_reached(cap: TurnCap, unit: CapUnit, spent: f64, limit: f64) -> String {
+    format!("{}. Turn paused.", cap_words(cap, unit, spent, limit))
 }
 
-/// Which cap was reached and how far, with no full stop: an unattended run's error.
-fn cap_words(cap: TurnCap, spent: f64, limit: f64) -> String {
-    match cap {
-        TurnCap::Steps => format!("Turn cap reached: {spent:.0} of {limit:.0} steps"),
-        TurnCap::Cost => format!("Turn cap reached: {spent:.2} of {limit:.2} USD"),
+/// Which cap was reached and how far, with no full stop: an unattended run's error. A cost on a
+/// plan is in percent of its five-hour window, to a tenth.
+fn cap_words(cap: TurnCap, unit: CapUnit, spent: f64, limit: f64) -> String {
+    match (cap, unit) {
+        (TurnCap::Steps, _) => format!("Turn cap reached: {spent:.0} of {limit:.0} steps"),
+        (TurnCap::Cost, CapUnit::Usd) => {
+            format!("Turn cap reached: {spent:.2} of {limit:.2} USD")
+        }
+        (TurnCap::Cost, CapUnit::PlanPercent) => {
+            format!("Turn cap reached: {spent:.1} % of {limit:.1} % of the plan's 5-hour window")
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::cap_reached;
-    use crate::card::TurnCap;
+    use crate::card::{CapUnit, TurnCap};
 
     #[test]
     fn the_text_counts_steps_whole_and_a_cost_to_the_cent() {
         assert_eq!(
-            cap_reached(TurnCap::Cost, 5.000123, 5.0),
+            cap_reached(TurnCap::Cost, CapUnit::Usd, 5.000123, 5.0),
             "Turn cap reached: 5.00 of 5.00 USD. Turn paused."
         );
         assert_eq!(
-            cap_reached(TurnCap::Steps, 100.0, 100.0),
+            cap_reached(TurnCap::Steps, CapUnit::Usd, 100.0, 100.0),
             "Turn cap reached: 100 of 100 steps. Turn paused."
+        );
+    }
+
+    #[test]
+    fn a_cost_on_a_plan_is_a_percent_of_its_five_hour_window() {
+        assert_eq!(
+            cap_reached(TurnCap::Cost, CapUnit::PlanPercent, 5.04, 5.0),
+            "Turn cap reached: 5.0 % of 5.0 % of the plan's 5-hour window. Turn paused."
         );
     }
 }

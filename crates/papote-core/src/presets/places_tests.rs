@@ -124,6 +124,29 @@ fn a_legacy_row_lists_its_single_place_as_a_list_of_one() {
 }
 
 #[test]
+fn a_dashed_fact_is_used_and_needed_in_the_legacy_form_and_once_converted_to_jinja() {
+    let legacy = change(json!({ "places": ["start"], "title": "T", "prompt": "PR {pr-number}" }));
+    let upgraded = legacy.clone().upgraded();
+    assert_eq!(upgraded.syntax, TemplateSyntax::Jinja);
+    for (label, row) in [("legacy", legacy), ("jinja", upgraded)] {
+        let list = listed(vec![("own.1", serde_json::to_value(&row).unwrap())]);
+        let p = list.iter().find(|p| p.id == PresetId::own(1)).unwrap();
+        assert_eq!(p.uses.fact, ["pr-number"], "{label}");
+        let needed: Vec<(&str, Vec<&str>)> = p
+            .needs
+            .iter()
+            .map(|n| {
+                (
+                    n.place.as_str(),
+                    n.facts.iter().map(String::as_str).collect(),
+                )
+            })
+            .collect();
+        assert_eq!(needed, [("start", vec!["pr-number"])], "{label}");
+    }
+}
+
+#[test]
 fn inputs_are_checked_with_the_preset_and_the_template_names_only_declared_ones() {
     own(json!({ "places": ["start"], "prompt": "{{ input.ticket }}",
                 "inputs": [{ "name": "ticket", "type": "text" }] }))

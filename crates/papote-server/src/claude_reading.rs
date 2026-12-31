@@ -5,6 +5,11 @@
 //! that end always clears the task's slot (a panic and a dropped task included), so no answer
 //! stays `planPending` once nothing runs.
 //!
+//! A reading is stale-while-revalidate: when a plan is known already (the last `/usage` plan,
+//! or else the conversations' reports), a request starts or joins the reading without waiting
+//! for it and answers that plan with `planPending`. A refresh's Detect is always waited for, and
+//! a reading only when no plan is known at all.
+//!
 //! A request waits for a task at most until [`STATUS_BUDGET`] after the task's origin, never
 //! from its own arrival: a plugin's handler calls queue one after another, so a call queued
 //! behind the one that started the work has been waiting since then, and the plugin host's limit
@@ -173,23 +178,29 @@ impl Inner {
         )
     }
 
-    /// The plan `/usage` last gave, and whether a reading still runs past `deadline`. Read
+    /// The plan `/usage` last gave, and whether a reading still runs as this answers. Read
     /// again when the reading is older than [`USAGE_EVERY`], or than the refresh that started
     /// at `refreshed`, and never without a signed-in `claude` (`program`). A reading under way
-    /// is joined, never doubled; waited for until `deadline` and at most until the instant it
-    /// keeps (see the module), then answered as still running. A failure keeps the previous
-    /// plan and is logged once.
+    /// is joined, never doubled. When a plan is known already (the last one `/usage` gave, or
+    /// `reported` by the conversations), it is not waited for: the caller answers that plan as
+    /// pending and a later request gets the new one. Else it is waited for until `deadline`
+    /// and at most until the instant it keeps (see the module), then answered as still
+    /// running. A failure keeps the previous plan and is logged once.
     pub(crate) async fn usage_plan(
         self: &Arc<Self>,
         program: Option<&Path>,
         refreshed: Option<Instant>,
+        reported: bool,
         deadline: Instant,
     ) -> (Option<PlanUsage>, bool) {
         let Some(program) = program else {
             return (None, false);
         };
         if let Some((until, running)) = self.start_reading(program, refreshed) {
-            running.ended_by(deadline.min(until)).await;
+            let known = reported || lock(&self.reading).plan.is_some();
+            if !known {
+                running.ended_by(deadline.min(until)).await;
+            }
         }
         let reading = lock(&self.reading);
         (reading.plan.clone(), reading.running.is_some())

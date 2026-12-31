@@ -95,6 +95,8 @@ export function LimitRow(props: {
   unit?: string;
   /** The currency before a money field ("$"), which takes decimals. */
   currency?: string;
+  /** The field takes decimals without a currency before it (a cost in dollars or percent). */
+  decimal?: boolean;
   /** The field's own name when its label does not say its unit ("Max cost per turn, in dollars"). */
   fieldLabel?: string;
   min: number;
@@ -111,6 +113,7 @@ export function LimitRow(props: {
   ref?: (el: HTMLInputElement) => void;
 }) {
   let input: HTMLInputElement | undefined;
+  const decimal = () => props.decimal === true || props.currency !== undefined;
   // eslint-disable-next-line solid/reactivity -- read in the field's blur and key handlers
   const keys = commitKeys(() => { props.onCommit(); }, () => props.onRevert());
   return (
@@ -127,10 +130,10 @@ export function LimitRow(props: {
             ref={(el: HTMLInputElement) => { input = el; props.ref?.(el); }}
             class="font-mono"
             type="number"
-            inputmode={props.currency === undefined ? "numeric" : "decimal"}
+            inputmode={decimal() ? "decimal" : "numeric"}
             min={props.min}
             max={props.max}
-            step={props.currency === undefined ? "1" : "any"}
+            step={decimal() ? "any" : "1"}
             name={props.name}
             data-setting={props.name}
             aria-labelledby={props.fieldLabel === undefined ? `${props.id}-label` : undefined}

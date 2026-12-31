@@ -10,6 +10,7 @@
 //! A template written in the old `{fact}` syntax is converted by [`legacy::legacy_to_jinja`]
 //! before it reaches this module ([`TemplateSyntax`] says which a template is).
 
+mod keys;
 pub mod legacy;
 mod parts;
 mod syntax;
@@ -144,7 +145,7 @@ pub struct TemplateInfo {
     pub env: BTreeSet<String>,
     /// The `papote.NAME` names.
     pub papote: BTreeSet<String>,
-    /// The `fact.NAME` names (a lookup like `fact["a-b"]` is not found).
+    /// The `fact.NAME` names, and the constant keys of `fact["a-b"]`.
     pub fact: BTreeSet<String>,
     /// The `input.NAME` names.
     pub input: BTreeSet<String>,
@@ -186,14 +187,18 @@ fn engine() -> Result<Environment<'static>, TemplateError> {
     // undefined), so one cause is told from another. Only the kind and that detail are read
     // ([`TemplateError::from_engine`]), never the debug info with the values it attaches.
     env.set_debug(true);
-    // Jinja's default whitespace (no `trim_blocks`, no `lstrip_blocks`), but a template's last
-    // newline is kept: the text a person wrote is the text that is sent.
-    let syntax = SyntaxConfig::builder()
+    env.set_syntax(syntax_config()?);
+    Ok(env)
+}
+
+/// Jinja's default whitespace (no `trim_blocks`, no `lstrip_blocks`), but a template's last
+/// newline is kept: the text a person wrote is the text that is sent. The engine and the lexer
+/// read a template the same way.
+fn syntax_config() -> Result<SyntaxConfig, TemplateError> {
+    SyntaxConfig::builder()
         .keep_trailing_newline(true)
         .build()
-        .map_err(|e| TemplateError::from_engine(&e))?;
-    env.set_syntax(syntax);
-    Ok(env)
+        .map_err(|e| TemplateError::from_engine(&e))
 }
 
 fn check_size(template: &str) -> Result<(), TemplateError> {
@@ -236,7 +241,7 @@ fn inspect(template: &str) -> Result<TemplateInfo, TemplateError> {
     // Sorted, so the first fault reported does not depend on the hash order.
     let mut used: Vec<String> = parsed.undeclared_variables(true).into_iter().collect();
     used.sort();
-    for path in used {
+    for path in &used {
         let (head, rest) = path.split_once('.').unwrap_or((path.as_str(), ""));
         let name = rest.split('.').next().unwrap_or_default();
         let set = match head {
@@ -263,6 +268,24 @@ fn inspect(template: &str) -> Result<TemplateInfo, TemplateError> {
         if !name.is_empty() {
             set.insert(name.to_owned());
         }
+    }
+    // `NS["key"]`, which the engine's list leaves out; `env` is never read this way.
+    let free: BTreeSet<&str> = used
+        .iter()
+        .map(|p| p.split('.').next().unwrap_or_default())
+        .collect();
+    for (ns, key) in keys::lookups(
+        template,
+        syntax_config()?,
+        &["papote", "fact", "input"],
+        &free,
+    ) {
+        let set = match ns.as_str() {
+            "papote" => &mut info.papote,
+            "fact" => &mut info.fact,
+            _ => &mut info.input,
+        };
+        set.insert(key);
     }
     Ok(info)
 }
@@ -314,7 +337,11 @@ pub fn render_parts_as(
 }
 
 #[cfg(test)]
+mod bounds_tests;
+#[cfg(test)]
 mod legacy_tests;
+#[cfg(test)]
+mod lookup_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

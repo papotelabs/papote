@@ -162,6 +162,23 @@ describe.each([1280, 400])("a workspace named with 650 letters, at %i px", (widt
     expect(box?.classList.contains("flex-none")).toBe(false);
   });
 
+  it("the switcher's button keeps its icon, four characters and ▾ from regular width, never drawn past its box", () => {
+    at(width);
+    h.list = [workspace];
+    const host = mount(() => createComponent(WorkspaceSwitcher, { current: workspace }));
+    const button = host.querySelector<HTMLElement>("#workspace-switcher");
+    // A grid whose name column is at least 4ch: its narrowest is what it draws, not 0 (a flex row
+    // that may shrink to 0 drew its avatar and name over the branch chip at 1024px).
+    for (const c of ["regular:inline-grid", "regular:grid-flow-col", "regular:grid-cols-[auto_minmax(4ch,auto)]", "regular:min-inline-auto"]) {
+      expect(button?.classList.contains(c), c).toBe(true);
+    }
+    // The box gives way down to that, from regular width; below it, as before.
+    expect(button?.parentElement?.classList.contains("regular:min-inline-auto")).toBe(true);
+    // The name is still cut with its ellipsis inside it.
+    const name = button?.querySelector("span.truncate");
+    expect(name?.textContent).toBe(LONG);
+  });
+
   it("the delete dialog's title says the name cut", () => {
     at(width);
     const host = mount(() => createComponent(DeleteWorkspaceDialog, { open: true, workspace, onClose: () => undefined, onDone: () => undefined } as never));

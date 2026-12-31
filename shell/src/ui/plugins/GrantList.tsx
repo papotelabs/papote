@@ -16,13 +16,15 @@
 // What it asks Papote itself to do (`permissions.host`: screenshots, the clipboard, a system-wide
 // key) is a line of sentences, each with the large mark when the core flagged it (`hostFlags`).
 // A power plugin that claims part of Papote's interface (`ui`) gets its warning and lines under
-// the sandbox's (UiClaimsNote).
+// the sandbox's (UiClaimsNote). A program given the person's tool folders (`programs.homes`) gets
+// their large labels beside its chip, or, when the requests stand in for the rows, under them.
 
 import type { BackendKind } from "@bindings/BackendKind";
 import type { HostFlag } from "@bindings/HostFlag";
 import type { PluginPermissions } from "@bindings/PluginPermissions";
 import type { ProgramFlag } from "@bindings/ProgramFlag";
 import type { RequestView } from "@bindings/RequestView";
+import type { ToolHome } from "@bindings/ToolHome";
 import type { ToolView } from "@bindings/ToolView";
 import type { UnusableRoot } from "@bindings/UnusableRoot";
 import { For, Show, createMemo, type JSX } from "solid-js";
@@ -37,6 +39,19 @@ import { RequestList } from "./RequestList";
 import { PCHIP, PCHIP_UNUSABLE, PHOST, PERMS, PERMS_NONE, PGRANT, PGRANT_HEAD, PITEM, PITEM_FLAGGED, PLABEL_BIG, PLABELS, SANDBOX_NOTE } from "./grantLook";
 import { ProgramLabels } from "./ProgramLabels";
 import { Glyph } from "../lib";
+
+/** The person's own tool folders a program is given (`programs.homes`): large. */
+function HomeLabels(props: { program: string; homes: readonly ToolHome[] }) {
+  return (
+    <Show when={props.homes.length > 0}>
+      <span class={PLABELS} data-homes={props.program}>
+        <For each={props.homes}>
+          {(home) => <span class={PLABEL_BIG} data-home={home}>{HOME_WORDS[home]}</span>}
+        </For>
+      </span>
+    </Show>
+  );
+}
 
 export function GrantList(props: {
   permissions: PluginPermissions;
@@ -62,6 +77,8 @@ export function GrantList(props: {
   /** The requested items left unticked, and what ticking one does: without it the list is read only. */
   declined?: readonly string[];
   onToggle?: (item: string, ticked: boolean) => void;
+  /** The requests' boxes shown but not pressable (while what they decide is being sent); false if left out. */
+  disabled?: boolean;
 }) {
   const rows = createMemo(() => grantRows(props.permissions));
   /** Each secret's label by id, so a requested secret reads by it. */
@@ -69,6 +86,13 @@ export function GrantList(props: {
   const unusable = () => props.unusable ?? [];
   // A list of requests says what the rows say, with sizes and boxes: it stands in for them.
   const asked = () => (props.requests?.length ?? 0) > 0;
+  /** Each program given the person's tool folders, with them, as its chip of the rows names it. */
+  const homed = createMemo(() =>
+    (rows().find((r) => r.key === "programs")?.chips ?? []).flatMap((c) => {
+      const homes = homesFor(props.permissions, c.text);
+      return homes.length > 0 ? [{ program: c.text, homes }] : [];
+    }),
+  );
   const extra = createMemo(() => {
     const files = rows().find((r) => r.key === "files");
     return unmatched(unusable(), files && !asked() ? files.chips.map((c) => c.text) : []);
@@ -88,7 +112,28 @@ export function GrantList(props: {
       <NoSandboxNote backend={props.backend} />
       <UiClaimsNote ui={props.ui} />
       <Show when={asked()}>
-        <RequestList plugin={props.plugin} requests={props.requests ?? []} tools={props.tools} declined={props.declined} onToggle={props.onToggle} secretTitles={secretTitles()} />
+        <RequestList
+          plugin={props.plugin}
+          requests={props.requests ?? []}
+          tools={props.tools}
+          declined={props.declined}
+          onToggle={props.onToggle}
+          disabled={props.disabled}
+          secretTitles={secretTitles()}
+        />
+        {/* The rows are not drawn, so each program given tool folders says so here, as its chip does there. */}
+        <Show when={homed().length > 0}>
+          <div class="flex flex-col gap-1 text-xs" data-part="homes">
+            <For each={homed()}>
+              {(h) => (
+                <span class={PITEM_FLAGGED}>
+                  <span class={PCHIP}>{h.program}</span>
+                  <HomeLabels program={h.program} homes={h.homes} />
+                </span>
+              )}
+            </For>
+          </div>
+        </Show>
       </Show>
       <Show when={!asked()}>
       <dl class={PERMS}>
@@ -127,14 +172,7 @@ export function GrantList(props: {
                             <Show when={chip.note}>{(n) => <i>{n()}</i>}</Show>
                           </span>
                           <ProgramLabels flag={flag()} />
-                          {/* The person's own tool folders the program is given: large. */}
-                          <Show when={homes().length > 0}>
-                            <span class={PLABELS} data-homes={chip.text}>
-                              <For each={homes()}>
-                                {(home) => <span class={PLABEL_BIG} data-home={home}>{HOME_WORDS[home]}</span>}
-                              </For>
-                            </span>
-                          </Show>
+                          <HomeLabels program={chip.text} homes={homes()} />
                           <Show when={note()}>
                             {(n) => <RootWarning root={chip.text} note={n()} workspace={props.workspace ?? null} />}
                           </Show>

@@ -6,6 +6,17 @@ Plugins keep their own release notes in their folders (for example `plugins/file
 
 ## [Unreleased]
 
+### Added
+
+- **New workspace** offers Files, Git and Terminal to start with, ticked once the workspace has a folder. Before the workspace is created, it shows what each one asks for, and you can untick any of it; a plugin that could not be added is named with the reason, and **Retry** adds it without creating the workspace again.
+
+### Fixed
+
+- A new workspace with no plugin says "Nobody lives here yet" again, instead of saying its plugins lend no tab.
+- A plugin whose new version asks for more permissions than you gave it no longer fails silently when the new version is read at start, without an update or a **Reload** (a plugin rebuilt while Papote was closed, or the dev loop's plugins). Papote now lists what is missing so you can be asked, and grants nothing until you confirm. What you left unticked, removed or dismissed is not asked again, unless a later version asks for something new. A permission already covered by a wider one you granted (a folder holding the one asked, a host matching a `*.` pattern) is no longer asked for after an update or a Reload either.
+- Granting the new permissions of an installed plugin whose files changed on disk outside an update no longer accepts those files.
+- In the top bar, the workspace's name and the Git branch after it no longer overlap in a narrow window, and the name is shown whole whenever there is room for it, instead of being cut beside empty space.
+
 ## [0.2.1] - 2026-12-30
 
 ### Changed

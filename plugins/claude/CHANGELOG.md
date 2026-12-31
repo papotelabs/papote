@@ -6,6 +6,10 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Changed
+
+- A new plan quota shows sooner after Papote's reading of it ends. While the reading runs, the tab and the Dashboard panel ask again about a second after each answer for the first five asks, then every 4 seconds as before for a slow reading; the count starts anew with each reading. A known quota stays drawn, with the quiet "Being updated" line, meanwhile. No new permission or setting.
+
 ### Fixed
 
 - The plan quota no longer reads "not loaded" when Claude Code is slow to report it. While Papote is still reading it (`claude -p /usage`), the tab and the Dashboard panel show the last quota known with a quiet "Being updated" line, or, with none yet, say that Claude Code is slow to answer and the quota is still being read; they ask again by themselves every few seconds while shown, one ask at a time, for about a minute. Then, or when the reading ends with no quota, the quota is not loaded, with **Retry**, as before. `quota.read` and `cli.inspect` pass on the core's `planPending: true` (left out otherwise); a Papote that does not send it changes nothing. No new permission.
