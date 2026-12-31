@@ -17,6 +17,13 @@ function keysOf(p: PluginPermissions): Set<string> {
   return permissionKeys(permissionRows(p));
 }
 
+/** Whether `a` and `b` ask for the same permissions, whatever their order. */
+export function samePermissions(a: PluginPermissions, b: PluginPermissions): boolean {
+  const asked = keysOf(a);
+  const seen = keysOf(b);
+  return asked.size === seen.size && [...asked].every((k) => seen.has(k));
+}
+
 /**
  * Whether `plan` adds only `plugin` and asks for exactly `shown` (the permissions the confirmation
  * listed), with nothing flagged there: no root it cannot use, no program or host flag. Anything
@@ -27,9 +34,7 @@ export function addAsksNothingNew(plan: AddPlan, plugin: string, shown: PluginPe
   const only = plan.plugins[0];
   if (only?.id !== plugin) return false;
   if (only.unusableHere.length > 0 || only.programFlags.length > 0 || only.hostFlags.length > 0) return false;
-  const asked = keysOf(only.permissions);
-  const seen = keysOf(shown);
-  return asked.size === seen.size && [...asked].every((k) => seen.has(k));
+  return samePermissions(only.permissions, shown);
 }
 
 export type AddOutcome =

@@ -6,6 +6,14 @@ Plugins keep their own release notes in their folders (for example `plugins/file
 
 ## [Unreleased]
 
+### Added
+
+- **New workspace** offers Files, Git and Terminal to start with, ticked once the workspace has a folder. Before the workspace is created, it shows what each one asks for, and you can untick any of it; a plugin that could not be added is named with the reason, and **Retry** adds it without creating the workspace again.
+
+### Fixed
+
+- A new workspace with no plugin says "Nobody lives here yet" again, instead of saying its plugins lend no tab.
+
 ## [0.2.1] - 2026-12-30
 
 ### Changed
