@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use crate::host::Host;
 use crate::paths;
 use crate::server::Server;
-use crate::session::{Failure, Session};
+use crate::session::{Failure, Readiness, Session};
 
 /// The most diagnostics one answer lists, errors first: a server that checks the whole workspace
 /// (rust-analyzer running `cargo check`) publishes thousands, past the agent's tokens and the
@@ -97,7 +97,12 @@ pub(super) fn diagnostics<S: Server>(
              path for one file's whole list"
         ));
     }
-    if session.busy() {
+    if let Readiness::Loading(what) = session.readiness() {
+        answer["note"] = json!(format!(
+            "{} is {what}: the list may be incomplete. Call again in a few seconds.",
+            S::NAME
+        ));
+    } else if session.busy() {
         answer["note"] = json!(format!(
             "{} is still {}: the list may be incomplete. Call again in a few seconds.",
             S::NAME,

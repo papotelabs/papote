@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 
-use papote_language_server_plugin::testing::{FakeHost, fake, output, sent};
+use papote_language_server_plugin::testing::{FakeHost, fake, output, sent, server_says};
 use papote_plugin_common::editor;
 use papote_plugin_common::tools as common_tools;
 use papote_plugin_sdk::programs::Request;
@@ -34,7 +34,7 @@ fn build_scripts_proc_macros_check_on_save_and_reloads_stay_off_until_trusted() 
         assert_eq!(config["cargo"]["buildScripts"]["enable"], false, "{settings}");
         assert_eq!(config["procMacro"]["enable"], false, "{settings}");
         assert_eq!(config["checkOnSave"], false, "{settings}");
-        assert_eq!(config["cargo"]["autoreload"], false, "a config pulled later is read at the next start, after the check");
+        assert_eq!(config["cargo"]["autoreload"], false, "a reload waits for the plugin's check of the files (reload.rs)");
         assert_eq!(config["cargo"]["extraEnv"], json!({ "RUSTC_WRAPPER": "", "RUSTC_WORKSPACE_WRAPPER": "" }));
     }
     let config = server::config_of(&json!({ "trustBuildScripts": true }));
@@ -70,10 +70,57 @@ fn untrusted_cargo_and_rust_analyzer_run_outside_the_repository_with_no_wrapper_
     assert_eq!(locate.env, vec![pair("RUSTC_WRAPPER", ""), pair("RUSTC_WORKSPACE_WRAPPER", "")]);
     let analyzer = &spawns[0];
     assert_eq!((analyzer.program.as_str(), analyzer.args.len(), analyzer.cwd.clone()), ("rust-analyzer", 0, None));
-    assert!(analyzer.env.contains(&pair("RUSTUP_TOOLCHAIN", "1.89.0")), "{:?}", analyzer.env);
-    assert!(analyzer.env.contains(&pair("RUSTC_WRAPPER", "")));
+    assert_eq!(analyzer.env, locate.env, "no RUSTUP_TOOLCHAIN variable: Papote refuses it");
     let options = sent(&wire, "initialize")[0]["params"]["initializationOptions"].clone();
     assert_eq!(options["cargo"]["buildScripts"]["enable"], false);
+    // The toolchain is pinned for the programs rust-analyzer runs, beside the wrappers turned off.
+    assert_eq!(options["cargo"]["extraEnv"], json!({ "RUSTC_WRAPPER": "", "RUSTC_WORKSPACE_WRAPPER": "", "RUSTUP_TOOLCHAIN": "1.89.0" }));
+    assert_eq!(session.pinned()["cargo"]["autoreload"], false, "pinned: no setting turns it on while untrusted");
+}
+
+#[test]
+fn the_pinned_toolchain_outlives_a_change_of_the_settings() {
+    let (pipe, wire) = fake(HashMap::new());
+    let files = [("Cargo.toml", ""), ("rust-toolchain", "1.89.0\n")];
+    let host = FakeHost::new(&files).programs(|_| output(Some(0), "C:/work/app/Cargo.toml\n")).server(pipe);
+    let mut plugin = RustPlugin::new(Box::new(host));
+    let mut out = Outbox::default();
+    plugin.settings(&json!({}), &mut out);
+    plugin.call_tool(ToolCall { name: "status", arguments: &json!({}), meta: &Value::Null }, &mut out).expect("status");
+    plugin.settings(&json!({ "separateTarget": false }), &mut out);
+    assert_eq!(sent(&wire, "workspace/didChangeConfiguration").len(), 1, "rust-analyzer pulls the new settings");
+    let pull = json!({ "jsonrpc": "2.0", "id": 90, "method": "workspace/configuration", "params": { "items": [{ "section": "rust-analyzer" }] } });
+    server_says(&wire, pull);
+    plugin.timer(papote_plugin_common::backend::TIMER, &mut out);
+    let answer = wire.borrow().sent.iter().find(|message| message["id"] == 90 && message.get("method").is_none()).cloned().expect("answered");
+    let pulled = &answer["result"][0];
+    assert_eq!(pulled["cargo"]["targetDir"], false);
+    assert_eq!(pulled["cargo"]["extraEnv"]["RUSTUP_TOOLCHAIN"], "1.89.0", "{pulled}");
+    assert_eq!(pulled["cargo"]["extraEnv"]["RUSTC_WRAPPER"], "");
+}
+
+/// Papote refuses a variable its rule denies (`check_variable` in papote-core), which this crate
+/// cannot call: every variable the plugin gives a program is one of [`program_env`]'s, the file
+/// papote-plugin-host's `shipped_program_env` test checks against that rule.
+#[test]
+fn every_variable_a_program_gets_is_one_papote_checks_it_may_set() {
+    let files = [("Cargo.toml", ""), ("rust-toolchain.toml", "[toolchain]\nchannel = \"1.89.0\"\n")];
+    let mut given = Vec::new();
+    for settings in [json!({}), json!({ "trustBuildScripts": true })] {
+        let (mut host, _) = host(&files);
+        server::start(&mut host, &settings).expect("started");
+        let mut cargo = cargo::Cargo::default();
+        for (tool, arguments) in [("build", json!({ "command": "clippy" })), ("test", json!({}))] {
+            let _ = cargo.call(&mut host, tool, &arguments, &Value::Null);
+        }
+        let (runs, spawns) = asked(&host);
+        assert!(runs.len() >= 3 && spawns.len() == 1, "{settings}: cargo ran and rust-analyzer started");
+        given.extend(runs.into_iter().chain(spawns).flat_map(|request| request.env));
+    }
+    assert!(!given.is_empty(), "the untrusted start sets some");
+    let known = crate::program_env::wrappers_off();
+    let unknown: Vec<_> = given.iter().filter(|pair| !known.contains(pair)).collect();
+    assert!(unknown.is_empty(), "variables papote-plugin-host's test does not check: {unknown:?}");
 }
 
 #[test]

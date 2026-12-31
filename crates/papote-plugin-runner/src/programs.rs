@@ -31,7 +31,7 @@ use papote_core::plugin::grant_desk::GrantAskAnswer;
 use papote_core::plugin::missing_program::PROGRAM_MISSING;
 use papote_core::plugin::permissions::HostOs;
 use papote_core::plugin::program_env::{
-    EnvValue, ProgramEnv, check_name, classify, clean_environment,
+    EnvValue, ProgramEnv, check_variable, classify, clean_environment,
 };
 use papote_core::plugin::sandbox::{Access, GrantedProgram, ProgramHome};
 use papote_process::{Io, Spec, run_folders};
@@ -428,10 +428,11 @@ fn failed(broker: &Broker, name: &str, why: String) -> RunError {
     RunError::Failed(why)
 }
 
-/// The value of one of the plugin's variables, for a name off the denylist: a declared secret,
-/// resolved; a folder in a read-write pre-open, as the host sees it; or a literal, as is.
+/// The value of one of the plugin's variables, for a name off the denylist (or a compiler
+/// wrapper turned off, [`check_variable`]): a declared secret, resolved; a folder in a
+/// read-write pre-open, as the host sees it; or a literal, as is.
 async fn variable(broker: &Arc<Broker>, key: &str, value: &str) -> Result<String, String> {
-    check_name(key)?;
+    check_variable(key, value)?;
     match classify(value).map_err(|e| format!("{key}: {e}"))? {
         EnvValue::Secret(reference) => broker.resolve(reference).await,
         EnvValue::Folder(guest) => broker

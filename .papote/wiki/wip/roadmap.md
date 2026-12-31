@@ -31,7 +31,6 @@ Each needs one rule, written on the page that owns it.
 - **Terminal share.** Share set to Read hands an agent the whole history from before the share.
 - **Browser.** Localhost on any port opens without asking; the proxy forwards a plain-HTTP `Host` unchecked and CONNECT does not check SNI.
 - **Shell.** A `ui-dialog` can pose as Papote (no origin mark); a notification button's label is the agent's words with the command only in the tooltip.
-- **Environment deny-list.** `GIT_SSH_COMMAND`, `GIT_CONFIG_*` and `RUSTC_WRAPPER` still pass to programs.
 - **Terminal profiles.** The profile lookup finds `.bat` and `.cmd` files that `papote-process` refuses on the ConPTY path.
 - **Security plugin finding ids** are 64 bits of unsalted SHA-256 and sit in committed allowlists, so a weak secret can be brute-forced.
 - **Junctions.** Every junction is refused, so a plugin cannot work in a pnpm `node_modules` tree on Windows; allow some, or accept it.
