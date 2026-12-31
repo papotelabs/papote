@@ -6,6 +6,11 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Fixed
+
+- The Browser tab no longer stays stuck on "The tabs could not be read: plugin timed out" after an address that does not answer (e.g. `192.168.0.1`): the open gives up after 10 s, under the 15 s the tab waits for, so the tab's next calls (tab list, Stop, new tab) go through.
+- The Browser tab refuses at once an address that can never open (text with spaces, `file:`, `ftp://`, `javascript:`…), and Stop ends the loading state at once, even while a slow open runs; a late answer of an older call no longer overwrites a newer one.
+
 ## [0.3.4] - 2026-12-30
 
 ### Changed

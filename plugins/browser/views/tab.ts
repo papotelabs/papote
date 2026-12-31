@@ -18,10 +18,11 @@ import { bannerNode, bannerOf, chipOf } from "./banner.ts";
 import { bodyOf } from "./body.ts";
 import { navButtons, siteMark, stripTabs } from "./chromeModel.ts";
 import { drivable, errorPageOf, loadProblem, openFailed, refusalStale } from "./loadError.ts";
-import { failed, finished, initial, linkAsk, messageOf, moved, offered, started, typed, type History, type TabState } from "./model.ts";
+import { failed, finished, initial, linkAsk, messageOf, moved, offered, refusedTyped, started, stopped, typed, type History, type TabState } from "./model.ts";
 import type { slot } from "./slot.ts";
 import { buildWindow, openShareDialog, type Window } from "./tabParts.ts";
 import { words, type Words } from "./strings.ts";
+import { addressRefusal } from "./typedAddress.ts";
 import { tabMenu, type TabAction } from "./tabMenu.ts";
 import {
   agentName, isNewTab, listFailure, readCandidates, readTabs, recentSites, remember, sameTabs, securityOf,
@@ -46,6 +47,8 @@ const removed = new Set<string>();
 let listFailing = false;
 /** Counts the polls of `follow` (and navigations): an answer applies only while it is the latest. */
 let pollSeq = 0;
+/** Counts the tab's calls (`run`): the answer of one that is no longer the latest, or that Stop ended, is dropped. */
+let runSeq = 0;
 /** Which tab the bar and the page are drawn for now, and what each part of the window last drew. */
 let shownId: string | null = null;
 let stripKey = "";
@@ -300,13 +303,16 @@ async function select(key: string): Promise<void> {
 /** Runs a call of the tab's; `opening`: the address it opens, whose refusal by the engine is a page that did not load. */
 async function run(what: () => Promise<History | null>, opening?: string): Promise<void> {
   pollSeq += 1; // a poll in flight now would answer for the page as it was
+  const mine = ++runSeq; // a newer call, or Stop, makes this one's answer late: it is dropped
   const over = errorPageOf(shown()); // the error page a refusal of `opening` stands over
   s = started(s, opening !== undefined);
   draw();
   try {
     const h = await what();
+    if (mine !== runSeq) return;
     s = h === null ? finished(s) : moved(finished(s), h);
   } catch (error) {
+    if (mine !== runSeq) return;
     s = opening === undefined ? finished(s, messageOf(error)) : openFailed(s, opening, messageOf(error), over);
   }
   draw();
@@ -315,6 +321,11 @@ async function run(what: () => Promise<History | null>, opening?: string): Promi
 function open(address: string): Promise<void> {
   const url = address.trim();
   if (url === "" || (shown() !== undefined && !own(shown()))) return Promise.resolve();
+  const refusal = addressRefusal(url);
+  if (refusal !== null) {
+    s = refusedTyped(s, w.t(refusal, { text: url })); draw();
+    return Promise.resolve();
+  }
   return run(async () => {
     await call("page.open", { url, ...tabArg() });
     await refresh();
@@ -332,7 +343,16 @@ async function openedHistory(): Promise<History | null> {
 }
 
 function go(action: "back" | "forward" | "reload" | "stop", args: Record<string, string> = tabArg()): Promise<void> {
-  if (!own(shown())) return Promise.resolve();
+  const t = shown();
+  if (!own(t)) return Promise.resolve();
+  if (action === "stop" && s.busy) {
+    // The running call may queue for a long time behind the open: Stop ends the loading state now, and asks the engine in the background (its failure is ignored).
+    runSeq += 1; pollSeq += 1;
+    s = stopped(s, t.url);
+    draw();
+    void call("page.navigate", { action, ...args }).catch(() => undefined);
+    return Promise.resolve();
+  }
   return run(() => call<History>("page.navigate", { action, ...args }));
 }
 

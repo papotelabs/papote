@@ -6,7 +6,7 @@ import { fillerFor, supported } from "@papote/plugin/view";
 
 const EN = {
   address: "Address",
-  placeholder: "Search or type an address: localhost:5173, docs.rs…",
+  placeholder: "Type an address: localhost:5173, docs.rs…",
   back: "Back",
   forward: "Forward",
   reload: "Reload",
@@ -18,6 +18,8 @@ const EN = {
   agentPage: "An agent's page in the browser, watched",
   loading: "Loading",
   linkAsks: "A link asks to open the address in the bar, signed in as you. Check it, then press Enter to open it.",
+  addrNotAddress: "“{text}” is not an address: type an address such as example.com.",
+  addrScheme: "This kind of address does not open in the Browser tab: only http and https addresses do.",
   noAgentPage: "That agent has no open page now.",
   tabsFailed: "The tabs could not be read: {reason}",
   // The tab strip.
