@@ -6,6 +6,7 @@
 // which is drawn read only under its banner (AutomatedRun.tsx).
 
 import type { Message } from "@bindings/Message";
+import { SCROLL_FOCUS } from "../lib/scrollFocus";
 import type { ConversationSnapshot } from "@bindings/ConversationSnapshot";
 import type { Workspace } from "@bindings/Workspace";
 import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, type JSX } from "solid-js";
@@ -332,7 +333,7 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
         messages={
       <Replaceable id="conversation.transcript">
       <div class={review() ? L.MESSAGES_AWAY : MESSAGES_FRAME}>
-      <div class={L.MESSAGES} ref={list} role="region" aria-label="Messages" tabindex="0" onScroll={onListScroll} onWheel={onListInput} onTouchStart={onListInput} onPointerDown={onListInput} onKeyDown={onListInput}>
+      <div class={L.MESSAGES} ref={list} role="region" aria-label="Messages" {...SCROLL_FOCUS} onScroll={onListScroll} onWheel={onListInput} onTouchStart={onListInput} onPointerDown={onListInput} onKeyDown={onListInput}>
         <Show when={items().length === 0 && !run()}>
           <span class={L.SYSLINE}>Nothing yet: write the first message below.</span>
         </Show>

@@ -6,7 +6,23 @@ import type { Conversation } from "@bindings/Conversation";
 import { describe, expect, it } from "vitest";
 import { searchGroups } from "../src/state/conversationFilter";
 import { OUTSIDE_LABEL, type ConversationGroup } from "../src/state/conversationGroups";
-import { globMatch, hasWildcard, parseQuery, queryEmpty, statesNamed } from "../src/state/conversationQuery";
+import { fieldOf, globMatch, hasWildcard, parseQuery, queryEmpty, statesNamed } from "../src/state/conversationQuery";
+
+describe("fieldOf", () => {
+  it("splits lower-case letters, a colon and at least one character", () => {
+    expect(fieldOf("tag:ui")).toEqual(["tag:ui", "tag", "ui"]);
+    expect(fieldOf("title:a:b c\nd")).toEqual(["title:a:b c\nd", "title", "a:b c\nd"]);
+    expect(fieldOf("a::")).toEqual(["a::", "a", ":"]);
+  });
+
+  it("refuses a name that is empty or not only lower-case letters, and an empty value", () => {
+    for (const text of ["", ":x", "tag:", "tag", "Tag:x", "git-hub:x", "t1:x", "#tag:x", "1:x"]) expect(fieldOf(text), text).toBeNull();
+  });
+
+  it("reads a long run of letters without a colon in linear time", () => {
+    expect(fieldOf("a".repeat(100_000))).toBeNull();
+  });
+});
 
 function conv(id: string, over: Partial<Conversation> = {}): Conversation {
   return {

@@ -421,7 +421,7 @@ function RowContent(props: { conversation: Conversation; place?: TreePlace; pare
         <span class={L.CROW_TOP}>
           <span class={c().state === "ended" ? L.CROW_TITLE_ENDED : L.CROW_TITLE}>{titleOrUntitled(c().title)}</span>
           <Show when={children() > 0}>
-            <span class={L.CROW_FOLD} onClick={keep} onDblClick={keep}>
+            <span class={L.CROW_FOLD} role="presentation" onClick={keep} onDblClick={keep}>
               <Chip
                 tone="primary"
                 aria-label={foldText(below(), folded())}

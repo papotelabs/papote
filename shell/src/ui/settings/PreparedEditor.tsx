@@ -147,7 +147,7 @@ export function PreparedEditor(props: {
   );
 
   return (
-    <div ref={root} class={PC_EDIT} data-settings-page="prepared-conversations-edit" data-preset-editing={props.preset?.id ?? "new"} onKeyDown={onKeyDown}>
+    <div ref={root} class={PC_EDIT} role="presentation" data-settings-page="prepared-conversations-edit" data-preset-editing={props.preset?.id ?? "new"} onKeyDown={onKeyDown}>
       <div class={PAGE_HEAD}>
         <div class={PAGE_TITLE}>
           <h1>{title()}</h1>

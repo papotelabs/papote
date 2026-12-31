@@ -13,6 +13,7 @@
 //   `<style>` stays inside it; only a drawing the shell made itself (`inPage`) is in the page.
 
 import { Show, createSignal, onCleanup, onMount, type JSX } from "solid-js";
+import { scrollFocus } from "../scrollFocus";
 import { Portal } from "solid-js/web";
 import { IconButton } from "../Button";
 import { DRAG_SLOP } from "../roving";
@@ -228,7 +229,7 @@ export function DiagramViewer(props: DiagramViewerProps) {
       data-diagram={props.lang ?? "svg"}
       role="group"
       aria-label={props.label}
-      tabindex={zoomable() ? 0 : undefined}
+      {...scrollFocus(zoomable())}
       onKeyDown={(e) => { if (e.target === e.currentTarget && onKey(e, docApi, open)) e.preventDefault(); }}
     >
       <Show when={props.lang}>{(l) => <span class={LANG} aria-hidden="true">{l()}</span>}</Show>
