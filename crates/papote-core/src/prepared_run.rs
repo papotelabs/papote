@@ -66,9 +66,17 @@ pub enum RunError {
     /// The request is wrong (a place the preset is not offered at, an input value of the wrong
     /// kind, a required input empty, a text too long).
     Invalid(String),
-    /// The template does not check or does not render: its line and message. A missing env
-    /// value is one, naming the variable.
+    /// The template does not check or does not render: its line and message.
     Template(TemplateError),
+    /// Env names the template reads that neither the machine nor the request has.
+    MissingEnv {
+        /// The names, in the template's order of use.
+        missing: Vec<String>,
+        /// Every env name the template uses, with whether the machine has it.
+        env: Vec<EnvUse>,
+        /// The message naming them.
+        error: TemplateError,
+    },
 }
 
 fn too_long(what: &str, text: &str) -> Result<(), RunError> {
@@ -106,8 +114,8 @@ fn check_request(preset: &PreparedPreset, req: &RunRequest) -> Result<(), RunErr
 /// `default`), except an env name with a one-off value in the request.
 ///
 /// An error: [`RunError::Invalid`] for a bad request or input value; [`RunError::Template`]
-/// for a template that does not check, names an undeclared input, reads an undefined value, or
-/// an env name neither the machine nor the request has.
+/// for a template that does not check, names an undeclared input or reads an undefined value;
+/// [`RunError::MissingEnv`] for env names neither the machine nor the request has.
 pub fn render_preset(
     preset: &PreparedPreset,
     req: &RunRequest,
@@ -130,6 +138,7 @@ pub fn render_preset(
         .entry("plugin".into())
         .or_insert_with(|| preset.plugin.clone());
     let mut env = Vec::new();
+    let mut missing = Vec::new();
     for name in &info.env {
         let machine = env_of(name);
         env.push(EnvUse {
@@ -140,13 +149,27 @@ pub fn render_preset(
             Some(value) => {
                 ctx.env.insert(name.clone(), value);
             }
-            None => {
-                return Err(tmpl(format!(
-                    "env.{name} is not set on this machine: set it, or give a value for this \
-                     start"
-                )));
-            }
+            None => missing.push(name.clone()),
         }
+    }
+    if !missing.is_empty() {
+        let list = missing
+            .iter()
+            .map(|n| format!("env.{n}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let verb = if missing.len() == 1 { "is" } else { "are" };
+        return Err(RunError::MissingEnv {
+            missing,
+            env,
+            error: TemplateError::new(
+                None,
+                format!(
+                    "{list} {verb} not set on this machine: set it, or give a value for this \
+                     start"
+                ),
+            ),
+        });
     }
     for name in &info.papote {
         let value = match name.as_str() {
@@ -166,6 +189,9 @@ pub fn render_preset(
         inputs: info.input.into_iter().collect(),
     })
 }
+
+mod draft;
+pub use draft::PreparedDraft;
 
 #[cfg(test)]
 mod tests;

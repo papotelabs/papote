@@ -241,6 +241,8 @@ async fn a_missing_env_value_is_an_error_naming_it_unless_given_for_one_start() 
         r["result"]["message"].as_str().unwrap().contains(UNSET),
         "{r}"
     );
+    assert_eq!(r["result"]["missingEnv"], json!([UNSET]), "{r}");
+    assert_eq!(r["result"]["env"], json!([{ "name": UNSET, "set": false }]));
     let r = c
         .call(
             "prepared.render",
@@ -318,6 +320,96 @@ async fn a_template_that_fails_carries_its_line_and_a_bad_request_is_refused() {
         c.call("prepared.render", other).await["error"]["code"],
         -32001
     );
+}
+
+fn draft_params(draft: Value, extra: Value) -> Value {
+    let mut p = json!({ "workspace": "default", "place": "new-menu", "draft": draft });
+    p.as_object_mut()
+        .unwrap()
+        .extend(extra.as_object().unwrap().clone());
+    p
+}
+
+#[tokio::test]
+async fn a_draft_renders_without_a_preset_and_stores_nothing() {
+    let (mut c, _, _plugins, _work) = setup().await;
+    let draft = json!({
+        "prompt": "Hi {{ input.who }} {{ papote.workspace }}",
+        "inputs": [{ "name": "who", "type": "text", "required": true }],
+        "places": ["new-menu"],
+    });
+    let r = c
+        .call(
+            "prepared.render",
+            draft_params(draft.clone(), json!({ "inputs": { "who": "me" } })),
+        )
+        .await;
+    assert_eq!(r["result"]["status"], "rendered", "{r}");
+    assert_eq!(r["result"]["text"], "Hi me Default", "{r}");
+    // `preset` may name the one being edited, even a stored one: the draft wins.
+    let r = c
+        .call(
+            "prepared.render",
+            draft_params(
+                draft,
+                json!({ "preset": "asker.ticket", "inputs": { "who": "you" } }),
+            ),
+        )
+        .await;
+    assert_eq!(r["result"]["text"], "Hi you Default", "{r}");
+    let listed = c
+        .call("prepared.list", json!({ "workspace": "default" }))
+        .await;
+    let own = listed["result"]["presets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|p| p["plugin"] == "own")
+        .count();
+    assert_eq!(own, 0, "a draft is never stored");
+}
+
+#[tokio::test]
+async fn a_draft_follows_the_rules_of_an_own_preset() {
+    let (mut c, _, _plugins, _work) = setup().await;
+    let render = |prompt: String| {
+        draft_params(
+            json!({ "prompt": prompt, "places": ["new-menu"] }),
+            json!({}),
+        )
+    };
+    let r = c
+        .call("prepared.render", render(format!("{{{{ env.{UNSET} }}}}")))
+        .await;
+    assert_eq!(r["result"]["status"], "failed", "{r}");
+    assert_eq!(r["result"]["missingEnv"], json!([UNSET]), "{r}");
+    let r = c
+        .call("prepared.render", render("a\n{{ fact.message }}".into()))
+        .await;
+    assert_eq!(r["result"]["line"], 2, "strict undefined: {r}");
+    let r = c
+        .call("prepared.render", render("{{ input.nope }}".into()))
+        .await;
+    assert_eq!(r["result"]["status"], "failed", "inputs are checked: {r}");
+    let bad = draft_params(json!({ "prompt": "x", "places": [] }), json!({}));
+    let r = c.call("prepared.render", bad).await;
+    assert_eq!(r["error"]["code"], -32602, "{r}");
+    let none = json!({ "workspace": "default", "place": "new-menu" });
+    let r = c.call("prepared.render", none).await;
+    assert_eq!(r["error"]["code"], -32602, "{r}");
+}
+
+#[tokio::test]
+async fn a_start_refuses_a_draft() {
+    let (mut c, _, _plugins, _work) = setup().await;
+    let p = draft_params(
+        json!({ "prompt": "x", "places": ["new-menu"] }),
+        json!({ "preset": "asker.plan" }),
+    );
+    let r = c.call("prepared.start", p).await;
+    assert_eq!(r["error"]["code"], -32602, "{r}");
+    let snap = c.resub("workspace/default").await;
+    assert_eq!(snap["snapshot"]["conversations"], json!({}), "{snap}");
 }
 
 #[tokio::test]

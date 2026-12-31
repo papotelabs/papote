@@ -66,9 +66,12 @@ describe("editorPlaceOf", () => {
 
 describe("presetEntries", () => {
   const preset = (title: string): PreparedPreset => ({
-    id: `files.${title}`, plugin: "files", place: "files.editor-selection", title, prompt: "{selection}", priority: 0, hidden: false, edited: false, missing: [],
+    id: `files.${title}`, plugin: "files", place: "files.editor-selection", places: ["files.editor-selection"], title, prompt: "{{ fact.selection }}",
+    syntax: "jinja", inputs: [], needsDialog: false, needs: [], priority: 0, hidden: false, edited: false, missing: [],
   });
-  const item = (title: string, missing: string[] = []): PresetItem => ({ preset: preset(title), plugin: null, id: `prepared.files.${title}`, icon: "wand", missing });
+  const item = (title: string, missing: string[] = []): PresetItem => ({
+    preset: preset(title), plugin: null, id: `prepared.files.${title}`, icon: "wand", missing, place: "files.editor-selection", rawPlace: "files.editor-selection", file: null,
+  });
 
   it("adds nothing when the place offers none", () => {
     expect(presetEntries([], () => undefined, () => undefined)).toEqual([]);

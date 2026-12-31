@@ -10,8 +10,6 @@ import type { PluginsSnapshot } from "@bindings/PluginsSnapshot";
 import type { PreparedPreset } from "@bindings/PreparedPreset";
 import { addedPlugins, normalizePlace, type MenuBlock, type MenuItem } from "../plugins/contributions";
 import { whenHolds } from "../plugins/when";
-import { missingFacts } from "./prepared";
-import { factsOf } from "./preparedFlow";
 import { prt } from "./preparedStrings";
 import { compareText } from "./compare";
 
@@ -30,6 +28,12 @@ export interface PresetItem {
   icon: string;
   /** The facts its prompt names that the place does not give: it is disabled while any is. */
   missing: string[];
+  /** The place it is offered at, as the shell opens it (`PresetPlace.place`). */
+  place: string;
+  /** That place as the preset lists it in `places`, which the core takes. */
+  rawPlace: string;
+  /** `papote.file`: the file open in the focused tab. */
+  file: string | null;
 }
 
 /** Where a menu or a wand stands: the request's place and facts, and the open file for `when`. */
@@ -40,9 +44,22 @@ export interface PresetPlace {
   file: string | null;
 }
 
-/** The place a preset is offered at, as the shell opens it: a plugin's bare pane id is its own, a tab id lower case. */
-export function placeOfPreset(preset: Pick<PreparedPreset, "plugin" | "place">): string {
-  return preset.plugin === OWN ? preset.place : normalizePlace(preset.plugin, preset.place);
+/** The place of the New-conversation list's ▾ menu. */
+export const NEW_MENU_PLACE = "new-menu";
+
+/** The places a preset is offered at, as the shell opens them: a plugin's bare pane id is its own, a tab id lower case. */
+export function placesOfPreset(preset: Pick<PreparedPreset, "plugin" | "places">): string[] {
+  return preset.places.map((place) => (preset.plugin === OWN ? place : normalizePlace(preset.plugin, place)));
+}
+
+/** The place of `preset` that the shell opens as `place`: as the preset lists it, undefined when it is not offered there. */
+export function rawPlaceOf(preset: Pick<PreparedPreset, "plugin" | "places">, place: string): string | undefined {
+  return preset.places.find((raw) => (preset.plugin === OWN ? raw : normalizePlace(preset.plugin, raw)) === place);
+}
+
+/** The facts of `place` that the preset's template names and the place lacks; empty when the core knows none. */
+export function neededAt(preset: Pick<PreparedPreset, "needs">, rawPlace: string): string[] {
+  return preset.needs.find((n) => n.place === rawPlace)?.facts ?? [];
 }
 
 /**
@@ -71,18 +88,24 @@ export function presetsAt(presets: readonly PreparedPreset[] | undefined, snapsh
   for (const p of addedPlugins(snapshot)) if (p.state !== "failed") running.set(p.id, p);
   const facts = { file: at.file, context: at.context };
   const shown = presets.filter((p) => {
-    if (p.hidden || placeOfPreset(p) !== at.place) return false;
+    if (p.hidden || rawPlaceOf(p, at.place) === undefined) return false;
     if (p.plugin === OWN) return true;
     const plugin = running.get(p.plugin);
     return plugin !== undefined && whenHolds(p.when, plugin, facts);
   });
-  return sortPresets(shown).map((preset) => ({
-    preset,
-    plugin: preset.plugin === OWN ? null : (running.get(preset.plugin) ?? null),
-    id: `prepared.${preset.id}`,
-    icon: preset.icon ?? WAND,
-    missing: missingFacts(preset.prompt, factsOf(preset, at)),
-  }));
+  return sortPresets(shown).map((preset) => {
+    const rawPlace = rawPlaceOf(preset, at.place) ?? at.place;
+    return {
+      preset,
+      plugin: preset.plugin === OWN ? null : (running.get(preset.plugin) ?? null),
+      id: `prepared.${preset.id}`,
+      icon: preset.icon ?? WAND,
+      missing: neededAt(preset, rawPlace),
+      place: at.place,
+      rawPlace,
+      file: at.file,
+    };
+  });
 }
 
 /** "needs path, lines" for a preset that cannot start here; undefined for one that can. */

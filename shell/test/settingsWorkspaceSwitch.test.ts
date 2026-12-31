@@ -187,7 +187,7 @@ describe("Settings › Agents on another workspace", () => {
   });
 });
 
-const preset = (id: string): PreparedPreset => ({ id, plugin: "own", place: "conversation", title: id, hidden: false }) as unknown as PreparedPreset;
+const preset = (id: string): PreparedPreset => ({ id, plugin: "own", place: "conversation", places: ["conversation"], inputs: [], needs: [], title: id, hidden: false }) as unknown as PreparedPreset;
 
 describe("Settings › Prepared conversations on another workspace", () => {
   it("drops the last workspace's options before the new ones answer", async () => {

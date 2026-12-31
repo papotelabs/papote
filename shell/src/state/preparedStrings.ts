@@ -1,20 +1,26 @@
-// The words of prepared conversations (wiki: Prepared conversations): the lines a cut prompt ends
-// with, and the note a new conversation shows when its setup named what the workspace lacks.
+// The words of prepared conversations (wiki: Prepared conversations): the failed render's toast, the
+// New menu's lines, and the note a new conversation shows when its setup named what the workspace lacks.
 // English catalogue in the pattern of conversationStrings.ts (the shell has no i18n layer yet).
 
 import { fill } from "./catalog";
 
 const EN = {
-  /** Ends a cut selection, and a prompt cut at its limit. */
-  "cut": "(cut: {count} more characters)",
   "note.agent": "Agent {wanted} is not in this workspace: the default, {used}, was used.",
   "note.provider": "Provider {wanted} is not configured here: the default, {used}, was used.",
   "note.model": "Model {wanted} is not offered here: the default, {used}, was used.",
   "note.label": "Setup replaced",
   "note.dismiss": "Dismiss",
-  /** A toast when the facts the preset needs vanished between the menu and the click. */
-  "missing": "This preset needs {facts}, which this place no longer gives.",
-  "malformed": "This preset's prompt has a malformed brace.",
+  /** A toast when the core could not render the template (a fact the place lacks, a syntax error). */
+  "failed": "The prompt could not be filled in: {message}",
+  "failed.line": "The prompt could not be filled in, line {line}: {message}",
+  /** The ▾ part of ＋ New in the conversation list. */
+  "newmenu.label": "New from a prepared conversation",
+  "newmenu.head": "Prepared conversations",
+  "newmenu.asks.one": "asks 1 thing",
+  "newmenu.asks": "asks {count} things",
+  "newmenu.dialog": "opens a dialog",
+  "newmenu.composer": "opens in the composer",
+  "newmenu.manage": "Manage…",
   /** The wand button's accessible name. */
   "wand.label": "Start a prepared conversation",
   /** Its tooltip when the place has one preset. */

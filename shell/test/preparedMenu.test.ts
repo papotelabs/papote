@@ -4,7 +4,7 @@ import type { PluginsSnapshot } from "@bindings/PluginsSnapshot";
 import type { PreparedPreset } from "@bindings/PreparedPreset";
 import { describe, expect, it } from "vitest";
 import { menuBlocks } from "../src/plugins/contributions";
-import { menuSections, needsOf, pluginsKey, presetsAt, setupSummary, wandDetail } from "../src/state/preparedMenu";
+import { menuSections, neededAt, needsOf, placesOfPreset, pluginsKey, presetsAt, rawPlaceOf, setupSummary, wandDetail } from "../src/state/preparedMenu";
 
 function grant(id: string, addedAt: number): PluginGrant {
   return { plugin: id, version: "0.1.0", permissions: {} as PluginGrant["permissions"], programPaths: {},
@@ -22,7 +22,12 @@ const snapshot = (...plugins: PluginView[]): PluginsSnapshot => ({ plugins: Obje
 
 function preset(id: string, over: Partial<PreparedPreset> = {}): PreparedPreset {
   const [owner = "own", entry = id] = id.split(".");
-  return { id, plugin: owner, place: "files.tree-row", title: entry, prompt: "Look at {path}", priority: 0, hidden: false, edited: false, missing: [], ...over };
+  // `place` in `over` stands for a list of one, as the wire's `place` is the first of `places`.
+  const places = over.places ?? [over.place ?? "files.tree-row"];
+  return {
+    id, plugin: owner, title: entry, prompt: "Look at {path}", syntax: "legacy", inputs: [], needsDialog: false, needs: [],
+    priority: 0, hidden: false, edited: false, missing: [], ...over, place: places[0] ?? "", places,
+  };
 }
 
 const files = plugin("files", 1, {
@@ -72,11 +77,28 @@ describe("presetsAt", () => {
     expect(presetsAt(list, snapshot(files), at).map((i) => i.preset.id)).toEqual(["files.e", "files.d", "files.c", "files.a", "files.b"]);
   });
 
-  it("marks the facts the place lacks; workspace and plugin are always there", () => {
-    const list = [preset("files.a", { prompt: "{workspace} {plugin} {path} {lines} {from}" })];
+  it("marks the facts the core says the place lacks", () => {
+    const list = [preset("files.a", { needs: [{ place: "files.tree-row", facts: ["lines", "from"] }, { place: "files.editor-tab", facts: ["path"] }] })];
     const [item] = presetsAt(list, snapshot(files), at);
     expect(item?.missing).toEqual(["lines", "from"]);
     expect(item && needsOf(item)).toBe("needs lines, from");
+  });
+
+  it("offers a preset at each of its places, remembering the place as it lists it and the open file", () => {
+    const list = [preset("files.multi", { places: ["files.tree-row", "pane:explorer/title", "new-menu"] })];
+    const [item] = presetsAt(list, snapshot(files), { ...at, place: "pane:files:explorer/title", file: "a.rs" });
+    expect(item).toMatchObject({ place: "pane:files:explorer/title", rawPlace: "pane:explorer/title", file: "a.rs" });
+    expect(presetsAt(list, snapshot(files), { ...at, place: "new-menu" })).toHaveLength(1);
+    expect(presetsAt(list, snapshot(files), { ...at, place: "start" })).toEqual([]);
+  });
+
+  it("lists the places as the shell opens them, and finds the raw one", () => {
+    const p = preset("files.p", { places: ["pane:explorer/title", "tab:Files/title"] });
+    expect(placesOfPreset(p)).toEqual(["pane:files:explorer/title", "tab:files/title"]);
+    expect(rawPlaceOf(p, "tab:files/title")).toBe("tab:Files/title");
+    expect(rawPlaceOf(p, "start")).toBeUndefined();
+    expect(placesOfPreset(preset("own.1", { places: ["pane:x/title"] }))).toEqual(["pane:x/title"]);
+    expect(neededAt(p, "none")).toEqual([]);
   });
 
   it("is empty without a list", () => {
@@ -93,7 +115,7 @@ describe("the wand's list", () => {
 
   it("gives what is missing, else where it is from and its setup", () => {
     const [ok, lacking, own] = presetsAt(
-      [preset("files.a", { choice: { effort: "high" } }), preset("own.1"), preset("files.b", { prompt: "{selection}" })],
+      [preset("files.a", { choice: { effort: "high" } }), preset("own.1"), preset("files.b", { needs: [{ place: "files.tree-row", facts: ["selection"] }] })],
       snapshot(files),
       at,
     );

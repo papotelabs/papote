@@ -12,5 +12,5 @@ export const SETTINGS_AGENT = "papote.settings";
 
 /** Starts the conversation in `workspace` and opens it; a failure is said in a toast. */
 export function askSettingsAgent(workspace: string): Promise<PreparedOutcome> {
-  return startPrepared({ plugin: "papote", prompt: "", choice: { agent: SETTINGS_AGENT } }, { workspace, context: {} });
+  return startPrepared({ plugin: "papote", choice: { agent: SETTINGS_AGENT } }, { workspace, context: {} });
 }

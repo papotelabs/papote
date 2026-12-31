@@ -135,11 +135,20 @@ fn a_missing_env_value_is_an_error_naming_the_variable_unless_given_for_the_star
         json!([]),
     );
     let err = render_preset(&p, &request(json!({})), papote, machine).unwrap_err();
-    let RunError::Template(e) = err else {
-        panic!("expected a template error");
+    let RunError::MissingEnv {
+        missing,
+        env,
+        error,
+    } = err
+    else {
+        panic!("expected a missing env error");
     };
-    assert!(e.message.contains("env.TOKEN_X"), "{e}");
-    assert!(!e.message.contains("sebastien"), "never another value: {e}");
+    assert!(error.message.contains("env.TOKEN_X"), "{error}");
+    let leaked = error.message.contains("sebastien");
+    assert!(!leaked, "never another value");
+    assert_eq!(missing, ["TOKEN_X"]);
+    let set: Vec<(&str, bool)> = env.iter().map(|e| (e.name.as_str(), e.set)).collect();
+    assert_eq!(set, [("GITHUB_USER", true), ("TOKEN_X", false)]);
 
     let req = request(json!({ "env": { "TOKEN_X": "one-off", "GITHUB_USER": "ignored" } }));
     let got = render_preset(&p, &req, papote, machine).unwrap();
@@ -149,6 +158,58 @@ fn a_missing_env_value_is_an_error_naming_the_variable_unless_given_for_the_star
     );
     let set: Vec<(&str, bool)> = got.env.iter().map(|e| (e.name.as_str(), e.set)).collect();
     assert_eq!(set, [("GITHUB_USER", true), ("TOKEN_X", false)]);
+}
+
+#[test]
+fn every_missing_env_name_is_listed() {
+    let p = preset("{{ env.B_X }} {{ env.A_X }}", "jinja", json!([]));
+    let err = render_preset(&p, &request(json!({})), papote, machine).unwrap_err();
+    let RunError::MissingEnv { missing, .. } = err else {
+        panic!("expected a missing env error");
+    };
+    assert_eq!(missing, ["A_X", "B_X"]);
+}
+
+fn draft(v: Value) -> Result<PreparedPreset, String> {
+    serde_json::from_value::<PreparedDraft>(v)
+        .unwrap()
+        .into_preset()
+}
+
+#[test]
+fn a_draft_renders_as_an_own_jinja_preset() {
+    let p = draft(json!({
+        "prompt": "{{ input.t }} {{ env.GITHUB_USER }}",
+        "inputs": [{ "name": "t", "type": "text", "required": true }],
+        "places": ["new-menu"],
+    }))
+    .unwrap();
+    let req = request(json!({ "inputs": { "t": "x" } }));
+    let got = render_preset(&p, &req, papote, machine).unwrap();
+    assert_eq!(got.text, "x sebastien");
+    // Strict undefined and declared inputs, as for a saved own preset.
+    let strict = draft(json!({ "prompt": "{{ fact.nope }}", "places": ["new-menu"] })).unwrap();
+    assert!(render_preset(&strict, &request(json!({})), papote, machine).is_err());
+    let undeclared = draft(json!({ "prompt": "{{ input.z }}", "places": ["new-menu"] })).unwrap();
+    assert!(render_preset(&undeclared, &request(json!({})), papote, machine).is_err());
+}
+
+#[test]
+fn a_draft_with_bad_places_or_inputs_is_refused() {
+    let refused = |v: Value, needle: &str| {
+        let e = draft(v).unwrap_err();
+        assert!(e.contains(needle), "{e}");
+    };
+    refused(json!({ "prompt": "p", "places": [] }), "1 to");
+    refused(
+        json!({ "prompt": "p", "places": ["new-menu", "new-menu"] }),
+        "twice",
+    );
+    refused(
+        json!({ "prompt": "p", "places": ["new-menu"],
+                "inputs": [{ "name": "a", "type": "text" }, { "name": "a", "type": "bool" }] }),
+        "`inputs`",
+    );
 }
 
 #[test]

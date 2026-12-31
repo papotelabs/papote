@@ -10,9 +10,10 @@ import type { GonePreset } from "@bindings/GonePreset";
 import type { PreparedPreset } from "@bindings/PreparedPreset";
 import { For, Show } from "solid-js";
 import { ASSISTANT, agentLabel, effortLabel, providerLabel, shownModel } from "../../state/pame";
-import { OWN, WAND, placeOfPreset } from "../../state/preparedMenu";
+import { OWN, WAND } from "../../state/preparedMenu";
 import { missingText } from "../../state/preparedSettings";
 import { pst } from "../../state/preparedSettingsStrings";
+import { variablesOf } from "../../state/preparedTemplate";
 import { Button, Glyph, IconButton, SwitchControl } from "../lib";
 import {
   PC_ACTS, PC_FLAG, PC_ICO, PC_MAIN, PC_META, PC_MOD, PC_NAME, PC_PLACE, PC_ROW, PC_ROW_OFF, PC_TAG, PC_TPL,
@@ -34,8 +35,8 @@ export function PresetRow(props: {
   preset: PreparedPreset;
   /** The plugin's name; null for the person's own. */
   pluginName: string | null;
-  /** Its place in words (preparedSettingsPlaces.ts). */
-  placeName: string;
+  /** Its places in words (preparedSettingsPlaces.ts), one badge each. */
+  placeNames: readonly string[];
   options: ChoiceOptions | null;
   busy: boolean;
   onShow: (shown: boolean) => void;
@@ -45,6 +46,7 @@ export function PresetRow(props: {
 }) {
   const own = () => props.preset.plugin === OWN;
   const setup = () => setupParts(props.preset.choice, props.options);
+  const vars = () => variablesOf(props.preset);
   return (
     <div
       class={props.preset.hidden ? PC_ROW_OFF : PC_ROW}
@@ -56,7 +58,8 @@ export function PresetRow(props: {
       <div class={PC_MAIN}>
         <div class={PC_NAME}>
           <b>{props.preset.title}</b>
-          <span class={PC_PLACE} data-part="place" title={placeOfPreset(props.preset)}>{props.placeName}</span>
+          <For each={props.placeNames}>{(name, i) => <span class={PC_PLACE} data-part="place" title={props.preset.places[i()]}>{name}</span>}</For>
+          <Show when={props.preset.needsDialog}><span class={PC_PLACE} data-part="start">{pst("row.start")}</span></Show>
           <Show when={props.preset.edited}><span class={PC_MOD} data-part="edited">{pst("row.edited")}</span></Show>
           <Show when={props.preset.hidden}><span class={PC_TAG}>{pst("row.hidden")}</span></Show>
         </div>
@@ -64,6 +67,11 @@ export function PresetRow(props: {
         <div class={PC_META}>
           <span>{setup().agent}</span>
           <span>{setup().run}</span>
+          <span data-part="variables" class="flex gap-1">
+            <Show when={vars().env > 0}><span class={PC_MOD} title={pst("row.vars.env.title")}>{pst("row.vars.env", { count: vars().env })}</span></Show>
+            <Show when={vars().papote > 0}><span class={PC_TAG}>{pst("row.vars.papote", { count: vars().papote })}</span></Show>
+            <Show when={vars().inputs > 0}><span class={PC_TAG}>{vars().inputs === 1 ? pst("row.vars.inputs.one") : pst("row.vars.inputs", { count: vars().inputs })}</span></Show>
+          </span>
           <Show when={props.pluginName}>{(name) => <span class={PC_TAG}>{name()}</span>}</Show>
         </div>
         <For each={props.preset.missing}>

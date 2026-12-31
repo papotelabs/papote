@@ -9,18 +9,23 @@
 import type { ChoiceOptions } from "@bindings/ChoiceOptions";
 import type { PreparedPreset } from "@bindings/PreparedPreset";
 import type { Workspace } from "@bindings/Workspace";
-import { For, Show, createMemo, createSignal, createUniqueId, onMount, untrack } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal, createUniqueId, on, onMount, untrack } from "solid-js";
 import { InvestigateError } from "../InvestigateButton";
 import { createStore, unwrap } from "solid-js/store";
 import { EFFORTS, effortLabel, modelOf, providerOf } from "../../state/pame";
-import { OWN, placeOfPreset } from "../../state/preparedMenu";
+import { startDeps } from "../../state/preparedDialog";
+import { checkParams, createDraftCheck } from "../../state/preparedDraft";
+import { OWN, placesOfPreset } from "../../state/preparedMenu";
 import {
-  PRESET_ICONS, checkForm, formOf, placeLabel, withProvider, type FormField, type PlaceOption, type PresetForm,
+  PRESET_ICONS, checkForm, formChanged, formOf, placeLabel, withProvider, type FormField, type PlaceOption, type PresetForm,
 } from "../../state/preparedSettings";
 import { pst } from "../../state/preparedSettingsStrings";
-import { Button, Glyph, IconButton, RadioGroup, Select, TextField, type Choice } from "../lib";
+import { errorLineOf, newSecretNames } from "../../state/preparedTemplate";
+import { Button, Glyph, IconButton, Select, TextField, type Choice } from "../lib";
 import { Confirm } from "../lib/feedback/Feedback";
-import { PreparedPrompt } from "./PreparedPrompt";
+import { PreparedInputs } from "./PreparedInputs";
+import { PreparedPlaces } from "./PreparedPlaces";
+import { PreparedPrompt, type TemplateFault } from "./PreparedPrompt";
 import {
   PC_CARD, PC_EDIT, PC_ERR, PC_FIELD, PC_FOOT, PC_FORM, PC_ICONS, PC_ICON_BTN, PC_LBL, PC_NOTE, PC_PLUGNOTE, PC_SETUP, PC_SETUP_CELL, PC_SPACER,
 } from "./preparedLook";
@@ -32,7 +37,12 @@ import { NOTICE } from "../look";
 const iconName = (icon: string) => icon.replaceAll("-", " ");
 
 /** The fields in the order they are drawn: Save with faults goes to the first. */
-const FIELD_ORDER: readonly FormField[] = ["title", "place", "agent", "provider", "model", "prompt"];
+const FIELD_ORDER: readonly FormField[] = ["title", "places", "agent", "provider", "model", "inputs", "prompt"];
+
+/** Whether a failed save is the template's fault: the core names its line, or says "template". */
+function isTemplateFault(message: string): boolean {
+  return errorLineOf(message) !== null || /template/i.test(message);
+}
 
 /** Whether an Escape pressed on `target` is another part's: a select, an open menu, list box or dialog. */
 function escapeTakenBy(target: EventTarget | null): boolean {
@@ -54,6 +64,8 @@ export function PreparedEditor(props: {
   onSave: (form: PresetForm) => void;
   onReset: () => void;
   onCancel: () => void;
+  /** Test start: opens the Start dialog in draft mode for the form (`preset`: the one edited, null when new); nothing is sent. */
+  onTest: (form: PresetForm, preset: PreparedPreset | null) => void;
 }) {
   // A plain copy: the store's form moves with each keystroke, the opened one stays.
   const initial = untrack(() => formOf(props.preset));
@@ -65,11 +77,42 @@ export function PreparedEditor(props: {
   const errorId = (field: FormField) => idOf(`${field}-error`);
   const plugin = () => props.preset?.plugin ?? OWN;
   const ownPreset = () => plugin() === OWN;
-  const place = () => props.places.find((p) => p.place === form.place);
-  const errors = createMemo(() => checkForm(form, { facts: place()?.facts ?? null, options: props.options, initial }));
+  const chosen = () => props.places.filter((p) => form.places.includes(p.place));
+  const errors = createMemo(() => checkForm(form, { options: props.options, initial }));
   /** Shown once the field was touched or Save was pressed, so a new form does not open in red. */
-  const errorOf = (field: FormField) => (tried() || form[field] !== initial[field] ? errors()[field] : undefined);
-  const changed = () => (Object.keys(initial) as (keyof PresetForm)[]).some((k) => form[k] !== initial[k]);
+  const errorOf = (field: FormField) => (tried() || JSON.stringify(form[field]) !== JSON.stringify(initial[field]) ? errors()[field] : undefined);
+  // Read through the store's proxy, not unwrapped: that is what makes it follow each change.
+  const changed = () => formChanged(form, initial);
+  // What the core said of the template when a save failed: held for that text, cleared by the next change.
+  const [fault, setFault] = createSignal<{ prompt: string; value: TemplateFault } | null>(null);
+  let saved: PresetForm | null = null;
+  createEffect(on(() => props.error, (message) => {
+    const sent = saved;
+    if (message === null || sent === null || !isTemplateFault(message)) return;
+    setFault({ prompt: sent.prompt, value: { line: errorLineOf(message), message } });
+  }));
+  const savedFault = () => {
+    const f = fault();
+    return f !== null && f.prompt === form.prompt ? f.value : null;
+  };
+  // The live check: the core renders the draft (names it spells out filled with samples) after a pause.
+  const liveParams = createMemo(
+    () => {
+      // A plain copy read through the proxy, so each field and input is followed.
+      const snap: PresetForm = { ...form, places: [...form.places], inputs: form.inputs.map((i) => ({ ...i })) };
+      return snap.syntax === "jinja" && snap.prompt.trim() !== "" ? checkParams(props.workspace.slug, snap, props.preset) : null;
+    },
+    null,
+    { equals: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
+  );
+  const live = createDraftCheck(liveParams, startDeps.render);
+  const templateFault = () => live.fault() ?? savedFault();
+  /** Env names that look like secrets and are new in this save: asked about before saving. */
+  const [secrets, setSecrets] = createSignal<string[]>([]);
+  const send = () => {
+    saved = { ...unwrap(form) };
+    props.onSave(saved);
+  };
 
   let root: HTMLDivElement | undefined;
   let nameField: HTMLInputElement | undefined;
@@ -87,11 +130,14 @@ export function PreparedEditor(props: {
   const save = () => {
     setTried(true);
     if (props.busy) return;
-    if (Object.keys(errors()).length > 0) {
+    if (Object.keys(errors()).length > 0 || templateFault() !== null) {
       focusFirstFault();
       return;
     }
-    props.onSave({ ...unwrap(form) });
+    // A name that looks like a secret, new in this prompt, asks first (a plugin's cannot name env at all).
+    const asked = ownPreset() ? newSecretNames(form.prompt, initial.prompt) : [];
+    if (asked.length > 0) setSecrets(asked);
+    else send();
   };
   /** Back to the list (Escape, Cancel, the crumb), asking first when something was changed. */
   const leave = () => {
@@ -129,15 +175,14 @@ export function PreparedEditor(props: {
     "aria-invalid": errorOf(field) !== undefined,
     "aria-describedby": errorOf(field) !== undefined ? errorId(field) : undefined,
   });
-  const placeChoices = () => props.places.map((p) => ({
-    value: p.place,
-    label: p.label,
-    detail: p.plugin === null ? pst("place.papote") : pst("place.from", { plugin: p.plugin }),
-  }));
-  /** A plugin's preset's place, in words, as the list of places names it. */
-  const fixedPlace = (preset: PreparedPreset) => {
-    const at = placeOfPreset(preset);
-    return props.places.find((p) => p.place === at)?.label ?? placeLabel(at);
+  /** A plugin's preset's places, in words, as the list of places names them. */
+  const fixedPlaces = (preset: PreparedPreset) =>
+    placesOfPreset(preset).map((at) => props.places.find((p) => p.place === at)?.label ?? placeLabel(at)).join(", ");
+  /** Test start renders the draft, saved or not: on while the form and the template have no fault. */
+  const canTest = () => form.syntax === "jinja" && templateFault() === null && Object.keys(errors()).length === 0 && !props.busy;
+  const testTitle = () => {
+    if (form.syntax !== "jinja") return pst("edit.test.legacy");
+    return templateFault() !== null || Object.keys(errors()).length > 0 ? pst("edit.test.fault") : pst("edit.test.title");
   };
   const title = () => (props.preset === null ? pst("edit.new") : props.preset.title);
   // The frame's crumb ends "Prepared conversations › <title>", its middle step this way back.
@@ -211,19 +256,18 @@ export function PreparedEditor(props: {
           <div class={PC_FIELD}>
             <Show
               when={ownPreset()}
-              fallback={<p class={PC_NOTE}>{pst("edit.place.fixed", { place: props.preset ? fixedPlace(props.preset) : "" })}</p>}
+              fallback={<p class={PC_NOTE}>{pst("edit.place.fixed", { places: props.preset ? fixedPlaces(props.preset) : "" })}</p>}
             >
-              <RadioGroup
-                aria-labelledby={idOf("place")}
-                aria-invalid={errorOf("place") !== undefined}
-                aria-describedby={errorOf("place") !== undefined ? errorId("place") : undefined}
-                value={form.place}
-                options={placeChoices()}
+              <PreparedPlaces
+                options={props.places}
+                value={form.places}
                 disabled={props.busy}
-                data-field="place"
-                onChange={(v) => { setForm("place", v); }}
+                labelledBy={idOf("place")}
+                invalid={errorOf("places") !== undefined}
+                describedBy={errorOf("places") !== undefined ? errorId("places") : undefined}
+                onChange={(places) => { setForm("places", places); }}
               />
-              {fieldError("place")}
+              {fieldError("places")}
             </Show>
           </div>
 
@@ -278,15 +322,22 @@ export function PreparedEditor(props: {
             </div>
           </div>
 
+          <span class={PC_LBL} id={idOf("inputs")}>{pst("inputs.title")}<small>{pst("inputs.hint")}</small></span>
+          <div class={PC_FIELD}>
+            <PreparedInputs inputs={form.inputs} disabled={props.busy} onChange={(inputs) => { setForm("inputs", inputs); }} />
+          </div>
+
           <label class={PC_LBL} for={idOf("prompt")}>{pst("edit.prompt")}<small>{pst("edit.prompt.hint")}</small></label>
           <div class={PC_FIELD}>
             <PreparedPrompt
               id={idOf("prompt")}
               value={form.prompt}
-              place={place()}
-              workspace={props.workspace.slug}
-              plugin={plugin()}
+              places={chosen()}
+              inputs={form.inputs}
+              legacy={form.syntax === "legacy"}
+              own={ownPreset()}
               error={errorOf("prompt")}
+              fault={templateFault()}
               disabled={props.busy}
               onInput={(v) => { setForm("prompt", v); }}
             />
@@ -294,8 +345,17 @@ export function PreparedEditor(props: {
         </div>
 
         <div class={PC_FOOT}>
-          <Button tone="primary" disabled={props.busy} data-action="preset-save" onPress={save}>
+          <Button tone="primary" disabled={props.busy || templateFault() !== null} data-action="preset-save" onPress={save}>
             {props.busy ? pst("edit.saving") : pst("edit.save")}
+          </Button>
+          <Button
+            icon="play"
+            disabled={!canTest()}
+            title={testTitle()}
+            data-action="preset-test"
+            onPress={() => { props.onTest({ ...unwrap(form) }, props.preset); }}
+          >
+            {pst("edit.test")}
           </Button>
           <Button emphasis="low" disabled={props.busy} data-action="preset-cancel" onPress={leave}>{pst("edit.cancel")}</Button>
           <span class={PC_SPACER} />
@@ -307,6 +367,17 @@ export function PreparedEditor(props: {
         </div>
         <Show when={props.error}>{(m) => <><p class={PC_ERR} role="alert" data-save-error="">{pst("busy.error", { message: m() })}</p><InvestigateError surface="settings" area="Prepared conversations: editor" message={pst("busy.error", { message: m() })} /></>}</Show>
       </section>
+      <Confirm
+        open={secrets().length > 0}
+        tone="danger"
+        title={pst("env.confirm.title", { names: secrets().join(", ") })}
+        text={pst("env.confirm.text", { names: secrets().join(", "), title: form.title })}
+        confirmLabel={pst("env.confirm.do")}
+        cancelLabel={pst("discard.keep")}
+        data-node="preset-secret-env"
+        onConfirm={() => { setSecrets([]); send(); }}
+        onClose={() => { setSecrets([]); }}
+      />
       <Confirm
         open={discarding()}
         tone="danger"

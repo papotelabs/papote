@@ -29,6 +29,7 @@ import { et } from "../../state/emptyStrings";
 import { ConversationView } from "./ConversationView";
 import { CostEstimate } from "./ProviderNotes";
 import { createRowMenu } from "./RowMenu";
+import { NewMenu } from "./NewMenu";
 import { StartForm } from "./StartForm";
 import { ListTools, SearchToggle } from "./ListTools";
 import { MetaPills } from "./MetaPills";
@@ -259,9 +260,7 @@ export function ConversationList(props: {
         <Show when={props.full} fallback={<h2>Conversations</h2>}><h1 class={L.DOCK_H1}>Conversations</h1></Show>
         <span class="flex-1" />
         <Show when={all().length > 0}><SearchToggle search={search} /></Show>
-        <Button tone="primary" data-action="new-conversation" onPress={() => { props.onNew(); }}>
-          ＋ New
-        </Button>
+        <NewMenu workspace={props.frame} onNew={props.onNew} />
       </div>
       <Show when={all().length > 0}>
         <ListTools filter={filter()} search={search} counts={counts()} tags={tags()} shown={shownCount()} total={all().length} onFocusList={focusList} />

@@ -6,6 +6,7 @@
 import type { PluginsSnapshot } from "@bindings/PluginsSnapshot";
 import { addedPlugins } from "../plugins/contributions";
 import { pluginTabs } from "../plugins/slots";
+import { NEW_MENU_PLACE } from "./preparedMenu";
 import { pst } from "./preparedSettingsStrings";
 
 /** The place of the New-conversation form's wand. */
@@ -57,6 +58,7 @@ function paneName(m: RegExpExecArray, names: PlaceNames): string {
 /** A place in words: Papote's own, a tab, a pane, a plugin's offer; any other as written. */
 export function placeName(place: string, names: PlaceNames = NO_NAMES): string {
   if (place === START_PLACE) return pst("place.start");
+  if (place === NEW_MENU_PLACE) return pst("place.newmenu");
   if (place === MESSAGE_PLACE) return pst("place.message");
   const tab = TAB.exec(place);
   if (tab) {

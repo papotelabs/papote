@@ -57,8 +57,11 @@ describe("a place in words", () => {
   });
 
   it("gives the editor's places their words and a plugin preset's source its plugin's name", () => {
-    const docker = { id: "docker.logs", plugin: "docker", place: "docker.log", title: "Logs", prompt: "x", priority: 0, hidden: false, edited: false, missing: [] };
-    const places = placesOf(snapshot, [docker], null);
+    const docker = {
+      id: "docker.logs", plugin: "docker", place: "docker.log", places: ["docker.log"], title: "Logs", prompt: "x", syntax: "jinja" as const, inputs: [],
+      needsDialog: false, needs: [], priority: 0, hidden: false, edited: false, missing: [],
+    };
+    const places = placesOf(snapshot, [docker], []);
     expect(places.find((p) => p.place === "docker.log")).toMatchObject({ label: "Docker: log", plugin: "Docker" });
   });
 });

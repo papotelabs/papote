@@ -6,8 +6,7 @@ import { describe, expect, it } from "vitest";
 import { approvalWords } from "../src/state/pame";
 import { lendChips } from "../src/state/pluginAdmin";
 import { checkQuery, parsePluginQuery, tabHref } from "../src/state/pluginAddress";
-import { expandPrompt, missingFacts } from "../src/state/prepared";
-import { sampleFacts } from "../src/state/preparedSettings";
+import { wireFacts } from "../src/state/prepared";
 
 describe("own keys only", () => {
   it("reads a level of the person's own named like Object's members as its id", () => {
@@ -31,16 +30,10 @@ describe("own keys only", () => {
     expect(chips[1]).toBe("An entry for another plugin");
   });
 
-  it("says `{__proto__}` and `{constructor}` are missing rather than expanding them", () => {
-    expect(missingFacts("{__proto__} {constructor} {file}", { file: "a.rs" })).toEqual(["__proto__", "constructor"]);
-    expect(expandPrompt("Look at {constructor}", {})).toEqual({ ok: false, reason: "missing", missing: ["constructor"] });
-  });
-
-  it("previews `{__proto__}` and `{constructor}` as placeholders of their own", () => {
-    const facts = sampleFacts("{__proto__} {constructor} {workspace}", "dev", "dice");
-    expect(Object.hasOwn(facts, "__proto__")).toBe(true);
-    expect(facts.constructor).toBe("‹constructor›");
-    expect(expandPrompt("{__proto__} {constructor} {workspace}", facts)).toEqual({ ok: true, prompt: "‹__proto__› ‹constructor› dev", cut: false });
+  it("sends a place's `__proto__` and `constructor` facts as own facts of the wire, never Object's", () => {
+    const facts = wireFacts(JSON.parse('{"__proto__":"a","constructor":"b","file":"a.rs"}') as Record<string, unknown>);
+    expect(Object.keys(facts).sort()).toEqual(["__proto__", "constructor", "file"]);
+    expect(Object.getPrototypeOf(facts)).toBe(Object.prototype);
   });
 });
 

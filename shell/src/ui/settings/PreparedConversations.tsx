@@ -17,12 +17,13 @@ import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, o
 import { InvestigateError } from "../InvestigateButton";
 import { connection, messageOf } from "../../state/client";
 import { pluginList, usePlugins } from "../../state/plugins";
-import { OWN, placeOfPreset } from "../../state/preparedMenu";
+import { NEW_MENU_PLACE, OWN, placesOfPreset } from "../../state/preparedMenu";
 import { askPresetsAgain, takeList, usePresetList } from "../../state/preparedPresets";
 import {
-  editOf, groupPresets, hiddenEdit, matchesFilter, placeCounts, placeLabel, placeNamesOf, placesOf, wandEdit, wandPlaces,
+  editOf, exampleEdit, groupPresets, hiddenEdit, matchesFilter, placeCounts, placeLabel, placeNamesOf, placesOf, wandEdit, wandPlaces,
   type PresetFilter, type PresetForm,
 } from "../../state/preparedSettings";
+import { testStart } from "../../state/preparedStart";
 import { pst } from "../../state/preparedSettingsStrings";
 import { Button, Chip, SwitchControl } from "../lib";
 import { Confirm } from "../lib/feedback/Feedback";
@@ -129,7 +130,8 @@ export function PreparedConversations(props: { snapshot: WorkspaceSnapshot }) {
   /** The plugins' sentence goes under the first plugin's group only; it names Reset only when one shows. */
   const firstPluginGroup = () => groups().find((g) => g.key !== OWN)?.key;
   const pluginNote = () => pst("group.plugin.note", { workspace: ws().name })
-    + (presets().some((p) => p.plugin !== OWN && p.edited) ? pst("group.plugin.reset") : "");
+    + (presets().some((p) => p.plugin !== OWN && p.edited) ? pst("group.plugin.reset") : "")
+    + pst("group.plugin.env");
   /** The entry a question is about as it is now: a preset to delete, or a gone one's changes to forget. */
   const entryNow = (a: Asking): unknown => (a.kind === "delete" ? presets().find((p) => p.id === a.id) : list()?.gone.find((g) => g.id === a.id));
   const ask = (kind: Asking["kind"], entry: { id: string }, title: string, plugin: string) => {
@@ -211,7 +213,10 @@ export function PreparedConversations(props: { snapshot: WorkspaceSnapshot }) {
                   </div>
                 </Match>
                 <Match when={presets().length === 0 && (list()?.gone.length ?? 0) === 0}>
-                  <p class="p-4 text-sm text-muted">{pst("empty", { workspace: ws().name })}</p>
+                  <div class="flex flex-col items-start gap-3 p-4" data-part="preset-empty">
+                    <p class="m-0 text-sm text-muted">{pst("empty", { workspace: ws().name })}</p>
+                    <Button data-action="preset-example" disabled={busy()} onPress={() => { void set([exampleEdit()]); }}>{pst("example")}</Button>
+                  </div>
                 </Match>
                 <Match when={true}>
                   <Show when={shown().length === 0 && presets().length > 0}>
@@ -231,7 +236,7 @@ export function PreparedConversations(props: { snapshot: WorkspaceSnapshot }) {
                             <PresetRow
                               preset={preset}
                               pluginName={preset.plugin === OWN ? null : pluginName(preset.plugin)}
-                              placeName={label(placeOfPreset(preset))}
+                              placeNames={placesOfPreset(preset).map(label)}
                               options={options()}
                               busy={busy()}
                               onShow={(on) => { void set([hiddenEdit(preset, !on)]); }}
@@ -290,7 +295,7 @@ export function PreparedConversations(props: { snapshot: WorkspaceSnapshot }) {
             <PreparedEditor
               preset={edited()}
               workspace={ws()}
-              places={placesOf(plugins().data, presets(), edited()?.plugin === OWN ? (edited()?.place ?? null) : null)}
+              places={placesOf(plugins().data, presets(), edited()?.plugin === OWN ? (edited()?.places ?? []) : [])}
               pluginName={(() => { const p = edited(); return p === null || p.plugin === OWN ? null : pluginName(p.plugin); })()}
               options={options()}
               optionsError={optionsError()}
@@ -299,6 +304,7 @@ export function PreparedConversations(props: { snapshot: WorkspaceSnapshot }) {
               onSave={(form) => { void save(form); }}
               onReset={() => { const p = edited(); if (p !== null) void reset(p.id).then((ok) => { if (ok) backToList(); }); }}
               onCancel={backToList}
+              onTest={(form, preset) => { testStart(ws().slug, form, preset); }}
             />
           </Show>
         )}
@@ -326,7 +332,7 @@ function WandSwitches(props: {
             <div class={PC_WAND_ROW} data-wand-place={place}>
               <span title={place}>{props.label(place)}</span>
               <SwitchControl
-                label={pst("wand.switch", { place: props.label(place) })}
+                label={place === NEW_MENU_PLACE ? pst("wand.switch.newmenu") : pst("wand.switch", { place: props.label(place) })}
                 labelHidden
                 checked={!props.hidden.includes(place)}
                 disabled={props.busy}

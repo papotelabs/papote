@@ -1,5 +1,5 @@
 // Starting a prepared conversation (wiki: Prepared conversations › From click to a prefilled
-// conversation, steps 2 to 5): expand the prompt, drop from the setup what the workspace lacks,
+// conversation, steps 2 to 5): have the core render the prompt, drop from the setup what the workspace lacks,
 // `conversation.create`, prefill the draft, note what was replaced, open it with the composer
 // focused. Never sends. The effects come in as `PreparedDeps` so the flow is tested without a
 // socket; preparedStart.ts wires the real ones.
@@ -8,16 +8,19 @@ import type { AgentOption } from "@bindings/AgentOption";
 import type { ChoicePatch } from "@bindings/ChoicePatch";
 import type { ProviderOption } from "@bindings/ProviderOption";
 import type { SetupField } from "@bindings/SetupField";
+import type { PreparedRenderResult } from "@bindings/PreparedRenderResult";
+import type { PreparedRunParams } from "@bindings/PreparedRunParams";
 import { RpcFailure, codes } from "../api/rpc";
-import { expandPrompt, type Facts } from "./prepared";
+import { wireFacts, type Facts } from "./prepared";
 import { prt } from "./preparedStrings";
 import { workspaceHref, type Route } from "./routes";
 
 /** What of a preset the start needs; a `PreparedPreset` and a menu entry's preset both fit. */
 export interface PresetToStart {
-  /** The plugin that shipped it, `own` for the person's: the `{plugin}` fact. */
+  /** The plugin that shipped it, `own` for the person's: the `fact.plugin` fact. */
   plugin: string;
-  prompt: string;
+  /** The preset the core renders; absent: a conversation with an empty composer (the Settings agent). */
+  id?: string;
   choice?: ChoicePatch;
 }
 
@@ -25,6 +28,12 @@ export interface PresetToStart {
 export interface PlaceRequest {
   workspace: string;
   context: Readonly<Record<string, unknown>>;
+  /** The place as the preset lists it in `places`; needed with a preset `id`. */
+  place?: string;
+  /** `papote.file`: the file open in the focused tab. */
+  file?: string;
+  /** `papote.selection`: the text selected in the open tab. */
+  selection?: string;
 }
 
 /** A setup field the workspace lacked, and the value the preset asked for. */
@@ -88,13 +97,15 @@ export interface PreparedDeps {
   create: (workspace: string, choice: ChoicePatch) => Promise<string>;
   setDraft: (conversation: string, text: string) => void;
   setNote: (conversation: string, replaced: readonly SetupReplacement[]) => void;
+  /** `prepared.render`: the core's rendering of the preset at the place. */
+  render: (params: PreparedRunParams) => Promise<PreparedRenderResult>;
   /** Opens the conversation in the window's panel and asks its composer for the focus. */
   open: (conversation: string, workspace: string) => void;
 }
 
 export type PreparedOutcome =
-  | { ok: true; conversation: string; replaced: SetupReplacement[]; cut: boolean }
-  /** A fact was missing or the template malformed: nothing was created; `message` is for a toast. */
+  | { ok: true; conversation: string; replaced: SetupReplacement[] }
+  /** The template failed to render: nothing was created; `message` is for a toast. */
   | { ok: false; message: string };
 
 /** The facts of the place, with `workspace` and `plugin`, which the shell always adds. */
@@ -102,18 +113,35 @@ export function factsOf(preset: PresetToStart, request: PlaceRequest): Facts {
   return { ...request.context, workspace: request.workspace, plugin: preset.plugin };
 }
 
+/** What `prepared.render` and `prepared.start` take for `preset` at `request`, no input given (the defaults hold). */
+export function runParams(preset: PresetToStart & { id: string }, request: PlaceRequest): PreparedRunParams {
+  const params: PreparedRunParams = {
+    workspace: request.workspace,
+    preset: preset.id,
+    place: request.place ?? "",
+    facts: wireFacts(factsOf(preset, request)),
+  };
+  if (request.file !== undefined) params.file = request.file;
+  if (request.selection !== undefined) params.selection = request.selection;
+  return params;
+}
+
+/** A failed render in a sentence, its line named when the core knows it. */
+export function failureText(failed: { line?: number; message: string }): string {
+  return failed.line === undefined ? prt("failed", { message: failed.message }) : prt("failed.line", { line: failed.line, message: failed.message });
+}
+
 /**
- * Steps 2 to 5 of the flow. A missing fact stops before `create`. A `-32602` from `create` (the
+ * Steps 2 to 5 of the flow. A failed render stops before `create`. A `-32602` from `create` (the
  * options changed since the check) is retried once with an empty setup, every named field then
  * noted as replaced. Another failure of `create` is thrown: nothing was created, no draft set.
  */
 export async function runPrepared(preset: PresetToStart, request: PlaceRequest, deps: PreparedDeps): Promise<PreparedOutcome> {
-  const expanded = expandPrompt(preset.prompt, factsOf(preset, request));
-  if (!expanded.ok) {
-    const message = expanded.reason === "missing"
-      ? prt("missing", { facts: expanded.missing.join(", ") })
-      : prt("malformed");
-    return { ok: false, message };
+  let text = "";
+  if (preset.id !== undefined) {
+    const rendered = await deps.render(runParams({ ...preset, id: preset.id }, request));
+    if (rendered.status === "failed") return { ok: false, message: failureText(rendered) };
+    text = rendered.text;
   }
   let { choice, replaced } = fitSetup(preset.choice, await deps.options(request.workspace));
   let conversation: string;
@@ -125,10 +153,10 @@ export async function runPrepared(preset: PresetToStart, request: PlaceRequest, 
     choice = {};
     conversation = await deps.create(request.workspace, choice);
   }
-  deps.setDraft(conversation, expanded.prompt);
+  deps.setDraft(conversation, text);
   if (replaced.length > 0) deps.setNote(conversation, replaced);
   deps.open(conversation, request.workspace);
-  return { ok: true, conversation, replaced, cut: expanded.cut };
+  return { ok: true, conversation, replaced };
 }
 
 /**

@@ -54,7 +54,8 @@ afterEach(() => {
 });
 
 const preset = (id: string, over: Partial<PreparedPreset> = {}): PreparedPreset => ({
-  id, plugin: id.split(".")[0] ?? "own", place: "start", title: id, prompt: "Hi", priority: 0, hidden: false, edited: false, missing: [], ...over,
+  id, plugin: id.split(".")[0] ?? "own", place: "start", places: ["start"], title: id, prompt: "Hi", syntax: "jinja", inputs: [], needsDialog: false, needs: [],
+  priority: 0, hidden: false, edited: false, missing: [], ...over,
 });
 const gone: GonePreset = { id: "wiki.update", change: { title: "Update the page" } };
 
@@ -125,10 +126,45 @@ describe("the list's words", () => {
   });
 
   it("names a place in words, its id in the tooltip", () => {
-    mount([preset("files.a", { place: "files.editor-selection" })]);
+    mount([preset("files.a", { place: "files.editor-selection", places: ["files.editor-selection"] })]);
     const pill = document.querySelector('[data-preset="files.a"] [data-part="place"]');
     expect(pill?.textContent).toBe("Files: editor selection");
     expect(pill?.getAttribute("title")).toBe("files.editor-selection");
     expect(document.querySelector('[data-filter-place="files.editor-selection"]')?.textContent).toContain("Files: editor selection");
+  });
+
+  it("draws one badge per place, a Start badge for one that asks, and its variables", () => {
+    mount([preset("own.1", {
+      places: ["new-menu", "start"],
+      needsDialog: true,
+      prompt: "Hi {{ env.GITHUB_USER }} {{ papote.branch }} {{ papote.date }} {{ input.t }}",
+      inputs: [{ name: "t", type: "text" }, { name: "u", type: "bool" }],
+    })]);
+    const row = '[data-preset="own.1"] ';
+    expect([...document.querySelectorAll(`${row}[data-part="place"]`)].map((p) => p.textContent)).toEqual(["New menu", "Start (new conversation)"]);
+    expect(document.querySelector(`${row}[data-part="start"]`)?.textContent).toBe("Start");
+    expect(document.querySelector(`${row}[data-part="variables"]`)?.textContent).toBe("1 env2 Papote2 inputs");
+  });
+
+  it("counts no variable in a prompt still in the old syntax, and no Start badge for one that opens in the composer", () => {
+    mount([preset("files.a", { syntax: "legacy", prompt: "{path} env.X", inputs: [] })]);
+    expect(document.querySelector('[data-preset="files.a"] [data-part="variables"]')?.textContent).toBe("");
+    expect(document.querySelector('[data-preset="files.a"] [data-part="start"]')).toBeNull();
+  });
+
+  it("gives the New menu a wand switch of its own, and the plugins' note says they cannot read the machine", () => {
+    mount([preset("own.1", { places: ["new-menu"] }), preset("files.a")]);
+    expect(document.querySelector('[data-wand-place="new-menu"] [role="switch"]')?.getAttribute("aria-label")).toContain("＋ New");
+    expect(notes().at(-1)).toContain("machine's variables");
+  });
+
+  it("offers an example in the empty state, which adds one of the person's own", async () => {
+    mount([]);
+    presetList.set({ presets: [], gone: [], wandHidden: [], error: null });
+    document.querySelector<HTMLButtonElement>('[data-action="preset-example"]')?.click();
+    await vi.waitFor(() => {
+      expect(request.mock.calls.some(([method, params]) => method === "prepared.set"
+        && JSON.stringify(params).includes('"places":["new-menu"]'))).toBe(true);
+    });
   });
 });

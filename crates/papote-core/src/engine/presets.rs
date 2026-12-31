@@ -46,6 +46,12 @@ impl Engine {
         Ok((preset, workspace))
     }
 
+    /// Workspace `slug`, for rendering a draft that is not stored. [`EngineError`] when it does
+    /// not exist.
+    pub async fn draft_workspace(&self, slug: &WorkspaceSlug) -> Result<Workspace, EngineError> {
+        self.workspace(slug).await
+    }
+
     /// The workspace's stored rows, rewritten first when any is still in the old form (a single
     /// `place`, a `{fact}` template): see [`rows_to_upgrade`]. Idempotent, and a no-op once
     /// every row is upgraded.

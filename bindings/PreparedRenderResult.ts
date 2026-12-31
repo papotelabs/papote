@@ -29,4 +29,14 @@ line?: number,
 /**
  * What is wrong, in a sentence.
  */
-message: string, };
+message: string, 
+/**
+ * The env names that neither the machine nor the request has; empty for another
+ * failure.
+ */
+missingEnv?: Array<string>, 
+/**
+ * Every env name the template uses, with whether the machine has it; given with
+ * `missingEnv`. Never values.
+ */
+env?: Array<EnvUse>, };
