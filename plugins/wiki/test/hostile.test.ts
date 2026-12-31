@@ -16,6 +16,39 @@ function within<T>(ms: number, f: () => T): T {
   return result;
 }
 
+/** What `f` asked of the regex engine and of Maps while it ran, counted rather than timed. */
+type Work<T> = { result: T; regexRuns: number; regexChars: number; mapOps: number };
+
+/**
+ * Runs `f` and counts its work, so that a check for super-linear work does not hang on the runner's
+ * speed: each regex run (`exec`, which `test`, `replace` and `match` call too) with the length of
+ * the text it ran on, and each Map read or write.
+ */
+function work<T>(f: () => T): Work<T> {
+  const counts = { regexRuns: 0, regexChars: 0, mapOps: 0 };
+  const exec = RegExp.prototype.exec;
+  const map = { get: Map.prototype.get, has: Map.prototype.has, set: Map.prototype.set };
+  RegExp.prototype.exec = function (this: RegExp, text: string) {
+    counts.regexRuns += 1;
+    counts.regexChars += String(text).length;
+    return exec.call(this, text);
+  };
+  for (const name of ["get", "has", "set"] as const) {
+    const own = map[name] as (this: Map<unknown, unknown>, ...args: unknown[]) => unknown;
+    (Map.prototype as unknown as Record<string, unknown>)[name] = function (this: Map<unknown, unknown>, ...args: unknown[]) {
+      counts.mapOps += 1;
+      return own.apply(this, args);
+    };
+  }
+  try {
+    const result = f();
+    return { result, ...counts };
+  } finally {
+    RegExp.prototype.exec = exec;
+    Object.assign(Map.prototype, map);
+  }
+}
+
 const summary = (more: Partial<DocSummary>): DocSummary => ({ id: "a", name: "A", description: "", dir: "", sources: [], page: "wiki/a.md", written: true, ...more });
 
 afterEach(() => {
@@ -56,8 +89,21 @@ describe("headings of hostile Markdown", () => {
     within(1500, () => headings("```\n".repeat(100_000) + "# x"));
   });
 
-  it("read a document of a million lines in bounded time", () => {
-    within(3000, () => headings("# heading\ntext\n".repeat(500_000)));
+  it("read a long document with work in proportion to its lines", () => {
+    // Every other line the same heading, numbered `heading-1`, `heading-2`...: what costs across
+    // lines (the numbering, the list, the fences) is counted, so a cost that grows with the lines
+    // read before shows whatever the runner's speed.
+    const lines = 20_000;
+    const doc = "# heading\ntext\n".repeat(lines / 2);
+    const { result, regexRuns, regexChars, mapOps } = work(() => headings(doc));
+    expect(result).toHaveLength(lines / 2);
+    expect(result.at(-1)?.anchor).toBe(`heading-${lines / 2 - 1}`);
+    // A few regex runs a line, each on that line alone; a few Map reads and writes a heading (3 runs
+    // a line, 2.3 characters read for each, 2 Map calls a heading today: the bounds leave room for a
+    // constant more, while a cost growing with the lines read before is thousands of times over).
+    expect(regexRuns).toBeLessThanOrEqual(8 * lines);
+    expect(regexChars).toBeLessThanOrEqual(8 * doc.length);
+    expect(mapOps).toBeLessThanOrEqual(4 * lines);
   });
 
   it("number repeated headings, including those named like prototype properties", () => {
