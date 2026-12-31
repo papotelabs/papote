@@ -41,6 +41,11 @@ export function usePluginDetails(plugin: Accessor<string>, workspace: Accessor<s
   };
 }
 
+/** A plugin's details once, instance-wide (the New workspace dialog's starters). */
+export async function readPluginDetails(plugin: string): Promise<PluginDetails> {
+  return (await connection.request("plugin.details", { plugin })).details;
+}
+
 /** Images kept, newest last; the oldest goes past this many. */
 const MAX_CACHED = 48;
 /**

@@ -101,6 +101,33 @@ pub struct PlanWindow {
     pub resets_at: Option<u64>,
 }
 
+impl PlanWindow {
+    /// How much the window's usage rose from the reading `self` to the later one `after`, in
+    /// millionths of a percent point of the window (5 % is `5_000_000`, the scale of a cost cap
+    /// in millionths of a dollar), never negative.
+    ///
+    /// A window that reset between the two readings (`resetsAt` changed, or the utilization
+    /// fell) counts `after`'s usage alone: what was used in the old window after `self`'s
+    /// reading is unknown, and `1 - self.utilization` is the part left unused, not used, so
+    /// adding it would overstate the turn. The count is then a lower bound.
+    pub fn rise_micros(&self, after: &PlanWindow) -> u64 {
+        let reset = after.utilization < self.utilization
+            || matches!((self.resets_at, after.resets_at), (Some(a), Some(b)) if a != b);
+        let share = if reset {
+            after.utilization
+        } else {
+            after.utilization - self.utilization
+        };
+        // Utilization is 0 to 1: a percent is 100 times it, in millionths 1e8 times.
+        let micros = (share * 100_000_000.0).round();
+        if micros.is_finite() && micros > 0.0 {
+            micros as u64
+        } else {
+            0
+        }
+    }
+}
+
 /// The subscription's usage, from the agent's rate-limit reports: the chip's panel shows it
 /// ("Plan: 5-hour window 53 %, resets 18:30 · 7-day 15 %").
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -200,6 +227,20 @@ pub struct OutsideSession {
     /// The plan's usage as last reported.
     #[serde(default)]
     pub plan: Option<PlanUsage>,
+    /// What the conversation's turns on the subscription used of the plan's five-hour window,
+    /// in millionths of a percent point (5 % is `5_000_000`): the sum of those turns'
+    /// `planMicros`. Kept apart from `Conversation::cost_micros`, which also holds those turns'
+    /// estimated dollars ([`Self::plan_cost_micros`]): a view shows a subscription's share as a
+    /// percent and the rest as dollars, never the two added.
+    #[serde(default)]
+    #[ts(type = "number")]
+    pub plan_micros: u64,
+    /// The part of `Conversation::cost_micros` those turns on the subscription account for, in
+    /// millionths of a US dollar: an estimate at list price, not money spent. What the
+    /// conversation spent in dollars is `costMicros - planCostMicros`.
+    #[serde(default)]
+    #[ts(type = "number")]
+    pub plan_cost_micros: u64,
     /// The latest notice of the running turn ("Claude Code is retrying: overloaded"); cleared
     /// when a segment starts.
     #[serde(default)]

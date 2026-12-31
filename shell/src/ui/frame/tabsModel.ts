@@ -78,7 +78,7 @@ export function createTabsModel(opts: TabsModelOptions) {
   const hide = (segment: string, on: boolean) => { save(withHidden(prefs(), segment, on)); };
   // The moves are keymap commands of the list's scope.
   // eslint-disable-next-line solid/reactivity -- the move runs from the keymap's keydown, an event handler
-  onCleanup(lendTabMove((segment, by) => { step(segment, by); }));
+  onCleanup(lendTabMove((segment, by) => { step(segment, by); }, () => opts.list()));
 
   const drag = createRowDrag({
     axis: opts.axis,

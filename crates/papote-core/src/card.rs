@@ -194,8 +194,20 @@ pub enum TurnCap {
     Cost,
 }
 
-/// `budget-paused` data. For `scope: "turn"`: `cap`, `spent` (steps or USD so far), `limit` (the
-/// setting's value), `currency` only for `cost`, no `period`.
+/// What a cost cap's `spent` and `limit` are counted in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "kebab-case")]
+#[ts(export)]
+pub enum CapUnit {
+    /// US dollars (`currency` says `USD`): a pay-per-token provider.
+    Usd,
+    /// Percent of the subscription plan's five-hour window: a provider billed by a plan.
+    PlanPercent,
+}
+
+/// `budget-paused` data. For `scope: "turn"`: `cap`, `spent` (steps, USD or percent of the plan's
+/// five-hour window so far), `limit` (the setting's value), `unit` and `currency` only for `cost`
+/// (`currency` only in dollars), no `period`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -218,6 +230,17 @@ pub struct BudgetPausedData {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub currency: Option<String>,
+    /// For a `cost` cap: what `spent` and `limit` are in, `usd` or `plan-percent`. Absent on
+    /// a card saved before it existed (dollars) and on the other caps.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub unit: Option<CapUnit>,
+    /// For a `cost` cap in `plan-percent`: whether the provider reported the plan's window
+    /// during the turn. `false`: the turn started from the last reading it knew and no newer
+    /// one came, so `spent` is not measured (0) and the cap cannot have been reached by it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub measured: Option<bool>,
     /// `month` for the monthly scopes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]

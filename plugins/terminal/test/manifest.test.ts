@@ -23,7 +23,7 @@ describe("plugin.json", () => {
     ]);
     const acting = Object.entries(manifest.contribute).flatMap(([slot, list]) => (list as { id?: string; actsForPerson?: boolean }[]).filter((e) => e.actsForPerson === true).map((e) => `${slot}:${e.id}`));
     expect(acting).toEqual(["shell.tab:terminal", "dashboard.panel:sessions"]);
-    expect(manifest.contribute["shell.status"][0]).toMatchObject({ id: "sessions", handler: "status" });
+    expect(manifest.contribute).not.toHaveProperty("shell.status");
     expect(manifest.contribute["shell.command"][0]).toMatchObject({ id: "new", handler: "newTerminal" });
   });
 

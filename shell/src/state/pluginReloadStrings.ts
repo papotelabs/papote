@@ -35,6 +35,19 @@ const EN = {
   "dlg.failed": "{plugin} could not be granted this: {message}",
   "dlg.done": "Done",
   "dlg.notNow": "Not now",
+  // The same confirmation after an install or an update
+  "upd.title": "Grant what the updated plugins ask for?",
+  "upd.lede": "Their new versions ask for more than they were granted. Until you grant it, each runs with what it had before, in each workspace.",
+  // The same confirmation when the window connects: manifests changed while Papote was closed
+  "start.title": "Updated plugins ask for more",
+  "start.lede": "Some plugins were updated and ask for permissions they do not have yet. Until you grant them, parts of these plugins may not work.",
+  "start.checkAgain": "Check {plugin} again",
+  "start.checking": "Checking…",
+  "start.nothingNew": "{plugin} asks for nothing new now.",
+  "start.checkFailed": "{plugin} could not be checked again.",
+  "dlg.none": "Nothing is left to grant.",
+  // Said where closing dismisses what is left
+  "dlg.later": "Not now leaves the rest ungranted and stops asking. You can still grant it later on the plugin's page, with Grant again.",
 } as const;
 
 export type PluginReloadKey = keyof typeof EN;

@@ -1,13 +1,15 @@
 // Settings › This workspace › Folder (wiki: Plugin sandbox › The workspace folder and the data
-// folders). Shows the snapshot's `workspace.folder`; a path typed and committed (the field left,
-// Enter) or chosen in the picker is saved at once with one `settings.set` (state/fieldSaves.ts);
-// Escape puts the folder in use back; Clear asks first, then sends `folder: null`. The new folder
-// comes back as the topic's `set ["workspace","folder"]` patch, which this reads; until it does, the
-// folder just saved shows. A refused path shows the server's message as it is. Another workspace
-// in `?ws=` first saves what was typed to the workspace it was typed for.
+// folders). Shows the snapshot's `workspace.folder`; a path typed and committed with Enter or chosen
+// in the picker is saved at once with one `settings.set` (state/fieldSaves.ts). Leaving the field
+// (a click on Browse) never saves typed text: while it differs from the folder, a hint says it is
+// not saved and no "Saved." shows. Escape puts the folder in use back; Clear asks first, then sends
+// `folder: null`. The new folder comes back as the topic's `set ["workspace","folder"]` patch, which
+// this reads; until it does, the folder just saved shows. A refused path shows the server's message
+// as it is. Another workspace in `?ws=`, or leaving the page, sends nothing typed and drops it: the
+// field is made again for the new workspace.
 
 import type { Workspace } from "@bindings/Workspace";
-import { Show, createEffect, createSignal, on } from "solid-js";
+import { For, Show, createEffect, createSignal, on } from "solid-js";
 import { InvestigateError } from "../InvestigateButton";
 import { messageOf, setSettings } from "../../state/client";
 import { createFieldSaves, type FieldOutcome } from "../../state/fieldSaves";
@@ -43,6 +45,8 @@ export function WorkspaceFolder(props: { workspace: Workspace }) {
   const saved = () => props.workspace.folder ?? null;
   /** The folder Clear asks about, while its question is open. */
   const [clearing, setClearing] = createSignal<string | null>(null);
+  /** What was typed in the field since it was last committed or put back; null when nothing was. */
+  const [typed, setTyped] = createSignal<string | null>(null);
   const form = createFieldSaves<{ folder: string }, Place, Folder>({
     place: () => ({ slug: props.workspace.slug, name: props.workspace.name, folder: saved() }),
     samePlace: (a, b) => a.slug === b.slug,
@@ -52,7 +56,7 @@ export function WorkspaceFolder(props: { workspace: Workspace }) {
     lost: (_key, error, place) => {
       lostToast(`${place.slug}:folder`, sst("lost", { field: tw("folder.title"), workspace: place.name, reason: error }), error);
     },
-    onPlace: () => { setClearing(null); },
+    onPlace: () => { setClearing(null); setTyped(null); },
   });
 
   // Reached from a plugin's "Set the folder" link, at once or later on the same page: brought into
@@ -68,6 +72,9 @@ export function WorkspaceFolder(props: { workspace: Workspace }) {
   const pending = () => pendingAfterSave(form.values().folder, saved());
   const current = () => shownFolder(pending(), saved());
   const error = () => form.error("folder");
+  const fieldText = () => folderFieldText(form.draft("folder") ?? null, pending(), saved());
+  /** Text typed and not committed (Enter, a pick): never sent on its own, and no "Saved." while it stands. */
+  const unsaved = () => { const t = typed(); return t !== null && t !== fieldText(); };
   const browser = shellBrowser();
 
   /**
@@ -106,25 +113,31 @@ export function WorkspaceFolder(props: { workspace: Workspace }) {
       <div class={WS_FOLDER_FIELD}>
         {/* The shell's own picker: the whole machine the server runs on. A path chosen, or typed and
             committed, is saved at once; the server checks it. */}
-        <PathField
-          ref={(el) => { input = el; }}
-          id="folder-input"
-          label={tw("folder.path")}
-          mode="folder"
-          browser={browser}
-          verify={false}
-          saveAtOnce
-          name="folder"
-          data-setting="folder"
-          placeholder={folderPlaceholder(HOST_OS)}
-          aria-describedby={error() ? "folder-hint folder-error" : "folder-hint"}
-          aria-invalid={error() ? "true" : undefined}
-          value={folderFieldText(form.draft("folder") ?? null, pending(), saved())}
-          start={current() ?? undefined}
-          onInput={(v) => { form.note("folder", v); }}
-          onChange={(pick) => { form.set("folder", pick.path); }}
-          onRevert={() => form.revert("folder")}
-        />
+        {/* Keyed by the workspace: what was typed for one never shows in the next one's field. */}
+        <For each={[props.workspace.slug]}>
+          {() => (
+            <PathField
+              ref={(el) => { input = el; }}
+              id="folder-input"
+              label={tw("folder.path")}
+              mode="folder"
+              browser={browser}
+              verify={false}
+              saveAtOnce
+              enterOnly
+              name="folder"
+              data-setting="folder"
+              placeholder={folderPlaceholder(HOST_OS)}
+              aria-describedby={error() ? "folder-hint folder-error" : "folder-hint"}
+              aria-invalid={error() ? "true" : undefined}
+              value={fieldText()}
+              start={current() ?? undefined}
+              onInput={(v) => { setTyped(v); }}
+              onChange={(pick) => { setTyped(null); form.set("folder", pick.path); }}
+              onRevert={() => { setTyped(null); return form.revert("folder"); }}
+            />
+          )}
+        </For>
       </div>
       <div class={WS_ACTIONS}>
         <Show when={current() !== null}>
@@ -149,7 +162,7 @@ export function WorkspaceFolder(props: { workspace: Workspace }) {
         <Show when={error()}>
           {(m) => <><p class="text-xs text-bad-text" role="alert" id="folder-error" data-save-error="">{m()}</p><InvestigateError surface="settings" area="Workspace: folder" message={m()} /></>}
         </Show>
-        <SaveStatusLine status={form.status()} data-save-status={ANCHOR} />
+        <SaveStatusLine status={unsaved() ? null : form.status()} data-save-status={ANCHOR} />
       </div>
     </form>
   );

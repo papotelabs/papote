@@ -100,6 +100,23 @@ export function newGrantsOf(outcomes: readonly ReloadOutcome[]): NewGrant[] {
 }
 
 /**
+ * Records each entry the confirmation closed on (`plugin.dismissNew`), one after the other: the
+ * server holds a workspace's plugins for one change at a time. Answers those whose dismissal
+ * failed; the server still lists them, so they are asked again at the next connection.
+ */
+export async function dismissEach(left: readonly NewGrant[], dismiss: (g: NewGrant) => Promise<void>): Promise<NewGrant[]> {
+  const failed: NewGrant[] = [];
+  for (const g of left) {
+    try {
+      await dismiss(g);
+    } catch {
+      failed.push(g);
+    }
+  }
+  return failed;
+}
+
+/**
  * The grants after `plugin` was reloaded again from the confirmation: its old entries give way to
  * what its new answer asks, at the place of its first entry; the other plugins' stay.
  */

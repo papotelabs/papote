@@ -94,15 +94,17 @@ export const HISTORY_NAV = "regular:ms-2";
 /**
  * The switcher's buttons: shrink at every width, the name cut with an ellipsis (a very long
  * workspace name otherwise widens the box past the bar, under the search field); under 44rem they
- * take what the first row leaves.
+ * take what the first row leaves. From regular width no narrower than its buttons at their
+ * narrowest (Topbar.tsx's SWITCH_BUTTON: the icon, four characters, the ▾), or they would be drawn
+ * over the branch chip.
  */
-export const SWITCHER_BOX = "inline-flex min-inline-0 flex-[0_1_auto] items-center max-[44rem]:flex-[1_1_0%]";
+export const SWITCHER_BOX = "inline-flex min-inline-0 flex-[0_1_auto] items-center max-[44rem]:flex-[1_1_0%] regular:min-inline-auto";
 
 /**
  * Items after the switcher (the Git plugin's branch and checkout chips). From regular width they
  * read as the breadcrumb's next parts (the mockup's `/ dev / Main checkout`): a "/" before them
  * and between the two chips, each chip a low button (no border nor fill at rest, the bar's 32px,
- * the body's size), the checkout's name in regular weight; they shrink with the switcher, each
+ * the body's size), the checkout's name in regular weight; they give way before the switcher, each
  * chip to its ellipsis. At compact width they take the room their row leaves and no more: a zero
  * basis, so the row never wraps for them (a wrapping row breaks on content widths before anything
  * shrinks), grown into what is left. At every width each item down to its view's root shrinks so a
@@ -110,9 +112,19 @@ export const SWITCHER_BOX = "inline-flex min-inline-0 flex-[0_1_auto] items-cent
  * never drawn over the next item. Under 44rem they are on the second row, after Back and Forward.
  */
 export const WORKSPACE_ITEMS = cx(
-  // From regular width they give up their room four times faster than the switcher, whose name
-  // stays; holding chips, never below the slash, both chips at their narrowest and a Pull button.
-  "inline-flex min-inline-0 flex-none items-center gap-1 max-regular:flex-[1_1_0%] regular:flex-[0_4_auto] regular:gap-0 regular:has-[.ui-chip]:min-inline-[10.5rem]",
+  // From regular width they give up their room before the switcher, whose name stays whole while
+  // they can still shrink (a weight so large the switcher's share rounds to nothing, as the
+  // checkout's below), down to a floor that counts only what is there, so no empty room after
+  // the chip is taken from the workspace's name. From wide width, what they hold, up to 7rem for
+  // the branch (a long one keeps "⑂ featu… ▾", a short one stays whole), plus the checkout chip's
+  // slash, icon and caret and a Pull button when there are. Under it (beside the labelled rail,
+  // 7rem and the switcher's narrowest overflow the column at 1024px), and in an engine without
+  // `calc-size` (WebKit), the narrowest: the slash and the branch chip's icon and caret (4rem),
+  // plus the same parts.
+  "inline-flex min-inline-0 flex-none items-center gap-1 max-regular:flex-[1_1_0%] regular:flex-[0_100000_auto] regular:gap-0",
+  "regular:has-[.ui-chip]:min-inline-[calc(4rem+var(--checkout-floor,0rem)+var(--quick-floor,0rem))]",
+  "wide:has-[.ui-chip]:supports-[min-inline-size:calc-size(max-content,size)]:min-inline-[calc-size(max-content,min(size,calc(7rem+var(--checkout-floor,0rem)+var(--quick-floor,0rem))))]",
+  "regular:has-[.ui-chip[data-join=end]]:[--checkout-floor:3.25rem] regular:has-[.ui-row:not(:has(.ui-chip))_.ui-button]:[--quick-floor:2.25rem]",
   "[&_[data-status]]:min-inline-0 [&_[data-status]]:shrink [&_.remote-view]:min-inline-0 [&_.remote-root]:min-inline-0",
   "[&_.remote-root]:overflow-clip [&_.remote-root]:[overflow-clip-margin:3px]",
   // From regular width every box of the view gives way too (a chip in a row in a row), so the cut
@@ -126,9 +138,10 @@ export const WORKSPACE_ITEMS = cx(
   // fraction of a pixel would already cut its name with an ellipsis.
   "regular:[&_[data-status]:has(.ui-chip[data-join=end])]:shrink-[100000] regular:[&_.ui-chip[data-join=end]]:shrink-[100000] regular:[&_.ui-chip[data-join=end]]:min-inline-[4rem]!",
   // Even that weight takes a fraction of a pixel from the branch, enough for its ellipsis: from 110rem,
-  // where the bar has the room, the branch (at most the plugin's 12rem) keeps its width whole. A
-  // row of chips clips what it cannot hold rather than draw it over the next row.
-  "min-[110rem]:[&_.ui-chip:not([data-join=end])]:shrink-0",
+  // where the bar has the room, a branch joined to a checkout (at most the plugin's 12rem) keeps its
+  // width whole. A branch alone still shrinks there, to its ellipsis, beside a long workspace name.
+  // A row of chips clips what it cannot hold rather than draw it over the next row.
+  "min-[110rem]:[&_.ui-chip[data-join=start]]:shrink-0",
   "regular:[&_.remote-root_.ui-row:has(>.ui-chip)]:overflow-clip regular:[&_.remote-root_.ui-row:has(>.ui-chip)]:[overflow-clip-margin:3px]",
   "regular:before:mx-[2px] regular:before:flex-none regular:before:text-[17px] regular:before:font-light regular:before:text-border-strong regular:before:content-['/'_/_'']",
   // A chip's own reserved width (the branch chip's `minWidth`) would hold the switcher's room: it

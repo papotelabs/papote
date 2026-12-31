@@ -38,12 +38,18 @@ impl Engine {
             return Ok((start, false));
         }
         let id = agent.new_session_id();
+        // What the conversation used of a plan stays when its session is replaced.
+        let (plan_micros, plan_cost_micros) = run
+            .session()
+            .map_or((0, 0), |s| (s.plan_micros, s.plan_cost_micros));
         *run.session_mut() = Some(Box::new(OutsideSession {
             provider: provider.to_owned(),
             session_id: id.clone(),
             model: None,
             synced: None,
             plan: None,
+            plan_micros,
+            plan_cost_micros,
             notice,
         }));
         self.save_header(run).await?;

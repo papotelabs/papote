@@ -10,7 +10,7 @@ import { compactWhy } from "../../state/conversationMenu";
 import { tagsWhy } from "../../state/conversationTags";
 import { contextUse, formatShare, usageTone } from "../../state/contextUse";
 import { titleOrUntitled } from "../../state/conversationStrings";
-import { formatCost } from "../../state/format";
+import { conversationCostText } from "../../state/planCost";
 import { hdt } from "../../state/headStrings";
 import { costEstimated, ranLine } from "../../state/outside";
 import { pt } from "../../state/providerStrings";
@@ -36,7 +36,7 @@ export function UsageDetails(props: { conversation: Conversation; onEditTags: ()
       <div class={H.DETAILS_KV} data-details="cost">
         <span class={H.DETAILS_KEY}>{hdt("details.cost")}</span>
         <div class={H.DETAILS_VALUE}>
-          <span>{formatCost(c().costMicros)}<Show when={estimated()}>{" "}{pt("est")}</Show></span>
+          <span>{conversationCostText(c())}<Show when={estimated()}>{" "}{pt("est")}</Show></span>
           <Show when={estimated()}><p class={H.DETAILS_NOTE}>{pt("est.title")}</p></Show>
         </div>
       </div>

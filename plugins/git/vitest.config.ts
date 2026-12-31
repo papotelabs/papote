@@ -7,6 +7,6 @@ export default defineConfig({
     include: ["test/**/*.test.ts"],
     environment: "node",
     // The smoke scripts' shared helper is in @papote/plugin-common and tested here, against a stand-in runner.
-    coverage: { include: ["views/**/*.ts", "../../packages/plugin-common/src/runner-smoke.mjs"], allowExternal: true },
+    coverage: { include: ["views/**/*.ts", "shared/**/*.ts", "../../packages/plugin-common/src/runner-smoke.mjs"], allowExternal: true },
   },
 });

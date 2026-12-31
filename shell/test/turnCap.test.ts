@@ -101,6 +101,17 @@ describe("the per-turn cap", () => {
     document.body.innerHTML = "";
     const cost = mount(0, 2);
     expect(cost.host.textContent).toContain("Per-turn cap: no step limit · $2.00");
-    expect(cost.host.querySelector("[data-cap-reached]")?.textContent).toContain("allows another $2.00;");
+    expect(cost.host.querySelector("[data-cap-reached]")?.textContent).toContain("allows another $2.00 or 2 % of the plan;");
+  });
+
+  it("says the cost field counts dollars or percent of the plan's window, and takes decimals", () => {
+    const { host } = mount(30, 5);
+    const field = host.querySelector('input[data-setting="maxCostPerTurn"]');
+    expect(field?.getAttribute("inputmode")).toBe("decimal");
+    expect(field?.getAttribute("step")).toBe("any");
+    expect(field?.getAttribute("aria-label")).toContain("percent of the plan's 5-hour window");
+    expect(host.querySelector("#cost-hint")?.textContent).toContain("5 means $5.00 or 5 % of the plan");
+    expect(host.querySelector('label:has(input[data-setting="maxCostPerTurn"])')?.textContent).toContain("$ or %");
+    expect(host.querySelector('input[data-setting="maxStepsPerTurn"]')?.getAttribute("inputmode")).toBe("numeric");
   });
 });

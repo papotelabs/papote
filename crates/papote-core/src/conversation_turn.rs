@@ -43,6 +43,24 @@ pub struct Turn {
     /// setting's 0.
     #[ts(type = "number")]
     pub cost_allowance_micros: u64,
+    /// What the turn has used of a subscription plan's five-hour window, in millionths of a
+    /// percent point (5 % is `5_000_000`): how much the window's utilization rose during the
+    /// turn ([`crate::outside::PlanWindow::rise_micros`]). Present once the turn is known to
+    /// run on a plan (the conversation's session had a five-hour reading when it started, or
+    /// the provider reported one meanwhile); absent on a pay-per-token turn. When present it
+    /// is the turn's cost, in `costMicros`'s place: `costAllowanceMicros` and the cost cap
+    /// (`maxCostPerTurn`) are then percent points in millionths, not dollars, and
+    /// `costMicros` stays an estimate in dollars the plan covers. A nested run's use is added
+    /// to its caller's when it ends.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(type = "number", optional)]
+    pub plan_micros: Option<u64>,
+    /// The last five-hour reading `planMicros` counted up to; the next one counts from it.
+    /// Absent until the provider reports the window during the turn: the first report counts
+    /// from the reading the session held when the turn started.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub plan_mark: Option<crate::outside::PlanWindow>,
     /// Set when Papote restarted mid-step: on resume, tool calls without a result are reported
     /// to the model as cut off instead of being run again.
     pub interrupted: bool,
@@ -109,5 +127,12 @@ impl Turn {
     /// Whether it is a nested run.
     pub fn is_nested(&self) -> bool {
         self.parent.is_some()
+    }
+
+    /// What the turn has spent in the unit its cost cap is in: the plan's five-hour window in
+    /// millionths of a percent point on a plan ([`Turn::plan_micros`]), else millionths of a
+    /// US dollar.
+    pub fn cap_spent_micros(&self) -> u64 {
+        self.plan_micros.unwrap_or(self.cost_micros)
     }
 }

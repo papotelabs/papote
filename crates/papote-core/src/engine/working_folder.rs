@@ -125,29 +125,33 @@ impl Engine {
                         .await?;
                     return Ok(false);
                 };
-                let made = race(
-                    stop,
-                    filler_calls::create(
-                        host,
-                        &slug,
-                        &filler,
-                        &run.conv.id,
-                        &run.conv.title,
-                        Path::new(&root),
-                    ),
-                )
-                .await;
+                // After the calls of other conversations sent before it: the filler serves one
+                // at a time, and the timeout counts from the send ([`working_folder_queue`]). A
+                // stop leaves the wait at once; a create already sent is let finish (it is
+                // bounded by its timeout), so the filler is free for the next one and a folder
+                // it made is saved rather than left behind.
+                let Some(_turn) = race(stop, self.filler_turn(&slug, &filler.plugin)).await else {
+                    self.end_stopped_run(run).await?;
+                    return Ok(false);
+                };
+                let (id, title) = (&run.conv.id, &run.conv.title);
+                let made =
+                    filler_calls::create(host, &slug, &filler, id, title, Path::new(&root)).await;
                 match made {
-                    None => {
+                    Ok(folder) => {
+                        run.conv.working_folder = Some(Box::new(folder));
+                        self.save_working_folder(run).await?;
+                        if stop.is_raised() {
+                            self.end_stopped_run(run).await?;
+                            return Ok(false);
+                        }
+                        Ok(true)
+                    }
+                    Err(_) if stop.is_raised() => {
                         self.end_stopped_run(run).await?;
                         Ok(false)
                     }
-                    Some(Ok(folder)) => {
-                        run.conv.working_folder = Some(Box::new(folder));
-                        self.save_working_folder(run).await?;
-                        Ok(true)
-                    }
-                    Some(Err(why)) => {
+                    Err(why) => {
                         self.working_folder_failed(run, filler.plugin.as_str(), why, false)
                             .await?;
                         Ok(false)
@@ -173,11 +177,13 @@ impl Engine {
                     self.remember_folder(&run.conv.id, &run.turn.id);
                     return Ok(true);
                 };
-                let answer = race(
-                    stop,
-                    filler_calls::resolve(host, &slug, &filler, &run.conv.id, &saved.path),
-                )
-                .await;
+                // In turn with the creates: a resolve sent behind one would spend its time
+                // queued in the filler ([`working_folder_queue`]).
+                let resolve = async {
+                    let _turn = self.filler_turn(&slug, &filler.plugin).await;
+                    filler_calls::resolve(host, &slug, &filler, &run.conv.id, &saved.path).await
+                };
+                let answer = race(stop, resolve).await;
                 match answer {
                     None => {
                         self.end_stopped_run(run).await?;

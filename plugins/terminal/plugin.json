@@ -303,15 +303,6 @@
         "actsForPerson": true
       }
     ],
-    "shell.status": [
-      {
-        "id": "sessions",
-        "title": "Terminals",
-        "icon": "terminal",
-        "handler": "status",
-        "side": "right"
-      }
-    ],
     "shell.command": [
       {
         "id": "new",

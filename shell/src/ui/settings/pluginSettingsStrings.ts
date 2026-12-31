@@ -45,6 +45,7 @@ const EN = {
   "grant.cancel": "Cancel",
   "grant.confirm": "Grant and save",
   "grant.declined": "Not saved: the folder was not granted.",
+  "grant.moved": "Not saved: the grant was not asked because the page moved on.",
   "grant.done": "Granted {item}.",
   "list.add": "Add",
   "list.addLabel": "Add to {title}",
