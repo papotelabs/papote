@@ -10,6 +10,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { pluginBrowser } from "../src/state/fs";
 import { FolderGrantDialog } from "../src/ui/settings/FolderGrantDialog";
 import { SettingRow } from "../src/ui/settings/SettingRow";
+import { noHandlers } from "./settingRowHandlers";
 
 let dispose: (() => void) | undefined;
 beforeAll(() => {
@@ -38,7 +39,7 @@ describe("a machine folder setting", () => {
   it("is a folder field of the whole machine, with its note", () => {
     const host = mount(() => createComponent(SettingRow, {
       setting: "repos", schema: folder, draft: "C:\\Users\\ben\\repos", overridden: false, issue: undefined, error: undefined,
-      disabled: false, file: ".papote/plugins/x.json", browse: { browser: pluginBrowser("dev", "x"), folder: null }, onDraft: () => undefined, onReset: () => undefined, onApprove: () => undefined,
+      disabled: false, file: ".papote/plugins/x.json", browse: { browser: pluginBrowser("dev", "x"), folder: null }, ...noHandlers,
     }) as Element);
     const input = host.querySelector<HTMLInputElement>('[data-setting="repos"] input');
     expect(input?.value).toBe("C:\\Users\\ben\\repos");

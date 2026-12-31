@@ -1,9 +1,10 @@
 // Settings › This workspace › Plugins that sit idle (mockup generic/settings-workspace.html,
 // #idle-stop; wiki: Plugin runtime › As built: the idle stop): "Stop idle plugins after N
-// minutes", or Never (0), saved with `settings.set` as the per-turn cap is (the field shows the
-// snapshot until the person types); then the workspace's plugins and the state of each process,
-// a failed one with Reload. The "keeps running" badge is not drawn: the PluginView does not say
-// `backend.keepAlive` (a request for the Rust side).
+// minutes", or Never (0), saved with `settings.set` as the per-turn cap is (LimitsForm.tsx: the
+// field shows the snapshot until the person types, and is saved when left or on Enter; Never at
+// once); then the workspace's plugins and the state of each process, a failed one with Reload. The
+// "keeps running" badge is not drawn: the PluginView does not say `backend.keepAlive` (a request
+// for the Rust side).
 
 import type { Workspace } from "@bindings/Workspace";
 import { For, Match, Show, Switch, createSignal } from "solid-js";
@@ -15,34 +16,32 @@ import { DEFAULT_IDLE_MINUTES, IDLE_MINUTES_RANGE, saveIdle, type IdleDraft } fr
 import { ButtonLink, Checkbox, TextField } from "../lib";
 import { Disclosure } from "../lib/feedback/Feedback";
 import { LOADING_LINE, NMAIN, NMETA } from "../look";
-import { LimitsActions, createLimitsForm } from "./LimitsForm";
+import { commitKeys } from "./commitKeys";
+import { createLimitsForm } from "./LimitsForm";
 import { CARD, PROC_LIST, PROC_ROW, SETROW_STACK, WS_FIELD, WS_ROW_ERROR, WS_UNIT } from "./look";
 import { ProcessLine } from "./ProcessLine";
+import { SaveStatus } from "./SaveStatus";
 
 export function IdleStop(props: { workspace: Workspace }) {
-  const saved = () => props.workspace.settings;
-  const form = createLimitsForm<IdleDraft, { minutes: string | null }>({
-    slug: () => props.workspace.slug,
-    blank: () => ({ drafts: { minutes: null, never: null }, errors: { minutes: null } }),
-    save: (slug, draft, request) => saveIdle(slug, draft, saved(), request),
-    doneText: (outcome) => (outcome === "saved" ? pl("idle.saved") : pl("idle.unchanged")),
+  const form = createLimitsForm<IdleDraft>({
+    workspace: () => props.workspace,
+    blank: { minutes: null, never: null },
+    save: saveIdle,
+    labelOf: (key) => pl(key === "minutes" ? "idle.field" : "idle.neverLabel"),
   });
-  const error = () => form.errors().minutes;
-  /** A change of the field or of Never: its error goes with it. */
-  const edit = (next: Partial<IdleDraft>) => {
-    form.setDrafts({ ...form.drafts(), ...next });
-    form.setErrors({ minutes: null });
-  };
+  const saved = () => form.values();
+  const error = () => form.error("minutes");
+  const keys = commitKeys(() => { form.commit("minutes"); }, () => form.revert("minutes"));
 
-  const isNever = () => form.drafts().never ?? saved().pluginIdleMinutes === 0;
-  const fieldText = () => form.drafts().minutes ?? String(saved().pluginIdleMinutes === 0 ? DEFAULT_IDLE_MINUTES : saved().pluginIdleMinutes);
+  const isNever = () => form.draft("never") ?? saved().pluginIdleMinutes === 0;
+  const fieldText = () => form.draft("minutes") ?? String(saved().pluginIdleMinutes === 0 ? DEFAULT_IDLE_MINUTES : saved().pluginIdleMinutes);
   const failed = () => {
-    const m = form.saveError();
+    const m = form.failed();
     return m === null ? null : pl("idle.failed", { message: m });
   };
 
   return (
-    <form class={CARD} id="idle-stop" aria-labelledby="idle-h" novalidate onSubmit={(e) => void form.submit(e)}>
+    <form class={CARD} id="idle-stop" aria-labelledby="idle-h" novalidate onSubmit={(e) => { e.preventDefault(); }}>
       <div>
         <h2 id="idle-h">{pl("idle.h")}</h2>
         <p class="text-xs text-muted">{pl("idle.lede")}</p>
@@ -70,7 +69,9 @@ export function IdleStop(props: { workspace: Workspace }) {
                   aria-invalid={error() ? "true" : undefined}
                   disabled={isNever()}
                   value={fieldText()}
-                  onInput={(v) => { edit({ minutes: v }); }}
+                  onInput={(v) => { form.edit("minutes", v); }}
+                  onBlur={keys.onBlur}
+                  onKeyDown={keys.onKeyDown}
                 />{" "}
                 {pl("idle.unit")}
               </label>
@@ -79,21 +80,14 @@ export function IdleStop(props: { workspace: Workspace }) {
                 aria-label={pl("idle.neverLabel")}
                 checked={isNever()}
                 data-setting="pluginIdleNever"
-                onChange={(on) => { edit({ never: on }); }}
+                onChange={(on) => { form.set("never", on); }}
               />
             </div>
           </div>
           <Show when={error()}>{(m) => <p class={WS_ROW_ERROR} id="idle-error">{m()}</p>}</Show>
         </div>
       </div>
-      <LimitsActions
-        action="save-idle-stop"
-        saving={form.saving()}
-        save={pl("idle.save")}
-        savingText={pl("idle.saving")}
-        failed={failed()}
-        done={form.done()}
-      />
+      <SaveStatus status={form.status()} failed={failed()} area="Idle stop" data-save-status="idle-stop" />
       <PluginStates workspace={props.workspace} />
     </form>
   );

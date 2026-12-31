@@ -15,6 +15,7 @@ import { CONFIRM_DETAILS, CONFIRM_TITLE } from "../src/ui/cards/look";
 import confirmationSource from "../src/ui/cards/ConfirmationCard.tsx?raw";
 import refusedSource from "../src/ui/cards/PermissionRefusedCard.tsx?raw";
 import { SettingRow } from "../src/ui/settings/SettingRow";
+import { noHandlers } from "./settingRowHandlers";
 
 describe("the confirmation card's text", () => {
   it("isolates the title and the details, and wraps a long path anywhere", () => {
@@ -62,7 +63,7 @@ describe("a value shown for Approve", () => {
     const dispose = render(() => createComponent(SettingRow, {
       setting: "command", schema: { type: "string", title: "Command" } as unknown as SettingSchema, draft: "", overridden: false, issue,
       error: undefined, disabled: false, file: ".papote/settings.json", browse: {} as never,
-      onDraft: () => { /* none */ }, onReset: () => { /* none */ }, onApprove: () => { /* none */ },
+      ...noHandlers,
     }), host);
     const line = host.querySelector("[data-issue]")?.textContent ?? "";
     dispose();
