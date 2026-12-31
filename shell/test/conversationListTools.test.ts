@@ -132,7 +132,8 @@ describe("a row's tags", () => {
   it("filter a workspace's list by its own filter, which leaves Home's alone; the list stays flat", async () => {
     const { host, shown, one } = mount("w");
     expect(host.querySelector('[data-action="full-view"]')?.textContent).toBe("All conversations");
-    expect(host.querySelector("[role=group]")).toBeNull();
+    // No group of rows: the split ＋ New button is a group of its own.
+    expect(host.querySelector('[role=group]:not([data-part="new-split"])')).toBeNull();
     one('[data-key="a"] [data-tag="pill"]').click();
     await settle();
     expect(listFilterOf("w").tags()).toEqual(["pill"]);
