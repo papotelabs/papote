@@ -1,6 +1,7 @@
 // An image shown small in a page (a Markdown picture, a store screenshot) that opens large on a
 // press or Enter/Space, in the lightbox with zoom, pan and fit (ImageViewer.tsx). An image inside a
-// link keeps the link's click: it is not made a button, so the page never nests two controls.
+// link keeps the link's click: it is not made a button, so the page never nests two controls. The
+// lightbox gets the picture's referrer policy, and the focus goes back to the picture when it closes.
 
 import { Show, createSignal, splitProps, type JSX } from "solid-js";
 import { diagramWords } from "./diagramStrings";
@@ -13,12 +14,13 @@ export function ZoomableImg(props: ImgProps & { src: string; alt: string; onBrok
   const [own, rest] = splitProps(props, ["src", "alt", "onBroken", "class"]);
   const [open, setOpen] = createSignal(false);
   const [inLink, setInLink] = createSignal(false);
+  let img: HTMLImageElement | undefined;
   const name = () => (own.alt ? diagramWords.t("viewer.open", { name: own.alt }) : diagramWords.t("viewer.openUnnamed"));
   return (
     <>
       <img
         {...rest}
-        ref={(el) => { queueMicrotask(() => { setInLink(el.closest("a") !== null); }); }}
+        ref={(el) => { img = el; queueMicrotask(() => { setInLink(el.closest("a") !== null); }); }}
         class={`${own.class ?? ""} ${inLink() ? "" : "cursor-zoom-in"}`}
         src={own.src}
         alt={own.alt}
@@ -35,7 +37,16 @@ export function ZoomableImg(props: ImgProps & { src: string; alt: string; onBrok
         }}
       />
       <Show when={open()}>
-        <ImageLightbox src={own.src} label={own.alt || diagramWords.t("viewer.openUnnamed")} onClose={() => { setOpen(false); }} />
+        <ImageLightbox
+          src={own.src}
+          label={own.alt || diagramWords.t("viewer.openUnnamed")}
+          referrerPolicy={rest.referrerpolicy}
+          onClose={() => {
+            setOpen(false);
+            // The dialog is gone with the close: the focus goes back to the picture that opened it.
+            queueMicrotask(() => { img?.focus(); });
+          }}
+        />
       </Show>
     </>
   );
