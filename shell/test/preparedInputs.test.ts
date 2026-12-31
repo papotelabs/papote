@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  checkInput, checkInputs, defaultSummary, inputFormOf, inputOf, kindHint, kindLabel, linesOf, newInput, withKind, type InputForm,
+  INPUT_KINDS, checkInput, checkInputs, defaultSummary, inputFormOf, inputOf, kindHint, kindLabel, linesOf, newInput, withKind, type InputForm,
 } from "../src/state/preparedInputs";
 
 const input = (over: Partial<InputForm> = {}): InputForm => ({ ...newInput([]), ...over });
@@ -71,6 +71,44 @@ describe("an input's checks, as the core's", () => {
     const good = input({ name: "good" });
     const bad = input({ name: "1bad" });
     expect(Object.keys(checkInputs([good, bad]))).toEqual([bad.key]);
+  });
+});
+
+describe("a file or conversation input", () => {
+  it("are offered after the others, each named and saying what the message gets", () => {
+    expect(INPUT_KINDS.slice(-2)).toEqual(["file", "conversation"]);
+    expect(kindLabel("file")).toBe("File");
+    expect(kindLabel("conversation")).toBe("Conversation");
+    expect(kindHint("file")).toContain("never its contents");
+    expect(kindHint("conversation")).toContain("title and id, never its messages");
+  });
+
+  it("a file keeps a path default and goes to the wire and back", () => {
+    const wire = { name: "doc", type: "file" as const, default: "docs/spec.md", required: true };
+    expect(inputOf(inputFormOf(wire))).toEqual(wire);
+    expect(withKind(input({ defaultText: "a.md" }), "file").defaultText).toBe("a.md");
+    expect(withKind(input({ type: "file", defaultText: "a.md" }), "text").defaultText).toBe("a.md");
+    expect(withKind(input({ type: "multi", defaultText: "a\nb" }), "file").defaultText).toBe("");
+  });
+
+  it("a file's default is checked with the core's path rules", () => {
+    const fault = (defaultText: string) => checkInput(input({ type: "file", defaultText }), []).default;
+    expect(fault("docs/spec.md")).toBeUndefined();
+    expect(fault("")).toBeUndefined();
+    expect(fault("C:\\x")).toContain("names a drive");
+    expect(fault("/etc/passwd")).toContain("absolute path");
+    expect(fault("\\\\server\\share")).toContain("UNC");
+    expect(fault("../x")).toContain("\"..\"");
+    expect(fault("a\tb")).toContain("control character");
+  });
+
+  it("a conversation never has a default: switching drops it, a save sends none", () => {
+    const switched = withKind(input({ defaultText: "c_1" }), "conversation");
+    expect(switched.defaultText).toBe("");
+    expect(inputOf({ ...switched, defaultText: "c_stale" })).toEqual({ name: switched.name, type: "conversation" });
+    expect(inputFormOf({ name: "ref", type: "conversation", default: "c_1" }).defaultText).toBe("");
+    expect(checkInput(input({ type: "conversation", defaultText: "x".repeat(10_001) }), [])).toEqual({});
+    expect(defaultSummary(input({ type: "conversation" }))).toBe("—");
   });
 });
 

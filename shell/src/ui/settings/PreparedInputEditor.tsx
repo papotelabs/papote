@@ -1,10 +1,12 @@
 // One input variable's editor (wiki: Prepared conversations › Screens › 3, "Edit input.files"):
-// its name, label, type, choices (a choice's), default by type, and Required (not for a yes/no,
-// which is never empty); each fault under its field, checked live with the core's rules.
+// its name, label, type, choices (a choice's), default by type (none for a conversation, which
+// takes none), and Required (not for a yes/no, which is never empty); each fault under its field,
+// checked live with the core's rules.
 
 import type { InputKind } from "@bindings/InputKind";
 import { Show } from "solid-js";
-import { INPUT_KINDS, kindHint, kindLabel, linesOf, withKind, type InputErrors, type InputField, type InputForm } from "../../state/preparedInputs";
+import { INPUT_KINDS, kindHint, kindLabel, linesOf, takesDefault, withKind, type InputErrors, type InputField, type InputForm } from "../../state/preparedInputs";
+import { prf } from "../../state/preparedRefsStrings";
 import { pst } from "../../state/preparedSettingsStrings";
 import { Select, SwitchControl, TextArea, TextField } from "../lib";
 import { PC_ERR, PC_FIELD, PC_INPUT_EDIT, PC_INPUT_PAIR, PC_NOTE } from "./preparedLook";
@@ -46,7 +48,7 @@ export function PreparedInputEditor(props: {
           {error("label")}
         </div>
       </div>
-      {/* A select, not a segmented control: the inputs column is too narrow for five segments on one row. */}
+      {/* A select, not a segmented control: the inputs column is too narrow for seven segments on one row. */}
       <Select
         label={pst("input.type")}
         value={props.input.type}
@@ -62,12 +64,14 @@ export function PreparedInputEditor(props: {
           {error("choices")}
         </div>
       </Show>
-      {/* A yes/no has no Required: its default switch takes the whole width rather than half of it. */}
-      <div class={props.input.type === "bool" ? PC_FIELD : PC_INPUT_PAIR} data-part="input-default">
-        <div class={PC_FIELD}>
-          <DefaultField input={props.input} disabled={props.disabled} fault={fault("default")} choices={choiceOptions()} onChange={set} />
-          {error("default")}
-        </div>
+      {/* A yes/no has no Required, a conversation no default: the one control left takes the whole width rather than half of it. A path needs that width too. */}
+      <div class={props.input.type === "bool" || props.input.type === "file" || !takesDefault(props.input.type) ? PC_FIELD : PC_INPUT_PAIR} data-part="input-default">
+        <Show when={takesDefault(props.input.type)}>
+          <div class={PC_FIELD}>
+            <DefaultField input={props.input} disabled={props.disabled} fault={fault("default")} choices={choiceOptions()} onChange={set} />
+            {error("default")}
+          </div>
+        </Show>
         <Show when={props.input.type !== "bool"}>
           <SwitchControl label={pst("input.required")} checked={props.input.required} disabled={props.disabled} data-input-field="required" onChange={(on) => { set({ required: on }); }} />
         </Show>
@@ -89,6 +93,20 @@ function DefaultField(props: {
     <>
       <Show when={props.input.type === "text"}>
         <TextField label={pst("input.default")} value={props.input.defaultText} disabled={props.disabled} {...props.fault} data-input-field="default" onInput={text} />
+      </Show>
+      <Show when={props.input.type === "file"}>
+        <TextField
+          label={pst("input.default.file")}
+          placeholder={prf.t("file.placeholder")}
+          value={props.input.defaultText}
+          disabled={props.disabled}
+          spellcheck={false}
+          autocomplete="off"
+          class="font-mono"
+          {...props.fault}
+          data-input-field="default"
+          onInput={text}
+        />
       </Show>
       <Show when={props.input.type === "multi"}>
         <TextArea label={pst("input.default")} rows={3} value={props.input.defaultText} disabled={props.disabled} {...props.fault} data-input-field="default" onInput={text} />

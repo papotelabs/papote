@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 // The conversation list's split ＋ New button (ui/prepared/NewButton.tsx) and the menu its ▾ part
-// opens (ui/plugins/ShellMenu.tsx at `new-menu`): no ▾ part without a preset there, outside a
-// workspace or with the place's switch off; the list says each preset's setup and how it starts,
-// then Configure…; a pick passes the place, the open tab's selection and the open file. And the
-// wand (ui/plugins/WandButton.tsx): a single preset starts at once with the same.
+// opens (ui/plugins/ShellMenu.tsx at `new-menu`): a ▾ part in a workspace with or without a preset
+// there, none outside a workspace or with the place's switch off; the list says each preset's
+// setup and how it starts, then Configure…; empty, it stays open to say so; a pick passes the
+// place, the open tab's selection and the open file. And the wand (ui/plugins/WandButton.tsx): a
+// single preset starts at once with the same; its empty list closes.
 
 import type { PluginsSnapshot } from "@bindings/PluginsSnapshot";
 import { createComponent, createSignal } from "solid-js";
@@ -11,17 +12,30 @@ import { render } from "solid-js/web";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { presetFixture, usesFixture, type PresetFixture } from "./preparedFixtures";
 
-const h = vi.hoisted(() => ({
-  presets: [] as unknown[],
-  hidden: [] as string[],
-  file: null as string | null,
-  picks: [] as { place: Record<string, unknown>; id: string }[],
+interface Hoisted {
+  setPresets: (list: unknown[] | undefined) => void;
+  hidden: string[];
+  file: string | null;
+  picks: { place: Record<string, unknown>; id: string }[];
+}
+
+const h = vi.hoisted((): Hoisted => ({
+  /** Set by the preparedPresets mock below, once it loads. */
+  setPresets: () => undefined,
+  hidden: [],
+  file: null,
+  picks: [],
 }));
 
-vi.mock("../src/state/preparedPresets", () => ({
-  usePresets: () => () => h.presets,
-  wandHiddenAt: (_ws: string, place: string) => h.hidden.includes(place),
-}));
+vi.mock("../src/state/preparedPresets", async () => {
+  const { createSignal: signal } = await import("solid-js");
+  const [list, setList] = signal<unknown[] | undefined>([]);
+  h.setPresets = (l) => { setList(() => l); };
+  return {
+    usePresets: () => list,
+    wandHiddenAt: (_ws: string, place: string) => h.hidden.includes(place),
+  };
+});
 vi.mock("../src/state/plugins", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   usePlugins: () => () => ({ status: "ready", data: { plugins: {} } satisfies PluginsSnapshot }),
@@ -36,7 +50,8 @@ vi.mock("../src/state/preparedStart", async (importOriginal) => ({
 const { NewButton } = await import("../src/ui/prepared/NewButton");
 const { ShellMenuHost } = await import("../src/ui/plugins/ShellMenu");
 const { WandButton } = await import("../src/ui/plugins/WandButton");
-const { closeShellMenu, menuRequest } = await import("../src/state/shellMenu");
+const { closeShellMenu, menuRequest, openShellMenu } = await import("../src/state/shellMenu");
+const { settingsHref } = await import("../src/state/router");
 
 beforeAll(() => {
   vi.stubGlobal("ResizeObserver", class { observe(): void { /* none */ } unobserve(): void { /* none */ } disconnect(): void { /* none */ } });
@@ -44,7 +59,7 @@ beforeAll(() => {
 
 let dispose: (() => void) | undefined;
 beforeEach(() => {
-  h.presets = [];
+  h.setPresets([]);
   h.hidden = [];
   h.file = null;
   h.picks = [];
@@ -67,32 +82,78 @@ function mount(workspace: string | null, onNew = vi.fn()) {
   return { host, onNew, caret: () => host.querySelector<HTMLButtonElement>('[data-action="new-from-prepared"]') };
 }
 
+const newMenu = () => document.querySelector<HTMLElement>('[data-menu-place="new-menu"]');
+
 describe("the split ＋ New button", () => {
-  it("has no ▾ part with no preset at the New menu, outside a workspace, or with the place switched off", () => {
-    h.presets = [presetFixture("own.1", { places: ["start"] })];
+  it("has its ▾ part in a workspace with no preset at the New menu", () => {
+    h.setPresets([presetFixture("own.1", { places: ["start"] })]);
     const { host, caret, onNew } = mount("dev");
-    expect(caret()).toBeNull();
+    expect(caret()?.getAttribute("aria-label")).toBe("New from a prepared conversation");
     host.querySelector<HTMLButtonElement>('[data-action="new-conversation"]')?.click();
     expect(onNew).toHaveBeenCalledTimes(1);
-    dispose?.();
-    h.presets = [onNewMenu("own.2")];
-    expect(mount(null).caret()).toBeNull();
+  });
+
+  it("has no ▾ part outside a workspace, or with the place switched off", () => {
+    h.setPresets([onNewMenu("own.2")]);
+    const home = mount(null);
+    expect(home.caret()).toBeNull();
+    expect(home.host.querySelector('[data-action="new-conversation"]')).not.toBeNull();
     dispose?.();
     h.hidden = ["new-menu"];
     expect(mount("dev").caret()).toBeNull();
   });
 
+  it("keeps the empty New menu open: its head, a line saying so and Configure…, which opens the settings page", () => {
+    const { caret } = mount("dev");
+    caret()?.click();
+    const menu = newMenu();
+    expect(menuRequest()).not.toBeNull();
+    expect(menu?.textContent).toContain("Prepared conversations");
+    expect(menu?.querySelector('[data-part="prepared-none"]')?.textContent).toBe("None in this menu yet");
+    expect(menu?.getAttribute("aria-describedby")).toBe(menu?.querySelector('[data-part="prepared-none"]')?.id);
+    expect(menu?.textContent).not.toContain("Loading…");
+    const items = [...(menu?.querySelectorAll<HTMLElement>("[data-menu-item]") ?? [])];
+    expect(items.map((i) => i.dataset.menuItem)).toEqual(["prepared.configure"]);
+    items[0]?.click();
+    expect(menuRequest()).toBeNull();
+    expect(window.location.pathname).toBe(new URL(settingsHref("workspace/prepared-conversations", "dev"), window.location.href).pathname);
+  });
+
+  it("shows Loading… alone while the list is read, then the empty line, Configure… taking the focus", async () => {
+    h.setPresets(undefined);
+    const { caret } = mount("dev");
+    caret()?.click();
+    expect(newMenu()?.textContent).toContain("Loading…");
+    expect(newMenu()?.querySelector('[data-part="prepared-none"]')).toBeNull();
+    await vi.waitFor(() => { expect(document.activeElement).toBe(newMenu()); });
+    h.setPresets([]);
+    expect(menuRequest()).not.toBeNull();
+    expect(newMenu()?.textContent).not.toContain("Loading…");
+    expect(newMenu()?.querySelector('[data-part="prepared-none"]')).not.toBeNull();
+    expect(document.activeElement).toBe(newMenu()?.querySelector('[data-menu-item="prepared.configure"]'));
+  });
+
+  it("closes another place's empty wand list", () => {
+    mount("dev");
+    openShellMenu({ workspace: "dev", place: "start", context: {}, owner: null, at: { x: 0, y: 0 }, returnFocus: null, only: "prepared" });
+    expect(menuRequest()).toBeNull();
+    expect(document.querySelector('[data-menu-place="start"]')).toBeNull();
+  });
+
   it("opens the New menu's presets: setup and how each starts, then Configure…", () => {
-    h.presets = [
+    h.setPresets([
       onNewMenu("own.1", { title: "Review ticket", choice: { agent: "claude" }, inputs: [{ name: "t", type: "text" }, { name: "u", type: "bool" }] }),
       onNewMenu("own.2", { title: "Standup", choice: { provider: "gemini" } }),
       onNewMenu("own.3", { title: "Who am I", needsDialog: true, uses: usesFixture({ env: ["USER"] }) }),
-    ];
+    ]);
     const { host, caret } = mount("dev");
     const group = host.querySelector('[data-part="new-split"]');
     expect(group?.getAttribute("role")).toBe("group");
     expect(caret()?.getAttribute("aria-label")).toBe("New from a prepared conversation");
+    expect(caret()?.getAttribute("title")).toBe("New from a prepared conversation");
     expect(caret()?.getAttribute("aria-haspopup")).toBe("menu");
+    // Filled as the ＋ part is: the two halves read as one button.
+    expect(caret()?.classList.contains("bg-accent")).toBe(true);
     caret()?.click();
     expect(menuRequest()).toMatchObject({ workspace: "dev", place: "new-menu", only: "prepared" });
     const menu = document.querySelector<HTMLElement>('[data-menu-place="new-menu"]');
@@ -106,7 +167,7 @@ describe("the split ＋ New button", () => {
   });
 
   it("passes the place, the selection read as the menu opened and the open file to the pick", () => {
-    h.presets = [onNewMenu("own.1")];
+    h.setPresets([onNewMenu("own.1")]);
     h.file = "src/a.rs";
     const { host, caret } = mount("dev");
     const area = document.createElement("main");
@@ -126,7 +187,7 @@ describe("the split ＋ New button", () => {
 
 describe("the wand with one preset", () => {
   it("starts it at once with the place, the facts and the open file", () => {
-    h.presets = [presetFixture("own.1", { places: ["start"], uses: usesFixture() })];
+    h.setPresets([presetFixture("own.1", { places: ["start"], uses: usesFixture() })]);
     h.file = "b.md";
     const onStarted = vi.fn();
     const host = document.createElement("div");

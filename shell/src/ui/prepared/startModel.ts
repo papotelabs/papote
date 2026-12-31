@@ -13,6 +13,7 @@ import type { PreparedRenderResult, PreparedRunParams, PreparedStartResult } fro
 import { RpcFailure, codes } from "../../api/rpc";
 import { messageOf } from "../../state/client";
 import type { StartDialogRequest } from "../../state/preparedDialog";
+import { inputFaultOf, type InputFault } from "../../state/preparedRefs";
 import { prt } from "../../state/preparedStrings";
 
 /** How long typing rests before the preview is asked again. */
@@ -96,6 +97,8 @@ function keyOf(params: PreparedRunParams): string {
 }
 
 export interface StartModel {
+  /** The workspace the dialog starts in: its folder and conversations feed the `file` and `conversation` inputs. */
+  workspace: string;
   inputs: PresetInput[];
   values: Readonly<Record<string, InputValue>>;
   setValue: (name: string, value: InputValue) => void;
@@ -112,6 +115,8 @@ export interface StartModel {
   error: Accessor<string | null>;
   /** The error line is a failed render request: it offers Retry. */
   renderFailed: Accessor<boolean>;
+  /** The input a refused value names (`-32602`, `input "<name>": …`): its field says why, until a render of newer values answers. */
+  inputFault: Accessor<InputFault | null>;
   /** Asks the preview again now. */
   retry: () => void;
   /** The start answered `changed`: the preview was rendered again. */
@@ -149,6 +154,11 @@ function outcomeUnknown(e: unknown): boolean {
   return e instanceof RpcFailure && (e.code === codes.disconnected || e.code === codes.timeout);
 }
 
+/** A value the server refused (`-32602`: a path outside the folder, a conversation not here): changing it is the fix, not Retry. */
+function valueRefused(e: unknown): boolean {
+  return e instanceof RpcFailure && e.code === codes.invalidParams;
+}
+
 /**
  * Call in the dialog's component: everything is dropped with it, but a start still running, whose
  * conversation `deps.lost` then names. `done` closes the dialog after a start.
@@ -160,7 +170,9 @@ export function createStartModel(request: StartDialogRequest, deps: StartDeps, d
   const [shown, setShown] = createSignal<Shown | null>(null);
   const [waiting, setWaiting] = createSignal(true);
   const [error, setError] = createSignal<string | null>(null);
-  const [renderFailed, setRenderFailed] = createSignal(false);
+  /** What the error line says failed: a render (Retry), a value the server refused (fixed by changing it), a start. */
+  const [errorFrom, setErrorFrom] = createSignal<"render" | "value" | "start" | null>(null);
+  const [inputFault, setInputFault] = createSignal<InputFault | null>(null);
   const [changed, setChanged] = createSignal(false);
   const [unknown, setUnknown] = createSignal(false);
   const [starting, setStarting] = createSignal(false);
@@ -174,6 +186,17 @@ export function createStartModel(request: StartDialogRequest, deps: StartDeps, d
     clearTimeout(timer);
   });
 
+  /**
+   * Says a failure: a refused value (`-32602`) names its input, and a render's offers no Retry. A
+   * start's stays until the next start, as a render of the same values may well pass.
+   */
+  const failed = (e: unknown, from: "render" | "start") => {
+    const message = messageOf(e);
+    const refused = valueRefused(e);
+    setError(message);
+    setErrorFrom(from === "start" ? "start" : refused ? "value" : "render");
+    setInputFault(refused ? inputFaultOf(message) : null);
+  };
   const params = createMemo(() => paramsOf(request, values, env), undefined, { equals: (a, b) => keyOf(a) === keyOf(b) });
   const ask = (p: PreparedRunParams) => {
     const mine = ++asked;
@@ -184,8 +207,12 @@ export function createStartModel(request: StartDialogRequest, deps: StartDeps, d
         if (result.status === "rendered") at ??= result.at;
         batch(() => {
           setShown({ key: keyOf(p), result });
-          if (renderFailed()) setError(null);
-          setRenderFailed(false);
+          // A render of the current values answers what a failed render or a refused value said.
+          if (errorFrom() === "render" || errorFrom() === "value") {
+            setError(null);
+            setErrorFrom(null);
+            setInputFault(null);
+          }
           setWaiting(false);
         });
       },
@@ -193,8 +220,7 @@ export function createStartModel(request: StartDialogRequest, deps: StartDeps, d
         if (!alive || mine !== asked) return;
         batch(() => {
           setShown(null);
-          setError(messageOf(e));
-          setRenderFailed(true);
+          failed(e, "render");
           setWaiting(false);
         });
       },
@@ -237,7 +263,8 @@ export function createStartModel(request: StartDialogRequest, deps: StartDeps, d
       setStarting(true);
       setChanged(false);
       setError(null);
-      setRenderFailed(false);
+      setErrorFrom(null);
+      setInputFault(null);
     });
     deps.start(sent).then(
       (result) => {
@@ -266,13 +293,17 @@ export function createStartModel(request: StartDialogRequest, deps: StartDeps, d
         batch(() => {
           setStarting(false);
           if (outcomeUnknown(e)) setUnknown(true);
-          else setError(messageOf(e));
+          else failed(e, "start");
         });
+        // A value refused since the preview (a conversation deleted meanwhile): the preview is asked
+        // again, so Start stays off until the value is changed.
+        if (valueRefused(e)) ask(params());
       },
     );
   };
 
   return {
+    workspace: request.workspace,
     inputs,
     values,
     setValue: (name, value) => { setValues(name, value); },
@@ -283,7 +314,8 @@ export function createStartModel(request: StartDialogRequest, deps: StartDeps, d
     rendering: waiting,
     emptyRequired,
     error,
-    renderFailed,
+    renderFailed: () => errorFrom() === "render",
+    inputFault,
     retry,
     changed,
     unknown,

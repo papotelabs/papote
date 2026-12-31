@@ -102,6 +102,7 @@ mod plugin_start;
 mod plugin_tags;
 mod prepared_draft;
 mod prepared_review;
+mod prepared_titles;
 mod preset_conversation;
 mod presets;
 mod prompt_texts;

@@ -6,7 +6,8 @@
 // starts from anywhere in it. No approval level is shown or set here.
 
 import { For, Show, createEffect, on, untrack } from "solid-js";
-import { connection } from "../../state/client";
+import { connection, topics, useWorkspace } from "../../state/client";
+import { shellBrowser } from "../../state/fs";
 import { closeStartDialog, requestPresetEdit, startDialog, type OpenStartDialog } from "../../state/preparedDialog";
 import { setupSummary } from "../../state/preparedMenu";
 import { openPrepared, sayStartedLate } from "../../state/preparedStart";
@@ -14,7 +15,7 @@ import { framedWorkspace, navigate, settingsHref } from "../../state/router";
 import { Badge, Button, Dialog } from "../lib";
 import * as S from "./startLook";
 import { createStartModel, setupReplacedLines, setupUsed, type StartDeps } from "./startModel";
-import { StartInputs } from "./StartInputs";
+import { StartInputs, type RefDeps } from "./StartInputs";
 import { StartPreview } from "./StartPreview";
 import { sdt } from "./startStrings";
 
@@ -23,6 +24,13 @@ const deps: StartDeps = {
   start: (params) => connection.request("prepared.start", params),
   opened: openPrepared,
   lost: sayStartedLate,
+};
+
+/** The `file` and `conversation` inputs' workspace: its topic, shared with the frame's; Browse… lists the machine from the folder. */
+const REFS: RefDeps = {
+  workspace: useWorkspace,
+  retry: (slug) => { topics.refresh((topic) => topic === `workspace/${slug}`); },
+  browser: shellBrowser,
 };
 
 export function StartDialogHost() {
@@ -35,7 +43,7 @@ export function StartDialogHost() {
   return <Show when={startDialog()} keyed>{(open) => <StartDialog open={open} deps={deps} />}</Show>;
 }
 
-export function StartDialog(props: { open: OpenStartDialog; deps: StartDeps }) {
+export function StartDialog(props: { open: OpenStartDialog; deps: StartDeps; refs?: RefDeps }) {
   // One opening per mount (the host is keyed): its request and effects do not change while it lives.
   /* eslint-disable solid/reactivity -- read once, as the dialog's own state */
   const request = props.open.request;
@@ -88,7 +96,7 @@ export function StartDialog(props: { open: OpenStartDialog; deps: StartDeps }) {
           </ul>
         </Show>
         <div class={S.COLUMNS}>
-          <StartInputs model={model} onStart={model.start} />
+          <StartInputs model={model} refs={props.refs ?? REFS} onStart={model.start} />
           <StartPreview model={model} choice={choice} test={test} />
         </div>
         <div class={S.FOOT}>

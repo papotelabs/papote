@@ -26,6 +26,11 @@ pub(super) fn request(v: Value) -> RunRequest {
             .map(str::to_owned),
         file: v.get("file").and_then(|s| s.as_str()).map(str::to_owned),
         env: serde_json::from_value(get("env")).unwrap(),
+        titles: serde_json::from_value::<BTreeMap<String, String>>(get("titles"))
+            .unwrap()
+            .into_iter()
+            .map(|(id, t)| (crate::ids::ConversationId::parse(&id).unwrap(), t))
+            .collect(),
     }
 }
 

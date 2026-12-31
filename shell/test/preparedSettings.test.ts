@@ -96,11 +96,14 @@ describe("the list", () => {
     expect(placeCounts([preset("own.2", { places: ["start", "start"] })])).toEqual([{ place: "start", count: 1 }]);
   });
 
-  it("lists a switch for each place with a preset, and for a place whose switch is off", () => {
+  it("lists a switch for each place with a preset, for a place whose switch is off, and always the New menu", () => {
     expect(wandPlaces(list, ["pane:git:changes/item", "start"])).toEqual(["files.tree-row", "start", "new-menu", "wiki.page", "pane:git:changes/item"]);
     // A message draws no wand: its presets are its right-click's, with no switch to show.
     const atMessage = [preset("own.9", { place: "conversation/message", places: ["conversation/message"] })];
-    expect(wandPlaces(atMessage, ["conversation/message"])).toEqual([]);
+    expect(wandPlaces(atMessage, ["conversation/message"])).toEqual(["new-menu"]);
+    // The ▾ part of ＋ New shows with no preset at all: its switch is listed.
+    expect(wandPlaces([], [])).toEqual(["new-menu"]);
+    expect(wandPlaces([preset("own.2", { places: ["start"] })], [])).toEqual(["start", "new-menu"]);
   });
 });
 

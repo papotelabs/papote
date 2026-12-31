@@ -147,12 +147,13 @@ export function placeCounts(presets: readonly PreparedPreset[]): { place: string
 }
 
 /**
- * The places the switches are listed for: each place with a preset, and each whose switch is off;
- * never a message, which draws no wand (its presets are its right-click's alone).
+ * The places the switches are listed for: each place with a preset, each whose switch is off, and
+ * always the New menu, whose ▾ part shows in a workspace with or without a preset there; never a
+ * message, which draws no wand (its presets are its right-click's alone).
  */
 export function wandPlaces(presets: readonly PreparedPreset[], wandHidden: readonly string[]): string[] {
   const places = placeCounts(presets).map((p) => p.place);
-  for (const place of wandHidden) if (!places.includes(place)) places.push(place);
+  for (const place of [...wandHidden, NEW_MENU_PLACE]) if (!places.includes(place)) places.push(place);
   return places.filter((place) => place !== MESSAGE_PLACE);
 }
 

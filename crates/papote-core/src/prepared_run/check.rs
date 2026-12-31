@@ -30,8 +30,10 @@ pub fn check_preset(preset: &PreparedPreset) -> Result<TemplateInfo, TemplateErr
     if let Some(choice) = &preset.choice {
         check_setup("", choice).map_err(|e| TemplateError::new(None, e))?;
     }
-    let (input, _) =
-        resolve_all(&preset.inputs, &BTreeMap::new()).map_err(|e| TemplateError::new(None, e))?;
+    // Inputs at their defaults, else empty: a `file` input's path is `""` and a `conversation`
+    // input (which takes no default) is `""`, so no title is looked up and nothing is read.
+    let (input, _) = resolve_all(&preset.inputs, &BTreeMap::new(), &BTreeMap::new())
+        .map_err(|e| TemplateError::new(None, e))?;
     // `uses` keeps the facts of a legacy prompt shown converted (`fact["tree-row"]`), which
     // MiniJinja does not list.
     let facts: BTreeSet<String> = info.fact.iter().chain(&preset.uses.fact).cloned().collect();

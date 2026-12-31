@@ -1,16 +1,16 @@
 // The conversation list's split ＋ New button (wiki: Prepared conversations › Screens › 1A): the ＋
 // part opens the New-conversation form, as before; the ▾ part opens the presets whose places
 // include the New menu (ShellMenu.tsx's wand list at `new-menu`: icon, title, setup, how it starts,
-// then Configure prepared conversations…). No ▾ part outside a workspace (Home's list), when no
-// visible preset lists the place, or when Settings switched the place's button off.
+// then Configure prepared conversations…). The ▾ part shows in a workspace even when no preset
+// lists the place, so the feature can be found: its menu then says so and offers Configure….
+// No ▾ part outside a workspace (Home's list), or when Settings switched the place's button off.
 
-import { Show, createMemo } from "solid-js";
-import { usePlugins, workFacts } from "../../state/plugins";
-import { NEW_MENU, presetsAt } from "../../state/preparedMenu";
-import { usePresets, wandHiddenAt } from "../../state/preparedPresets";
+import { Show } from "solid-js";
+import { NEW_MENU } from "../../state/preparedMenu";
+import { wandHiddenAt } from "../../state/preparedPresets";
 import { prt } from "../../state/preparedStrings";
 import { openShellMenu } from "../../state/shellMenu";
-import { Button, IconButton } from "../lib";
+import { Button } from "../lib";
 import { belowOf } from "../plugins/remoteCtx";
 
 export function NewButton(props: {
@@ -18,14 +18,10 @@ export function NewButton(props: {
   workspace: string | null;
   onNew: () => void;
 }) {
-  const plugins = usePlugins(() => props.workspace);
-  const presets = usePresets(() => props.workspace);
-  const offered = createMemo(() => {
+  const offered = () => {
     const workspace = props.workspace;
-    if (workspace === null || wandHiddenAt(workspace, NEW_MENU)) return false;
-    const data = plugins().data;
-    return presetsAt(presets(), data, { workspace, place: NEW_MENU, context: {}, file: workFacts(data, workspace).file }).length > 0;
-  });
+    return workspace !== null && !wandHiddenAt(workspace, NEW_MENU);
+  };
   const openMenu = (e: MouseEvent & { currentTarget: HTMLButtonElement }) => {
     const workspace = props.workspace;
     if (workspace === null) return;
@@ -46,12 +42,14 @@ export function NewButton(props: {
     >
       <span class="inline-flex flex-none items-stretch" role="group" aria-label="New conversation" data-part="new-split">
         <Button tone="primary" class="rounded-e-none" data-action="new-conversation" onPress={() => { props.onNew(); }}>＋ New</Button>
-        <IconButton
+        {/* A Button, not an IconButton: only a Button has the primary fill, so the two halves read as one. */}
+        <Button
           icon="chevron-down"
           label={prt("new.menu")}
+          title={prt("new.menu")}
           tone="primary"
           aria-haspopup="menu"
-          class="rounded-s-none border-s border-s-border-strong"
+          class="rounded-s-none border-s-on-accent/30"
           data-action="new-from-prepared"
           onPress={openMenu}
         />

@@ -2,6 +2,10 @@
 //! becomes `input.<name>` in the template. They are checked when a preset is saved or a manifest
 //! is read, and [`resolve`] turns the values a start supplies into what the template gets.
 
+mod refs;
+
+pub use refs::{ConversationTitles, conversation_line, conversation_refs, file_path};
+
 use crate::prepared_template::{InputValue, TemplateInfo};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -38,17 +42,23 @@ pub enum InputKind {
     Bool,
     /// One item per line, blank lines dropped; the template gets a list of strings.
     List,
+    /// A file of the workspace; the value and the template's string are its path relative to
+    /// the workspace folder, `/`-separated ([`file_path`]). Never its content: no file is read.
+    File,
+    /// A conversation of the same workspace; the value is its id (`c_…`), the template's
+    /// string `"Title" (c_…)` ([`conversation_line`]), never its messages. Takes no default.
+    Conversation,
 }
 
 /// The default of an input, in the shape of its kind: a boolean for `bool`, a list of lines for
-/// `list`, a string for the others.
+/// `list`, a string for `text`, `multi`, `choice` and `file`. A `conversation` input has none.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(untagged)]
 #[ts(export)]
 pub enum InputDefault {
     /// A `bool` input's.
     Flag(bool),
-    /// A `text`, `multi` or `choice` input's.
+    /// A `text`, `multi`, `choice` or `file` input's (a file's: a path [`file_path`] accepts).
     Text(String),
     /// A `list` input's.
     List(Vec<String>),
@@ -160,9 +170,13 @@ fn check_one(input: &PresetInput) -> Result<(), String> {
     let Some(default) = &input.default else {
         return Ok(());
     };
+    if input.kind == InputKind::Conversation {
+        // Its value names a conversation of the workspace it starts in: no preset can know one.
+        return Err("a `conversation` input takes no `default`".into());
+    }
     let fits = match (input.kind, default) {
         (InputKind::Bool, InputDefault::Flag(_)) => true,
-        (InputKind::Text | InputKind::Multi, InputDefault::Text(_)) => true,
+        (InputKind::Text | InputKind::Multi | InputKind::File, InputDefault::Text(_)) => true,
         (InputKind::Choice, InputDefault::Text(t)) => t.is_empty() || input.choices.contains(t),
         (InputKind::List, InputDefault::List(_)) => true,
         _ => false,
@@ -176,6 +190,9 @@ fn check_one(input: &PresetInput) -> Result<(), String> {
         InputDefault::Text(t) if t.chars().count() > MAX_INPUT_VALUE_CHARS => {
             Err("`default` is too long".into())
         }
+        InputDefault::Text(t) if input.kind == InputKind::File => file_path(t)
+            .map(drop)
+            .map_err(|e| format!("`default`: {e}")),
         InputDefault::List(l) if l.len() > MAX_LIST_ITEMS => {
             Err(format!("`default` has more than {MAX_LIST_ITEMS} items"))
         }
@@ -205,8 +222,13 @@ fn lines(items: impl IntoIterator<Item = String>) -> Vec<String> {
         .collect()
 }
 
-fn value_of(input: &PresetInput, v: &Value) -> Result<InputValue, String> {
+fn value_of(
+    input: &PresetInput,
+    v: &Value,
+    titles: &ConversationTitles,
+) -> Result<InputValue, String> {
     let wrong = |want: &str| Err(format!("input {:?} takes {want}", input.name));
+    let named = |e: String| format!("input {:?}: {e}", input.name);
     match input.kind {
         InputKind::Bool => match v {
             Value::Bool(b) => Ok(InputValue::Flag(*b)),
@@ -226,7 +248,14 @@ fn value_of(input: &PresetInput, v: &Value) -> Result<InputValue, String> {
             Value::String(s) => Ok(InputValue::List(lines(s.lines().map(str::to_owned)))),
             _ => wrong("a list of strings"),
         },
-        InputKind::Text | InputKind::Multi | InputKind::Choice => match v {
+        InputKind::Conversation => match v {
+            Value::String(s) if s.trim().is_empty() => Ok(InputValue::Text(String::new())),
+            Value::String(s) => conversation_line(s, titles)
+                .map(InputValue::Text)
+                .map_err(named),
+            _ => wrong("a conversation's id"),
+        },
+        InputKind::Text | InputKind::Multi | InputKind::Choice | InputKind::File => match v {
             Value::String(s) if s.chars().count() <= MAX_INPUT_VALUE_CHARS => {
                 if input.kind == InputKind::Choice && !s.is_empty() && !input.choices.contains(s) {
                     return Err(format!(
@@ -235,12 +264,33 @@ fn value_of(input: &PresetInput, v: &Value) -> Result<InputValue, String> {
                         input.choices.join(", ")
                     ));
                 }
+                if input.kind == InputKind::File {
+                    return file_path(s).map(InputValue::Text).map_err(named);
+                }
                 Ok(InputValue::Text(s.clone()))
             }
             Value::String(_) => wrong(&format!("at most {MAX_INPUT_VALUE_CHARS} characters")),
             _ => wrong("a string"),
         },
     }
+}
+
+/// The declared default of `input` as the template gets it: a file's path normalised. A
+/// `conversation` input's is an error, as [`check_inputs`] says.
+fn default_of(input: &PresetInput) -> Result<Option<InputValue>, String> {
+    let Some(default) = &input.default else {
+        return Ok(None);
+    };
+    let named = |e: String| format!("input {:?}: `default`: {e}", input.name);
+    Ok(Some(match (input.kind, default) {
+        (InputKind::Conversation, _) => {
+            return Err(named("a `conversation` input takes none".into()));
+        }
+        (InputKind::File, InputDefault::Text(t)) => InputValue::Text(file_path(t).map_err(named)?),
+        (_, InputDefault::Flag(b)) => InputValue::Flag(*b),
+        (_, InputDefault::Text(t)) => InputValue::Text(t.clone()),
+        (_, InputDefault::List(l)) => InputValue::List(lines(l.clone())),
+    }))
 }
 
 fn empty(kind: InputKind) -> InputValue {
@@ -260,14 +310,17 @@ fn is_empty(v: &InputValue) -> bool {
 }
 
 /// The values `input.<name>` takes for a start: what `supplied` gives, else the declared
-/// default, else empty (`""`, an empty list or `false`, never undefined). A value of the wrong
-/// type, a choice not listed, a name not declared, or a required input left empty is an error
-/// naming the input.
+/// default, else empty (`""`, an empty list or `false`, never undefined). `titles` holds the
+/// conversations of the start's workspace that its `conversation` inputs name (see
+/// [`conversation_refs`]). A value of the wrong type, a choice not listed, a path that leaves
+/// the workspace folder, a conversation not in `titles`, a name not declared, or a required
+/// input left empty is an error naming the input.
 pub fn resolve(
     inputs: &[PresetInput],
     supplied: &BTreeMap<String, Value>,
+    titles: &ConversationTitles,
 ) -> Result<BTreeMap<String, InputValue>, String> {
-    let (values, missing) = resolve_all(inputs, supplied)?;
+    let (values, missing) = resolve_all(inputs, supplied, titles)?;
     match missing.first() {
         Some(name) => Err(format!("input {name:?} is required")),
         None => Ok(values),
@@ -279,6 +332,7 @@ pub fn resolve(
 pub fn resolve_all(
     inputs: &[PresetInput],
     supplied: &BTreeMap<String, Value>,
+    titles: &ConversationTitles,
 ) -> Result<(BTreeMap<String, InputValue>, Vec<String>), String> {
     if let Some(name) = supplied
         .keys()
@@ -289,19 +343,11 @@ pub fn resolve_all(
     let mut out = BTreeMap::new();
     let mut missing = Vec::new();
     for input in inputs {
-        let given = supplied
-            .get(&input.name)
-            .map(|v| value_of(input, v))
-            .transpose()?;
-        let default = || {
-            input.default.as_ref().map(|d| match d {
-                InputDefault::Flag(b) => InputValue::Flag(*b),
-                InputDefault::Text(t) => InputValue::Text(t.clone()),
-                InputDefault::List(l) => InputValue::List(lines(l.clone())),
-            })
-        };
         // A value the person gave, even an empty one, beats the default.
-        let value = given.or_else(default).unwrap_or_else(|| empty(input.kind));
+        let value = match supplied.get(&input.name) {
+            Some(v) => value_of(input, v, titles)?,
+            None => default_of(input)?.unwrap_or_else(|| empty(input.kind)),
+        };
         if input.required && is_empty(&value) {
             missing.push(input.name.clone());
         }
@@ -310,5 +356,7 @@ pub fn resolve_all(
     Ok((out, missing))
 }
 
+#[cfg(test)]
+mod ref_tests;
 #[cfg(test)]
 mod tests;
