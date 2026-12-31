@@ -8,12 +8,15 @@
 //! for `anthropic.status` too: where the Anthropic API key is, from the same provider admin.
 //!
 //! The reading and a refresh's Detect each run in a task of their own ([`crate::joined_task`]),
-//! one at a time, joined by whoever asks meanwhile. A request waits for them at most until
-//! [`STATUS_BUDGET`] after the work it waits for started (for a reading a refresh brought, the
-//! refresh's start), not after it arrived, then answers what is known with `planPending`: the
-//! plugin host ends a handler call 15 s after it was sent, a plugin's handler calls queue one
-//! after another (the Claude tab's `cli.inspect`, then its `quota.read`), and a late result would
-//! be lost with the call.
+//! one at a time, joined by whoever asks meanwhile. A plugin's handler calls queue one after
+//! another (the Claude tab's `cli.inspect`, then its `quota.read`), so each wait holds the calls
+//! behind it: when a plan is known already (the last `/usage` plan, or else the conversations'
+//! reports), a request does not wait for the reading and answers that plan with `planPending`,
+//! a later request getting the new one. It waits for a refresh's Detect, and for a reading only
+//! when no plan is known at all, at most until [`STATUS_BUDGET`] after the work it waits for
+//! started (for a reading a refresh brought, the refresh's start), not after it arrived, then
+//! answers what is known with `planPending`: the plugin host ends a handler call 15 s after it
+//! was sent, and a late result would be lost with the call.
 
 use crate::claude_reading::{Inner, Refreshed};
 use crate::provider_admin::{AdminError, ProviderAdmin};
@@ -38,7 +41,8 @@ pub const USAGE_EVERY: Duration = Duration::from_secs(120);
 pub const REFRESH_EVERY: Duration = Duration::from_secs(10);
 
 /// The longest one `claude.status` waits, a refresh's Detect and `/usage` together, before it
-/// answers what is known with `planPending`. A plugin asks it from a handler call (the Claude
+/// answers what is known with `planPending` (`/usage` is waited for only while no plan is
+/// known). A plugin asks it from a handler call (the Claude
 /// plugin's `quota.read`, `cli.inspect`), which the plugin host ends after 15 s
 /// ([`papote_plugin_host::Timeouts::handler`]; the runner's own limit is
 /// [`HANDLER_CALL_MS`](papote_core::plugin::sandbox::HANDLER_CALL_MS) plus 1 s for a host wait):
@@ -115,7 +119,12 @@ impl ClaudeStatusSource for ServerClaudeStatus {
         let program = crate::claude_reading::program_of(&check);
         let (plan, reading) = self
             .inner
-            .usage_plan(program.as_deref(), refreshed.started(), deadline)
+            .usage_plan(
+                program.as_deref(),
+                refreshed.started(),
+                reported.is_some(),
+                deadline,
+            )
             .await;
         let plan = match plan {
             Some(mut plan) => {
