@@ -11,7 +11,9 @@
 //!
 //! **Deletion.** [`Engine::delete`] hides the conversation at once (the store's
 //! `mark_deleted`: gone from every list and lookup, so every action on it is `not found`) and
-//! publishes `null` at its key on `conversations` and its workspace's topic. For the undo
+//! publishes `null` at its key on `conversations` and its workspace's topic, and tells the sink
+//! its own topic is gone ([`crate::view::EventSink::gone`]: the server drops the cached
+//! snapshot, so a later `sub` loads from the store and is answered `not found`). For the undo
 //! window ([`DEFAULT_UNDO_WINDOW_MS`]) [`Engine::restore`] brings it back whole. After it,
 //! [`Engine::purge_due`] removes it for good; the engine never waits on time itself, so it
 //! tells the server's [`PurgeTimer`] of each deletion, whoever made it (the person, a
@@ -235,6 +237,8 @@ impl Engine {
             .mark_deleted(&conv.id, self.ports.clock.now())
             .await?;
         self.publish_removed(conv);
+        // The conversation's own topic has no value now: a sink that cached it drops it.
+        self.ports.sink.gone(&Topic::Conversation(conv.id.clone()));
         drop(quiet);
         if let Some(timer) = &self.purge_timer {
             timer.deleted(self.undo_window_ms);

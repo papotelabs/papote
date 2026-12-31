@@ -91,6 +91,13 @@ pub trait EventSink: Send + Sync {
     /// Changes to one topic, in order.
     fn publish(&self, topic: &Topic, ops: Vec<PatchOp>);
 
+    /// A topic's value no longer exists (a deleted conversation): a sink that keeps the
+    /// topic's current value drops it, so the next `sub` loads it from the store again, and
+    /// tells the watchers to subscribe again. Not a patch. The default does nothing.
+    fn gone(&self, topic: &Topic) {
+        let _ = topic;
+    }
+
     /// A plugin backend's `view.event`, for the connections watching the plugin's workspace
     /// (`workspace/<slug>/plugins`). Not a patch: nothing is stored, numbered or replayed, and
     /// with nobody watching it is lost.
