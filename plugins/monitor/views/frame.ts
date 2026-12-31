@@ -216,11 +216,15 @@ export class Frame {
     ]);
     this.status = new LiveProp(header, "badge");
     this.version = new LiveProp(header, "meta");
-    // The pages' tabs under it; each page puts its own controls first (pages/*.ts).
+    // The pages' tabs under it; each page puts its own controls first (pages/*.ts). The strip and
+    // the page are one node after the header, so the shell scrolls that node under a still header
+    // (a headed page pins its header only above a single body); the strip scrolls with the page.
     this.node = el("ui-stack", { gap: 0 }, [
       header,
-      el("ui-stack", { padInline: 3, padBlock: 1 }, [strip]),
-      el("ui-stack", { pad: 3, gap: 3 }, [body, el("ui-text", { size: "small", emphasis: "low" }, [this.about.node])]),
+      el("ui-stack", { gap: 0 }, [
+        el("ui-stack", { padInline: 3, padBlock: 1 }, [strip]),
+        el("ui-stack", { pad: 3, gap: 3 }, [body, el("ui-text", { size: "small", emphasis: "low" }, [this.about.node])]),
+      ]),
     ]);
   }
 

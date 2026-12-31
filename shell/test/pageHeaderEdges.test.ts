@@ -3,9 +3,10 @@
 // tailwind.css (a tab page whose view opens with its `ui-page-header` drops its padding, TAB_PAGE),
 // its `fills` variant for a page whose body is a scroll box (two shapes, no deeper), and a header's
 // `menu` / `menuContext` (right-click and the Menu key open the place; its wand ends the title row,
-// after the actions, unless a `wandSlot` inside takes it), as a `ui-stack`'s. And the page that
-// scrolls under that header, a dashboard: the header sticks (`page-head`), and its grid's panels as
-// the bridge draws them (ui/plugins/RemoteGrid.tsx, ui/lib/GridEditParts.tsx).
+// after the actions, unless a `wandSlot` inside takes it), as a `ui-stack`'s. And a page that
+// scrolls under that header: the header sticks (`page-head`) where its body is not the box that
+// scrolls (that case, a dashboard's, is pinnedPageHead.test.ts's), and a dashboard grid's panels
+// as the bridge draws them (ui/plugins/RemoteGrid.tsx, ui/lib/GridEditParts.tsx).
 
 import { createComponent } from "solid-js";
 import { render } from "solid-js/web";
