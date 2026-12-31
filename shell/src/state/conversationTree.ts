@@ -4,6 +4,7 @@
 
 import type { Conversation } from "@bindings/Conversation";
 import { createSignal } from "solid-js";
+import { chipState } from "./conversationQuery";
 
 /** A row with the rows nested under it, in the order they came. */
 export interface ConversationNode<T> {
@@ -93,6 +94,25 @@ export function newestInSubtrees(rows: readonly (Treed & Pick<Conversation, "upd
       newest = Math.max(newest, own);
     }
     return newest;
+  };
+  walk(buildConversationTree(rows));
+  return out;
+}
+
+/**
+ * How many rows nested below each row, at any level, need the person's answer, by id (rows with
+ * none left out): what a folded parent's toggle warns of, as folding hides them.
+ */
+export function needsYouBelow(rows: readonly (Treed & Pick<Conversation, "state">)[]): Map<string, number> {
+  const out = new Map<string, number>();
+  const walk = (list: readonly ConversationNode<Treed & Pick<Conversation, "state">>[]): number => {
+    let total = 0;
+    for (const n of list) {
+      const below = walk(n.children);
+      if (below > 0) out.set(n.row.id, below);
+      total += below + (chipState(n.row.state) === "needs-you" ? 1 : 0);
+    }
+    return total;
   };
   walk(buildConversationTree(rows));
   return out;

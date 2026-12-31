@@ -55,64 +55,7 @@ export const ST_MARK: Record<ConversationState, string> = {
 /** One view of the panel (the list, the start form, a conversation). `cv`: Home's frame and the Stop button find it. */
 export const CV = "cv relative flex min-block-0 flex-1 flex-col";
 
-/* ---------- The list ---------- */
-
-/** The list (a SelectList, which draws its rows and group labels): its place in the panel. */
-export const CLIST = "flex-1 px-2 pbs-0 pbe-3";
-export const CLIST_COUNT = "font-medium tracking-[0] normal-case";
-/**
- * A row's content, inside the list's row; an ended conversation reads quieter (the mockup's .ctr.ended), its chip says – Ended.
- * A conversation that needs you has a bar in the bad tone along its start, in the row's padding.
- */
-export const CROW = cx(
-  "relative flex min-inline-0 flex-1 items-start gap-3 data-[state=ended]:text-muted",
-  "data-[state=needs-you]:before:absolute data-[state=needs-you]:before:inset-y-0 data-[state=needs-you]:before:start-[-0.45rem]",
-  "data-[state=needs-you]:before:inline-[3px] data-[state=needs-you]:before:rounded-pill data-[state=needs-you]:before:bg-bad-text data-[state=needs-you]:before:content-['']",
-);
-/**
- * One nesting level's indent: the agent icon's width. No row reserves a gutter, so every top-level
- * row's icon starts at the same edge, with or without children.
- */
-export const CROW_STEP_REM = 1.5;
-/** Where a level's guide line stands from that level's edge: under the centre of its agent icon (1.5rem wide). */
-export const CROW_GUIDE_REM = 0.75;
-/**
- * A nested row's guide lines, one per level above it (mockup: conversations, indent fix, `.kids`):
- * 1px in the strong border's colour, the row's content 0.75rem to its right. The list is flat
- * (SelectList), so each row draws its own stretch of every line, reaching through its row's padding
- * and border and the gap above it (SelectList's ITEM and LIST) to meet the row before's.
- */
-export const CROW_GUIDE = "pointer-events-none absolute inset-bs-[calc(-0.55rem_-_3px)] inset-be-[calc(-0.55rem_-_1px)] inline-[1px] bg-border-strong";
-/** A parent's fold toggle, right after its title: it rises into the row's padding rather than push the title down. */
-export const CROW_FOLD = "flex flex-none -mbs-[0.2rem]";
-export const CROW_MAIN = "flex min-inline-0 flex-1 flex-col gap-[1px] leading-[1.3]";
-export const CROW_TOP = "flex min-inline-0 items-baseline gap-2";
-/** The title wraps to two lines before it is cut, so a long title still reads. */
-export const CROW_TITLE = "min-inline-0 line-clamp-2 text-sm font-semibold break-words";
-export const CROW_TITLE_ENDED = "min-inline-0 line-clamp-2 text-sm font-medium break-words";
-export const CROW_WHEN = "ms-auto flex-none text-xs whitespace-nowrap text-muted";
-export const CROW_META = "truncate text-xs text-muted";
-/** A row's tags, and an open conversation's under its chip (TagList.tsx): one line of pills; those that do not fit wrap out of sight. */
-export const CROW_TAGS = "mbs-[2px] flex max-block-[1.25rem] min-inline-0 flex-wrap gap-1 overflow-hidden";
-/** The row's state chip, words and mark, over its cost; a very narrow panel keeps the mark alone. */
-export const CROW_SIDE = "flex flex-none flex-col items-end gap-[4px] @max-[20rem]/dock:[&_.st-l]:sr-only";
-export const COST = "text-xs text-muted tabular-nums";
-/** The list header's magnifying glass (ListTools.tsx's SearchToggle): pressed, as an icon toggle that is on, while the search shows. */
-export const SEARCH_TOGGLE = "aria-expanded:border-border-strong aria-expanded:bg-surface-2";
-/** Home's list tools (mockup: .list-tools): the search, while open, above the filter chips. */
-export const LIST_TOOLS = "flex flex-none flex-col gap-2 border-be border-border px-3 py-2";
-/** The search's pill (mockup: .search; Marketplace's SEARCH, smaller): it draws the frame and the focus ring, the library field inside it none. */
-export const LIST_SEARCH = cx(
-  "flex min-inline-0 items-center gap-2 rounded-pill border border-border-strong bg-surface px-[0.75rem] py-[0.3rem] text-sm",
-  "focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent focus-within:outline-solid",
-  "[&_.sico]:inline-[1rem] [&_.sico]:block-[1rem] [&_.sico]:text-muted",
-  "[&_.ui-text-field]:min-block-0 [&_.ui-text-field]:min-inline-0 [&_.ui-text-field]:flex-1 [&_.ui-text-field]:rounded-none [&_.ui-text-field]:border-0",
-  "[&_.ui-text-field]:bg-transparent [&_.ui-text-field]:p-0 [&_.ui-text-field]:[font:inherit] [&_.ui-text-field]:outline-none",
-);
-export const LIST_CHIPS = "flex flex-wrap gap-1";
-/** While the list is filtered: how many rows are left, then Clear at the line's end. */
-export const LIST_FILTERED = "flex min-inline-0 items-center justify-between gap-2 text-xs text-muted";
-export const CLIST_FOOT ="flex flex-none items-center gap-2 border-bs border-border bg-bg px-3 py-2";
+/* The list's own classes are in listLook.ts. */
 
 /* ---------- Popovers and menus ---------- */
 
@@ -135,6 +78,7 @@ export const MOVE_NOTE = "px-2 py-1 text-xs text-muted";
 /* ---------- One conversation: its head ---------- */
 
 /**
+ * The start form's head (StartForm.tsx; the open conversation's is headLook.ts's HEAD):
  * ←, the face, the title over the chip and meta line, the state, Stop and ⋯. A narrow panel shows the
  * state's mark alone, and gives the chip's line and the tags' the head's whole width, each on a line
  * of its own under the title's (CV_ID's parts laid out in the head itself).
@@ -154,14 +98,10 @@ export const CV_SUB = cx(
   "mbs-[2px] flex min-inline-0 items-center gap-[0.3rem] self-stretch text-xs text-muted [&_.ui-chip]:py-[0.05rem] [&>*:not(:last-child)]:shrink",
   "@max-[28rem]/dock:order-1 @max-[28rem]/dock:basis-full @max-[28rem]/dock:mbs-0",
 );
-/** The open conversation's tags under its chip's line: a line of their own in a narrow panel. */
-export const CV_TAGS = cx(CROW_TAGS, "@max-[28rem]/dock:order-2 @max-[28rem]/dock:basis-full");
 export const CV_META = "flex-none whitespace-nowrap text-xs text-muted";
 export const STOP_ERROR = "m-0 flex-none border-be border-border px-3 py-1";
 /** The banner of a hidden automated run, opened read only (AutomatedRun.tsx): under the head. */
 export const RUN_BANNER = "m-0 flex-none border-be border-border bg-surface-2 px-3 py-2 text-xs text-muted [overflow-wrap:anywhere]";
-/** The context's size, after the cost in the head's meta line. */
-export const CONTEXT_SIZE = "tabular-nums whitespace-nowrap";
 
 /** A link-looking button or link inside text. `tool-link` marks it for a parent that places it (a store page's back link, storeLook.ts). */
 export const TOOL_LINK = "tool-link border-0 bg-transparent p-0 text-[length:inherit] text-accent-text underline underline-offset-2";
@@ -423,10 +363,9 @@ export const DEMO_LEAD = "font-semibold text-text";
 export const DEMO_IN_COMPOSER = "mbe-2";
 /** "Demo" beside the chip's dot: it gives way before the agent's name. */
 export const PK_DEMO = "min-inline-0 flex-[0_1_auto] truncate text-muted";
-/** Under the conversation's head: the model the outside agent ran, then the turn's notice. */
+/** Under the conversation's head, only while it lasts: the turn's notice. */
 export const RUN_LINES = "flex flex-none flex-wrap items-baseline gap-x-3 gap-y-[2px] border-be border-border bg-bg px-3 py-1 text-xs text-muted";
 export const RUN_LINES_EMPTY = "contents";
-export const RUN_RAN = "min-inline-0 [overflow-wrap:anywhere]";
 export const RUN_NOTICE = "min-inline-0 empty:hidden [overflow-wrap:anywhere] text-pending-text";
 /** "est." after a cost. */
 export const EST = "no-underline cursor-help";

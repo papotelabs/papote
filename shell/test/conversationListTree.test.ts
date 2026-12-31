@@ -14,11 +14,11 @@ import { foldedConversations, unfoldConversations } from "../src/state/conversat
 
 const { ConversationList } = await import("../src/ui/dock/Dock");
 
-const make = (id: string, parent?: string): Conversation => ({
-  id, workspace: "w", title: `T-${id}`, tags: [], state: "your-turn", agent: "assistant", provider: "demo", model: "demo",
+const make = (id: string, parent?: string, state: Conversation["state"] = "your-turn"): Conversation => ({
+  id, workspace: "w", title: `T-${id}`, tags: [], state, agent: "assistant", provider: "demo", model: "demo",
   effort: null, approvalMode: "ask", modelChosen: false, effortChosen: false, costMicros: 0, messageCount: 1, createdAt: 0, updatedAt: 0,
   ...(parent === undefined ? {} : { preparedBy: { conversation: parent, agent: "assistant", sharedFolder: false, started: true } }),
-}) as unknown as Conversation;
+});
 
 let dispose: (() => void) | undefined;
 beforeAll(() => {
@@ -31,8 +31,7 @@ afterEach(() => {
   unfoldConversations([...foldedConversations()]);
 });
 
-function mount() {
-  const rows = [make("a"), make("b", "a"), make("c", "b"), make("d")];
+function mount(rows = [make("a"), make("b", "a"), make("c", "b"), make("d")]) {
   const host = document.createElement("div");
   document.body.append(host);
   dispose = render(() => createComponent(ConversationList, {
@@ -93,10 +92,24 @@ describe("the conversation list's tree", () => {
     expect(row("a").getAttribute("aria-expanded")).toBe("false");
   });
 
-  it("words the toggle by what it does and how many rows it holds", () => {
+  it("words the toggle by what it does and how many rows it holds, and how many of those need an answer", () => {
     expect(foldText(6, false)).toBe("Hide 6 sub-conversations");
     expect(foldText(6, true)).toBe("Show 6 sub-conversations");
     expect(foldText(1, true)).toBe("Show 1 sub-conversation");
+    expect(foldText(2, true, 1)).toBe("Show 2 sub-conversations: 1 needs you");
+    expect(foldText(3, true, 2)).toBe("Show 3 sub-conversations: 2 need you");
+  });
+
+  it("marks a folded toggle, in the needs-you tone, when a row it hides at any level needs an answer", async () => {
+    const { fold } = mount([make("a"), make("b", "a", "needs-you"), make("c", "b", "needs-you"), make("d")]);
+    // Unfolded, the rows show: the toggle says nothing more.
+    expect([fold("a")?.dataset.tone, fold("a")?.dataset.needsYou, fold("a")?.getAttribute("aria-label")]).toEqual(["primary", undefined, "Hide 2 sub-conversations"]);
+    fold("a")?.click();
+    await settle();
+    expect([fold("a")?.dataset.tone, fold("a")?.dataset.needsYou]).toEqual(["danger", "2"]);
+    expect(fold("a")?.getAttribute("aria-label")).toBe("Show 2 sub-conversations: 2 need you");
+    expect(fold("a")?.title).toBe("Show 2 sub-conversations: 2 need you");
+    expect(fold("a")?.textContent).toBe("▸2⏸");
   });
 
   it("keeps a press of the toggle from selecting or opening its row", async () => {
@@ -128,10 +141,12 @@ describe("the conversation list's tree", () => {
       return el;
     };
     for (const id of ["a", "b", "c", "d"]) expect(content(id).querySelector('[data-part="tree-gutter"]')).toBeNull();
-    // Top-level rows start with the face, the parent's as the childless one's; the toggle is in the title's line.
+    // Top-level rows start with the face, the parent's as the childless one's; the toggle ends the
+    // state's line, before the cost, rather than squeeze the title.
     expect(content("a").firstElementChild?.className).toBe(content("d").firstElementChild?.className);
     expect(content("a").firstElementChild?.contains(fold("a") ?? null)).toBe(false);
-    expect(fold("a")?.parentElement?.previousElementSibling?.textContent).toBe("T-a");
+    expect(fold("a")?.closest('[data-part="row-line"]')).not.toBeNull();
+    expect(fold("a")?.parentElement?.nextElementSibling?.getAttribute("data-part")).toBe("row-cost");
     expect(fold("d")).toBeNull();
     const indent = (id: string) => parseFloat(content(id).style.marginInlineStart || "0");
     expect(indent("a")).toBe(0);
