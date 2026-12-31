@@ -1,14 +1,13 @@
-// A workspace's or an agent's avatar (logo mockup, chat-o.html, "Avatars"): its initial (an agent: its
-// role's icon, avatarFace.ts's agentIconOf) on a pale tile in one of five colourings, a bubble for an agent (round, its bottom-left corner the tail), a rounded
-// square for a workspace. The Assistant, Papote's own, wears the wordmark's tangerine bubble "o"
-// instead. A workspace may wear what was chosen in Settings › This workspace: a tangram figure on its
-// tile (from 32 px the pieces show a thin gap in the tile's colour; below, each piece is stroked in its
-// own colour so no seam shows; a figure is never drawn below 20 px), a figure made in the
-// configurator, drawn the same way from its own places, or an image. Avatars never move: the motion
-// belongs to the turn (TurnMark.tsx). An agent `<plugin>.<role>` of a plugin that has a `mark` in the
-// workspace it is shown in (`workspace` of AgentAvatar) wears the plugin's strong colouring on its
-// bubble, its role as a flat tangram glyph and, from 32 px, the plugin's mark in a round badge
-// (pluginLook.ts decides; mockups plugin-avatars). Decorative: the name beside it says whose it is.
+// A workspace's or an agent's avatar (logo mockup, chat-o.html, "Avatars"). An agent wears a bubble
+// (round, its bottom-left corner the tail): its role's Lucide icon in its field's colouring, and from
+// 32 px a plugin's own agent carries the plugin's mark in a round badge (agentLook.ts decides). The
+// Assistant, Papote's own, wears the wordmark's tangerine bubble "o" instead. A workspace wears its
+// initial on a pale tile in one of five colourings, on a rounded square, or what was chosen in
+// Settings › This workspace: a tangram figure on its tile (from 32 px the pieces show a thin gap in the
+// tile's colour; below, each piece is stroked in its own colour so no seam shows; a figure is never
+// drawn below 20 px), a figure made in the configurator, drawn the same way from its own places, or an
+// image. A plugin's `ui-avatar` (NameAvatar) wears the initial's tile too, in either shape. Avatars
+// never move: the motion belongs to the turn (TurnMark.tsx). Decorative: the name beside it says whose it is.
 
 import type { AvatarPlace } from "@bindings/AvatarPlace";
 import type { WorkspaceAvatar as AvatarChoice } from "@bindings/WorkspaceAvatar";
@@ -18,15 +17,16 @@ import { usePlugins } from "../../state/plugins";
 import { LucideIcon } from "../lib/Icon";
 import { SICO_STROKE } from "../lib/look";
 import { cx } from "../lib/native";
+import { agentLookOf, type AgentLook } from "./agentLook";
 import { agentIconOf, colouringOf, initialOf, type AvatarColouring, type Face } from "./avatarFace";
 import { avatarShown } from "./avatarChoice";
 import {
-  AVATAR_ASSISTANT, AVATAR_BADGE, AVATAR_FRAMED, AVATAR_FRAMED_BUBBLE, AVATAR_IMAGE, AVATAR_INITIAL, AVATAR_INITIAL_SIZE, AVATAR_LETTER, AVATAR_PAINT,
-  AVATAR_SHAPE, AVATAR_SIZE, AVATAR_SOFT,
+  AGENT_PAINT, AGENT_ROLE_ICON, AVATAR_ASSISTANT, AVATAR_BADGE, AVATAR_FRAMED, AVATAR_FRAMED_BUBBLE, AVATAR_IMAGE, AVATAR_INITIAL, AVATAR_INITIAL_SIZE,
+  AVATAR_LETTER, AVATAR_PAINT, AVATAR_SHAPE, AVATAR_SIZE, AVATAR_SOFT,
   type AvatarSize,
 } from "./avatarLook";
-import { BADGE_BOX, FULL_BOX, PluginMark, TIGHT_BOX } from "./PluginMark";
-import { pluginAgentLookOf, showsBadge, type PluginAgentLook } from "./pluginLook";
+import { BADGE_BOX, PluginMark } from "./PluginMark";
+import { showsBadge } from "./pluginLook";
 import { PARALLELOGRAM } from "./avatarBoard";
 import { COLOURINGS, FIGURES, PIECES, shapePoints } from "./tangramFigures";
 
@@ -109,7 +109,8 @@ function FigureTile(props: { face: TileFace; size: AvatarSize; class?: string })
 }
 
 /**
- * An initial on a pale tile, its colouring picked from `id`. The initial is drawn by CSS from
+ * An initial on a pale tile, its colouring picked from `id` (a workspace's, a `ui-avatar`'s; a
+ * `ui-avatar` bubble shows agentIconOf's role icon instead of the letter). The initial is drawn by CSS from
  * `data-initial`, not as a text node: a button's visible text would otherwise start with it, and
  * axe's label-content-name-mismatch reads a button named "Sample C" that shows "S Sample C" as wrong.
  */
@@ -184,70 +185,59 @@ function AssistantMark(props: { size: AvatarSize; class?: string }) {
 }
 
 /**
- * A plugin's agent (`<plugin>.<role>`, its plugin in the workspace and with a mark): a bubble in the
- * plugin's colouring (the strong tile colours), the role as a flat tangram glyph (the Lucide role icon
- * for a role without one), and from 32 px the plugin's mark in a round badge at the bottom-right.
+ * An agent's bubble (agentLook.ts decides what it wears): its field's strong colouring, its role's
+ * Lucide icon in the colouring's ink, and for a plugin's own agent, from 32 px, the plugin's mark in a
+ * round badge at the bottom-right.
  */
-function PluginAgentTile(props: { name: string; size: AvatarSize; look: PluginAgentLook; class?: string }) {
-  const colouring = () => props.look.mark.colouring;
-  const glyph = () => (
-    <Show
-      when={props.look.glyph}
-      fallback={
-        <span class={cx(AVATAR_INITIAL, AVATAR_INITIAL_SIZE[props.size], "[--av-initial:var(--av-pair)]")}>
-          <LucideIcon name={agentIconOf(props.name)} class={cx(SICO_STROKE, "inline-[1.5em] block-[1.5em]")} />
-        </span>
-      }
-    >
-      {(pieces) => <PluginMark pieces={pieces()} box={props.size <= 20 ? TIGHT_BOX : FULL_BOX} />}
-    </Show>
-  );
+function AgentTile(props: { size: AvatarSize; look: AgentLook; class?: string }) {
+  const paint = () => AGENT_PAINT[props.look.colouring];
+  const icon = () => <LucideIcon name={props.look.icon} class={AGENT_ROLE_ICON} />;
+  const badge = () => (showsBadge(props.size) ? props.look.badge : null);
   return (
     <Show
-      when={showsBadge(props.size)}
+      when={badge()}
       fallback={
         <span
-          class={cx(AVATAR_SHAPE.agent, AVATAR_SIZE[props.size], AVATAR_PAINT[colouring()], props.class)}
+          class={cx(AVATAR_SHAPE.agent, AVATAR_SIZE[props.size], paint(), props.class)}
           aria-hidden="true"
           data-avatar="agent"
-          data-colouring={colouring()}
-          data-plugin={props.look.plugin}
+          data-colouring={props.look.colouring}
+          data-plugin={props.look.field ?? undefined}
         >
-          {glyph()}
+          {icon()}
         </span>
       }
     >
-      <span
-        class={cx(AVATAR_FRAMED, AVATAR_SIZE[props.size], AVATAR_PAINT[colouring()], props.class)}
-        aria-hidden="true"
-        data-avatar="agent"
-        data-colouring={colouring()}
-        data-plugin={props.look.plugin}
-      >
-        <span class={AVATAR_FRAMED_BUBBLE}>{glyph()}</span>
-        <span class={AVATAR_BADGE} data-avatar-badge="">
-          <PluginMark pieces={props.look.mark.pieces} box={BADGE_BOX} />
+      {(mark) => (
+        <span
+          class={cx(AVATAR_FRAMED, AVATAR_SIZE[props.size], paint(), props.class)}
+          aria-hidden="true"
+          data-avatar="agent"
+          data-colouring={props.look.colouring}
+          data-plugin={props.look.field ?? undefined}
+        >
+          <span class={AVATAR_FRAMED_BUBBLE}>{icon()}</span>
+          <span class={AVATAR_BADGE} data-avatar-badge="">
+            <PluginMark pieces={mark().pieces} box={BADGE_BOX} />
+          </span>
         </span>
-      </span>
+      )}
     </Show>
   );
 }
 
 /**
- * An agent's avatar, from its name: its initial in a bubble; the Assistant's is Papote's "o". With
- * `workspace` (whose plugins are read), an agent `<plugin>.<role>` of a plugin that has a mark wears
- * that plugin's look instead (PluginAgentTile); without a workspace, a plugin or a mark, nothing changes.
+ * An agent's avatar, from its name: the Assistant's is Papote's "o"; any other agent's is a bubble with
+ * its role's icon in its field's colouring (agentLook.ts), the field read from `workspace`'s plugins
+ * (none known, or no `workspace`: the neutral grey).
  */
 export function AgentAvatar(props: { name: string; size: AvatarSize; class?: string; workspace?: string | null }) {
   const plugins = usePlugins(() => props.workspace ?? null);
-  const look = createMemo(() => (props.name === ASSISTANT ? null : pluginAgentLookOf(props.name, plugins().data?.plugins)));
+  const look = createMemo(() => agentLookOf(props.name, plugins().data?.plugins));
   return (
-    <Switch fallback={<InitialTile id={props.name} name={props.name} kind="agent" size={props.size} class={props.class} />}>
-      <Match when={props.name === ASSISTANT}>
-        <AssistantMark size={props.size} class={props.class} />
-      </Match>
-      <Match when={look()}>{(l) => <PluginAgentTile name={props.name} size={props.size} look={l()} class={props.class} />}</Match>
-    </Switch>
+    <Show when={props.name !== ASSISTANT} fallback={<AssistantMark size={props.size} class={props.class} />}>
+      <AgentTile size={props.size} look={look()} class={props.class} />
+    </Show>
   );
 }
 

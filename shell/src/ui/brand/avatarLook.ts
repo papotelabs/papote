@@ -2,19 +2,24 @@
 // its bottom-left corner squared off as the tail) for an agent, at one of a few sizes. An initial's
 // tile takes the pale colourings (chat-o.html's k-* classes: --av-<colouring>-soft and -initial); a
 // chosen tangram figure keeps the stronger ones (--av-<colouring>-tile, -pair, -pieces), as do a
-// plugin's mark tile (PluginLogo.tsx) and a plugin agent's bubble, glyph and badge. The tokens are
-// base.css's and theme.css's, so light and dark switch at run time.
+// plugin's mark tile (PluginLogo.tsx) and an agent's bubble, role icon and badge (an agent with no
+// field: a neutral grey of the theme's own tokens). The tokens are base.css's and theme.css's, so
+// light and dark switch at run time.
 
 import { cx } from "../lib/native";
 import type { AvatarColouring } from "./avatarFace";
+import type { AgentColouring } from "./agentLook";
 
 export type AvatarSize = 16 | 20 | 24 | 28 | 32 | 40 | 64;
 
-const TILE = "inline-grid flex-none place-items-center overflow-hidden bg-(--av-tile) [&>svg]:block [&>svg]:inline-full [&>svg]:block-full";
+const TILE = "inline-grid flex-none place-items-center overflow-hidden bg-(--av-tile)";
 
-/** The tile's shape: the mockup's 28 % rounded square for a workspace, a bubble for an agent. */
+/**
+ * The tile's shape: the mockup's 28 % rounded square for a workspace, a bubble for an agent. Only the
+ * workspace's stretches its drawing to the tile: an agent's role icon keeps its own size (AGENT_ROLE_ICON).
+ */
 export const AVATAR_SHAPE = {
-  workspace: cx(TILE, "rounded-[28%]"),
+  workspace: cx(TILE, "rounded-[28%] [&>svg]:block [&>svg]:inline-full [&>svg]:block-full"),
   agent: cx(TILE, "rounded-[50%_50%_50%_14%]"),
 } as const;
 
@@ -72,7 +77,7 @@ export const AVATAR_FRAMED_BUBBLE = cx(AVATAR_SHAPE.agent, "inline-full block-fu
 export const AVATAR_BADGE =
   "absolute inset-be-[-10%] end-[-12.5%] inline-[45%] block-[45%] overflow-hidden rounded-full bg-(--av-tile) [--av-tile:var(--bg)] shadow-[0_0_0_1.5px_var(--bg)] [&>svg]:block [&>svg]:inline-full [&>svg]:block-full";
 
-/** A chosen figure's tile, pair and pieces, every class written whole. */
+/** A chosen figure's tile, pair and pieces (an agent's bubble and icon too), every class written whole. */
 export const AVATAR_PAINT: Record<AvatarColouring, string> = {
   fig: "[--av-tile:var(--av-fig-tile)] [--av-pair:var(--av-fig-pair)] [--av-pieces:var(--av-fig-pieces)]",
   lagoon: "[--av-tile:var(--av-lagoon-tile)] [--av-pair:var(--av-lagoon-pair)] [--av-pieces:var(--av-lagoon-pieces)]",
@@ -82,3 +87,16 @@ export const AVATAR_PAINT: Record<AvatarColouring, string> = {
   // Its tile is the dark panel's own colour, so it gets a 1 px edge to stay a tile.
   papote: "[--av-tile:var(--av-papote-tile)] [--av-pair:var(--av-papote-pair)] [--av-pieces:var(--av-papote-pieces)] shadow-[inset_0_0_0_1px_var(--border-strong)]",
 };
+
+/** An agent's bubble: its field's strong colouring, or for no field a neutral grey (a raised ground, the second text ink). */
+export const AGENT_PAINT: Record<AgentColouring, string> = {
+  ...AVATAR_PAINT,
+  neutral: "[--av-tile:var(--raised-2)] [--av-pair:var(--text-2)] [--av-pieces:var(--muted)]",
+};
+
+/**
+ * An agent's role icon in its bubble: three quarters of it (18 px on 24), Lucide's stroke 2, in the
+ * colouring's ink. Not `sico`: a list that sizes and greys its `.sico` icons must leave it alone.
+ */
+export const AGENT_ROLE_ICON =
+  "block flex-none inline-[75%] block-[75%] fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round] text-(--av-pair)";

@@ -75,8 +75,8 @@ describe("avatar look", () => {
   });
 });
 
-describe("agentIconOf", () => {
-  it("gives an agent its role's icon, whatever plugin lends it", () => {
+describe("agentIconOf (a ui-avatar bubble's icon)", () => {
+  it("gives a name its role's icon, whatever plugin lends it", () => {
     expect(agentIconOf("rust.writer")).toBe("pencil");
     expect(agentIconOf("typescript.writer")).toBe("pencil");
     expect(agentIconOf("typescript.tester")).toBe("flask-conical");
@@ -84,13 +84,17 @@ describe("agentIconOf", () => {
     expect(agentIconOf("rust.debugger")).toBe("bug");
     expect(agentIconOf("mockups.designer")).toBe("palette");
     expect(agentIconOf("security.investigator")).toBe("shield");
-    expect(agentIconOf("docker.engineer")).toBe("wrench");
+    expect(agentIconOf("docker.engineer")).toBe("hard-hat");
     expect(agentIconOf("writer")).toBe("pencil");
   });
   it("gives a bot to an unknown role, whatever the name", () => {
     expect(agentIconOf("cook")).toBe("bot");
     expect(agentIconOf("plugin-dev.cook")).toBe("bot");
     expect(agentIconOf("toString")).toBe("bot");
+  });
+  it("reads the last dotted part only, as it did: a hyphen is not a role's edge there", () => {
+    expect(agentIconOf("ts-engineer")).toBe("bot");
+    expect(agentIconOf("plugin-writer")).toBe("bot");
   });
   it("names only icons the shell draws", () => {
     for (const name of [...Object.values(ROLE_ICONS), AGENT_ICON]) expect(iconFor(name)).not.toBe(iconFor("no-such-icon"));
