@@ -87,7 +87,10 @@ impl Engine {
     /// ([`Engine::tools_split`]), never from the agent's filter alone: the filter of an agent
     /// with every tool passes any name, and a file may name a tool the place does not serve
     /// (`papote.send_message` without a turn starter), so the filter would say of a tool the
-    /// agent will never be listed that it has it.
+    /// agent will never be listed that it has it. Nor from the list alone: a tool served only
+    /// for the conversations this one started is refused, at call time, on any other
+    /// ([`Engine::started_only_call`]), so it is "already available" only where the filter
+    /// offers it too, as the call-time check reads it.
     async fn judge_tool_request(&self, run: &Run, request: &ToolRequest) -> Result<Judged, String> {
         let tool = request.tool.as_str();
         // Withheld from an unattended run whatever is added: an add would promise a tool its
@@ -97,10 +100,14 @@ impl Engine {
         }
         let named = |t: &ToolSpec| dotted_name(&t.name) == tool;
         let (offered, rest) = self.tools_split(run).await;
-        if offered.iter().any(named) {
+        // Served but not offered by the filter: `papote.send_message` or
+        // `papote.read_conversation`, served for the conversations this one started only
+        // ([`crate::tools::STARTED_ONLY`]). A call naming any other is refused with the way to
+        // ask for it, so the request adds it by name rather than call it offered.
+        if offered.iter().any(named) && offered_to(&run.tool_filter(), tool) {
             return Err(already_text(tool));
         }
-        let description = match rest.into_iter().find(named) {
+        let description = match offered.into_iter().chain(rest).find(named) {
             Some(spec) if !NOT_REQUESTABLE.contains(&tool) => spec.description,
             _ => return Err(format!("unknown tool: {tool}")),
         };
