@@ -14,6 +14,10 @@ const EN = {
   "viewer.maximised": "Shown maximised.",
   "viewer.actual": "Actual size (100%)",
   "viewer.close": "Close",
+  "viewer.loading": "Loading the image…",
+  /** A picture of a text, a button that shows it large: `{name}` is its alt text. */
+  "viewer.open": "Open {name} larger",
+  "viewer.openUnnamed": "Open the image larger",
   /** A fenced block's name when its drawing gives none, by what the block is (`fenceNoun`). */
   "fence.label.diagram": "Diagram",
   "fence.label.wireframe": "Wireframe",

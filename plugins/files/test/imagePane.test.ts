@@ -103,7 +103,7 @@ afterEach(async () => {
 describe("a raster image in the Files tab", () => {
   it("opens as ui-image fed by file.image, with its facts and no editor, switch or Save", async () => {
     await open(["img", "a.png"]);
-    expect(image().props).toEqual({ label: "a.png", source: "file.image", args: { path: "img/a.png" }, rev: "a1", backdrop: "checker" });
+    expect(image().props).toEqual({ label: "a.png", source: "file.image", args: { path: "img/a.png" }, rev: "a1", backdrop: "checker", zoom: true });
     const save = shell.all("ui-button").some((n) => shell.text(n) === s.t("save"));
     expect([has("ui-code-editor"), has("ui-segmented"), save]).toEqual([false, false, false]);
     expect(facts()).toBe(s.t("imageFacts", { type: "PNG image", size: s.size(PNG_SIZE) }));
@@ -205,7 +205,7 @@ describe("an SVG file", () => {
     const editor = shell.find("ui-code-editor").id;
     const sw = switcher().id;
     await pick("rendered");
-    expect(image().props).toEqual({ label: "icon.svg", source: "file.image", args: { path: "img/icon.svg" }, rev: "b1", backdrop: "checker" });
+    expect(image().props).toEqual({ label: "icon.svg", source: "file.image", args: { path: "img/icon.svg" }, rev: "b1", backdrop: "checker", zoom: true });
     expect([has("ui-code-editor"), switcher().id, switcher().props.value, closed()]).toEqual([false, sw, "rendered", [editor]]);
     expect(facts()).toBe(s.t("imageFacts", { type: "SVG image", size: s.size(SVG.length) }));
     await pick("text");

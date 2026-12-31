@@ -81,9 +81,17 @@ describe("the file card drawn", () => {
     get.mockResolvedValue({ kind: "ready", src: "data:image/png;base64,AA==" });
     const host = await mount(fileCard({ files: [shot] }));
     expect(document.querySelector('[data-dialog="image"] img')).toBeNull();
-    find(host, "[data-file-image] button").click();
-    await vi.waitFor(() => { expect(find(document.body, '[data-dialog="image"] img').getAttribute("src")).toBe("data:image/png;base64,AA=="); });
+    // The dialog reads the picture's size before it draws it (ImageViewer.tsx's useImageSize): jsdom decodes nothing.
+    const decoded = window.Image;
+    window.Image = class { onload: (() => void) | null = null; naturalWidth = 40; naturalHeight = 30; set src(_: string) { queueMicrotask(() => { this.onload?.(); }); } } as unknown as typeof Image;
+    try {
+      find(host, "[data-file-image] button").click();
+      await vi.waitFor(() => { expect(find(document.body, '[data-dialog="image"] img').getAttribute("src")).toBe("data:image/png;base64,AA=="); });
+    } finally {
+      window.Image = decoded;
+    }
     expect(find(document.body, '[data-dialog="image"] img').getAttribute("alt")).toBe("shot.png");
+    expect(find(document.body, '[data-dialog="image"] [aria-label="Zoom in"]')).toBeTruthy();
   });
 
   it("says an image is gone or could not be loaded, whether the cache said so or threw", async () => {
