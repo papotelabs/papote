@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { AGENTS_DOT, AGENTS_NEED } from "../src/ui/frame/agentsLook";
 import { BELL_BADGE, BELL_BUTTON } from "../src/ui/frame/bellLook";
-import { BAR, BAR_END, HEADER_ITEMS, TB_ICON, WORKSPACE_ITEMS } from "../src/ui/frame/topbarLook";
+import { BAR, BAR_END, HEADER_ITEMS, SWITCHER_BOX, TB_ICON, WORKSPACE_ITEMS } from "../src/ui/frame/topbarLook";
 import { CHIP } from "../src/ui/lib/chipLook";
 
 const classes = (s: string) => s.split(/\s+/);
@@ -40,12 +40,13 @@ describe("the top bar at compact width", () => {
       "regular:[&_.remote-root_*]:min-inline-0",
       "regular:[&_.remote-root_.ui-row:not(:has(.ui-chip))]:flex-none",
       "regular:[&_.ui-chip[data-join=end]]:shrink-[100000]",
-      "min-[110rem]:[&_.ui-chip:not([data-join=end])]:shrink-0",
+      // From 110rem only a branch joined to a checkout keeps its width; one alone still gives way.
+      "min-[110rem]:[&_.ui-chip[data-join=start]]:shrink-0",
     ]));
-    // Each chip keeps room for its icon and caret (the checkout's slash too), the items for both chips.
+    expect(c).not.toContain("min-[110rem]:[&_.ui-chip:not([data-join=end])]:shrink-0");
+    // Each chip keeps room for its icon and caret (the checkout's slash too).
     expect(c).toContain("regular:[&_.ui-chip]:min-inline-[3rem]!");
     expect(c).toContain("regular:[&_.ui-chip[data-join=end]]:min-inline-[4rem]!");
-    expect(c).toContain("regular:has-[.ui-chip]:min-inline-[10.5rem]");
   });
 
   it("where the start column is short, draws the checkout as its icon, its name kept for assistive software", () => {
@@ -99,5 +100,41 @@ describe("the top bar at compact width", () => {
 
   it("keeps a squeezed chip's content inside its border", () => {
     expect(classes(CHIP)).toEqual(expect.arrayContaining(["min-inline-0", "overflow-hidden", "[&>*]:min-inline-0", "[&>*]:overflow-hidden", "[&_.ui-icon]:flex-none"]));
+  });
+});
+
+// The breadcrumb from regular width: at 1024px the switcher shrank to 0 while its avatar and 4ch
+// name kept their width, drawn under the branch chip; at 1440px a fixed 10.5rem floor left empty
+// room after "/ master" and cut the workspace's name. jsdom lays nothing out: the classes' contract
+// is checked here, the boxes were looked at in a browser.
+describe("the top bar's breadcrumb from regular width", () => {
+  const floorsOf = (list: string) => classes(list).filter((x) => x.includes("has-[") && /min-inline-\[|--(checkout|quick)-floor/.test(x));
+
+  it("gives the items a floor of what they hold, never a fixed width wider than \"/ master\"", () => {
+    const c = classes(WORKSPACE_ITEMS);
+    expect(c.some((x) => x.includes("min-inline-[10.5rem]"))).toBe(false);
+    expect(floorsOf(WORKSPACE_ITEMS)).toEqual([
+      // The slash and the branch chip at its narrowest, plus each part there is.
+      "regular:has-[.ui-chip]:min-inline-[calc(4rem+var(--checkout-floor,0rem)+var(--quick-floor,0rem))]",
+      // From wide width, what they hold up to 7rem for the branch, where the engine can say it.
+      "wide:has-[.ui-chip]:supports-[min-inline-size:calc-size(max-content,size)]:min-inline-[calc-size(max-content,min(size,calc(7rem+var(--checkout-floor,0rem)+var(--quick-floor,0rem))))]",
+      "regular:has-[.ui-chip[data-join=end]]:[--checkout-floor:3.25rem]",
+      "regular:has-[.ui-row:not(:has(.ui-chip))_.ui-button]:[--quick-floor:2.25rem]",
+    ]);
+  });
+
+  it("makes the items give way before the switcher, whose name stays whole while they can", () => {
+    expect(classes(WORKSPACE_ITEMS)).toContain("regular:flex-[0_100000_auto]");
+    expect(classes(WORKSPACE_ITEMS)).not.toContain("regular:flex-[0_4_auto]");
+    expect(classes(SWITCHER_BOX)).toContain("flex-[0_1_auto]");
+  });
+
+  it("never lets the switcher shrink below its buttons, so they are not drawn over the branch chip", () => {
+    const c = classes(SWITCHER_BOX);
+    // Below its whole name at every width (a long name is cut, #364)...
+    expect(c).toContain("min-inline-0");
+    expect(c).not.toContain("flex-none");
+    // ...but from regular width not below its buttons' narrowest (Topbar.tsx's SWITCH_BUTTON).
+    expect(c).toContain("regular:min-inline-auto");
   });
 });

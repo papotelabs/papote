@@ -6,6 +6,10 @@ Plugins keep their own release notes in their folders (for example `plugins/file
 
 ## [Unreleased]
 
+### Fixed
+
+- In the top bar, the workspace's name and the Git branch after it no longer overlap in a narrow window, and the name is shown whole whenever there is room for it, instead of being cut beside empty space.
+
 ## [0.2.1] - 2026-12-30
 
 ### Changed
