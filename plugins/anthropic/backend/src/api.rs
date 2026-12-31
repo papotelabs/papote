@@ -177,6 +177,12 @@ pub fn models(body: &[u8]) -> (Vec<Value>, bool) {
 
 /// The API's own message for a refusal (`{ error: { message } }`), else its HTTP status.
 fn problem(reply: &Reply) -> String {
+    // A refused key: a fixed word, never the body, which may echo part of the key.
+    match reply.status {
+        401 => return "Unauthorized".to_owned(),
+        403 => return "Forbidden".to_owned(),
+        _ => {}
+    }
     let said = serde_json::from_slice::<Value>(&reply.body)
         .ok()
         .and_then(|v| v["error"]["message"].as_str().map(str::to_owned))

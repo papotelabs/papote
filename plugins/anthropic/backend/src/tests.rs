@@ -338,7 +338,7 @@ fn says_where_the_key_is_without_ever_answering_its_value() {
     });
     assert_eq!(rejected["result"]["state"], "rejected");
     assert_eq!(rejected["result"]["apiKey"], "stored");
-    assert_eq!(rejected["result"]["problem"], "invalid x-api-key");
+    assert_eq!(rejected["result"]["problem"], "Unauthorized");
 
     for answer in [env, missing, shut, rejected, read_api(Fake::default()).0] {
         let text = answer.to_string();
@@ -346,6 +346,29 @@ fn says_where_the_key_is_without_ever_answering_its_value() {
             !text.contains(VALUE) && !text.contains("sk-ant") && !text.contains("secret:"),
             "{text}"
         );
+    }
+}
+
+#[test]
+fn a_refused_key_echoed_by_the_api_never_reaches_the_answer() {
+    let key = ["ant", "QA", "not", "a", "real", "key", "0000"].join("-");
+    let masked = format!("{}**********{}", &key[..8], &key[key.len() - 4..]);
+    let body = format!(
+        r#"{{"type":"error","error":{{"type":"authentication_error","message":"invalid x-api-key {key} / {masked}"}}}}"#
+    );
+    let (answer, _) = read_api(Fake {
+        api: Ok(Reply {
+            status: 401,
+            headers: vec![],
+            body: body.into_bytes(),
+        }),
+        ..Fake::default()
+    });
+    assert_eq!(answer["result"]["problem"], "Unauthorized");
+    let text = answer.to_string();
+    for window in key.as_bytes().windows(5) {
+        let part = std::str::from_utf8(window).unwrap();
+        assert!(!text.contains(part), "a run of the key is in the answer");
     }
 }
 
