@@ -35,8 +35,7 @@ pub(crate) fn records() -> ChangeSet {
         model_chosen: false,
         effort_chosen: false,
         cost_micros: 12,
-        // The two messages below: the store sets it from them.
-        message_count: 2,
+        message_count: 2, // The two messages below: the store sets it from them.
         outside_session: None,
         next_message: None,
         compactions: Vec::new(),
