@@ -1,6 +1,7 @@
 //! `papote.call_agent` in mode `start`: a conversation that runs at once on the caller's level,
-//! judged as `agent.call:start:<agent>`; one budget pool for the caller's turn and what it
-//! started; the tools that control a started conversation with no card, and only that one;
+//! judged as `conversation.child:start` (and refused by a Deny of `agent.call:start:<agent>`);
+//! one budget pool for the caller's turn and what it started; the tools that control a
+//! started conversation, and only that one (judged apart in `child_gate`);
 //! the depth limit; the parent on the wire.
 
 use super::agents::{file, start_with, with_agents};
@@ -264,7 +265,8 @@ fn start_runs_at_once_with_no_card_where_the_level_allows() {
 
 #[test]
 fn start_asks_at_a_level_that_asks_and_nothing_starts_before_the_answer() {
-    let (w, starter) = world("assistant", "ask-large");
+    // Ask every asks about `conversation.child:start`; Ask for shells lets it through.
+    let (w, starter) = world("assistant", "ask-every");
     start_call(&w, "t1", "Build the docs.");
     let run = w.send("Get the docs built in the background.");
 
@@ -287,7 +289,15 @@ fn start_asks_at_a_level_that_asks_and_nothing_starts_before_the_answer() {
     w.provider.push_text("Started it.");
     settle(&w, &card, &answer(ConfirmChoice::Confirm, None));
     let child = started(&w).pop().expect("started once confirmed");
-    assert_eq!(child.approval_mode, ApprovalMode::AskLarge, "the caller's");
+    assert_eq!(child.approval_mode, ApprovalMode::AskEvery, "the caller's");
+    assert_eq!(starter.turns().len(), 1);
+
+    let (w, starter) = world("assistant", "ask-large");
+    start_call(&w, "t1", "Build the docs.");
+    w.provider.push_text("Started it.");
+    let run = w.send("Get the docs built in the background.");
+    assert_eq!(w.turn(&run).status, TurnStatus::Completed, "no card");
+    assert_eq!(started(&w).len(), 1);
     assert_eq!(starter.turns().len(), 1);
 }
 

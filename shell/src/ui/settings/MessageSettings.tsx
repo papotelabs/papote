@@ -1,6 +1,6 @@
 // Settings › This workspace › Messages: how long `papote.send_message` with `wait` waits for the
 // other conversation's answer (see state/messageSettings.ts for the range), a LimitsForm card: the
-// field shows the snapshot until the person types; Save checks it and sends one `settings.set`.
+// field shows the snapshot until the person types, and is checked and saved when left or on Enter.
 
 import type { Workspace } from "@bindings/Workspace";
 import { MESSAGE_FIELDS, isMessageDefault, saveMessages } from "../../state/messageSettings";
@@ -18,7 +18,6 @@ export function MessageSettings(props: { workspace: Workspace }) {
       fields={MESSAGE_FIELDS}
       isDefault={isMessageDefault}
       id={MESSAGE_ANCHOR}
-      action="save-message-settings"
       title={mss("title")}
       intro={mss("intro")}
       word={mss}

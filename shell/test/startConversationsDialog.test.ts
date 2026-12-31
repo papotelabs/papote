@@ -111,6 +111,34 @@ describe("the start card", () => {
     await started;
   });
 
+  it("shows a task's line breaks as real newlines, in the preview and in the whole task, never as \\u{000A}", async () => {
+    const task = "You are qa.tester. Run this QA scenario now.\nRun id: r1\n\nScenario: x";
+    draw();
+    const started = askStart("dev", "qa", "QA", [{ agent: "qa.tester", task, title: "QA r1" }]);
+    await flush();
+    const el = () => document.querySelector("[data-start-task]") as HTMLElement;
+    const texts = () => [...el().childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent ?? "").join("");
+    expect(texts()).toContain("Run id: r1\n");
+    expect(el().textContent).not.toContain("\\u{000A}");
+    expect(el().textContent).not.toContain("Scenario");
+    press("start-toggle-task");
+    expect(texts()).toContain(task);
+    expect(el().textContent).not.toContain("\\u{000A}");
+    press("start-confirm");
+    await started;
+  });
+
+  it("still shows a bidi control in a task escaped", async () => {
+    draw();
+    const started = askStart("dev", "qa", "QA", [{ agent: "qa.tester", task: "open run\u202Eexe.txt\nnext", title: "T" }]);
+    await flush();
+    const shown = document.querySelector("[data-start-task]")?.textContent ?? "";
+    expect(shown).toContain("run\\u{202E}exe.txt\nnext");
+    expect(shown).not.toContain("\u202E");
+    press("start-confirm");
+    await started;
+  });
+
   it("Start sends the token and answers what started, in the singular for one", async () => {
     draw();
     const started = askStart("dev", "qa", "QA", [list[0] as (typeof list)[number]]);

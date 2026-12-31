@@ -1,7 +1,8 @@
 // Settings › Workspace › Limits › Activity: how long the plugins' Activity log is kept, by age and by
 // count (MVP row 169; wiki: Providers › As built in the MVP: Settings › This workspace). A limits
-// form (LimitsForm.tsx): the fields show the snapshot until the person types; Save checks them and
-// sends one `settings.set` with what changed; the new values come back as the snapshot's patch.
+// form (LimitsForm.tsx): each field shows the snapshot until the person types, and is saved when
+// left or on Enter, with one `settings.set` when it changed; the new values come back as the
+// snapshot's patch.
 
 import type { Workspace } from "@bindings/Workspace";
 import { onMount } from "solid-js";
@@ -13,12 +14,12 @@ import {
   MAX_ENTRIES_RANGE,
   saveRetention,
   type RetentionDrafts,
-  type RetentionErrors,
 } from "../../state/settingsForm";
 import { Glyph } from "../lib";
 import { gs } from "./generalStrings";
-import { LimitRow, LimitsActions, createLimitsForm } from "./LimitsForm";
+import { LimitRow, createLimitsForm } from "./LimitsForm";
 import { CARD, NOTE_LINE } from "./look";
+import { SaveStatus } from "./SaveStatus";
 
 /** The id of the card, and the address fragment the Activity pane links here with. */
 const ANCHOR = "activity-retention";
@@ -29,12 +30,11 @@ export function activityRetentionHref(workspace: string): string {
 }
 
 export function ActivityRetention(props: { workspace: Workspace }) {
-  const saved = () => props.workspace.settings;
-  const form = createLimitsForm<RetentionDrafts, RetentionErrors>({
-    slug: () => props.workspace.slug,
-    blank: () => ({ drafts: { days: null, entries: null }, errors: { days: null, entries: null } }),
-    save: (slug, drafts, request) => saveRetention(slug, drafts, saved(), request),
-    doneText: (outcome) => gs(outcome),
+  const form = createLimitsForm<RetentionDrafts>({
+    workspace: () => props.workspace,
+    blank: { days: null, entries: null },
+    save: saveRetention,
+    labelOf: (key) => gs(key === "days" ? "retention.days.label" : "retention.entries.label"),
   });
 
   // Reached from the Activity pane's link: brought into view, its first field focused.
@@ -46,12 +46,12 @@ export function ActivityRetention(props: { workspace: Workspace }) {
   });
 
   const failed = () => {
-    const m = form.saveError();
+    const m = form.failed();
     return m === null ? null : gs("retention.failed", { message: m });
   };
 
   return (
-    <form class={CARD} id={ANCHOR} aria-labelledby="retention-h" novalidate onSubmit={(e) => void form.submit(e)}>
+    <form class={CARD} id={ANCHOR} aria-labelledby="retention-h" novalidate onSubmit={(e) => { e.preventDefault(); }}>
       <div>
         <h2 id="retention-h">{gs("retention.title")}</h2>
         <p class="text-xs text-muted">{gs("retention.intro")}</p>
@@ -66,9 +66,11 @@ export function ActivityRetention(props: { workspace: Workspace }) {
           unit={gs("retention.days.unit")}
           min={KEEP_DAYS_RANGE.min}
           max={KEEP_DAYS_RANGE.max}
-          value={form.drafts().days ?? String(saved().activityKeepDays)}
-          error={form.errors().days}
-          onInput={(v) => { form.setDrafts({ ...form.drafts(), days: v }); }}
+          value={form.draft("days") ?? String(form.values().activityKeepDays)}
+          error={form.error("days")}
+          onInput={(v) => { form.edit("days", v); }}
+          onCommit={() => { form.commit("days"); }}
+          onRevert={() => form.revert("days")}
         />
         <LimitRow
           id="max-entries"
@@ -78,20 +80,15 @@ export function ActivityRetention(props: { workspace: Workspace }) {
           unit={gs("retention.entries.unit")}
           min={MAX_ENTRIES_RANGE.min}
           max={MAX_ENTRIES_RANGE.max}
-          value={form.drafts().entries ?? String(saved().activityMaxEntries)}
-          error={form.errors().entries}
-          onInput={(v) => { form.setDrafts({ ...form.drafts(), entries: v }); }}
+          value={form.draft("entries") ?? String(form.values().activityMaxEntries)}
+          error={form.error("entries")}
+          onInput={(v) => { form.edit("entries", v); }}
+          onCommit={() => { form.commit("entries"); }}
+          onRevert={() => form.revert("entries")}
         />
       </div>
       <p class="text-xs text-muted">{gs("retention.applies")}</p>
-      <LimitsActions
-        action="save-activity-retention"
-        saving={form.saving()}
-        save={gs("save")}
-        savingText={gs("saving")}
-        failed={failed()}
-        done={form.done()}
-      />
+      <SaveStatus status={form.status()} failed={failed()} area="Activity retention" data-save-status={ANCHOR} />
       <div class={NOTE_LINE}>
         <Glyph name="lock" />
         <span>{gs("retention.note")}</span>

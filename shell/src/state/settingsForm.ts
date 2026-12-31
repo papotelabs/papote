@@ -205,12 +205,12 @@ export function saveRetention(
 export const DEFAULT_IDLE_MINUTES = 10;
 export const IDLE_MINUTES_RANGE = { min: 1, max: 1440 } as const;
 
-export interface IdleDraft {
+export type IdleDraft = {
   /** What the person typed, or null while the field shows the saved value. */
   minutes: string | null;
   /** Never ticked or unticked, or null while it shows the saved state. */
   never: boolean | null;
-}
+};
 
 export type IdleCheck = { ok: true; patch: SettingsPatch } | { ok: false; errors: { minutes: string } };
 

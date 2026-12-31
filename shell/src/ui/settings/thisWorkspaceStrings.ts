@@ -1,7 +1,7 @@
 // The words of Settings › Workspace's own cards (ThisWorkspace.tsx, TurnCap.tsx,
 // WorkspaceFolder.tsx, OwnFolderByDefault.tsx), as the other `*Strings.ts`: the shell's English catalogue for them, values
 // put in by name, numbers in the locale, plurals by the locale's rules (state/catalog.ts). The
-// shared Save, Saved. and the database note are limitStrings.ts's.
+// database note is limitStrings.ts's, Saving… and Saved. saveStatusStrings.ts's.
 
 import { catalogue } from "../../state/catalog";
 
@@ -42,8 +42,6 @@ const EN = {
   "folder.clear": "Clear",
   "folder.clearTitle": "Clear the folder of {workspace}?",
   "folder.clearText": "{workspace} will no longer work in {folder}, and the plugins that need a folder stop until one is set. The files on disk are not touched: nothing is moved or deleted.",
-  "folder.cleared": "Folder cleared.",
-  "folder.unchanged": "Nothing to save: this is the folder in use.",
   // New conversations
   "ownFolder.section": "New conversations",
   "ownFolder.label": "Own working folder by default",

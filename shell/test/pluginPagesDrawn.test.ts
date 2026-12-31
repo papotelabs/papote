@@ -12,6 +12,7 @@ import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
 import { createComponent, type JSX } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { noHandlers } from "./settingRowHandlers";
 
 const h = vi.hoisted((): { snapshot: { plugins: Record<string, unknown> } } => ({ snapshot: { plugins: {} } }));
 vi.mock("../src/state/plugins", async (importOriginal) => ({
@@ -52,22 +53,22 @@ const kinds: SettingSchema = {
   default: ["agent", "lsp"],
 };
 
-function row(schema: SettingSchema, draft: string[] | string, onDraft = vi.fn(), overridden = false): HTMLElement {
+function row(schema: SettingSchema, draft: string[] | string, onSet = vi.fn(), overridden = false): HTMLElement {
   return mount(() => createComponent(SettingRow, {
     setting: "kinds", schema, draft, overridden, issue: undefined, error: undefined, disabled: false, file: ".papote/plugins/monitor.json",
-    browse: { browser: pluginBrowser("dev", "monitor"), folder: null }, onDraft, onReset: () => undefined, onApprove: () => undefined,
+    browse: { browser: pluginBrowser("dev", "monitor"), folder: null }, ...noHandlers, onSet,
   }));
 }
 
 describe("a plugin setting's row", () => {
-  it("ticks each choice of a list by its title, in a wide block, and saves in the schema's order", () => {
-    const onDraft = vi.fn();
-    const host = row(kinds, ['"lsp"'], onDraft);
+  it("ticks each choice of a list by its title, in a wide block, and saves in the schema's order at once", () => {
+    const onSet = vi.fn();
+    const host = row(kinds, ['"lsp"'], onSet);
     const boxes = Array.from(host.querySelectorAll<HTMLInputElement>('[data-choices="kinds"] input[type=checkbox]'));
     expect(boxes.map((b) => b.closest("label")?.textContent)).toEqual(["Agent sessions", "Language servers"]);
     expect(boxes.map((b) => b.checked)).toEqual([false, true]);
     boxes[0]?.click();
-    expect(onDraft).toHaveBeenCalledWith(['"agent"', '"lsp"']);
+    expect(onSet).toHaveBeenCalledWith(['"agent"', '"lsp"']);
     // The description's code span is drawn as code; no "Default:" follows it.
     const hint = host.querySelector("#ps-kinds-hint");
     expect(hint?.querySelector("code")?.textContent).toBe("papote-server");

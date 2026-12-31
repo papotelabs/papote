@@ -1,41 +1,44 @@
 // A plugin's settings page, `/settings/plugins/<id>?ws=<ws>` (wiki: Plugin manifest, "The form";
 // rows 117–119 and 159 of MVP scope). Drawn from the manifest's `settings` as `plugin.settings`
 // serves them; the values follow the plugins topic (`settings` of the plugin's view), so a hand
-// edit or a `git pull` shows at once. The person edits drafts; Save sends one `plugin.settings.set`
-// per changed setting, and the core's refusal shows on that field. Reset to default and Approve
-// act at once. A folder of this computer (`pathScope: "absolute"`, kept in Papote, not the file) stays
-// editable when the file cannot be written, and its Save asks for the grant it needs
-// (state/folderSetting.ts, FolderGrantDialog). The title's picker (WorkspaceScope) shows the same plugin's settings in another
-// workspace, only `?ws=` changed; its head (PluginPageHead) has the plugin's tile, description,
-// Open and Remove…. The rows follow the manifest's order (the answer's `order`). Below the form,
-// for a plugin added here: What it lends, What it may touch (`#plugin-grants`, where a refusal
-// card links; a secret by its title), Who uses it and See its log (PluginLends, PluginGrants,
-// PluginUsers). Not drawn yet: "Switch parts on and off", revoking one grant and "Extension
-// slots" (no backend).
+// edit or a `git pull` shows at once. Every setting saves at once, on its own (pluginSettingSaves.ts:
+// one `plugin.settings.set` each): a switch, a choice, a pick or a list's entry as soon as it
+// changes; typed text when the field is left or on Enter, Escape putting the value in use back. The
+// core's refusal shows on that field, what was typed kept; Saving… and Saved. show under the form.
+// Reset to default and Approve act at once. A folder of this computer (`pathScope: "absolute"`,
+// kept in Papote, not the file) stays editable when the file cannot be written, and its save asks
+// for the grant it needs (state/folderSetting.ts, FolderGrantDialog). The title's picker
+// (WorkspaceScope) shows the same plugin's settings in another workspace, only `?ws=` changed:
+// what was typed and not yet saved goes to the workspace it was typed for first. Its head
+// (PluginPageHead) has the plugin's tile, description, Open and Remove…. The rows follow the
+// manifest's order (the answer's `order`). Below the form, for a plugin added here: What it lends,
+// What it may touch (`#plugin-grants`, where a refusal card links; a secret by its title), Who uses
+// it and See its log (PluginLends, PluginGrants, PluginUsers). Not drawn yet: "Switch parts on and
+// off", revoking one grant and "Extension slots" (no backend).
 
 import type { SettingsPage } from "@bindings/SettingsPage";
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
-import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
-import { createStore, reconcile } from "solid-js/store";
-import { RpcFailure, codes } from "../../api/rpc";
+import { For, Match, Show, Switch, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 import { messageOf } from "../../state/client";
-import { isMachineFolder, saveSetting, settingsRefusalOf, type FolderGrantAsk } from "../../state/folderSetting";
+import { isMachineFolder, type FolderGrantAsk } from "../../state/folderSetting";
 import { pluginBrowser } from "../../state/fs";
 import { usePluginDetails } from "../../state/pluginDetails";
-import { approvePluginSetting, loadPluginSettings, resetPluginSetting, savePluginSetting, usePlugins } from "../../state/plugins";
-import { draftOf, fieldKindOf, parseDraft, rowOrder, sameValue, type Draft } from "../../state/pluginSettings";
+import { loadPluginSettings, usePlugins } from "../../state/plugins";
+import { draftOf, fieldKindOf, rowOrder } from "../../state/pluginSettings";
 import { followLink, storeHref } from "../../state/router";
 import { Button, Glyph } from "../lib";
 import { LOADING_LINE, NOTICE, NOTICE_BAD } from "../look";
 import { InvestigateError } from "../InvestigateButton";
 import { Advanced } from "./Advanced";
 import { FolderGrantDialog } from "./FolderGrantDialog";
-import { CARD, NOTE_LINE, SETTINGS_MAIN, WS_ACTIONS } from "./look";
+import { CARD, NOTE_LINE, SETTINGS_MAIN } from "./look";
+import { createPluginSaves } from "./pluginSettingSaves";
 import { settingsCount, st } from "./pluginSettingsStrings";
 import { PluginGrants } from "./PluginGrants";
 import { PluginLends, PluginLog } from "./PluginLends";
 import { PluginPageHead } from "./PluginPageHead";
 import { PluginUsers } from "./PluginUsers";
+import { SaveStatus } from "./SaveStatus";
 import { SecretSetting } from "./SecretSetting";
 import { SettingRow } from "./SettingRow";
 
@@ -51,11 +54,6 @@ export function PluginSettingsPage(props: { plugin: string; snapshot: WorkspaceS
   const knownName = (id: string) => { const d = plugins().data; return d && Object.hasOwn(d.plugins, id) ? (d.plugins[id]?.name ?? null) : null; };
   const [load, setLoad] = createSignal<Load>({ status: "loading" });
   const details = usePluginDetails(() => props.plugin, slug);
-  const [drafts, setDrafts] = createStore<Record<string, Draft | undefined>>({});
-  const [errors, setErrors] = createStore<Record<string, string | undefined>>({});
-  const [saving, setSaving] = createSignal(false);
-  const [said, setSaid] = createSignal<string | null>(null);
-  const [formError, setFormError] = createSignal<string | null>(null);
   /** The grant a machine folder's save waits on (FolderGrantDialog), and what answers it. */
   const [grantAsk, setGrantAsk] = createSignal<{ ask: FolderGrantAsk; answer: (yes: boolean) => void } | null>(null);
   /** Bumped after a grant, so What it may touch reads its lists again. */
@@ -66,7 +64,6 @@ export function PluginSettingsPage(props: { plugin: string; snapshot: WorkspaceS
     setGrantAsk(null);
     waiting?.answer(yes);
   };
-  onCleanup(() => { answerGrant(false); });
   let ticket = 0;
 
   const fetchPage = () => {
@@ -78,19 +75,39 @@ export function PluginSettingsPage(props: { plugin: string; snapshot: WorkspaceS
       (error: unknown) => { if (mine === ticket) setLoad({ status: "error", message: messageOf(error) }); },
     );
   };
-  // Another plugin or workspace: what was typed or said was about the previous one.
-  createEffect(on([slug, () => props.plugin], () => {
-    answerGrant(false);
-    setDrafts(reconcile({}));
-    setErrors(reconcile({}));
-    setSaid(null);
-    setFormError(null);
-    fetchPage();
-  }));
 
   const page = () => { const l = load(); return l.status === "ready" ? l.page : null; };
   /** The values as the topic has them now, else as the last answer said. */
   const settings = () => view()?.settings ?? page()?.settings ?? null;
+
+  const saves = createPluginSaves({
+    place: () => ({
+      workspace: slug(),
+      workspaceName: ws().name,
+      plugin: props.plugin,
+      pluginName: name(),
+      schema: page()?.schema ?? {},
+      values: { ...(settings()?.values ?? {}) },
+    }),
+    confirmGrant,
+    // The page a save answered, unless the person moved on to another workspace meanwhile.
+    answered: (place, p, grant) => {
+      if (place.workspace !== slug()) return;
+      setLoad({ status: "ready", page: p });
+      if (grant) setGranted((n) => n + 1);
+    },
+    // Another workspace: what was typed went to the previous one; a grant asked for it is declined.
+    onPlace: () => {
+      answerGrant(false);
+      fetchPage();
+    },
+  });
+  // eslint-disable-next-line solid/reactivity -- the first page, once; another place fetches again in onPlace
+  fetchPage();
+  onCleanup(() => { answerGrant(false); });
+  /** The values the rows show: the topic's, with what a save sends or the server took laid over. */
+  const shown = createMemo(() => saves.values());
+
   // In the manifest's order (the answer's `order`), not the schema object's.
   const keys = createMemo(() => { const p = page(); return p === null ? [] : rowOrder(p.order, p.schema); });
   /** The words a person knows each secret by, by id: its setting's title, else its label in `permissions.secrets`. */
@@ -106,155 +123,52 @@ export function PluginSettingsPage(props: { plugin: string; snapshot: WorkspaceS
   const browser = createMemo(() => pluginBrowser(slug(), props.plugin));
   const readOnly = () => (settings()?.readOnly ?? null) !== null;
   const machine = (key: string) => { const schema = page()?.schema[key]; return schema !== undefined && isMachineFolder(schema); };
-  /** A field is off while a save runs, and while the file cannot be written unless it is kept in Papote. */
-  const lockedFor = (key: string) => saving() || (readOnly() && !machine(key));
-  const saveOff = () => saving() || (readOnly() && !keys().some(machine));
+  /** A field is off while the file cannot be written, unless it is kept in Papote; never while a save runs. */
+  const lockedFor = (key: string) => readOnly() && !machine(key);
 
-  /** Takes the page a call answered, unless the person moved on to another one meanwhile. */
-  const answered = (mine: number, p: SettingsPage) => { if (mine === ticket) setLoad({ status: "ready", page: p }); };
-
-  /** Parses each edited draft: the changes to send, and whether any field is refused (its error is set). */
-  const collectChanges = (p: SettingsPage, now: NonNullable<SettingsPage["settings"]>) => {
-    const changes: [string, unknown][] = [];
-    let bad = false;
-    for (const key of Object.keys(drafts)) {
-      const schema = p.schema[key];
-      const draft = drafts[key];
-      if (!schema || draft === undefined) continue;
-      const parsed = parseDraft(fieldKindOf(schema), schema, draft);
-      if (!parsed.ok) {
-        setErrors(key, parsed.error);
-        bad = true;
-      } else if (!sameValue(parsed.value, now.values[key])) changes.push([key, parsed.value]);
-      else setDrafts(key, undefined);
-    }
-    return { changes, bad };
-  };
-
-  /** A refusal that is the field's own: a value the schema refuses, a machine folder whose item is blocked. */
-  const fieldErrorOf = (error: unknown, value: unknown): string | null => {
-    if (error instanceof RpcFailure && error.code === codes.invalidParams) return error.message;
-    if (settingsRefusalOf(error)?.reason === "blocked") return st("field.blocked", { folder: String(value), plugin: name() });
-    return null;
-  };
-
-  /** A refusal of the field is shown on it; anything else is the form's. True when it stops the save. */
-  const showSaveError = (key: string, error: unknown, value: unknown): boolean => {
-    const own = fieldErrorOf(error, value);
-    if (own !== null) {
-      setErrors(key, own);
-      return false;
-    }
-    setFormError(messageOf(error));
-    return true;
-  };
-
-  /** A saved field: shows the page the call answered, counts a grant, clears the field's draft and error. */
-  const settled = (key: string, done: { page: SettingsPage; granted?: boolean }, mine: number) => {
-    answered(mine, done.page);
-    if (done.granted) setGranted((n) => n + 1);
-    setDrafts(key, undefined);
-    setErrors(key, undefined);
-  };
-
-  /** Sends the changes one by one; true when a field was refused or the save stopped on an error. */
-  const sendChanges = async (changes: [string, unknown][], mine: number): Promise<boolean> => {
-    const [s, plugin] = [slug(), props.plugin];
-    let failed = false;
-    for (const [key, value] of changes) {
-      const schema = page()?.schema[key];
-      if (!schema) continue;
-      try {
-        const done = await saveSetting(schema, (grant) => savePluginSetting(s, plugin, key, value, grant), confirmGrant);
-        if (mine !== ticket) break;
-        if (done.status === "declined") {
-          failed = true;
-          setErrors(key, st("grant.declined"));
-          continue;
-        }
-        settled(key, done, mine);
-      } catch (error) {
-        if (mine !== ticket) break;
-        failed = true;
-        if (showSaveError(key, error, value)) break;
-      }
-    }
-    return failed;
-  };
-
-  const save = async (event: SubmitEvent) => {
-    event.preventDefault();
-    const p = page();
-    const now = settings();
-    if (saving() || !p || !now) return;
-    setSaid(null);
-    setFormError(null);
-    const { changes, bad } = collectChanges(p, now);
-    if (bad) {
-      setSaid(st("page.fix"));
-      return;
-    }
-    if (changes.length === 0) {
-      setSaid(st("page.unchanged"));
-      return;
-    }
-    setSaving(true);
-    const mine = ticket;
-    const failed = await sendChanges(changes, mine);
-    setSaving(false);
-    if (mine === ticket) setSaid(failed ? st("page.fix") : st("page.saved"));
-  };
-
-  /** Reset to default and Approve: at once, their answer the new page. */
-  const act = async (key: string, call: (workspace: string, plugin: string) => Promise<SettingsPage>) => {
-    const mine = ticket;
-    setSaid(null);
-    setFormError(null);
-    try {
-      answered(mine, await call(slug(), props.plugin));
-      if (mine !== ticket) return;
-      setDrafts(key, undefined);
-      setErrors(key, undefined);
-    } catch (error) {
-      if (mine === ticket) setFormError(messageOf(error));
-    }
-  };
-
-  const row = (key: string) => (
-    <Show when={page()?.schema[key]}>
-      {(schema) => (
-        <Show
-          when={fieldKindOf(schema()) !== "secret"}
-          fallback={
-            <SecretSetting
-              workspace={slug()}
-              plugin={props.plugin}
-              pluginName={name()}
+  const row = (key: string) => {
+    // The places the row was drawn for: a path checked after the page moved on is saved there.
+    const born = untrack(saves.epoch);
+    return (
+      <Show when={page()?.schema[key]}>
+        {(schema) => (
+          <Show
+            when={fieldKindOf(schema()) !== "secret"}
+            fallback={
+              <SecretSetting
+                workspace={slug()}
+                plugin={props.plugin}
+                pluginName={name()}
+                setting={key}
+                title={schema().title ?? key}
+                description={schema().description}
+                workspaceName={ws().name}
+              />
+            }
+          >
+            <SettingRow
               setting={key}
-              title={schema().title ?? key}
-              description={schema().description}
-              workspaceName={ws().name}
+              schema={schema()}
+              draft={saves.draft(key) ?? draftOf(fieldKindOf(schema()), shown()[key])}
+              overridden={settings()?.overridden.includes(key) ?? false}
+              issue={settings()?.issues.find((i) => i.key === key && i.kind !== "unknown")}
+              error={saves.error(key)}
+              disabled={lockedFor(key)}
+              file={settings()?.file ?? ""}
+              browse={{ browser: browser(), folder: ws().folder ?? null }}
+              onEdit={(d) => { saves.edit(key, d); }}
+              onCommit={() => { saves.commit(key); }}
+              onRevert={() => saves.revert(key)}
+              onSet={(d) => { saves.set(key, d, born); }}
+              onType={(text) => { saves.note(key, text); }}
+              onReset={() => { saves.reset(key); }}
+              onApprove={(value) => { saves.approve(key, value); }}
             />
-          }
-        >
-        <SettingRow
-          setting={key}
-          schema={schema()}
-          draft={drafts[key] ?? draftOf(fieldKindOf(schema()), settings()?.values[key])}
-          overridden={settings()?.overridden.includes(key) ?? false}
-          issue={settings()?.issues.find((i) => i.key === key && i.kind !== "unknown")}
-          error={errors[key]}
-          disabled={lockedFor(key)}
-          file={settings()?.file ?? ""}
-          browse={{ browser: browser(), folder: ws().folder ?? null }}
-          onDraft={(d) => { setDrafts(key, d); setErrors(key, undefined); setSaid(null); }}
-          onReset={() => void act(key, (w, p) => resetPluginSetting(w, p, key))}
-          onApprove={(value) => void act(key, (w, p) => approvePluginSetting(w, p, key, value))}
-        />
-        </Show>
-      )}
-    </Show>
-  );
+          </Show>
+        )}
+      </Show>
+    );
+  };
 
   const store = () => storeHref(props.plugin, slug());
 
@@ -285,7 +199,7 @@ export function PluginSettingsPage(props: { plugin: string; snapshot: WorkspaceS
         </Match>
         <Match when={settings()}>
           {(s) => (
-            <form class="flex flex-col gap-4" id="plugin-settings" aria-labelledby="ps-h" novalidate onSubmit={(e) => void save(e)}>
+            <form class="flex flex-col gap-4" id="plugin-settings" aria-labelledby="ps-h" novalidate onSubmit={(e) => { e.preventDefault(); }}>
               <Show when={s().fileError}>
                 {(reason) => <><div class={NOTICE_BAD} role="alert" data-file-error="">{st("page.fileError", { file: s().file, reason: reason() })}</div><InvestigateError surface="settings" area="Plugin settings" message={st("page.fileError", { file: s().file, reason: reason() })} plugin={props.plugin} /></>}
               </Show>
@@ -305,13 +219,7 @@ export function PluginSettingsPage(props: { plugin: string; snapshot: WorkspaceS
                   <div><For each={advanced()}>{(key) => row(key)}</For></div>
                 </Show>
               </Advanced>
-              <div class={WS_ACTIONS}>
-                <Button type="submit" tone="primary" size="large" disabled={saveOff()} data-action="save-plugin-settings">
-                  {saving() ? st("page.saving") : st("page.save")}
-                </Button>
-                <Show when={formError()}>{(m) => <><p class="text-xs text-bad-text" role="alert" data-save-error="">{m()}</p><InvestigateError surface="settings" area="Plugin settings: save" message={m()} plugin={props.plugin} /></>}</Show>
-                <output class="block text-xs text-muted">{said() ?? ""}</output>
-              </div>
+              <SaveStatus status={saves.status()} failed={saves.failed()} area="Plugin settings: save" plugin={props.plugin} data-save-status="plugin-settings" pinned />
             </form>
           )}
         </Match>
