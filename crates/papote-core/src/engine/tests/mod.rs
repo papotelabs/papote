@@ -49,6 +49,7 @@ mod core_gate;
 mod create_workspace;
 mod create_workspace_outside;
 mod delete_conversation;
+mod delete_gone;
 mod delete_workspace_tool;
 mod edit_conversation;
 mod end;

@@ -8,7 +8,7 @@
 
 import { RpcFailure, codes } from "../api/rpc";
 import { draftFiles, draftImages } from "./attach";
-import { deleteConversation, messageOf, rejectConversation, restoreConversation } from "./client";
+import { deleteConversation, messageOf, rejectConversation, restoreConversation, topics } from "./client";
 import { dropDraft } from "./drafts";
 import { conversationParam, navigate, withConversation } from "./router";
 import { toasts } from "./toasts";
@@ -57,6 +57,11 @@ function keepDrafts(ids: readonly string[]): void {
   }
 }
 
+/** A view still on a restored conversation shows "not found" (its topic failed after the delete): subscribes it again. */
+function reopen(ids: readonly string[]): void {
+  topics.refresh((topic) => ids.some((id) => topic === `conversation/${id}`));
+}
+
 /** Deletes it; throws the backend's refusal (a running turn) for the menu to show. Its toast names it by `title`. */
 export async function deleteWithUndo(id: string, title = ""): Promise<void> {
   await removeWithUndo(id, deleteConversation, namedToast(title, "delete.done", "delete.doneUntitled"));
@@ -83,7 +88,7 @@ async function removeWithUndo(id: string, remove: (id: string) => Promise<number
     { text, action: { label: cvt("delete.undo") }, timeoutMs: undoMs },
     () => {
       keepDrafts([id]);
-      restoreConversation(id).catch((error: unknown) => {
+      restoreConversation(id).then(() => { reopen([id]); }).catch((error: unknown) => {
         forgetDraft(id);
         toasts.pushView(owner, `restore:${id}`, FROM, { text: restoreFailed(error), tone: "danger", cause: messageOf(error) }, null);
       });
@@ -113,6 +118,7 @@ export async function deleteManyWithUndo(ids: readonly string[]): Promise<BulkRe
     () => {
       keepDrafts(gone);
       void runEach(gone, restoreConversation).then((restored) => {
+        reopen(restored.done.map((d) => d.id));
         for (const f of restored.failed) forgetDraft(f.id);
         const first = restored.failed[0];
         if (first === undefined) return;
