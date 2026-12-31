@@ -7,9 +7,11 @@
 // Its form follows the window and the person (railForm.ts): icon beside label, 176 px, from about
 // 1440 px; icon over label, 72 px, under it; icons alone, 48 px, once collapsed, each tab then
 // showing its name in a tooltip on hover and on keyboard focus (railTip.tsx) and keeping it as its
-// accessible name. The collapse button at the foot, beside or under All tabs, says "Collapse
-// sidebar" or "Expand sidebar" with `aria-expanded`; the choice is kept across reloads
-// (state/layout.ts) and is the palette's "Collapse or expand the tabs sidebar" too.
+// accessible name. The foot starts with a Marketplace link (the plugins' Marketplace, a line of
+// its own, always shown, its name in the tooltip too while icons alone), then All tabs. The
+// collapse button, beside or under All tabs, says "Collapse sidebar" or "Expand sidebar" with
+// `aria-expanded`; the choice is kept across reloads (state/layout.ts) and is the palette's
+// "Collapse or expand the tabs sidebar" too.
 //
 // The list scrolls when the tabs are more than its height (tabStrip.ts, `axis: "y"`): the open tab
 // kept in view, the edges fading where more tabs are, and All tabs, pinned at the foot, counting
@@ -20,19 +22,20 @@
 import { For, Show, createMemo, createUniqueId } from "solid-js";
 import { setTabsCollapsed, tabsCollapsed } from "../../state/layout";
 import { lentLabel } from "../../plugins/viewLabel";
-import { conversationParam, followLink, viewWorktree } from "../../state/router";
+import { conversationParam, followLink, marketplaceHref, viewWorktree } from "../../state/router";
 import { tabPlaceHref } from "../../state/tabPlaces";
 import { TAB_STRIP_SCOPE } from "../../state/tabStripKeys";
 import { tabt } from "../../state/tabStrings";
 import { IconButton } from "../lib";
 import { LucideIcon } from "../lib/Icon";
 import { menuTriggers } from "../lib/contextMenu";
+import { cx } from "../lib/native";
 import { AllTabs } from "./AllTabs";
 import { createRailNarrow, railForm } from "./railForm";
 import { createRailTip } from "./railTip";
 import { createStripView } from "./tabStrip";
 import { createTabsModel, segments } from "./tabsModel";
-import { RAIL, RAIL_FOOT, RAIL_ICON, RAIL_LABEL, RAIL_LIST, RAIL_ROW, RAIL_SEP, RAIL_TOGGLE, RAIL_XP } from "./tabsRailLook";
+import { RAIL, RAIL_FOOT, RAIL_ICON, RAIL_LABEL, RAIL_LIST, RAIL_MARKET, RAIL_MARKET_LABEL, RAIL_ROW, RAIL_SEP, RAIL_TOGGLE, RAIL_XP } from "./tabsRailLook";
 
 export function TabsRail(props: { slug: string }) {
   let list: HTMLDivElement | undefined;
@@ -46,6 +49,7 @@ export function TabsRail(props: { slug: string }) {
   const tip = createRailTip();
   const listId = createUniqueId();
   const toggleLabel = () => (tabsCollapsed() ? tabt("rail.expand") : tabt("rail.collapse"));
+  const marketHref = () => marketplaceHref(props.slug);
 
   return (
     <nav
@@ -109,6 +113,18 @@ export function TabsRail(props: { slug: string }) {
       </div>
       <span class={RAIL_SEP} aria-hidden="true" />
       <div class={RAIL_FOOT} data-part="rail-foot">
+        {/* A link, as the tabs are: a middle click opens it apart, its address can be copied. */}
+        <a
+          class={cx(RAIL_ROW, RAIL_MARKET)}
+          href={marketHref()}
+          data-action="open-marketplace"
+          title={iconsOnly() ? undefined : tabt("rail.marketplace")}
+          onClick={(e) => { followLink(e, marketHref()); }}
+          {...tip.handlers("marketplace", () => tabt("rail.marketplace"), iconsOnly)}
+        >
+          <span class={RAIL_ICON}><LucideIcon name="store" /></span>
+          <span class={cx(RAIL_LABEL, RAIL_MARKET_LABEL)}>{tabt("rail.marketplace")}</span>
+        </a>
         {/* Without any tab there is nothing to list, unless the plugins could not be read: it says why. */}
         <Show when={model.all().length > 0 || model.plugins().status === "error"}>
           <AllTabs

@@ -39,6 +39,7 @@ vi.mock("../src/ui/frame/Layout", () => ({
 }));
 vi.mock("../src/ui/dock/Dock", () => ({ Dock: () => null, ConversationList: () => null }));
 vi.mock("../src/ui/dock/FullConversation", () => ({ FullConversation: () => null }));
+vi.mock("../src/ui/frame/TabsRail", () => ({ TabsRail: () => null }));
 vi.mock("../src/ui/frame/WorkArea", () => ({ WorkArea: () => null }));
 vi.mock("../src/ui/frame/StatusBar", () => ({ StatusBar: () => null }));
 vi.mock("../src/ui/plugins/InjectPlace", () => ({ InjectPlace: () => null }));
