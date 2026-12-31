@@ -349,6 +349,13 @@ mod watch;
 #[path = "gateway_reload.rs"]
 mod reload;
 
+#[path = "gateway_new_asks.rs"]
+mod new_asks;
+
+#[cfg(test)]
+#[path = "gateway_new_asks_tests.rs"]
+mod new_asks_tests;
+
 #[path = "gateway_folder.rs"]
 mod folder;
 

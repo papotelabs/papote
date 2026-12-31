@@ -3,10 +3,11 @@ import type { PluginPermissions } from "./PluginPermissions";
 import type { WorkspaceSlug } from "./WorkspaceSlug";
 
 /**
- * `plugin.grantNew` params: the person confirmed, in `workspace`, what `plugin.reload` said
- * the manifest asks for beyond the grant there. Answers `{}`; refused `-32002` `changed` when
- * `permissions` is no longer exactly what is new (reload and ask again), `-32003` while
- * another change of the workspace's plugins is under way.
+ * `plugin.grantNew` params: the person confirmed, in `workspace`, what `plugin.reload`, an
+ * update or `plugin.ungranted` said the manifest asks for beyond the grant there. Answers
+ * `{}`; refused `-32002` `changed` when `permissions` is no longer exactly what is new (read
+ * it again and ask again), `-32003` while another change of the workspace's plugins is under
+ * way.
  */
 export type PluginGrantNewParams = { 
 /**
@@ -23,6 +24,6 @@ plugin: string,
 permissions: PluginPermissions, 
 /**
  * The new items left unticked on the update card (`ungranted[].requests[].item`): not
- * granted, they stay not listed. Each must be one of the new items, else `-32602`.
+ * granted, and not asked again. Each must be one of the new items, else `-32602`.
  */
 declined?: Array<string>, };

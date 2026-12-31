@@ -6,10 +6,9 @@
 use super::super::added::PluginRef;
 use super::super::manifest::Manifest;
 use super::super::names::PluginId;
+use super::super::new_asks::asked_beyond;
 use super::super::refusal::ChangeRefusal;
-use super::super::reload::{
-    HeldBackIn, PluginReload, UngrantedPermissions, grant_more, is_empty, ungranted,
-};
+use super::super::reload::{HeldBackIn, PluginReload, UngrantedPermissions, grant_more, is_empty};
 use super::{GatewayError, PluginGateway};
 use crate::ids::WorkspaceSlug;
 use crate::not_found::NotFoundReason;
@@ -51,7 +50,8 @@ impl PluginGateway {
 
     /// What a reload, an update or a folder read of `id`, whose manifest is now `manifest`,
     /// answers: per workspace it is added to, in the order of the workspaces, what the manifest
-    /// asks for beyond the grant there, or why it is held back there.
+    /// asks for beyond the grant there ([`asked_beyond`]: not covered, blocked or dismissed),
+    /// or why it is held back there.
     pub(super) async fn reload_answer(
         &self,
         id: &PluginId,
@@ -71,7 +71,7 @@ impl PluginGateway {
                 });
                 continue;
             }
-            let new = ungranted(&grant.unblocked(&manifest.permissions), &grant.permissions);
+            let new = asked_beyond(grant, &manifest.permissions);
             if !is_empty(&new) {
                 let requests = new_requests(manifest, &new);
                 ungranted_in.push(UngrantedPermissions {
@@ -92,26 +92,33 @@ impl PluginGateway {
     /// Why `manifest`'s plugin does not run under `grant` as it reads now: the grant is held
     /// back (given to another copy), or its backend is not one the grant was given
     /// ([`PluginGrant::allows`]). `None` when it runs.
-    fn not_running_as_read(&self, grant: &PluginGrant, manifest: &Manifest) -> Option<String> {
+    pub(super) fn not_running_as_read(
+        &self,
+        grant: &PluginGrant,
+        manifest: &Manifest,
+    ) -> Option<String> {
         self.host.held_back(grant).or_else(|| {
             let kind = manifest.backend.as_ref()?.kind();
             grant.allows(kind).err().map(|e| e.to_string())
         })
     }
 
-    /// The person confirmed, in `workspace`, what a reload said `plugin`'s manifest asks for
-    /// beyond its grant there: `shown`, exactly as [`PluginReload::ungranted`] gave it. Unless
-    /// that is still exactly what is new, nothing is granted and the call is refused with
-    /// [`ChangeRefusal::Changed`] (reload and ask again), so one confirmation never grants more
-    /// than the person saw. Refused too while the grant is held back
-    /// ([`InForce::check_in_force`]). The grant then also records the manifest's version, its
-    /// backend's digest now (for the backend the grant was given only) and where its programs
-    /// are found; a running runner gets the grant at once, and a plugin starting or running is
-    /// restarted so new file roots apply (one not running starts with them, and is not started
-    /// by this).
+    /// The person confirmed, in `workspace`, what a reload, an update or
+    /// [`PluginGateway::new_asks`] said `plugin`'s manifest asks for beyond its grant there:
+    /// `shown`, exactly as [`PluginReload::ungranted`] gave it. Unless that is still exactly
+    /// what is new ([`asked_beyond`]), nothing is granted and the call is refused with
+    /// [`ChangeRefusal::Changed`] (read it again and ask again), so one confirmation never
+    /// grants more than the person saw. Refused too while the grant is held back
+    /// ([`InForce::check_in_force`]). The grant then also records the manifest's version and
+    /// its backend's digest now, for the backend the grant was given only and never for files
+    /// an installed copy got some other way than an update, a Reload or an Undo
+    /// ([`PluginGateway::record_confirmed_files`]), and where its programs are found; a running
+    /// runner gets the grant at once, and a plugin starting or running is restarted so new
+    /// file roots apply (one not running starts with them, and is not started by this).
     ///
     /// `declined` are the new items the person left unticked on the update card: they are not
-    /// granted and stay not listed. Each must be one of the new items, else the call is refused
+    /// granted, and are recorded as dismissed ([`PluginGrant::dismiss`]), so they are not
+    /// asked again. Each must be one of the new items, else the call is refused
     /// ([`PluginError::Invalid`]) and nothing is granted.
     pub async fn grant_new(
         &self,
@@ -128,7 +135,7 @@ impl PluginGateway {
             PluginError::not_found(NotFoundReason::UnknownPlugin, format!("plugin {plugin}"))
         })?;
         let grant = self.grant_to_widen(&mut added, workspace, plugin)?;
-        let new = ungranted(&grant.unblocked(&manifest.permissions), &grant.permissions);
+        let new = asked_beyond(grant, &manifest.permissions);
         if new != *shown {
             return Err(ChangeRefusal::Changed(PluginRef::of(&found, plugin)).into());
         }
@@ -138,6 +145,7 @@ impl PluginGateway {
             .map_err(|e| PluginError::Invalid(format!("cannot grant it: {e}")))?;
         grant.replace_permissions(next);
         let new_items = items_of(plugin, &new);
+        let mut left = Vec::new();
         for text in declined {
             let item = Item::parse(text)
                 .map_err(|e| PluginError::Invalid(format!("declined {text}: {e}")))?;
@@ -147,10 +155,11 @@ impl PluginGateway {
                 ))
                 .into());
             }
+            left.push(item);
         }
-        grant.version = manifest.version.clone();
+        grant.dismiss(left);
         self.record_programs(grant).await;
-        self.record_component_again(manifest, grant).await?;
+        self.record_confirmed_files(manifest, grant).await?;
         self.store
             .set_added_plugins(workspace, added.clone())
             .await?;
@@ -162,7 +171,7 @@ impl PluginGateway {
 
 /// The items of `new` (what a reload asks for beyond a grant), as the manifest requested them:
 /// its words, size and reason, in the order the manifest lists them.
-fn new_requests(manifest: &Manifest, new: &Permissions) -> Vec<RequestView> {
+pub(super) fn new_requests(manifest: &Manifest, new: &Permissions) -> Vec<RequestView> {
     let wanted = items_of(manifest.id.as_str(), new);
     let sizes = RiskSizes::shipped();
     requests_of(manifest, &sizes)
