@@ -41,6 +41,12 @@ export interface ImageProps {
   fit?: ImageFit;
   /** `plain` when left out or unknown. */
   backdrop?: ImageBackdrop;
+  /**
+   * `true`: the person can zoom (buttons, `+` `-`, Ctrl + wheel, pinch), pan (drag, arrows), fit
+   * (`0`, double-click) and maximise the image, as an SVG drawing of `ui-svg`. Off when left out:
+   * a view that takes the pointer itself (`click`, `drag`, `wheel`: a map) leaves it off.
+   */
+  zoom?: boolean;
 }
 
 /** What the `source` handler answers: one call, no chunking. */

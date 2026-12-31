@@ -297,3 +297,32 @@ describe("fit and backdrop", () => {
     expect(call).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("zoom", () => {
+  const viewer = () => host.querySelector("figure[data-image-viewer]");
+
+  it("draws no viewer unless the view asks for zoom: the image stays as it was", async () => {
+    await mount(FILE);
+    await decode(640, 480);
+    expect(viewer()).toBeNull();
+    expect(img()?.closest("[hidden]")).toBeNull();
+  });
+
+  it("shows the image in a zoomable figure once it is drawn, the loading <img> held back", async () => {
+    await mount({ ...FILE, zoom: true, backdrop: "checker" });
+    expect(viewer()).toBeNull();
+    await decode(640, 480);
+    expect(viewer()?.querySelector("img")?.getAttribute("src")).toBe("data:image/png;base64,AAAA");
+    expect(viewer()?.querySelector("img")?.getAttribute("width")).toBe("640");
+    expect(viewer()?.querySelector("img")?.className).toContain("repeating-conic-gradient");
+    expect(host.querySelector("button[aria-label='Maximise']")).not.toBeNull();
+    expect(host.querySelector("div[hidden] img")).not.toBeNull();
+    expect(events("load")).toEqual([{ width: 640, height: 480 }]);
+  });
+
+  it("is not a zoom when the prop is not true", async () => {
+    await mount({ ...FILE, zoom: "yes" });
+    await decode(640, 480);
+    expect(viewer()).toBeNull();
+  });
+});

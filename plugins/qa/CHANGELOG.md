@@ -6,6 +6,7 @@ All notable changes to the QA plugin are listed here. The format follows [Keep a
 
 ### Added
 
+- A finding's screenshot can be zoomed, panned, fitted and maximised (`ui-image` with `zoom`), as a diagram can. A click on the picture no longer opens the Files tab; its "Open image" link still does.
 - Tool `read_scenario { id }`: one scenario whole (name, dir, tags, script, proposed, goal, steps, expected, last run), refused clearly for an unknown id. `begin_run` also answers the scenario's full text in `scenario`.
 - Scenarios in folders (backend): a scenario file may sit in sub-folders of `.papote/qa/scenarios/` (`auth/login/sign-in.md`), and its id is then its path without `.md` (`auth/login/sign-in`; each part lower case letters, digits and `-`, at most 8 parts). Top-level ids are unchanged. The list answer gains `dirs` (every folder, empty ones too) and each scenario a `dir`. `saveScenario` and `save_scenario` take an optional `dir`; new `moveScenario` / tool `move_scenario` (move and/or rename, the runs follow the new id), `createScenarioDir`, `renameScenarioDir` and `deleteScenarioDir` (empty folders only).
 - Batch run: the backend's `createBatch` makes one pending run per scenario (2 or more, all with the same `batch` id) and one task for a single `qa.tester` conversation that sets up one environment (one worktree, one app start, one browser) for all of them.
