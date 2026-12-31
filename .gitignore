@@ -33,11 +33,15 @@ node_modules/
 .claude/settings.local.json
 
 # This workspace's Papote data stays local (agents, settings, mockups, dashboards, runner,
-# security allowlist, worktrees), except the wiki and the agents' instructions
+# security allowlist, worktrees, QA runs and findings), except the wiki, the agents'
+# instructions and the QA scenarios
 /.papote/*
 !/.papote/wiki/
 !/.papote/wiki.json
 !/.papote/instructions.md
+!/.papote/qa/
+/.papote/qa/*
+!/.papote/qa/scenarios/
 
 # Local SonarQube: DB password, analysis token, scanner work dir
 /.sonar/

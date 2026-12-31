@@ -27,13 +27,17 @@ const WAIT_WORDS: Record<string, { word: Key; icon: string }> = {
   other: { word: "waitOther", icon: "circle-alert" },
 };
 
-/** Why a conversation waits: its card's family, or the person's turn to write. */
+/** Whether a conversation waits on a card: one a restart cut off waits for Resume or Stop. */
+const waitsOnCard = (c: Listed): boolean => c.state === "needs-you" || c.state === "interrupted";
+
+/** Why a conversation waits: its card's family, a restart that cut its turn off, or the person's turn to write. */
 export function whyWaits(c: Listed): { word: Key; icon: string } {
+  if (c.state === "interrupted") return { word: "stateInterrupted", icon: "circle-alert" };
   if (c.state === "your-turn") return { word: "waitYourTurn", icon: "message-square" };
   return WAIT_WORDS[c.waitingOn ?? "other"] ?? { word: "waitOther", icon: "circle-alert" };
 }
 
-const STATE_WORDS: Partial<Record<ConvState, Key>> = { "needs-you": "stateNeedsYou", "your-turn": "stateYourTurn", working: "stateWorking" };
+const STATE_WORDS: Partial<Record<ConvState, Key>> = { "needs-you": "stateNeedsYou", interrupted: "stateInterrupted", "your-turn": "stateYourTurn", working: "stateWorking" };
 
 /**
  * A list's `activate` (Enter on the focused row, or a double-click of it): opens the row's
@@ -57,11 +61,11 @@ function listed(w: Words, label: string, rows: Listed[], items: ElementNode[], m
 }
 
 function needsYou(w: Words, list: ConvList): ElementNode {
-  const { rows, more } = rowsOf(list, (c) => c.state === "needs-you" || c.state === "your-turn");
+  const { rows, more } = rowsOf(list, (c) => waitsOnCard(c) || c.state === "your-turn");
   if (rows.length === 0) return el("ui-empty", { title: w.t("needsYouEmptyTitle"), text: w.t("needsYouEmptyText"), icon: "circle-check" });
   const items = rows.map((c) => {
     const why = whyWaits(c);
-    return el("ui-list-item", { key: c.id, icon: why.icon }, [link(w, c), el("ui-badge", { tone: c.state === "needs-you" ? "warning" : "neutral" }, [w.t(why.word)])]);
+    return el("ui-list-item", { key: c.id, icon: why.icon }, [link(w, c), el("ui-badge", { tone: waitsOnCard(c) ? "warning" : "neutral" }, [w.t(why.word)])]);
   });
   return listed(w, w.t("needsYouLabel"), rows, items, more);
 }
@@ -138,7 +142,7 @@ function byTag(w: Words, list: ConvList, tag: string): ElementNode {
   if (rows.length === 0) return el("ui-empty", { title: w.t("byTagEmptyTitle", { tag }), text: w.t("byTagEmptyText"), icon: "tag" });
   const items = rows.map((c) => {
     const word = STATE_WORDS[c.state];
-    return el("ui-list-item", { key: c.id, icon: "message-square" }, [link(w, c), ...(word ? [el("ui-badge", { tone: c.state === "needs-you" ? "warning" : "neutral" }, [w.t(word)])] : [])]);
+    return el("ui-list-item", { key: c.id, icon: "message-square" }, [link(w, c), ...(word ? [el("ui-badge", { tone: waitsOnCard(c) ? "warning" : "neutral" }, [w.t(word)])] : [])]);
   });
   return listed(w, w.t("byTagLabel", { tag }), rows, items, more);
 }

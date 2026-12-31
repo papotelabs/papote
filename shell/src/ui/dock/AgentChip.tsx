@@ -15,7 +15,9 @@ import { agentLabel, chipApproval, chipEffort, chipTitle, effortLabel, providerD
 import { AgentAvatar } from "../brand/Avatar";
 import { Chip, Popover } from "../lib";
 import { AgentPanel } from "./AgentPanel";
-import { demoNotice } from "../../state/outside";
+import { demoNotice, ranLine } from "../../state/outside";
+import type { FitPart } from "../../state/headFit";
+import { useHeadFit } from "./headFit";
 import { pt } from "../../state/providerStrings";
 import { loadProviderRows } from "../../state/providerRows";
 import * as L from "./look";
@@ -27,7 +29,7 @@ export function AgentChip(props: {
   workspace: string | null;
   /** The panel's id, unique on the page. */
   panelId: string;
-  /** Leave out the agent's avatar: the conversation's header shows it already, beside the chip. */
+  /** Leave out the agent's avatar: the start form's header shows it already, beside the chip. */
   noAvatar?: boolean;
   /** An open conversation that has messages: a change makes the next model call reread it in full, in a running turn too. */
   hasMessages?: boolean;
@@ -74,39 +76,51 @@ export function AgentChip(props: {
     const mode = approval();
     return mode ? ` · ${mode}` : "";
   };
+  // In the conversation's status line, the parts that do not fit leave whole (headFit.tsx): drawn
+  // for screen readers only, so the chip's name stays whole; its tooltip names them all.
+  const fit = useHeadFit();
+  const part = (name: FitPart, look: string) => (fit(name) ? look : "sr-only");
+  const cut = (name: FitPart) => (fit(name) ? "" : undefined);
+  /** The model an outside agent ran, on a second line of the tooltip (the header's strip that said it is gone). */
+  const ran = () => (props.conversation ? ranLine(options(), props.conversation) : null);
+  const title = () => {
+    const first = `Agent, provider, model and effort: ${chipTitle(options(), props.value, agentsOf(props.workspace))} (${props.value.model})${approvalSuffix()}`;
+    const r = ran();
+    return r === null ? first : `${first}\n${r}`;
+  };
   return (
     <span class={L.PK} ref={(el) => { agentMenu(el, () => props.value.agent, () => props.workspace); }}>
       <Chip
         ref={setChip}
         caret
         aria-controls={props.panelId}
-        title={`Agent, provider, model and effort: ${chipTitle(options(), props.value, agentsOf(props.workspace))} (${props.value.model})${approvalSuffix()}`}
+        title={title()}
         data-action="agent-chip"
         onPress={() => setOpen(!open())}
       >
         <Show when={!props.noAvatar}><AgentAvatar name={props.value.agent} workspace={props.workspace} size={16} /></Show>
-        <span class={L.PK_AGENT} data-chip="agent">{agentName()}</span>
-        <span class={L.PK_SEP} aria-hidden="true">·</span>
-        <span class={L.provDot(providerDot(props.value.provider))} aria-hidden="true" />
+        <span class={part("agent", L.PK_AGENT)} data-chip="agent" data-fit-cut={cut("agent")}>{agentName()}</span>
+        <span class={part("model", L.PK_SEP)} aria-hidden="true">·</span>
+        <span class={part("model", L.provDot(providerDot(props.value.provider)))} aria-hidden="true" />
         {/* The demo's name is written beside its dot; another provider's is for screen readers. */}
         <Show when={demo()} fallback={<span class="sr-only">{provider()}</span>}>
-          <span class={L.PK_DEMO} data-chip="demo">{pt("demo.chip")}</span>
+          <span class={part("model", L.PK_DEMO)} data-chip="demo" data-fit-cut={cut("model")}>{pt("demo.chip")}</span>
         </Show>
         {/* The demo's one model bears its name: written once. */}
         <Show when={!demo() || model() !== provider()}>
-          <span class={L.PK_MODEL} data-chip="model" data-model-id={props.value.model}>{model()}</span>
+          <span class={part("model", L.PK_MODEL)} data-chip="model" data-model-id={props.value.model} data-fit-cut={cut("model")}>{model()}</span>
         </Show>
         <Show when={effort()}>
           {(e) => (
             <>
-              <span class={L.PK_SEP} aria-hidden="true">·</span>
-              <span class={L.PK_EFFORT} data-chip="effort">{effortLabel(e())}</span>
+              <span class={part("effort", L.PK_SEP)} aria-hidden="true">·</span>
+              <span class={part("effort", L.PK_EFFORT)} data-chip="effort">{effortLabel(e())}</span>
             </>
           )}
         </Show>
         <Show when={approval()}>
           {(a) => (
-            <span class={L.PK_APPROVAL}>
+            <span class={part("approval", L.PK_APPROVAL)}>
               <span class={L.PK_SEP} aria-hidden="true">·</span>
               <span class={L.PK_APPROVAL_TEXT} data-chip="approval">{a()}</span>
             </span>

@@ -17,9 +17,17 @@ id: string,
  * conversation's own menu: its row, its `⋯` menu, the open conversation's header;
  * `handler`, `command` and `copy` items only; facts `conversation`, `title`, `workPlace`,
  * `folder`), an owner-named menu `<plugin>.<name>`, or `start` (the New-conversation
- * form's wand; presets only).
+ * form's wand; presets only) or `new-menu` (the conversation list's New menu; presets only).
+ * May be left out of a `prepared` item that sets `places`; once read it always holds the
+ * first place.
  */
 place: string, 
+/**
+ * A `prepared` item only: the places it is offered, one or more (each a `place` form). Set
+ * instead of `place`; once read, a `prepared` item always has it, a lone `place` as a list
+ * of one.
+ */
+places?: Array<string>, 
 /**
  * The label; may be absent only with `command`, whose title is the default.
  */

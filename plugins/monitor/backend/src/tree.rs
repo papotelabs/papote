@@ -18,6 +18,38 @@ pub struct Row {
     pub start: u64,
 }
 
+/// One entry of the table as the system library lists it: a process, or on Linux maybe one of
+/// a process's threads (sysinfo lists a task as an entry of its own, its process as parent and
+/// the process's whole memory as its own).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Listed {
+    pub row: Row,
+    /// A thread of the process `row.parent` (a Linux task), not a process.
+    pub thread: bool,
+}
+
+/// The processes of `listed`: every thread left out, so a process is counted once, and a
+/// parent recorded as a thread replaced by that thread's process, so its child stays in the
+/// tree (Linux records a process's parent, never a thread, so this is a guard).
+pub fn processes(listed: &[Listed]) -> Vec<Row> {
+    let process_of: HashMap<u32, Option<u32>> = listed
+        .iter()
+        .filter(|l| l.thread)
+        .map(|l| (l.row.pid, l.row.parent))
+        .collect();
+    listed
+        .iter()
+        .filter(|l| !l.thread)
+        .map(|l| Row {
+            parent: l
+                .row
+                .parent
+                .and_then(|p| process_of.get(&p).copied().unwrap_or(Some(p))),
+            ..l.row
+        })
+        .collect()
+}
+
 /// A process of the tree: its PID, its parent in the tree (`None` for the root) and its depth.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Member {

@@ -28,6 +28,7 @@ import { RichText } from "./WithPart";
 import { mp } from "./storeStrings";
 import { TOOL_LINK } from "../dock/look";
 import { Badge, ButtonLink, Glyph } from "../lib";
+import { ZoomableImg } from "../lib/diagrams/ZoomableImg";
 import { cx } from "../lib/native";
 import { NMAIN, NMETA } from "../look";
 import { BADGE_NON } from "./look";
@@ -150,7 +151,7 @@ function Shot(props: { plugin: string; shot: Screenshot }) {
             <div class={MP_SHOT_PH} aria-busy="true"><Loader size={32} label={mp("shots.loading")} /></div>
           </Match>
           <Match when={(() => { const a = asset(); return a.status === "ready" ? a.url : null; })()}>
-            {(src) => <img class={MP_SHOT_IMG} src={src()} alt={props.shot.caption} loading="lazy" decoding="async" />}
+            {(src) => <ZoomableImg class={MP_SHOT_IMG} src={src()} alt={props.shot.caption} loading="lazy" />}
           </Match>
         </Switch>
         <Show when={props.shot.caption}><figcaption class={MP_CAPTION}>{props.shot.caption}</figcaption></Show>

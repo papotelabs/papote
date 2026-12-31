@@ -48,7 +48,7 @@ describe("copyConversationEntries", () => {
 });
 
 describe("headEntries", () => {
-  const act = { fullView: noop, worktree: noop, move: noop, compact: noop, compactWith: noop, learn: noop, exportFile: noop, setState: noop, end: noop, rename: noop, editTags: noop, remove: noop };
+  const act = { resume: noop, fullView: noop, worktree: noop, move: noop, compact: noop, compactWith: noop, learn: noop, exportFile: noop, setState: noop, end: noop, rename: noop, editTags: noop, remove: noop };
   it("holds the shared items, then Copy link and Copy id", () => {
     const offers = conversationOffers({ workspace: null, state: "your-turn" }, { frame: null, full: false });
     expect(ids(headEntries(offers, act, "l", "c", noop))).toEqual([

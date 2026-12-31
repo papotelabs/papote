@@ -31,6 +31,13 @@ describe("answer checks", () => {
     expect(isSearchFile({ path: "a.rs", binary: true })).toBe(false);
   });
 
+  it("takes searchedWith as a string only", () => {
+    const base = { files: [{ path: "a.rs", count: 1 }], matches: 1 };
+    expect(isSearchRun({ ...base, searchedWith: "rg" })).toBe(true);
+    expect(isSearchRun({ ...base, searchedWith: "files (without rg: x)" })).toBe(true);
+    for (const searchedWith of [1, true, null, {}, ["rg"]]) expect(isSearchRun({ ...base, searchedWith })).toBe(false);
+  });
+
   it("knows the actions the backend relays, and only those", () => {
     expect(isAction({ action: "rename", path: "a.rs", dir: false })).toBe(true);
     expect(isAction({ action: "quick-open" })).toBe(true);

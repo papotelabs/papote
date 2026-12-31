@@ -1,14 +1,14 @@
-// A conversation list's tools (mockup generic/home.html, .list-tools): the search field while it is
-// open (the magnifying glass in the list's header, SearchToggle, opens it: listSearch.ts), then the
-// filter chips with their counts (All, then one a state, any number pressed at once) and the tag
-// picker (a chip that opens the tags the conversations carry, with a check box each), always shown,
-// then, while anything is filtered, how many rows are left and Clear. The field echoes each key at
+// A conversation list's tools (mockup conversations/list-redo/1, .tools): the search field while it
+// is open (the magnifying glass in the list's header, SearchToggle, opens it: listSearch.ts), then
+// one row of state marks with their counts (All, then one a state, any number pressed at once; a
+// pressed mark spells its word, the others say it to a screen reader and in their tooltip) and the
+// tag picker at its end (a chip that opens the tags the conversations carry, with a check box
+// each; under 22rem the list's head has it as an icon button, TagFilter), then, while anything is
+// filtered, how many rows are left and Clear. The field echoes each key at
 // once; the list follows after a short pause (frontend performance principle 7). Escape empties
 // the field, or closes it once empty; ↓ goes to the list. No slot: these are the list's own
 // controls (UI component guidelines, rule 2). Home and each workspace have their own filter (`filter`).
 
-import type { ConversationState } from "@bindings/ConversationState";
-import { cx } from "../lib/native";
 import { For, Show } from "solid-js";
 import {
   CONVERSATION_STATES,
@@ -17,19 +17,36 @@ import {
   type TagOption,
 } from "../../state/conversationFilter";
 import { clt } from "../../state/conversationListStrings";
+import { STATE_LABEL } from "../../state/format";
 import { SearchIcon } from "../icons";
 import { Button, Chip, ClearSearchButton, IconButton, TextField } from "../lib";
 import { MultiPicker } from "../lib/MultiPicker";
 import type { ListSearch } from "./listSearch";
-import * as L from "./look";
+import * as L from "./listLook";
 
-const CHIP_KEY: Record<ConversationState, "filter.needs-you" | "filter.your-turn" | "filter.working" | "filter.done" | "filter.ended"> = {
-  "needs-you": "filter.needs-you",
-  "your-turn": "filter.your-turn",
-  working: "filter.working",
-  done: "filter.done",
-  ended: "filter.ended",
-};
+/**
+ * The tag picker: a chip at the end of the state marks, or, with `icon`, the icon button the head
+ * shows instead under 22rem (listLook.ts). Nothing while no conversation carries a tag.
+ */
+export function TagFilter(props: { filter: ListFilter; tags: readonly TagOption[]; icon?: boolean }) {
+  const choices = () => props.tags.map((o) => ({ value: o.tag, label: clt("tags.option", { tag: o.tag, count: o.count }) }));
+  return (
+    <Show when={props.tags.length > 0}>
+      <MultiPicker
+        label={clt("tags.label")}
+        summary={clt("tags.summary")}
+        filterLabel={clt("tags.find")}
+        title={clt("tags.hint")}
+        value={props.filter.tags()}
+        options={choices()}
+        icon={props.icon === true ? "hash" : undefined}
+        class={props.icon === true ? "flex-none" : undefined}
+        data-part={props.icon === true ? "conversation-tag-filter-icon" : "conversation-tag-filter"}
+        onChange={(tags) => { props.filter.setTags(tags); }}
+      />
+    </Show>
+  );
+}
 
 /** The list header's magnifying glass: shows the search field, pressed while it is open. */
 export function SearchToggle(props: { search: ListSearch }) {
@@ -63,7 +80,6 @@ export function ListTools(props: {
 }) {
   const f = () => props.filter;
   const s = () => props.search;
-  const tagChoices = () => props.tags.map((o) => ({ value: o.tag, label: clt("tags.option", { tag: o.tag, count: o.count }) }));
   return (
     <div class={L.LIST_TOOLS} data-part="conversation-list-tools">
       <Show when={s().open()}>
@@ -92,33 +108,34 @@ export function ListTools(props: {
           <Show when={f().query() !== ""}><ClearSearchButton onClear={() => { s().wipe(); }} /></Show>
         </div>
       </Show>
-      <fieldset class={cx(L.LIST_CHIPS, "m-0 min-inline-0 border-0 p-0")} aria-label={clt("filter.group")}>
-        <Chip selected={f().states().length === 0} data-filter="all" onPress={() => { f().clearStates(); }}>
-          {clt("filter.all", { count: props.counts.all })}
+      <fieldset class={L.LIST_CHIPS} aria-label={clt("filter.group")}>
+        <Chip
+          selected={f().states().length === 0}
+          title={clt("filter.title", { state: clt("filter.all"), count: props.counts.all })}
+          data-filter="all"
+          onPress={() => { f().clearStates(); }}
+        >
+          {clt("filter.all")} <b class={L.MARK_COUNT}>{props.counts.all}</b>
         </Chip>
         <For each={CONVERSATION_STATES}>
           {(state) => (
             <Chip
               selected={f().states().includes(state)}
+              tone={state === "needs-you" && props.counts[state] > 0 ? "danger" : undefined}
+              title={clt("filter.title", { state: STATE_LABEL[state].text, count: props.counts[state] })}
               data-filter={state}
               onPress={() => { f().toggleState(state); }}
             >
-              {clt(CHIP_KEY[state], { count: props.counts[state] })}
+              {/* The mark alone, its word read to a screen reader; a pressed mark spells its word. */}
+              <span aria-hidden="true">{STATE_LABEL[state].mark}</span>
+              <span class={f().states().includes(state) ? undefined : "sr-only"} data-part="filter-word"> {STATE_LABEL[state].text}</span>{" "}
+              <b class={L.MARK_COUNT}>{props.counts[state]}</b>
             </Chip>
           )}
         </For>
-        <Show when={props.tags.length > 0}>
-          <MultiPicker
-            label={clt("tags.label")}
-            summary={clt("tags.summary")}
-            filterLabel={clt("tags.find")}
-            title={clt("tags.hint")}
-            value={f().tags()}
-            options={tagChoices()}
-            data-part="conversation-tag-filter"
-            onChange={(tags) => { f().setTags(tags); }}
-          />
-        </Show>
+        <span class={L.TAGS_END}>
+          <TagFilter filter={f()} tags={props.tags} />
+        </span>
       </fieldset>
       <Show when={f().filtered()}>
         <div class={L.LIST_FILTERED} data-part="conversation-filtered">

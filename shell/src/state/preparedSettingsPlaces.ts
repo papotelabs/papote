@@ -12,6 +12,8 @@ import { pst } from "./preparedSettingsStrings";
 export const START_PLACE = "start";
 /** A message's menu. */
 export const MESSAGE_PLACE = "conversation/message";
+/** The ▾ part of the conversation list's ＋ New: it gives only `fact.workspace` and `fact.plugin`. */
+export const NEW_MENU_PLACE = "new-menu";
 
 /** The plugins', tabs' and panes' names, by id (a tab by its id lower case, a pane by `<plugin>:<id>`). */
 export interface PlaceNames {
@@ -58,6 +60,7 @@ function paneName(m: RegExpExecArray, names: PlaceNames): string {
 export function placeName(place: string, names: PlaceNames = NO_NAMES): string {
   if (place === START_PLACE) return pst("place.start");
   if (place === MESSAGE_PLACE) return pst("place.message");
+  if (place === NEW_MENU_PLACE) return pst("place.newMenu");
   const tab = TAB.exec(place);
   if (tab) {
     const id = (tab[1] ?? "").toLowerCase();

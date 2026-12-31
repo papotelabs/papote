@@ -20,9 +20,9 @@ import * as sdk from "../src/index";
 const b64 = (n: number): string => "AAAA".repeat(Math.floor(n / 3)) + (["", "AA==", "AAA="][n % 3] ?? "");
 
 describe("ui-image's entry", () => {
-  it("takes label, source, args, rev, fit and backdrop; sends load, error and the pointer's events; holds no children", () => {
+  it("takes label, source, args, rev, fit, backdrop and zoom; sends load, error and the pointer's events; holds no children", () => {
     expect(COMPONENTS["ui-image"]).toEqual({
-      props: ["label", "source", "args", "rev", "fit", "backdrop"],
+      props: ["label", "source", "args", "rev", "fit", "backdrop", "zoom"],
       events: ["load", "error", "click", "drag", "dragend", "wheel"],
       children: false,
     });

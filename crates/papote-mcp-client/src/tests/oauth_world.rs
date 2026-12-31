@@ -6,10 +6,12 @@
 use super::server::{Answer, FakeServer, Seen};
 use super::*;
 use crate::oauth::SignInChallenge;
-use papote_core::link::McpClient;
 use papote_core::link::OAuthTokens;
+use papote_core::link::id::LinkSecret;
 use papote_core::link::oauth::{read_tokens, save_tokens};
+use papote_core::link::{LinkSecrets, McpClient};
 use papote_core::time::Timestamp;
+use std::future::Future;
 
 type Handler = Arc<dyn Fn(&Seen) -> Answer + Send + Sync>;
 
@@ -137,6 +139,71 @@ pub fn oauth_client() -> (HttpMcpClient, Arc<FakeLinkSecrets>) {
         HttpMcpClient::for_oauth_tests(limits(), secrets.clone()),
         secrets,
     )
+}
+
+/// A secret store that counts how often it handed out tokens whose access token is `stale`:
+/// a request that read them is on its way to renewing them, so a test waits on the count
+/// rather than on time.
+pub struct StaleReads {
+    /// The store itself, for [`signed_in`] and [`saved`].
+    pub inner: Arc<FakeLinkSecrets>,
+    stale: String,
+    count: tokio::sync::watch::Sender<usize>,
+}
+
+impl StaleReads {
+    /// A store holding nothing yet, counting the reads of tokens carrying `stale`.
+    pub fn new(stale: &str) -> Arc<Self> {
+        Arc::new(Self {
+            inner: no_secrets(),
+            stale: format!("\"{stale}\""),
+            count: tokio::sync::watch::channel(0).0,
+        })
+    }
+
+    /// Done once the stale tokens were read `reads` times.
+    pub fn reached(&self, reads: usize) -> impl Future<Output = ()> + Send + 'static {
+        let mut count = self.count.subscribe();
+        async move {
+            // The sender lives as long as the store, which the client holds past this wait.
+            let _ = count.wait_for(|n| *n >= reads).await;
+        }
+    }
+}
+
+#[async_trait::async_trait]
+impl LinkSecrets for StaleReads {
+    async fn get(
+        &self,
+        link: &LinkId,
+        secret: LinkSecret,
+    ) -> Result<Option<SecretText>, LinkError> {
+        let found = self.inner.get(link, secret).await?;
+        if found
+            .as_ref()
+            .is_some_and(|v| v.expose().contains(&self.stale))
+        {
+            self.count.send_modify(|n| *n += 1);
+        }
+        Ok(found)
+    }
+
+    async fn put(
+        &self,
+        link: &LinkId,
+        secret: LinkSecret,
+        value: Option<&SecretText>,
+    ) -> Result<(), LinkError> {
+        self.inner.put(link, secret, value).await
+    }
+
+    async fn which_set(&self, link: &LinkId) -> Result<Vec<LinkSecret>, LinkError> {
+        self.inner.which_set(link).await
+    }
+
+    async fn values_to_hide(&self) -> Vec<SecretText> {
+        self.inner.values_to_hide().await
+    }
 }
 
 /// Saved tokens of `link` at `server`: `access`, renewable with `refresh`, expiring

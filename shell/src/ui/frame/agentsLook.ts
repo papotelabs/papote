@@ -7,14 +7,14 @@ import { TOUCH } from "./topbarLook";
 
 /** The dot on the robot while a conversation needs the person: at its top end, in the need tone, still. */
 export const AGENTS_NEED =
-  "pointer-events-none absolute inset-bs-[-1px] end-[-3px] inline-[0.6rem] block-[0.6rem] rounded-[50%] border-2 border-surface bg-need max-regular:inset-bs-[7px] max-regular:end-[5px]";
+  "pointer-events-none absolute z-1 inset-bs-[-1px] end-[-3px] inline-[0.6rem] block-[0.6rem] rounded-[50%] border-2 border-surface bg-need max-regular:inset-bs-[7px] max-regular:end-[5px]";
 
 /**
  * The dot on the robot while a conversation works and none needs the person: at its bottom end.
  * It pulses only where motion is welcome.
  */
 export const AGENTS_DOT = cx(
-  "pointer-events-none absolute inset-be-[-1px] end-[-3px] inline-[0.6rem] block-[0.6rem] rounded-[50%] border-2 border-surface bg-pending-text",
+  "pointer-events-none absolute z-1 inset-be-[-1px] end-[-3px] inline-[0.6rem] block-[0.6rem] rounded-[50%] border-2 border-surface bg-pending-text",
   "motion-safe:animate-pulse max-regular:inset-be-[7px] max-regular:end-[5px]",
 );
 

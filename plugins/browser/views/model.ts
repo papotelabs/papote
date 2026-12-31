@@ -53,6 +53,16 @@ export function finished(s: TabState, error: string | null = null): TabState {
   return { ...s, busy: false, error };
 }
 
+/** Stop pressed while a call runs: the loading state ends now; the bar shows the page's address unless it is being edited. */
+export function stopped(s: TabState, pageUrl: string): TabState {
+  return { ...s, busy: false, address: s.editing ? s.address : (s.history?.url ?? pageUrl) };
+}
+
+/** An address refused in the view, with no call: the note says why, the bar keeps the typed text. */
+export function refusedTyped(s: TabState, message: string): TabState {
+  return { ...s, error: message, asked: null, editing: true };
+}
+
 /**
  * A failure that is not the running call's (the agents' list, the page's stream, a link naming no
  * page), or `null` to clear one: shown, while a call that runs still shows Stop.

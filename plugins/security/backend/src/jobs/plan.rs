@@ -5,6 +5,7 @@ use std::collections::VecDeque;
 use std::path::Path;
 
 use super::Spawn;
+use super::ignored;
 use super::steps::{
     CARGO_CACHE, InDocker, Kind, Network, Step, TRIVY_CACHE, TRIVY_CONFIG_ARG, TRIVY_SKIP_DIRS, file_url, gitleaks_step, is_compose_file, scanner_step,
     strings, trivy_timeout,
@@ -39,24 +40,43 @@ fn tracked(git: &mut Git) -> Result<Vec<String>, String> {
 /// The steps `scanner` runs on the repository.
 pub fn steps_for(git: &mut Git, scanner: Scanner, plan: &Plan) -> Result<Steps, String> {
     Ok(match scanner {
-        Scanner::Gitleaks => gitleaks(plan),
+        Scanner::Gitleaks => walking(git, |hidden| gitleaks(plan, hidden)),
         Scanner::Dependencies => dependencies(&tracked(git)?, plan),
         Scanner::Osv => osv(&tracked(git)?, plan),
         Scanner::Trufflehog => trufflehog(plan),
-        Scanner::TrivyConfig => trivy_config(plan),
-        Scanner::Semgrep => semgrep(plan),
+        Scanner::TrivyConfig => walking(git, |hidden| trivy_config(plan, hidden)),
+        Scanner::Semgrep => walking(git, |hidden| semgrep(plan, hidden)),
         Scanner::TrivyImage => trivy_image(&tracked(git)?),
     })
 }
 
-fn gitleaks(plan: &Plan) -> Steps {
+/// The steps of a scanner that walks the workspace folder, planned with the folders git ignores
+/// (`ignored.rs`), which it does not read.
+fn walking(git: &mut Git, planned: impl FnOnce(&[String]) -> Steps) -> Steps {
+    let ignored = ignored::ignored(git);
+    let mut out = planned(&ignored.folders);
+    out.notes.extend(ignored.note);
+    out
+}
+
+/// `step`, whose container does not see the `hidden` folders.
+fn hiding(mut step: Step, hidden: &[String]) -> Step {
+    if let Some(container) = step.docker.as_mut() {
+        container.hide = hidden.to_vec();
+    }
+    step
+}
+
+/// The history, then the files. Gitleaks has no option to skip a folder: here it reads the ignored
+/// ones too; in a container they are hidden.
+fn gitleaks(plan: &Plan, hidden: &[String]) -> Steps {
     let mut out = Steps::default();
     if plan.repo.unborn {
         out.notes.push("Gitleaks did not read the history: there is no commit yet.".to_owned());
     } else {
         out.steps.push_back(gitleaks_step(Kind::GitleaksGit, plan.timeout_ms, plan.docker_allowed));
     }
-    out.steps.push_back(gitleaks_step(Kind::GitleaksDir, plan.timeout_ms, plan.docker_allowed));
+    out.steps.push_back(hiding(gitleaks_step(Kind::GitleaksDir, plan.timeout_ms, plan.docker_allowed), hidden));
     out
 }
 
@@ -70,7 +90,7 @@ fn audit_container(manager: Manager, folder: &str, timeout_ms: u32) -> Container
         Manager::Pnpm => strings(&["pnpm", "--dir", &dir, "audit", "--json", parsers::PNPM_NO_SWITCH]),
         Manager::Npm => strings(&["npm", "--prefix", &dir, "audit", "--json"]),
     };
-    Container { argv, network: true, workdir: false, cache: (manager == Manager::Cargo).then_some(CARGO_CACHE), timeout_ms }
+    Container { argv, network: true, workdir: false, cache: (manager == Manager::Cargo).then_some(CARGO_CACHE), timeout_ms, hide: Vec::new() }
 }
 
 fn dependencies(files: &[String], plan: &Plan) -> Steps {
@@ -131,10 +151,12 @@ fn trufflehog(plan: &Plan) -> Steps {
     out
 }
 
-fn trivy_config(plan: &Plan) -> Steps {
+fn trivy_config(plan: &Plan, hidden: &[String]) -> Steps {
     // Trivy's own `--timeout` is 5 minutes: Security's limit rules, and the folders that are never
-    // the project's infrastructure (build output, dependencies, git's objects) are not walked.
+    // the project's infrastructure (build output, dependencies, git's objects, what git ignores)
+    // are not walked.
     let timeout = trivy_timeout(plan.timeout_ms);
+    let skip = ignored::skip_dirs(TRIVY_SKIP_DIRS, hidden);
     // Here, Trivy would read the repository's `trivy.yaml` from its working folder (an `output`
     // that writes anywhere, cache and check locations): `--config` names Security's empty one. In
     // the container it starts outside `/src` and reads none.
@@ -143,16 +165,22 @@ fn trivy_config(plan: &Plan) -> Steps {
         if repository == "." {
             args.extend(strings(&["--config", TRIVY_CONFIG_ARG]));
         }
-        args.extend(strings(&["--format", "sarif", "--quiet", "--skip-version-check", "--timeout", &timeout, "--skip-dirs", TRIVY_SKIP_DIRS, repository]));
+        args.extend(strings(&["--format", "sarif", "--quiet", "--skip-version-check", "--timeout", &timeout, "--skip-dirs", &skip, repository]));
         args
     };
     // It downloads its checks, kept in a volume.
     let how = InDocker { network: Network::Needed, cache: Some(TRIVY_CACHE), workdir: false };
     let step = scanner_step(Kind::TrivyConfig, "trivy", how, tool, plan.timeout_ms, plan.docker_allowed);
-    Steps { steps: VecDeque::from([step]), notes: Vec::new() }
+    Steps { steps: VecDeque::from([hiding(step, hidden)]), notes: Vec::new() }
 }
 
-fn semgrep(plan: &Plan) -> Steps {
+/// The image's Semgrep on a copy of the repository in the container's own disk (what git lists,
+/// else every file `/src` shows), made by the image's `papote-semgrep`: Semgrep reads each file
+/// many times, and through Docker Desktop's share of a Windows folder, Papote's own repository took
+/// 38 to 50 minutes in place against under 3 with the copy.
+const SEMGREP_ON_A_COPY: &str = "papote-semgrep";
+
+fn semgrep(plan: &Plan, hidden: &[String]) -> Steps {
     // The project's own rules replace the registry's default set.
     let config = if plan.root.join(".semgrep.yml").is_file() {
         ".semgrep.yml"
@@ -167,8 +195,14 @@ fn semgrep(plan: &Plan) -> Steps {
     // Only the registry's rules are fetched; the project's own, metrics and the version check off, need none.
     let network = if config == "p/default" { Network::Needed } else { Network::None };
     let how = InDocker { network, cache: None, workdir: true };
-    let step = scanner_step(Kind::Semgrep, "semgrep", how, tool, plan.timeout_ms, plan.docker_allowed);
-    Steps { steps: VecDeque::from([step]), notes: Vec::new() }
+    let mut step = scanner_step(Kind::Semgrep, "semgrep", how, tool, plan.timeout_ms, plan.docker_allowed);
+    if let Some(container) = step.docker.as_mut() {
+        SEMGREP_ON_A_COPY.clone_into(&mut container.argv[0]);
+    }
+    // The project's rules are copied even when git ignores them (the image's `papote-semgrep`):
+    // a folder of them, or one under it, stays visible.
+    let hidden: Vec<String> = hidden.iter().filter(|folder| config != ".semgrep" || !ignored::within(folder, config)).cloned().collect();
+    Steps { steps: VecDeque::from([hiding(step, &hidden)]), notes: Vec::new() }
 }
 
 fn trivy_image(files: &[String]) -> Steps {

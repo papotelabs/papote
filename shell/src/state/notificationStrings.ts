@@ -4,7 +4,7 @@
 
 import type { NotificationKind } from "@bindings/NotificationKind";
 import { fill, pluralForm } from "./catalog";
-import type { SoundName, ToastDuration, WorkspaceMode } from "./notificationPrefs";
+import type { SoundName, ToastDuration, ToastPosition, WorkspaceMode } from "./notificationPrefs";
 
 const EN = {
   // The bell
@@ -146,6 +146,14 @@ export const DURATION_LABELS: Record<ToastDuration, { label: string; detail: str
   stay: { label: "Every toast stays until closed", detail: "" },
 };
 
+/** The toasts' corners, as the window's sides (also right to left). */
+export const POSITION_LABELS: Record<ToastPosition, string> = {
+  "top-left": "Top left",
+  "top-right": "Top right",
+  "bottom-left": "Bottom left",
+  "bottom-right": "Bottom right",
+};
+
 /** Each kind's row: its name, what it is, and the switches' accessible names. */
 export const KIND_ROWS: Record<NotificationKind, { name: string; detail: string; toast: string; sound: string; desktop: string }> = {
   "needs-you": {
@@ -270,7 +278,9 @@ const SETTINGS = {
   "ws.field": "Notifications from {workspace}",
   "ws.none": "No workspace yet.",
   "adv.title": "Advanced",
-  "adv.hint": "how long toasts stay, a nightly schedule, Needs you through Do not disturb, text in system notifications",
+  "adv.hint": "where toasts appear, how long they stay, a nightly schedule, Needs you through Do not disturb, text in system notifications",
+  "adv.position": "Toast position",
+  "adv.positionNote": "The corner of Papote's window where toasts appear. On a phone they always appear at the bottom, full width. System notifications are placed by your system, not here.",
   "adv.duration": "How long a toast stays",
   "adv.seconds": "Hide after",
   "adv.durationNote": "At most three toasts at a time; a fourth pushes the oldest out, to the bell.",

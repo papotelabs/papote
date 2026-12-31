@@ -45,7 +45,8 @@ pub const LIST_MAX: u32 = 200;
 #[ts(export)]
 pub struct ConversationListParams {
     /// Only the conversations in one of these states (as the list shows them: `needs-you`
-    /// while a card waits for the person). Absent or empty: every state.
+    /// while a card waits for the person; `needs-you` also keeps the `interrupted` ones).
+    /// Absent or empty: every state.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub states: Option<Vec<ConversationState>>,
@@ -104,7 +105,11 @@ impl ConversationQuery {
 
     /// Whether `conv`, shown in `state`, is one the query keeps.
     pub fn keeps(&self, conv: &Conversation, state: ConversationState) -> bool {
-        (self.states.is_empty() || self.states.contains(&state))
+        // An interrupted conversation needs the person too: `needs-you` keeps it.
+        let wanted = |s: ConversationState| self.states.contains(&s);
+        (self.states.is_empty()
+            || wanted(state)
+            || (state == ConversationState::Interrupted && wanted(ConversationState::NeedsYou)))
             && self.tag.as_ref().is_none_or(|t| conv.tags.contains(t))
             && self.since.is_none_or(|since| conv.updated_at >= since)
     }

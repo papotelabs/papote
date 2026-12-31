@@ -65,7 +65,7 @@ export class ImagePreview {
   constructor(path: string, info: PreviewInfo, strings: () => Strings) {
     this.info = info;
     this.strings = strings;
-    this.image = el("ui-image", { label: nameOf(path), source: IMAGE_SOURCE, args: atRoot({ path }), rev: info.version, backdrop: "checker" }, [], {
+    this.image = el("ui-image", { label: nameOf(path), source: IMAGE_SOURCE, args: atRoot({ path }), rev: info.version, backdrop: "checker", zoom: true }, [], {
       load: (payload) => {
         this.failed = false;
         this.pixels = pixelsOf(payload);

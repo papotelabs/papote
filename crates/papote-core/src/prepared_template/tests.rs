@@ -179,10 +179,17 @@ fn a_render_enforces_the_checks_too() {
 fn a_syntax_error_carries_its_line() {
     let e = check("one\ntwo {% if input.urgent %}\nthree").unwrap_err();
     assert_eq!(e.line, Some(2), "{e}");
-    assert!(e.message.contains("syntax error"), "{e}");
+    assert_eq!(
+        e.message,
+        "Unexpected end of template: the {% if input.urgent %} block opened on line 2 is never \
+         closed. Add {% endif %}."
+    );
     assert!(e.to_string().starts_with("line 2: "), "{e}");
     let e = check("{{ 1 + }}").unwrap_err();
     assert_eq!(e.line, Some(1));
+    assert!(!e.message.contains("syntax error"), "{e}");
+    assert!(e.message.starts_with(char::is_uppercase), "{e}");
+    assert!(e.message.ends_with('.'), "{e}");
     let e = refused("x {{ input.ticket | nofilter }}");
     assert!(e.message.contains("unknown filter"), "{e}");
 }

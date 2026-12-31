@@ -81,12 +81,15 @@ describe("a conversation row's meta", () => {
       list: { status: "ready", error: null, groups: [{ slug: "dev", name: "Dev", rows: [row] }] },
       frame: "dev", label: "Conversations", workspaceName: "Dev", onNew: () => undefined,
     }));
-    const meta = host.querySelector<HTMLElement>('[data-part="row-meta"]');
-    expect(meta?.textContent).toContain("Assistant");
-    expect(meta?.textContent).toContain("Opus 5.5");
-    expect(meta?.textContent).toContain("Low");
-    expect(meta?.getAttribute("title")).toBe(meta?.textContent ?? "");
-    expect(meta?.textContent).not.toMatch(/default/i);
+    // The state's line names the agent and the model; the effort and the approval level, and the
+    // cost, are in the row's tooltip, after them.
+    const who = host.querySelector<HTMLElement>('[data-part="row-who"]');
+    expect([who?.querySelector('[data-part="row-agent"]')?.textContent, who?.querySelector('[data-part="row-model"]')?.textContent]).toEqual(["Assistant", "· Opus 5.5"]);
+    expect(who?.textContent).not.toMatch(/default|Low/i);
+    const tip = host.querySelector<HTMLElement>("[data-conversation]")?.title ?? "";
+    expect(tip.split("\n")[0]).toMatch(/^Assistant · Opus 5\.5 · Low · /);
+    expect(tip.split("\n")[1]).toMatch(/^Cost \$0\.00/);
+    expect(tip).not.toMatch(/default/i);
     await Promise.resolve();
     expect(request).toHaveBeenCalledWith("settings.levels", { scope: { workspace: "dev" } });
   });

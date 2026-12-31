@@ -24,6 +24,7 @@ pub mod plugin;
 pub mod probe;
 pub mod runner;
 pub mod security;
+pub mod security_hide;
 pub mod security_sweep;
 pub mod sockets;
 

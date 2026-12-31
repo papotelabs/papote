@@ -27,9 +27,9 @@ agent: string,
 sharedFolder: boolean, 
 /**
  * Whether the call was mode `start`: the task was sent at once and a turn runs in the
- * background, on the caller's budget pool ([`super::Turn::pool`]). `false` for a
- * conversation only prepared (mode `new`), which the person sends. `conversation` is this
- * one's parent in the spawn tree either way; only a started one is the caller's to control
+ * background, on the caller's budget pool ([`Turn::pool`]). `false` for a conversation
+ * only prepared (mode `new`), which the person sends. `conversation` is this one's parent
+ * in the spawn tree either way; only a started one is the caller's to control
  * (`papote.wait_conversation`, `papote.stop_conversation`, `papote.close_conversation`,
  * `papote.send_message` with no card).
  */

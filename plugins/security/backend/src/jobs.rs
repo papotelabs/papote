@@ -23,6 +23,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
+mod ignored;
 mod kept;
 mod plan;
 mod read;

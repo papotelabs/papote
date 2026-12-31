@@ -69,6 +69,7 @@ fn a_preset_is_read_and_served_as_written() {
                 effort: Some(Some(Effort::Medium)),
                 ..ChoicePatch::default()
             }),
+            inputs: Vec::new(),
         })
     );
     assert!(explain.command.is_none() && explain.handler.is_none());

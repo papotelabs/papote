@@ -174,6 +174,8 @@ const EN = {
   searchNotLoaded: "Search results not loaded",
   searchFailedToast: "The search failed: {reason}",
   searchCut: "Only the first {files} are listed; {more}. Narrow the search to see them.",
+  searchCutEmpty: "The search stopped at its time limit before it found anything{without}. Narrow the query, or let the Files plugin use rg.",
+  searchCutWithoutRg: " (searched without rg: {why})",
   searchPartial: "The search stopped before the end; narrow it to see every match.",
   searchResults: "Search results",
   searchLine: "{line}: {text}",

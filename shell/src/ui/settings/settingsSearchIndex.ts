@@ -9,8 +9,9 @@ import { at } from "../../state/agentStrings";
 import { CLAUDE_FIELDS } from "../../state/claudeSettings";
 import { COMMAND_FIELDS } from "../../state/commandSettings";
 import { xp } from "../../state/experimentalStrings";
-import { ns } from "../../state/notificationStrings";
+import { ns, POSITION_LABELS } from "../../state/notificationStrings";
 import { pl } from "../../state/pluginLifeStrings";
+import { pst } from "../../state/preparedSettingsStrings";
 import { pt } from "../../state/providerStrings";
 import { secx } from "../../state/secretStrings";
 import { SETTINGS_PAGE_IDS, type PageGates, type SettingsPageId } from "../../state/settingsCategories";
@@ -66,6 +67,7 @@ const SETTING_CARDS: Partial<Record<SettingsPageId, () => SearchCard[]>> = {
     card(ns("kinds.title"), "notifications-kinds", [ns("kinds.toast"), ns("kinds.sound"), ns("kinds.desktop")]),
     card(ns("sounds.title"), "notifications-sounds", [ns("sounds.volume"), ns("sounds.away")]),
     card(ns("ws.title"), "notifications-workspaces", []),
+    card(ns("adv.position"), "nt-position-h", [...Object.values(POSITION_LABELS), ns("adv.positionNote")]),
     card(ns("adv.duration"), "nt-duration-h", [ns("adv.seconds")]),
     card(ns("adv.schedule"), "nt-schedule-h", [ns("adv.through")]),
     card(ns("adv.desktop"), "nt-desktop-h", [ns("adv.showText")]),
@@ -82,6 +84,10 @@ const SETTING_CARDS: Partial<Record<SettingsPageId, () => SearchCard[]>> = {
     card(cs("advanced.title"), "command-limits", commandLabels("advanced")),
     card(pl("idle.h"), "idle-stop", [pl("idle.field"), pl("idle.never")]),
     card(gs("retention.title"), "activity-retention", [gs("retention.days.label"), gs("retention.entries.label")]),
+  ],
+  "workspace/prepared-conversations": () => [
+    card(pst("title"), null, [pst("add"), pst("empty.example"), pst("row.places"), pst("row.vars")]),
+    card(pst("wand.title"), "pc-wand-title", [pst("wand.newMenu")]),
   ],
   "agents/providers": () => [card(pt("list.label"), "providers", [pt("choice.toAutomatic")])],
   "agents/model-tiers": () => [card(pt("tiers.title"), "tiers", [])],

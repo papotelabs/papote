@@ -31,11 +31,11 @@ const WHYS = new Map<string, { event: NoticeEvent; states: readonly PapoteNotice
   ["its turn was stopped", { event: "stopped", states: ["your-turn", "done"] }],
   [
     "it needs the person: a card or a question waits for their answer (a failed turn or a reached cap is one too)",
-    { event: "needs-answer", states: ["needs-you"] },
+    { event: "needs-answer", states: ["needs-you", "interrupted"] },
   ],
   ["it was closed", { event: "closed", states: ["ended"] }],
 ]);
-const STATES: readonly string[] = ["your-turn", "done", "needs-you", "ended"];
+const STATES: readonly string[] = ["your-turn", "done", "needs-you", "interrupted", "ended"];
 
 const CARD = "Card waiting: ";
 const NO_REPLY = "It has no assistant message yet.";
@@ -49,7 +49,7 @@ function isState(s: string): s is PapoteNotice["state"] {
 /** Whether `body` is shaped as the core writes it: a card only when the conversation needs the person, then its last message or none. */
 function bodyFits(body: string, state: PapoteNotice["state"]): boolean {
   if (!body.startsWith(CARD)) return body === NO_REPLY || REPLY.test(body);
-  return state === "needs-you" && (body.endsWith(`\n\n${NO_REPLY}`) || REPLY_AFTER_CARD.test(body));
+  return (state === "needs-you" || state === "interrupted") && (body.endsWith(`\n\n${NO_REPLY}`) || REPLY_AFTER_CARD.test(body));
 }
 
 /**
