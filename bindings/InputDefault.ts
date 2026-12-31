@@ -2,6 +2,6 @@
 
 /**
  * The default of an input, in the shape of its kind: a boolean for `bool`, a list of lines for
- * `list`, a string for the others.
+ * `list`, a string for `text`, `multi`, `choice` and `file`. A `conversation` input has none.
  */
 export type InputDefault = boolean | string | Array<string>;

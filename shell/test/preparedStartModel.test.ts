@@ -212,7 +212,7 @@ describe("Start", () => {
   it("says a failed start and can be pressed again", async () => {
     const m = await ready();
     m.start();
-    starts[0]?.answer.reject(new RpcFailure({ code: codes.invalidParams, message: "refused" }));
+    starts[0]?.answer.reject(new RpcFailure({ code: codes.conflict, message: "refused" }));
     await settle();
     expect(m.error()).toBe("refused");
     expect(m.unknown()).toBe(false);
@@ -270,6 +270,46 @@ describe("a failed render request", () => {
     expect(m.renderFailed()).toBe(false);
     expect(m.error()).toBeNull();
     expect(m.shown()?.result).toMatchObject({ text: "back" });
+  });
+});
+
+describe("a value the server refuses (-32602)", () => {
+  const refusal = () => new RpcFailure({ code: codes.invalidParams, message: "input \"ticket\": no conversation c_1 in this workspace" });
+
+  it("from a render: names its input, offers no Retry, and clears once newer values render", async () => {
+    const m = model();
+    renders[0]?.answer.reject(refusal());
+    await settle();
+    expect(m.error()).toContain("no conversation c_1");
+    expect(m.renderFailed()).toBe(false);
+    expect(m.inputFault()).toEqual({ name: "ticket", message: "no conversation c_1 in this workspace" });
+    expect(m.canStart()).toBe(false);
+    m.setValue("ticket", "PAP-2");
+    await vi.advanceTimersByTimeAsync(RENDER_DEBOUNCE_MS);
+    renders[1]?.answer.resolve(rendered("ok"));
+    await settle();
+    expect(m.error()).toBeNull();
+    expect(m.inputFault()).toBeNull();
+    expect(m.canStart()).toBe(true);
+  });
+
+  it("from a start: said, and the preview asked again so Start stays off", async () => {
+    const m = model();
+    m.setValue("ticket", "PAP-482");
+    await vi.advanceTimersByTimeAsync(RENDER_DEBOUNCE_MS);
+    renders.at(-1)?.answer.resolve(rendered("Review", { at: "T1" }));
+    await settle();
+    m.start();
+    const before = renders.length;
+    starts[0]?.answer.reject(refusal());
+    await settle();
+    expect(m.inputFault()?.name).toBe("ticket");
+    expect(renders).toHaveLength(before + 1);
+    expect(m.canStart()).toBe(false);
+    renders.at(-1)?.answer.reject(refusal());
+    await settle();
+    expect(m.canStart()).toBe(false);
+    expect(m.error()).toContain("no conversation c_1");
   });
 });
 

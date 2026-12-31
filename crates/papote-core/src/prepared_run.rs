@@ -16,7 +16,7 @@ pub use check::check_preset;
 use crate::plugin::prepared::{env_refusal, template_check};
 use crate::prepared_template::{RenderContext, RenderPart, TemplateError, TemplateInfo};
 use crate::presets::OWN;
-use crate::presets::inputs::{check_declared, resolve_all};
+use crate::presets::inputs::{ConversationTitles, check_declared, resolve_all};
 use crate::presets::merge::PreparedPreset;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -49,6 +49,10 @@ pub struct RunRequest {
     pub file: Option<String>,
     /// One-off values for env names the machine lacks; never stored.
     pub env: BTreeMap<String, String>,
+    /// The titles of the conversations the `conversation` inputs name, read by the caller from
+    /// its store ([`crate::presets::inputs::conversation_refs`] says which): only those of the
+    /// request's workspace that exist and are not deleted. One missing is refused.
+    pub titles: ConversationTitles,
 }
 
 /// An environment name a template uses.
@@ -203,7 +207,7 @@ pub fn render_preset(
     check_request(preset, req)?;
     let info = checked_info(preset).map_err(RunError::template)?;
     let (inputs, missing_inputs) =
-        resolve_all(&preset.inputs, &req.inputs).map_err(RunError::Invalid)?;
+        resolve_all(&preset.inputs, &req.inputs, &req.titles).map_err(RunError::Invalid)?;
 
     let mut ctx = RenderContext {
         input: inputs,

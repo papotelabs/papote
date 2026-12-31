@@ -36,7 +36,7 @@ A prepared conversation is a new conversation started from a menu item, a wand b
 
 The person's preset cannot name `conversation/item`, which takes only a plugin's `handler`, `command` and `copy` items. A preset is refused when every one of its places lacks a fact its template names; one that some place serves in full is kept, and greyed "needs …" at the others. The facts of a plugin's own menu are declared by that plugin, so the shell checks them when the menu opens ([mod.rs](file:crates/papote-core/src/presets/mod.rs)).
 
-An **input** has a name (letters, digits and `_`, not starting with a digit, at most 64 characters, unique in the preset), a label (the name when absent), a type, choices (a `choice` input only, 1 to 50), a default and a **Required** switch ([inputs.rs](file:crates/papote-core/src/presets/inputs.rs)).
+An **input** has a name (letters, digits and `_`, not starting with a digit, at most 64 characters, unique in the preset), a label (the name when absent), one of seven types, choices (a `choice` input only, 1 to 50), a default (none for a `conversation` input) and a **Required** switch ([inputs.rs](file:crates/papote-core/src/presets/inputs.rs)).
 
 | Type | Start dialog control | `input.<name>` in the template |
 |---|---|---|
@@ -45,6 +45,14 @@ An **input** has a name (letters, digits and `_`, not starting with a digit, at 
 | `choice` | select | string, one of the choices |
 | `bool` (yes/no) | switch | boolean |
 | `list` | text area, one item per line, blank lines dropped | list of strings |
+| `file` | path field with a file picker | string, the path relative to the workspace folder, `/`-separated |
+| `conversation` | searchable list of the workspace's conversations | string, `"Title" (c_...)` |
+
+Two types name something of the workspace instead of holding text ([refs.rs](file:crates/papote-core/src/presets/inputs/refs.rs)):
+- A **`file`** input is a path only: the file's content never goes in the message, and nothing checks that the file exists. `\` becomes `/`; an absolute, drive, UNC or `..` path is refused, and so is a control character. It may have a default, checked the same way.
+- A **`conversation`** input holds a conversation's id and prints its title and id, never its messages: an agent opens it with `papote.read_conversation`. It takes no default. The title, made one line, is read from the store at each render and again at Start, so a rename since the preview makes `prepared.start` answer `changed` ([prepared_titles.rs](file:crates/papote-core/src/engine/prepared_titles.rs)).
+
+In the Start dialog, a whole path typed inside the workspace folder is made relative, and one outside is refused under the field; the conversation list puts the most recent first and sends the id ([StartRefInputs.tsx](file:shell/src/ui/prepared/StartRefInputs.tsx)).
 
 An optional input left empty is `""`, an empty list or `false`, never undefined. A value the person gave, even an empty one, beats the default. A required input left empty renders empty in the preview and keeps Start off; a yes/no is never empty. The template may name only declared inputs.
 
@@ -94,6 +102,7 @@ MiniJinja (Jinja2 syntax), rendered by the core and never by the shell, so the p
 - The editor lists the env variables the template uses. Saving one whose name contains TOKEN, KEY, SECRET or PASSWORD (any case) first asks "Save with NAME?" ([preparedForm.ts](file:shell/src/state/preparedForm.ts)).
 - **The Start dialog's warning lists every env variable with a value** that the message holds, set on the machine or typed for this start, with its value when the preview shows it as it is (else "its value is used in the message"), and where it goes: the model and provider, else the agent, else the workspace's default model.
 - No error message holds an env value: a value the engine quotes is replaced by its name.
+- **A `conversation` input tells nothing of other workspaces.** The server looks up only the start's workspace, deleted conversations left out, so an unknown, deleted or other workspace's id gives one and the same error, "no conversation c_… in this workspace".
 - `prepared.check` reads nothing from the machine; the check, the preview, Test start and the menus send nothing.
 
 ## Migration from `{fact}`
@@ -338,7 +347,7 @@ Filter chips (All, Hidden, one per place), "Yours" and "Lent by the plugins" gro
 - Sharing presets between workspaces or people, import and export. A preset belongs to its workspace.
 - Attachments or images in the first message; several messages or follow-up steps.
 - Custom filters, functions or macros beyond MiniJinja's built-ins.
-- Reading anything else from the machine (files, the clipboard, command output).
+- Reading anything else from the machine (files, the clipboard, command output). A `file` input gives only a path; no file is read.
 - An approval level in a preset.
 
 ## Open questions

@@ -13,6 +13,14 @@ fn supplied(v: Value) -> BTreeMap<String, Value> {
     serde_json::from_value(v).unwrap()
 }
 
+/// [`super::resolve`] with no conversation known: these inputs name none.
+fn resolve(
+    inputs: &[PresetInput],
+    supplied: &BTreeMap<String, Value>,
+) -> Result<BTreeMap<String, InputValue>, String> {
+    super::resolve(inputs, supplied, &ConversationTitles::new())
+}
+
 fn all() -> Vec<PresetInput> {
     vec![
         input(json!({ "name": "ticket", "type": "text", "required": true })),

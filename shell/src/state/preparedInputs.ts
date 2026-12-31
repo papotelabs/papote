@@ -4,6 +4,7 @@
 
 import type { InputKind } from "@bindings/InputKind";
 import type { PresetInput } from "@bindings/PresetInput";
+import { fileFaultText, filePathFault } from "./preparedRefs";
 import { pst } from "./preparedSettingsStrings";
 
 /** Most inputs one preset declares (`MAX_INPUTS`). */
@@ -18,7 +19,12 @@ export const MAX_INPUT_VALUE_CHARS = 10_000;
 export const MAX_LIST_ITEMS = 200;
 
 /** The kinds, in the order the editor offers them. */
-export const INPUT_KINDS: readonly InputKind[] = ["text", "multi", "choice", "bool", "list"];
+export const INPUT_KINDS: readonly InputKind[] = ["text", "multi", "choice", "bool", "list", "file", "conversation"];
+
+/** Whether a kind takes a default: every one but `conversation`, which `prepared.set` refuses one for. */
+export function takesDefault(type: InputKind): boolean {
+  return type !== "conversation";
+}
 
 /** One input as the editor holds it: text fields as typed, turned into a `PresetInput` on save. */
 export interface InputForm {
@@ -63,7 +69,8 @@ export function inputFormOf(input: PresetInput): InputForm {
     label: input.label ?? "",
     type: input.type,
     choices: (input.choices ?? []).join("\n"),
-    defaultText: typeof d === "string" ? d : Array.isArray(d) ? d.join("\n") : "",
+    // A conversation takes no default: one a stored input still held would never be sent back.
+    defaultText: !takesDefault(input.type) ? "" : typeof d === "string" ? d : Array.isArray(d) ? d.join("\n") : "",
     defaultFlag: d === true,
     required: input.required === true,
   };
@@ -76,9 +83,9 @@ export function newInput(taken: readonly InputForm[]): InputForm {
   return { key: freshKey(), name: `input${n}`, label: "", type: "text", choices: "", defaultText: "", defaultFlag: false, required: false };
 }
 
-/** The input with another kind: a text default kept between one-line and multi-line, the others cleared. */
+/** The input with another kind: a one-line default kept as a multi-line or a file one and back, the others cleared. */
 export function withKind(input: InputForm, type: InputKind): InputForm {
-  const keepText = (input.type === "text" || input.type === "multi") && (type === "text" || type === "multi");
+  const keepText = keepsText(input.type, type);
   return {
     ...input, type, defaultText: keepText ? input.defaultText : "", defaultFlag: false,
     choices: type === "choice" ? input.choices : "",
@@ -87,7 +94,14 @@ export function withKind(input: InputForm, type: InputKind): InputForm {
   };
 }
 
-/** The wire's input: a blank label left out, choices only on a choice, a default only when set. */
+/** Whether a default typed for `from` still means something as `to`'s: one line of text between text and multi-line or file. */
+function keepsText(from: InputKind, to: InputKind): boolean {
+  if (from === to) return true;
+  const pair = new Set([from, to]);
+  return pair.has("text") && (pair.has("multi") || pair.has("file"));
+}
+
+/** The wire's input: a blank label left out, choices only on a choice, a default only when set and taken (never a conversation's). */
 export function inputOf(form: InputForm): PresetInput {
   const out: PresetInput = { name: form.name, type: form.type };
   if (form.label.trim() !== "") out.label = form.label;
@@ -97,7 +111,7 @@ export function inputOf(form: InputForm): PresetInput {
   } else if (form.type === "list") {
     const items = linesOf(form.defaultText);
     if (items.length > 0) out.default = items;
-  } else if (form.defaultText !== "") {
+  } else if (takesDefault(form.type) && form.defaultText !== "") {
     out.default = form.defaultText;
   }
   if (form.required) out.required = true;
@@ -120,14 +134,15 @@ function choicesError(input: InputForm): string | undefined {
 }
 
 function defaultError(input: InputForm): string | undefined {
-  if (input.type === "bool") return undefined;
+  if (input.type === "bool" || !takesDefault(input.type)) return undefined;
   if (input.type === "list") {
     const items = linesOf(input.defaultText);
     return items.length > MAX_LIST_ITEMS ? pst("input.invalid.listLong", { max: MAX_LIST_ITEMS }) : undefined;
   }
   if (count(input.defaultText) > MAX_INPUT_VALUE_CHARS) return pst("input.invalid.defaultLong", { max: MAX_INPUT_VALUE_CHARS });
   if (input.type === "choice" && input.defaultText !== "" && !linesOf(input.choices).includes(input.defaultText)) return pst("input.invalid.defaultChoice");
-  return undefined;
+  const fault = input.type === "file" ? filePathFault(input.defaultText) : null;
+  return fault === null ? undefined : fileFaultText(fault);
 }
 
 /** One input's faults, against the others for its name. */

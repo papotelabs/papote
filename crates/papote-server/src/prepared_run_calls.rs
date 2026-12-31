@@ -11,6 +11,7 @@ use crate::rpc::{RpcError, codes, parse_params, to_json};
 use jiff::Zoned;
 use jiff::tz::TimeZone;
 use papote_core::prepared_run::{RunError, RunRequest, check_preset, render_preset};
+use papote_core::presets::inputs::conversation_refs;
 use papote_core::presets::merge::PreparedPreset;
 use serde_json::Value;
 
@@ -71,6 +72,12 @@ impl App {
         facts
             .entry("workspace".into())
             .or_insert_with(|| p.workspace.to_string());
+        // The titles are read at each render and start, so a rename since the preview makes
+        // `prepared.start` answer `changed`.
+        let titles = self
+            .engine
+            .prepared_titles(&p.workspace, conversation_refs(&preset.inputs, &p.inputs))
+            .await?;
         let req = RunRequest {
             place: p.place,
             facts,
@@ -78,6 +85,7 @@ impl App {
             selection: p.selection,
             file: p.file,
             env: p.env,
+            titles,
         };
         let job = preset.clone();
         let rendered = tokio::task::spawn_blocking(move || {

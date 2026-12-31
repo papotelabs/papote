@@ -3,4 +3,4 @@
 /**
  * What an input holds, and so the control the Start dialog draws for it.
  */
-export type InputKind = "text" | "multi" | "choice" | "bool" | "list";
+export type InputKind = "text" | "multi" | "choice" | "bool" | "list" | "file" | "conversation";
