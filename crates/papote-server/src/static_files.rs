@@ -52,8 +52,11 @@ impl ShellDir {
 
     /// The file for a request target (`/path?query`).
     pub async fn resolve(&self, target: &str) -> Lookup {
-        let Some(segments) = segments(target) else {
-            return Lookup::Bad;
+        let segments = match parse(target) {
+            Parsed::Segments(s) => s,
+            // A broken escape in a page address: the SPA's own not-found page; no file is looked up.
+            Parsed::Malformed { route: true } => return Lookup::File(self.index.clone()),
+            Parsed::Malformed { route: false } | Parsed::Refused => return Lookup::Bad,
         };
         let Some(last) = segments.last() else {
             return Lookup::File(self.index.clone());
@@ -102,20 +105,68 @@ pub async fn open_file(path: &Path) -> Option<(tokio::fs::File, u64)> {
 
 /// The decoded, checked segments of a request target; `None` for one that is refused.
 pub fn segments(target: &str) -> Option<Vec<String>> {
-    let path = target.split_once('?').map_or(target, |(p, _)| p);
-    if path.contains('#') {
-        return None;
+    match parse(target) {
+        Parsed::Segments(s) => Some(s),
+        Parsed::Malformed { .. } | Parsed::Refused => None,
     }
-    let rest = path.strip_prefix('/')?;
-    if rest.is_empty() {
-        return Some(Vec::new());
-    }
-    let rest = rest.strip_suffix('/').unwrap_or(rest);
-    rest.split('/').map(segment).collect()
 }
 
-fn segment(raw: &str) -> Option<String> {
-    let decoded = percent_decode(raw)?;
+/// What a request target is made of.
+enum Parsed {
+    Segments(Vec<String>),
+    /// Refused only because a segment holds a `%` not followed by two hex digits; `route` when
+    /// the last raw segment has no '.'.
+    Malformed {
+        route: bool,
+    },
+    Refused,
+}
+
+/// How one segment fares.
+enum Seg {
+    Ok(String),
+    Malformed,
+    Refused,
+}
+
+fn parse(target: &str) -> Parsed {
+    let path = target.split_once('?').map_or(target, |(p, _)| p);
+    if path.contains('#') {
+        return Parsed::Refused;
+    }
+    let Some(rest) = path.strip_prefix('/') else {
+        return Parsed::Refused;
+    };
+    if rest.is_empty() {
+        return Parsed::Segments(Vec::new());
+    }
+    let rest = rest.strip_suffix('/').unwrap_or(rest);
+    let mut out = Vec::new();
+    let mut malformed = false;
+    for raw in rest.split('/') {
+        match segment(raw) {
+            Seg::Ok(s) => out.push(s),
+            Seg::Malformed => malformed = true,
+            Seg::Refused => return Parsed::Refused,
+        }
+    }
+    if malformed {
+        let last = rest.rsplit('/').next().unwrap_or_default();
+        return Parsed::Malformed {
+            route: !last.contains('.'),
+        };
+    }
+    Parsed::Segments(out)
+}
+
+fn segment(raw: &str) -> Seg {
+    // Only a mistyped escape is a page address gone wrong; bytes that are not UTF-8 (an overlong
+    // `/` or `.`) stay a refusal.
+    let decoded = match percent_decode(raw) {
+        Ok(decoded) => decoded,
+        Err(DecodeFault::Syntax) => return Seg::Malformed,
+        Err(DecodeFault::NotUtf8) => return Seg::Refused,
+    };
     let bad_char = |c: char| {
         c.is_control()
             || matches!(
@@ -140,27 +191,39 @@ fn segment(raw: &str) -> Option<String> {
         || decoded.ends_with([' ', '.'])
         || decoded.chars().any(bad_char)
         || device;
-    (!refused).then_some(decoded)
+    if refused {
+        Seg::Refused
+    } else {
+        Seg::Ok(decoded)
+    }
 }
 
-fn percent_decode(raw: &str) -> Option<String> {
+/// Why a segment does not decode.
+enum DecodeFault {
+    /// A `%` not followed by two hex digits (`%A`, `%zz`): a mistyped address.
+    Syntax,
+    /// Escapes that decode to bytes that are not UTF-8 (`%ff`, an overlong `%c0%af`).
+    NotUtf8,
+}
+
+fn percent_decode(raw: &str) -> Result<String, DecodeFault> {
     let bytes = raw.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
     while i < bytes.len() {
         if bytes[i] == b'%' {
-            let hex = raw.get(i + 1..i + 3)?;
+            let hex = raw.get(i + 1..i + 3).ok_or(DecodeFault::Syntax)?;
             if !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
-                return None;
+                return Err(DecodeFault::Syntax);
             }
-            out.push(u8::from_str_radix(hex, 16).ok()?);
+            out.push(u8::from_str_radix(hex, 16).map_err(|_| DecodeFault::Syntax)?);
             i += 3;
         } else {
             out.push(bytes[i]);
             i += 1;
         }
     }
-    String::from_utf8(out).ok()
+    String::from_utf8(out).map_err(|_| DecodeFault::NotUtf8)
 }
 
 /// The `Content-Type` of a file by its extension. Text types say UTF-8.
