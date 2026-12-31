@@ -27,6 +27,14 @@ stepAllowance: number,
  */
 costMicros: number, 
 /**
- * Spend allowed before it pauses, in millionths of a US dollar; 0: no cap.
+ * Spend allowed before it pauses; 0: no cap. In millionths of a US dollar, or, when
+ * `planMicros` is present, in millionths of a percent point of the plan's five-hour window
+ * (the cap `maxCostPerTurn` is in the unit of the turn's provider).
  */
-costAllowanceMicros: number, };
+costAllowanceMicros: number, 
+/**
+ * What it has used of a subscription plan's five-hour window, its nested runs included, in
+ * millionths of a percent point (5 % is `5_000_000`). Present only for a turn on a plan:
+ * then the turn's cost is this, and `costMicros` is a dollar estimate the plan covers.
+ */
+planMicros?: number, };

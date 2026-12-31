@@ -222,12 +222,15 @@ impl Engine {
             session,
             working_folder: self.folder_of(run).await?,
             tools,
-            // An allowance of 0 is no cap.
-            budget_micros: (run.turn.cost_allowance_micros != 0).then(|| {
-                run.turn
-                    .cost_allowance_micros
-                    .saturating_sub(run.turn.cost_micros)
-            }),
+            // An allowance of 0 is no cap. On a plan the allowance is in percent of the
+            // window, not dollars: the agent gets no dollar backstop, the engine's check at
+            // each step holds the cap.
+            budget_micros: (run.turn.cost_allowance_micros != 0 && run.turn.plan_micros.is_none())
+                .then(|| {
+                    run.turn
+                        .cost_allowance_micros
+                        .saturating_sub(run.turn.cost_micros)
+                }),
             limits: self.segment_limits(&run.conv).await?,
             slot_wait,
         };
@@ -419,6 +422,12 @@ impl Engine {
         seg.estimated = seg.estimated.saturating_add(cost);
         run.turn.cost_micros = run.turn.cost_micros.saturating_add(cost);
         run.conv.cost_micros = run.conv.cost_micros.saturating_add(cost);
+        // The estimate of a turn on a plan is not money: the session keeps it apart.
+        if run.turn.plan_micros.is_some()
+            && let Some(s) = run.session_mut().as_mut()
+        {
+            s.plan_cost_micros = s.plan_cost_micros.saturating_add(cost);
+        }
         let context = usage.context_tokens();
         if context > 0 {
             run.conv.context_tokens = Some(context);

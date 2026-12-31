@@ -63,9 +63,12 @@ export function parseSteps(text: string): Parsed {
   return parseWholeInRange(text, { min: 0, max: MAX_STEPS_LIMIT }, unitOf("step", "steps"), true);
 }
 
-/** Max cost per turn, in US dollars: 0 (no cap), or an amount as the backend counts it (whole millionths). */
+/**
+ * Max cost per turn: 0 (no cap), or an amount as the backend counts it (whole millionths), in
+ * dollars or percent points of the plan's window by the provider; a `$` before or `%` after is ignored.
+ */
 export function parseCost(text: string): Parsed {
-  const t = text.trim().replace(/^\$\s*/, "");
+  const t = text.trim().replace(/^\$\s*/, "").replace(/\s*%$/, "");
   const fail = (error: string): Parsed => ({ ok: false, error });
   if (t === "") return fail(sf.t("cost.empty"));
   if (/^-\s*[\d.]/.test(t)) return fail(sf.t("cost.notNegative"));

@@ -58,6 +58,13 @@ impl Engine {
         agent.caller = Some(run.tool_filter());
         let history = self.history_of(&run.conv.id, &turn).await?;
         let (spent, steps_before) = (turn.cost_micros, turn.steps);
+        let (plan_before, session_before) = (
+            turn.plan_micros,
+            turn.parent
+                .as_ref()
+                .and_then(|p| p.outside_session.as_deref())
+                .map_or((0, 0), |s| (s.plan_micros, s.plan_cost_micros)),
+        );
         let provider = self.ports.providers.get(&choice.provider);
         let level = self.level_for(slug.as_ref(), &choice.approval_mode).await;
         let nested = run.nested(turn, history, choice, level, provider, agent);
@@ -72,6 +79,27 @@ impl Engine {
             run.turn.steps = run.turn.steps.saturating_add(steps);
         }
         run.conv = nested.conv.clone();
+        // What the nested run used of a plan goes to the caller's turn the same way; its
+        // session is the run's own, so the conversation's totals take its change here.
+        // A caller that is not on a plan keeps its dollar count: its cap has one unit.
+        if let (Some(used), Some(own)) = (nested.turn.plan_micros, run.turn.plan_micros) {
+            let used = used.saturating_sub(plan_before.unwrap_or(0));
+            run.turn.plan_micros = Some(own.saturating_add(used));
+        }
+        if let Some(session) = nested
+            .turn
+            .parent
+            .as_ref()
+            .and_then(|p| p.outside_session.as_deref())
+            && let Some(own) = run.conv.outside_session.as_deref_mut()
+        {
+            own.plan_micros = own
+                .plan_micros
+                .saturating_add(session.plan_micros.saturating_sub(session_before.0));
+            own.plan_cost_micros = own
+                .plan_cost_micros
+                .saturating_add(session.plan_cost_micros.saturating_sub(session_before.1));
+        }
         if run.conv.state != ConversationState::NeedsYou {
             run.conv.state = ConversationState::Working;
         }
@@ -130,6 +158,8 @@ impl Engine {
             step_allowance,
             cost_micros: 0,
             cost_allowance_micros,
+            plan_micros: None,
+            plan_mark: None,
             interrupted: false,
             started_at: now,
             ended_at: None,

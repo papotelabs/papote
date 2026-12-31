@@ -8,7 +8,8 @@ import type { Conversation } from "@bindings/Conversation";
 import { Show, createEffect, createSignal, on } from "solid-js";
 import { choices } from "../../state/choices";
 import { contextUse, formatShare, meterName, usageTone } from "../../state/contextUse";
-import { formatCost, formatTokens } from "../../state/format";
+import { formatTokens } from "../../state/format";
+import { conversationCostText } from "../../state/planCost";
 import { hdt } from "../../state/headStrings";
 import { costEstimated } from "../../state/outside";
 import { pt } from "../../state/providerStrings";
@@ -40,10 +41,10 @@ export function UsageMeter(props: { conversation: Conversation }) {
   createEffect(on(() => props.conversation.id, () => { setOpen(false); setTags(false); }, { defer: true }));
   const use = () => contextUse(props.conversation);
   const estimated = () => costEstimated(choices.options, props.conversation);
-  const cost = () => `${formatCost(props.conversation.costMicros)}${estimated() ? ` ${pt("est")}` : ""}`;
+  const cost = () => `${conversationCostText(props.conversation)}${estimated() ? ` ${pt("est")}` : ""}`;
   /** The cost leaves under 28rem, except before the first model call, when it is all the meter says. */
   const showCost = () => use() === null || fit("cost");
-  const name = () => meterName(props.conversation.costMicros, estimated(), use());
+  const name = () => meterName(conversationCostText(props.conversation), estimated(), use());
   return (
     <>
       <Button

@@ -6,8 +6,34 @@ use super::outside::{AgentResult, Segment, SegmentEnd};
 use super::signal::Flag;
 use super::{Engine, EngineError};
 use crate::card::TurnCap;
-use crate::outside::{OutsideSession, SegmentEvent};
+use crate::outside::{OutsideSession, PlanWindow, SegmentEvent};
 use crate::provider::{Provider, ProviderError, ProviderErrorKind, ProviderEvent, Usage};
+
+/// The provider reported the plan's five-hour window: the turn is on a plan from now on, and
+/// what the window rose since the last reading it counted (the turn's own, else `earlier`, the
+/// one the session held before this report, else this first one) is added to the turn's and
+/// the conversation's use of it. Across a reset only the new window's use counts
+/// ([`PlanWindow::rise_micros`]). A turn that was counting dollars moves its estimate so far
+/// to the part of the conversation's cost the plan covers, and counts percent from here on.
+fn count_plan(run: &mut Run, earlier: Option<&PlanWindow>, window: &PlanWindow) {
+    let rise = run
+        .turn
+        .plan_mark
+        .as_ref()
+        .or(earlier)
+        .map_or(0, |m| m.rise_micros(window));
+    if run.turn.plan_micros.is_none() {
+        let estimated = run.turn.cost_micros;
+        if let Some(s) = run.session_mut().as_mut() {
+            s.plan_cost_micros = s.plan_cost_micros.saturating_add(estimated);
+        }
+    }
+    run.turn.plan_micros = Some(run.turn.plan_micros.unwrap_or(0).saturating_add(rise));
+    run.turn.plan_mark = Some(window.clone());
+    if let Some(s) = run.session_mut().as_mut() {
+        s.plan_micros = s.plan_micros.saturating_add(rise);
+    }
+}
 
 impl Engine {
     /// Reads a segment's events until it ends.
@@ -99,13 +125,15 @@ impl Engine {
             }
             SegmentEvent::Plan(mut plan) => {
                 plan.reported_at = Some(self.ports.clock.now());
-                self.change_session(run, |s| {
-                    if let Some(old) = &s.plan {
-                        plan.fill_from(old);
-                    }
-                    s.plan = Some(plan);
-                })
-                .await?;
+                let old = run.session().and_then(|s| s.plan.clone());
+                if let Some(old) = &old {
+                    plan.fill_from(old);
+                }
+                if let Some(window) = &plan.five_hour {
+                    let earlier = old.as_ref().and_then(|o| o.five_hour.as_ref());
+                    count_plan(run, earlier, window);
+                }
+                self.change_session(run, |s| s.plan = Some(plan)).await?;
             }
             SegmentEvent::ContextWindow(window) if run.conv.context_window != Some(window) => {
                 run.conv.context_window = Some(window);
@@ -182,6 +210,11 @@ impl Engine {
         let corrected = |cost: u64| cost.saturating_sub(estimated).saturating_add(micros);
         run.turn.cost_micros = corrected(run.turn.cost_micros);
         run.conv.cost_micros = corrected(run.conv.cost_micros);
+        if run.turn.plan_micros.is_some()
+            && let Some(s) = run.session_mut().as_mut()
+        {
+            s.plan_cost_micros = corrected(s.plan_cost_micros);
+        }
         seg.priced = seg.msg.is_some() || seg.usage != Usage::default();
         self.save_header(run).await
     }

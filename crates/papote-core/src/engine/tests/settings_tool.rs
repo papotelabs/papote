@@ -68,7 +68,7 @@ fn a_change_waits_for_the_card_and_applies_once_confirmed() {
     assert_eq!(data.tool.as_deref(), Some("papote.set_settings"));
     assert!(
         data.details
-            .contains("| maxCostPerTurn | 0 (no cap) | $20 |"),
+            .contains("| maxCostPerTurn | 0 (no cap) | $20 or 20 % of the plan |"),
         "{}",
         data.details
     );
@@ -78,7 +78,7 @@ fn a_change_waits_for_the_card_and_applies_once_confirmed() {
     assert_eq!(
         result_of(&w, "toolu_1"),
         (
-            "Settings changed: maxCostPerTurn 0 (no cap) → $20. \
+            "Settings changed: maxCostPerTurn 0 (no cap) → $20 or 20 % of the plan. \
              The per-turn caps apply from the next turn."
                 .into(),
             false
@@ -164,7 +164,7 @@ fn zero_is_accepted_as_no_cap() {
     assert_eq!(
         result_of(&w, "toolu_1"),
         (
-            "Settings changed: maxStepsPerTurn 100 → 0 (no cap), maxCostPerTurn $5 → 0 (no cap). \
+            "Settings changed: maxStepsPerTurn 100 → 0 (no cap), maxCostPerTurn $5 or 5 % of the plan → 0 (no cap). \
              The per-turn caps apply from the next turn. (Not asked: your approval level lets \
              this through.)"
                 .into(),

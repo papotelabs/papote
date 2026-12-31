@@ -17,7 +17,8 @@ import { foldText } from "../../state/conversationListStrings";
 import { rowMeta, rowMetaParts } from "../../state/conversationRowMeta";
 import { titleOrUntitled } from "../../state/conversationStrings";
 import { MAX_INDENT, foldedConversations, toggleConversationFold, type TreePlace } from "../../state/conversationTree";
-import { STATE_LABEL, formatCost, formatWhen, waitsForPlace } from "../../state/format";
+import { STATE_LABEL, formatWhen, waitsForPlace } from "../../state/format";
+import { conversationCostText } from "../../state/planCost";
 import { hdt } from "../../state/headStrings";
 import { levelNameIn } from "../../state/levels";
 import { costEstimated } from "../../state/outside";
@@ -71,7 +72,7 @@ export function ConversationRow(props: {
   const levelName = (id: string) => levelNameIn(c().workspace, id);
   /** The agent and the model, as the line shows them. */
   const who = () => rowMetaParts(c(), choices.options, levelName, agents());
-  const cost = () => formatCost(c().costMicros);
+  const cost = () => conversationCostText(c());
   /** "prepared: name" for a conversation started from a preset. */
   const prepared = () => {
     const title = presetTitleOf(c());

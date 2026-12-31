@@ -2,7 +2,7 @@
 // UsageDetails.tsx): the context's share of the model's window and its tone, and the meter's name.
 
 import type { Conversation } from "@bindings/Conversation";
-import { formatCost, formatTokens } from "./format";
+import { formatTokens } from "./format";
 import { hdt } from "./headStrings";
 
 /** The meter's tone: warning from 80% of the window, danger from 95%. */
@@ -39,8 +39,8 @@ export function usageTone(percent: number | null): UsageTone {
 }
 
 /** The meter's name, whole whatever the row shows: "Cost $4.50, an estimate, context 34% full. Show the details". */
-export function meterName(costMicros: number, estimated: boolean, use: ContextUse | null): string {
-  const cost = hdt(estimated ? "meter.costEstimate" : "meter.cost", { cost: formatCost(costMicros) });
+export function meterName(costText: string, estimated: boolean, use: ContextUse | null): string {
+  const cost = hdt(estimated ? "meter.costEstimate" : "meter.cost", { cost: costText });
   if (use === null) return hdt("meter.name", { usage: cost });
   const context = use.percent === null
     ? hdt("meter.tokensUsed", { tokens: formatTokens(use.tokens) })

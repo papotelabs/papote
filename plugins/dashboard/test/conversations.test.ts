@@ -126,6 +126,14 @@ describe("Working now", () => {
     expect(shell.textOf(shell.one("ui-list-item", { key: "c_2" }))).toBe("Title c_2 Assistant · 3 steps · $0.005");
   });
 
+  it("shows a turn on a plan as a percent of the 5-hour window, against an allowance in percent", async () => {
+    await start(
+      [panel("p_w", "working", 1, 1)],
+      [conv("c_1", "working", { turn: { status: "running", startedAt: NOW, steps: 2, stepAllowance: 0, costMicros: 900_000, costAllowanceMicros: 5_000_000, planMicros: 1_500_000 } })],
+    );
+    expect(shell.textOf(shell.one("ui-list-item", { key: "c_1" }))).toBe("Title c_1 Assistant · 2 steps · 1.5 % of 5 %");
+  });
+
   it("says when nothing is working", async () => {
     await start([panel("p_w", "working", 1, 1)]);
     expect(shell.one("ui-empty").props.title).toBe("Nothing is working");
@@ -206,8 +214,21 @@ describe("Spend", () => {
     ]);
     expect(keys()).toEqual(["c_2", "c_1", "c_3"]);
     expect(shell.textOf(shell.one("ui-list-item", { key: "c_2" }))).toBe("Title c_2 $3.00 · today $0.00");
-    expect(shell.text()).toContain("Cap per turn: $2.50.");
+    expect(shell.text()).toContain("Cap per turn: $2.50 on a pay-per-token provider, or 2.5 % of the plan's 5-hour window.");
     expect(shell.one("ui-segmented").props).toMatchObject({ label: "Top 5 by", value: "conversation" });
+  });
+
+  it("shows a plan turn's share of the 5-hour window beside the dollars, never added to them", async () => {
+    await start([panel("p_s", "spend", 1, 1)], [
+      conv("c_1", "done", { spend: [{ startedAt: NOW, costMicros: 7_000_000, planMicros: 4_000_000 }, { startedAt: NOW, costMicros: 1_500_000 }] }),
+      conv("c_2", "done", { spend: [{ startedAt: NOW, costMicros: 2_000_000, planMicros: 3_000_000 }] }),
+    ]);
+    expect(shell.all("ui-stat").map((n) => [n.props.label, n.props.value])).toEqual([
+      ["Today", "$1.50 · 7 %"],
+      ["Last 7 days", "$1.50 · 7 %"],
+    ]);
+    expect(shell.textOf(shell.one("ui-list-item", { key: "c_1" }))).toBe("Title c_1 $1.50 · 4 % · today $1.50 · 4 %");
+    expect(shell.textOf(shell.one("ui-list-item", { key: "c_2" }))).toBe("Title c_2 3 % · today 3 %");
   });
 
   it("ranks by agent once toggled, saved in the panel's settings", async () => {

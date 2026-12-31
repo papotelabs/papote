@@ -114,7 +114,7 @@ pub(super) struct PoolSpend {
 impl PoolSpend {
     fn of(turn: &Turn) -> Self {
         Self {
-            cost_micros: turn.cost_micros,
+            cost_micros: turn.cap_spent_micros(),
             steps: turn.steps,
         }
     }
@@ -125,7 +125,7 @@ impl PoolSpend {
     }
 
     pub(super) fn add(&mut self, turn: &Turn) {
-        self.cost_micros = self.cost_micros.saturating_add(turn.cost_micros);
+        self.cost_micros = self.cost_micros.saturating_add(turn.cap_spent_micros());
         self.steps = self.steps.saturating_add(turn.steps);
     }
 }

@@ -95,7 +95,7 @@ describe("the header's two rows", () => {
   });
 
   it("says the outside agent's turn notice under the head, and its model only in Details and the chip's tooltip", () => {
-    const session = { provider: "claude-code", sessionId: "s", model: "claude-opus-5-6", synced: null, plan: null, notice: "Claude Code is retrying: overloaded" };
+    const session = { provider: "claude-code", sessionId: "s", model: "claude-opus-5-6", synced: null, plan: null, planMicros: 0, planCostMicros: 0, notice: "Claude Code is retrying: overloaded" };
     open({ ...base, provider: "claude-code", model: "claude-opus-5-6", outsideSession: session });
     expect(host.querySelector('[data-run="notice"]')?.textContent).toBe("Claude Code is retrying: overloaded");
     expect(host.querySelector('[data-run="model"]')).toBeNull();

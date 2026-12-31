@@ -275,6 +275,23 @@ describe("the budget card's settled line", () => {
   });
 });
 
+describe("the budget card on a subscription", () => {
+  it("says the turn's use of the plan's window in percent, and what Continue once allows", () => {
+    const host = mount(card("budget-paused", { scope: "turn", cap: "cost", spent: 5, limit: 5, unit: "plan-percent", measured: true }));
+    expect(host.textContent).toContain("Turn limit reached: 5 % in this turn");
+    expect(host.querySelector("[data-action='continue-once']")?.getAttribute("title")).toBe("Allows another 5 %, then pauses again");
+    dispose?.();
+    const dollars = mount(card("budget-paused", { scope: "turn", cap: "cost", spent: 5, limit: 5, unit: "usd", currency: "USD" }));
+    expect(dollars.textContent).toContain("Turn limit reached: $5.00 in this turn");
+  });
+
+  it("says the plan's usage was not reported rather than 0 %", () => {
+    const host = mount(card("budget-paused", { scope: "turn", cap: "cost", spent: 0, limit: 5, unit: "plan-percent", measured: false }));
+    expect(host.textContent).toContain("the plan's usage was not reported, so the cap could not be checked");
+    expect(host.textContent).not.toContain("0 %");
+  });
+});
+
 describe("a card this shell cannot draw", () => {
   it("draws its fallback's [[…]] as a chip, as a plugin card's fallback does", () => {
     const host = mount(card("from-the-future", {}, { fallback: "See [[files:readme.md|the readme]]" }));
