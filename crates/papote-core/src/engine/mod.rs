@@ -266,8 +266,10 @@ pub struct Engine {
     /// ([`crate::notify::take_slot_of`]).
     notified: Mutex<HashMap<ConversationId, Vec<Timestamp>>>,
     /// The conversations whose own working folder was made or found again in this run of the
-    /// server: `resolve` is asked once a session ([`working_folder`]). In memory.
-    folders_known: Mutex<std::collections::HashSet<ConversationId>>,
+    /// server, each with the turn that last did (`None`: to be asked again at the next drive).
+    /// `resolve` is asked once per turn; a conversation listed here goes on when it fails
+    /// ([`working_folder`]). In memory.
+    folders_known: Mutex<HashMap<ConversationId, Option<RunId>>>,
     /// The instruction files of each workspace folder as last read, to tell the person of a
     /// change they did not make ([`instruction_watch`]). In memory.
     instruction_seen: Mutex<instruction_watch::SeenFiles>,

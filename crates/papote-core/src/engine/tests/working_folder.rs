@@ -233,10 +233,11 @@ fn the_folder_is_made_before_the_first_turn_and_kept_with_the_conversation() {
     assert_eq!(w.turn(&run).status, TurnStatus::Completed);
     assert_eq!(w.provider.requests().len(), 1, "the model was asked once");
 
-    // The next turn asks nothing of the filler again, in this session.
+    // The next turn finds it again: it may have been removed meanwhile.
+    w.plugins.push_handler(Ok(made(".papote/work/fix-it")));
     w.provider.push_text("again");
     w.send("More.");
-    assert_eq!(methods(&w), ["worktree.create"]);
+    assert_eq!(methods(&w), ["worktree.create", "worktree.resolve"]);
 }
 
 #[test]

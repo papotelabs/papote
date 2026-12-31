@@ -114,6 +114,9 @@ impl Engine {
         .await?;
         self.publish_conversation(&conv);
         if target == ConversationState::Ended {
+            // Its folder may be removed while it is ended: the first turn after a reopen asks
+            // the filler as a session's first turn does, a failure included.
+            self.forget_folder(id);
             self.end_page(id).await;
         }
         Ok(conv)

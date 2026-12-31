@@ -186,6 +186,7 @@ mod unattended_cleanup;
 mod unattended_ends;
 mod window_console;
 mod working_folder;
+mod working_folder_gone;
 mod working_folder_resolve;
 mod workspace_delete_folder;
 mod workspace_hold;

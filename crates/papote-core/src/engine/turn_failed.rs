@@ -82,6 +82,9 @@ impl Engine {
                 "provider and model go with switch-model only".into(),
             ));
         }
+        // The turn is driven again: its folder may be what failed (gone since the turn
+        // started, so the agent's program could not start in it), so `resolve` is asked again.
+        self.recheck_folder(&conv.id);
         let interrupted = reason == TurnFailedReason::Interrupted;
         let answered = |choice| Ok((CardStatus::Answered, Some(choice_outcome(choice))));
         match choice {
