@@ -13,7 +13,8 @@
 //! for the programs it runs in the project's folder, for the session's life: Papote refuses a
 //! `RUSTUP_TOOLCHAIN` variable, whose value could make rustup download a toolchain or run one
 //! from a folder. With `cargo.autoreload` pinned off, the project is loaded only after a fresh
-//! check of those files ([`reload`]).
+//! check of those files ([`reload`]). A trusted project, outside Windows, has the linker pinned
+//! instead, by its absolute path ([`linker`]): rust-analyzer's `PATH` holds no `cc`.
 
 use std::time::Duration;
 
@@ -25,6 +26,7 @@ use papote_plugin_common::session::{Readiness, Session, pinned_over};
 use papote_plugin_sdk::programs::{Request, RunError};
 use serde_json::{Value, json};
 
+use crate::linker;
 use crate::paths;
 use crate::reload;
 use crate::trust::{self, Pins};
@@ -123,7 +125,8 @@ pub fn start(host: &mut dyn Host, settings: &Value) -> Result<Session<RustAnalyz
     let root = paths::root_of_manifest(&String::from_utf8_lossy(&output.stdout))?;
     let mut server = Request::new("rust-analyzer", Vec::<String>::new());
     server.env = pinned_env;
-    let pinned_config = pins.as_ref().map_or(Value::Null, Pins::config);
+    // Untrusted, nothing links: the pins alone. Trusted, outside Windows, the linker by its path.
+    let pinned_config = pins.as_ref().map_or_else(|| linker::analyzer_config(paths::is_windows_path(&root)), Pins::config);
     let config = pinned_over(config_of(settings), &pinned_config);
     // The SDK's sentence for a program that is not found names no command: rust-analyzer's own does.
     let missing = RunError::ProgramMissing(String::new()).sentence("rust-analyzer", "Rust", DATA);
