@@ -49,7 +49,7 @@ export interface FlowView {
   finish: (slug: string) => void;
 }
 
-const ALL_TICKED: Record<StarterId, boolean> = { files: true, git: true, terminal: true };
+const ALL_TICKED: Record<StarterId, boolean> = { dashboard: true, files: true, git: true, terminal: true };
 
 export function createNewWorkspaceFlow(deps: FlowDeps, view: FlowView) {
   let generation = 0;

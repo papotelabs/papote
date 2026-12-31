@@ -9,6 +9,7 @@ Plugins keep their own release notes in their folders (for example `plugins/file
 ### Added
 
 - **New workspace** offers Files, Git and Terminal to start with, ticked once the workspace has a folder. Before the workspace is created, it shows what each one asks for, and you can untick any of it; a plugin that could not be added is named with the reason, and **Retry** adds it without creating the workspace again.
+- **New workspace** also offers the **Dashboard**, first and ticked like the others once the workspace has a folder, so a new workspace opens on its Dashboard. What it asks for (its folder in the workspace, running automated notes, seeing the workspace's conversations) is shown before anything is created, like the others'.
 
 ### Fixed
 
