@@ -13,9 +13,9 @@ import { For, Match, Show, Switch, createEffect, createMemo, createSignal, onMou
 import { Portal } from "solid-js/web";
 import { keyLabel, onMac } from "../../plugins/keys";
 import { menuBlocks, usePlugins, workFacts, type MenuItem } from "../../state/plugins";
-import { menuSections, needsOf, presetsAt, wandDetail, type PresetItem } from "../../state/preparedMenu";
+import { NEW_MENU, menuSections, needsOf, newMenuDetail, presetsAt, wandDetail, type PresetItem } from "../../state/preparedMenu";
 import { usePresets } from "../../state/preparedPresets";
-import { runPreset } from "../../state/preparedStart";
+import { runPreset, selectionInTab } from "../../state/preparedStart";
 import { prt } from "../../state/preparedStrings";
 import { pst } from "../../state/preparedSettingsStrings";
 import { navigate, settingsHref } from "../../state/router";
@@ -75,12 +75,25 @@ function ShellMenu(props: { request: MenuRequest }) {
     closeShellMenu();
     void runMenuItem(r, item);
   };
+  // `papote.selection`, read as the menu opens: its focus does not move the selection, a later
+  // press in the page might. `papote.file`, read at the pick, in the menu's workspace only.
+  const selection = selectionInTab();
   const pickPreset = (item: PresetItem) => {
     if (item.missing.length > 0) return;
     const r = props.request;
+    const file = workFacts(plugins().data, r.workspace).file;
     closeShellMenu();
-    void runPreset(r, item);
+    void runPreset({
+      workspace: r.workspace,
+      place: r.place,
+      context: r.context,
+      ...(selection === undefined ? {} : { selection }),
+      ...(file === null ? {} : { file }),
+      ...(r.onStarted ? { onStarted: r.onStarted } : {}),
+    }, item);
   };
+  /** A preset's second line in a wand's list: the New menu says how it starts. */
+  const listDetail = (item: PresetItem) => (props.request.place === NEW_MENU ? newMenuDetail(item) : wandDetail(item));
   // The wand's list ends with the way to its settings, in the menu's workspace.
   const configure = () => {
     const workspace = props.request.workspace;
@@ -125,11 +138,11 @@ function ShellMenu(props: { request: MenuRequest }) {
         <Show when={wandOnly() && presets().length > 0}>
           <p class={POP_LABEL} aria-hidden="true">{prt("wand.head")}</p>
           <For each={presets()}>
-            {(item) => <PresetEntry item={item} detail={wandDetail(item)} onPick={pickPreset} />}
+            {(item) => <PresetEntry item={item} detail={listDetail(item)} onPick={pickPreset} />}
           </For>
           <MenuDivider />
           <Item
-            label={pst("configure")}
+            label={props.request.place === NEW_MENU ? prt("new.configure") : pst("configure")}
             icon="settings"
             data-menu-item="prepared.configure"
             onSelect={() => { configure(); }}

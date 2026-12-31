@@ -105,13 +105,27 @@ fn build_adds_the_flags_and_the_windows_variables_the_sandbox_lacks() {
 }
 
 #[test]
-fn build_adds_no_variable_off_windows() {
-    let mut host = FakeCargo::linux("", "", 0);
-    let answer = call(&mut host, "build", json!({})).expect("answer");
+fn off_windows_build_and_test_get_the_linker_by_its_path_and_no_variable() {
+    for tool in ["build", "test"] {
+        let mut host = FakeCargo::linux("", "", 0);
+        let answer = call(&mut host, tool, json!({})).expect("answer");
+        let args = host.real().args.join(" ");
+        assert!(args.contains("--offline --target-dir /work/target/agent --config"), "{args}");
+        assert!(
+            args.ends_with("--config target.'cfg(all())'.linker='/usr/bin/cc' --config env.COMPILER_PATH='/usr/bin'"),
+            "{tool}: the PATH holds no cc: {args}"
+        );
+        assert!(!args.contains("ProgramFiles"), "{args}");
+        assert!(answer.get("envAdded").is_none());
+    }
+}
+
+#[test]
+fn on_windows_the_linker_is_left_to_rustc() {
+    let mut host = FakeCargo::windows();
+    call(&mut host, "test", json!({})).expect("answer");
     let args = host.real().args.join(" ");
-    assert!(args.starts_with("check --message-format=json --offline --target-dir /work/target/agent"), "{args}");
-    assert!(!args.contains("--config"), "{args}");
-    assert!(answer.get("envAdded").is_none());
+    assert!(!args.contains("linker") && !args.contains("COMPILER_PATH"), "{args}");
 }
 
 #[test]

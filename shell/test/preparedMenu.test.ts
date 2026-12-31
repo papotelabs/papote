@@ -1,10 +1,10 @@
 import type { PluginGrant } from "@bindings/PluginGrant";
 import type { PluginView } from "@bindings/PluginView";
 import type { PluginsSnapshot } from "@bindings/PluginsSnapshot";
-import type { PreparedPreset } from "@bindings/PreparedPreset";
 import { describe, expect, it } from "vitest";
 import { menuBlocks } from "../src/plugins/contributions";
-import { menuSections, needsOf, pluginsKey, presetsAt, setupSummary, wandDetail } from "../src/state/preparedMenu";
+import { corePlace, menuSections, needsOf, newMenuDetail, placesOfPreset, pluginsKey, presetsAt, setupSummary, startsHow, wandDetail } from "../src/state/preparedMenu";
+import { presetFixture as preset, usesFixture } from "./preparedFixtures";
 
 function grant(id: string, addedAt: number): PluginGrant {
   return { plugin: id, version: "0.1.0", permissions: {} as PluginGrant["permissions"], programPaths: {},
@@ -19,11 +19,6 @@ function plugin(id: string, addedAt: number, over: Partial<PluginView> = {}): Pl
   };
 }
 const snapshot = (...plugins: PluginView[]): PluginsSnapshot => ({ plugins: Object.fromEntries(plugins.map((p) => [p.id, p])) });
-
-function preset(id: string, over: Partial<PreparedPreset> = {}): PreparedPreset {
-  const [owner = "own", entry = id] = id.split(".");
-  return { id, plugin: owner, place: "files.tree-row", title: entry, prompt: "Look at {path}", priority: 0, hidden: false, edited: false, missing: [], ...over };
-}
 
 const files = plugin("files", 1, {
   menus: [
@@ -72,15 +67,58 @@ describe("presetsAt", () => {
     expect(presetsAt(list, snapshot(files), at).map((i) => i.preset.id)).toEqual(["files.e", "files.d", "files.c", "files.a", "files.b"]);
   });
 
-  it("marks the facts the place lacks; workspace and plugin are always there", () => {
-    const list = [preset("files.a", { prompt: "{workspace} {plugin} {path} {lines} {from}" })];
+  it("marks the facts the template uses that the place lacks; workspace and plugin are always there", () => {
+    const list = [preset("files.a", { uses: usesFixture({ fact: ["from", "lines", "path", "plugin", "workspace"], papote: ["branch"] }) })];
     const [item] = presetsAt(list, snapshot(files), at);
-    expect(item?.missing).toEqual(["lines", "from"]);
-    expect(item && needsOf(item)).toBe("needs lines, from");
+    expect(item?.missing).toEqual(["from", "lines"]);
+    expect(item && needsOf(item)).toBe("needs from, lines");
+  });
+
+  it("reads the facts from `uses`, never from the template's text", () => {
+    const [item] = presetsAt([preset("files.a", { prompt: "{{ fact.lines }}", uses: usesFixture() })], snapshot(files), at);
+    expect(item?.missing).toEqual([]);
+  });
+
+  it("names the place the core holds: the preset's own entry whose shell form is the place opened", () => {
+    const p = preset("files.p", { places: ["pane:explorer/item", "files.tree-row"] });
+    expect(corePlace(p, "pane:files:explorer/item")).toBe("pane:explorer/item");
+    expect(corePlace(p, "files.tree-row")).toBe("files.tree-row");
+    expect(corePlace(p, "elsewhere")).toBe("elsewhere");
+    expect(corePlace({ plugin: "own", place: "start", places: [] }, "start")).toBe("start");
+  });
+
+  it("offers a preset at each of its places", () => {
+    const list = [preset("own.1", { places: ["files.tree-row", "new-menu"] }), preset("files.b", { places: ["pane:explorer/title", "files.tree-row"] })];
+    expect(presetsAt(list, snapshot(files), at).map((i) => i.id)).toEqual(["prepared.own.1", "prepared.files.b"]);
+    expect(presetsAt(list, snapshot(files), { ...at, place: "new-menu" }).map((i) => i.id)).toEqual(["prepared.own.1"]);
+    expect(placesOfPreset(list[1] ?? preset("x"))).toEqual(["pane:files:explorer/title", "files.tree-row"]);
+    expect(placesOfPreset({ plugin: "own", place: "start", places: [] })).toEqual(["start"]);
   });
 
   it("is empty without a list", () => {
     expect(presetsAt(undefined, snapshot(files), at)).toEqual([]);
+  });
+});
+
+describe("the New menu's list", () => {
+  const input = (name: string) => ({ name, type: "text" as const });
+
+  it("says how a preset starts: the composer, the inputs it asks, or a preview of env values", () => {
+    expect(startsHow(preset("own.1"))).toBe("opens in the composer");
+    expect(startsHow(preset("own.1", { inputs: [input("a")] }))).toBe("asks 1 thing");
+    expect(startsHow(preset("own.1", { inputs: [input("a"), input("b"), input("c")] }))).toBe("asks 3 things");
+    expect(startsHow(preset("own.1", { needsDialog: true, uses: usesFixture({ env: ["GITHUB_USER"] }) }))).toBe("shows the message first");
+  });
+
+  it("puts the setup before it, and what is lacking in place of both", () => {
+    const newMenu = { ...at, place: "new-menu", context: {} };
+    const [ok, lacking] = presetsAt(
+      [preset("own.1", { places: ["new-menu"], choice: { agent: "claude" }, inputs: [input("t")], uses: usesFixture({ input: ["t"] }) }), preset("own.2", { places: ["new-menu"] })],
+      snapshot(files),
+      newMenu,
+    );
+    expect(ok && newMenuDetail(ok)).toBe("claude · asks 1 thing");
+    expect(lacking && newMenuDetail(lacking)).toBe("needs path");
   });
 });
 
@@ -93,7 +131,7 @@ describe("the wand's list", () => {
 
   it("gives what is missing, else where it is from and its setup", () => {
     const [ok, lacking, own] = presetsAt(
-      [preset("files.a", { choice: { effort: "high" } }), preset("own.1"), preset("files.b", { prompt: "{selection}" })],
+      [preset("files.a", { choice: { effort: "high" } }), preset("own.1"), preset("files.b", { uses: usesFixture({ fact: ["selection"] }) })],
       snapshot(files),
       at,
     );

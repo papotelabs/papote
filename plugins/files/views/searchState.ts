@@ -3,7 +3,7 @@
 // searches of each root, and the pause after the last key before a search runs.
 
 import type { SearchRun } from "../shared/types.ts";
-import type { Strings } from "./strings.ts";
+import { strings, type Strings } from "./strings.ts";
 
 /** The pause after the last key before the search runs (Enter runs it at once). */
 export const SEARCH_DELAY_MS = 300;
@@ -19,7 +19,12 @@ export type Outcome =
   | { kind: "failed"; reason: string };
 
 /** The outcome of an answer of `search.run` for `query`. */
-export function outcomeOf(answer: SearchRun, query: string, caseSensitive: boolean): Outcome {
+export function outcomeOf(answer: SearchRun, query: string, caseSensitive: boolean, s: Strings = strings("en")): Outcome {
+  if (answer.files.length === 0 && answer.partial === true) {
+    const why = /^files \(without rg: ([\s\S]*)\)$/.exec(answer.searchedWith ?? "")?.[1]?.trim();
+    const without = why ? s.t("searchCutWithoutRg", { why }) : "";
+    return { kind: "failed", reason: s.t("searchCutEmpty", { without }) };
+  }
   if (answer.files.length === 0) return { kind: "none", query, caseSensitive };
   return { kind: "results", matches: answer.matches, listed: answer.files.length, moreFiles: answer.moreFiles ?? 0, partial: answer.partial === true };
 }

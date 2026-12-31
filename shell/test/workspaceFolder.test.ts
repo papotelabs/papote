@@ -1,12 +1,11 @@
-// Settings › This workspace › Folder: what Save and Clear send through `settings.set`, and the
-// server's refusal kept as it said it.
+// Settings › This workspace › Folder: what a committed path and Clear send through `settings.set`,
+// and the server's refusal kept as it said it.
 
 import type { SettingsPatch } from "@bindings/SettingsPatch";
 import { describe, expect, it } from "vitest";
 import { RpcFailure, codes } from "../src/api/rpc";
 import { messageOf } from "../src/state/client";
 import {
-  clearButton,
   folderFieldText,
   folderPatch,
   pendingAfterSave,
@@ -99,26 +98,19 @@ describe("saveFolder clearing, refused", () => {
   });
 });
 
-describe("Current folder and Clear after a save", () => {
-  it("shows None and hides Clear after Clear, before the patch lands", () => {
-    const pending = pendingAfterSave(null, "C:\\old");
-    expect(shownFolder(pending, "C:\\old")).toBeNull();
-    expect(clearButton(pending, "C:\\old")).toBe("hidden");
+describe("Current folder after a save", () => {
+  it("shows None after Clear, before the patch lands", () => {
+    expect(shownFolder(pendingAfterSave(null, "C:\\old"), "C:\\old")).toBeNull();
   });
 
-  it("shows the folder just saved, Clear disabled, before the patch lands", () => {
-    const pending = pendingAfterSave("C:\\new", "C:\\old");
-    expect(shownFolder(pending, "C:\\old")).toBe("C:\\new");
-    expect(clearButton(pending, "C:\\old")).toBe("disabled");
-    // First folder ever: Clear appears, disabled, until the snapshot has it.
-    expect(clearButton(pendingAfterSave("C:\\new", null), null)).toBe("disabled");
+  it("shows the folder just saved before the patch lands", () => {
+    expect(shownFolder(pendingAfterSave("C:\\new", "C:\\old"), "C:\\old")).toBe("C:\\new");
+    expect(shownFolder(pendingAfterSave("C:\\new", null), null)).toBe("C:\\new");
   });
 
   it("shows the snapshot once the patch lands", () => {
     expect(shownFolder(undefined, "C:\\new")).toBe("C:\\new");
-    expect(clearButton(undefined, "C:\\new")).toBe("enabled");
     expect(shownFolder(undefined, null)).toBeNull();
-    expect(clearButton(undefined, null)).toBe("hidden");
   });
 });
 

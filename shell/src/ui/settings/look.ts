@@ -1,8 +1,9 @@
 // Settings' look (mockup: generic/styles.css and the settings-*.html pages' own <style>), as
 // Tailwind class lists (src/styles/tailwind.css). Each list is written whole, for Tailwind to find
 // it here. The page's narrow layouts follow the page's own width (container `page`, PageColumn in
-// ui/frame/Layout.tsx), as the mockup's do: `@max-regular/page:` is the compact page. The other
-// widths (60rem, 56rem, 35rem, 30rem) are the mockup's, where its two-column rows stop fitting.
+// ui/frame/Layout.tsx), as the mockup's do: `@max-regular/page:` is the compact page; the side
+// list and its grid switch at 44rem of their own (below). The other widths (60rem, 56rem, 35rem,
+// 30rem) are the mockup's, where its two-column rows stop fitting.
 //
 // The looks the screens share (a notice, a badge, a row's name and meta lines) are ../look.ts's.
 
@@ -37,29 +38,41 @@ const CARD_BASE = "flex flex-col rounded-md border border-border bg-surface p-4 
 export const CARD = cx(CARD_BASE, "gap-3");
 
 /* ---------- The Settings frame: the category list, then the page ---------- */
+//
+// The side list and the grid it stands in switch together at their own width, 44rem of the page
+// (SIDE_LIST_BELOW_REM), not at `regular` (48rem): beside the tabs rail and the conversations
+// panel, a 1280 px window leaves the page about 46rem, room for the list beside it. Under 44rem (a
+// window of about 900 px, a phone) the list becomes rows of pills above the page. Every class of
+// these lists writes `@max-[44rem]/page:` (Tailwind needs it whole); test/settingsSideList.test.ts
+// checks that none uses `regular` and that the number matches.
 
-/** Two columns; one at compact width, the list then rows of pills above the page. */
+/** The page width, in rem, under which the side list becomes rows of pills above the page. */
+export const SIDE_LIST_BELOW_REM = 44;
+
+/** Two columns; one under 44rem, the list then rows of pills above the page. */
 export const LAYOUT_SIDE = cx(
   "grid grid-cols-[14rem_minmax(0,1fr)] items-start gap-5",
-  "@min-regular/page:@max-[60rem]/page:grid-cols-[12rem_minmax(0,1fr)] @max-[60rem]/page:gap-4",
-  "@max-regular/page:grid-cols-[minmax(0,1fr)]",
+  "@min-[44rem]/page:@max-[60rem]/page:grid-cols-[12rem_minmax(0,1fr)] @max-[60rem]/page:gap-4",
+  "@max-[44rem]/page:grid-cols-[minmax(0,1fr)]",
 );
 /**
  * The search, then the categories with the open one's sub-pages under it. It scrolls on its own,
  * no taller than the page's visible area (the window less the bar and the status bar), with room
- * for the entries' focus ring. At compact width it is a column of rows above the page.
+ * for the entries' focus ring. Under 44rem it is a column of rows above the page, scrolled
+ * away with it: `--toast-nav` tells the toasts to keep clear of it no more (toastAnchor.ts).
  */
 export const SIDENAV = cx(
+  "@max-[44rem]/page:[--toast-nav:none]",
   "sticky inset-bs-4 -m-1 flex max-block-[calc(100dvh-6.5rem)] flex-col gap-[2px] overflow-y-auto p-1",
-  "@max-regular/page:static @max-regular/page:m-0 @max-regular/page:max-block-none @max-regular/page:gap-2 @max-regular/page:overflow-visible @max-regular/page:p-0",
+  "@max-[44rem]/page:static @max-[44rem]/page:m-0 @max-[44rem]/page:max-block-none @max-[44rem]/page:gap-2 @max-[44rem]/page:overflow-visible @max-[44rem]/page:p-0",
 );
 /**
- * The categories and the open one's sub-pages. At compact width two rows that scroll sideways,
+ * The categories and the open one's sub-pages. Under 44rem two rows that scroll sideways,
  * each with its thin scrollbar showing there is more: the categories' (SIDENAV_CATS), then under
  * it the sub-pages' (SIDENAV_SUB, placed against this box so the categories' row does not clip it).
  */
-export const SIDENAV_TREE = "flex flex-col gap-[2px] @max-regular/page:relative @max-regular/page:has-[[data-category-pages]]:pbe-[3.75rem]";
-export const SIDENAV_CATS = "contents @max-regular/page:flex @max-regular/page:flex-row @max-regular/page:gap-2 @max-regular/page:overflow-x-auto @max-regular/page:p-1";
+export const SIDENAV_TREE = "flex flex-col gap-[2px] @max-[44rem]/page:relative @max-[44rem]/page:has-[[data-category-pages]]:pbe-[3.75rem]";
+export const SIDENAV_CATS = "contents @max-[44rem]/page:flex @max-[44rem]/page:flex-row @max-[44rem]/page:gap-2 @max-[44rem]/page:overflow-x-auto @max-[44rem]/page:p-1";
 /** The page column, right of the list: the crumb, then the page. */
 export const SETTINGS_COL = "flex min-inline-0 flex-col gap-1";
 /** Settings' breadcrumb (SettingsCrumbs.tsx): small and muted, the page shown in the text's colour. */
@@ -71,50 +84,50 @@ export const CRUMB_HERE = "font-semibold text-text [overflow-wrap:anywhere]";
 /** Settings › Plugins' count of plugin updates in the left list (wiki: "a badge on Plugins"). */
 export const NAV_COUNT = "ms-auto inline-flex min-inline-[1.25rem] justify-center rounded-pill bg-accent px-[0.4rem] text-xs font-semibold text-on-accent";
 /** The workspace's name at the end of the Workspace category. */
-export const NAV_DETAIL = "ms-auto max-inline-[6rem] truncate text-xs font-normal text-muted @max-regular/page:ms-0";
+export const NAV_DETAIL = "ms-auto max-inline-[6rem] truncate text-xs font-normal text-muted @max-[44rem]/page:ms-0";
 const SIDENAV_ENTRY = cx(
   "flex items-center gap-2 rounded-sm border-0 bg-transparent px-[0.7rem] text-start text-inherit no-underline",
   "hover:bg-surface-2 aria-[current]:bg-accent-soft aria-[current]:font-semibold aria-[current]:text-accent-text",
   "[&>.ui-glyph]:inline-[1.1em]! [&>.ui-glyph]:block-[1.1em]! [&>.ui-glyph]:flex-none [&>.ui-glyph]:align-[0]!",
-  "@max-regular/page:min-block-[40px] @max-regular/page:flex-none @max-regular/page:rounded-sm @max-regular/page:border",
-  "@max-regular/page:border-border @max-regular/page:bg-surface @max-regular/page:px-[0.9rem] @max-regular/page:py-0 @max-regular/page:whitespace-nowrap",
-  "@max-regular/page:aria-[current]:border-accent @max-regular/page:aria-[current]:bg-accent-soft",
+  "@max-[44rem]/page:min-block-[40px] @max-[44rem]/page:flex-none @max-[44rem]/page:rounded-sm @max-[44rem]/page:border",
+  "@max-[44rem]/page:border-border @max-[44rem]/page:bg-surface @max-[44rem]/page:px-[0.9rem] @max-[44rem]/page:py-0 @max-[44rem]/page:whitespace-nowrap",
+  "@max-[44rem]/page:aria-[current]:border-accent @max-[44rem]/page:aria-[current]:bg-accent-soft",
 );
-/** A category; the open one (`aria-current`) tinted. A pill at compact width. */
+/** A category; the open one (`aria-current`) tinted. A pill under 44rem. */
 export const SIDENAV_LINK = cx(SIDENAV_ENTRY, "py-[0.45rem] text-sm");
-/** The open category's sub-pages, set in from it; at compact width a row of their own under the categories', scrolled sideways. */
+/** The open category's sub-pages, set in from it; under 44rem a row of their own under the categories', scrolled sideways. */
 export const SIDENAV_SUB = cx(
   "mbe-1 flex flex-col gap-[2px] ps-4",
-  "@max-regular/page:absolute @max-regular/page:inset-x-0 @max-regular/page:inset-be-0 @max-regular/page:mbe-0 @max-regular/page:flex-row",
-  "@max-regular/page:gap-2 @max-regular/page:overflow-x-auto @max-regular/page:p-1",
+  "@max-[44rem]/page:absolute @max-[44rem]/page:inset-x-0 @max-[44rem]/page:inset-be-0 @max-[44rem]/page:mbe-0 @max-[44rem]/page:flex-row",
+  "@max-[44rem]/page:gap-2 @max-[44rem]/page:overflow-x-auto @max-[44rem]/page:p-1",
 );
 /** A sub-page; the one shown (`aria-current`) tinted. */
 export const SIDENAV_SUBLINK = cx(SIDENAV_ENTRY, "py-[0.35rem] text-sm");
-/** Above the categories: the search box, then "Ask the Settings agent". One row at compact width. */
+/** Above the categories: the search box, then "Ask the Settings agent". One row under 44rem. */
 export const SIDENAV_TOP = cx(
   "mbe-2 flex flex-col gap-2",
-  "@max-regular/page:mbe-0 @max-regular/page:flex-row @max-regular/page:flex-wrap @max-regular/page:items-center",
+  "@max-[44rem]/page:mbe-0 @max-[44rem]/page:flex-row @max-[44rem]/page:flex-wrap @max-[44rem]/page:items-center",
 );
-/** The search box: the list's width; what the row has left at compact width. */
-export const SIDENAV_SEARCH = "inline-full @max-regular/page:inline-auto @max-regular/page:min-inline-[10rem] @max-regular/page:flex-1";
+/** The search box: the list's width; what the row has left under 44rem. */
+export const SIDENAV_SEARCH = "inline-full @max-[44rem]/page:inline-auto @max-[44rem]/page:min-inline-[10rem] @max-[44rem]/page:flex-1";
 /** "Ask the Settings agent": as wide as its words, at the list's start. */
-export const SIDENAV_ASK = "self-start @max-regular/page:self-auto";
+export const SIDENAV_ASK = "self-start @max-[44rem]/page:self-auto";
 /** What the search found, in place of the categories: each category with a page found, its pages under it. */
-export const SIDENAV_FOUND = "flex flex-col gap-[2px] @max-regular/page:basis-full @max-regular/page:gap-2";
-/** One category of them; at compact width a row that wraps, its name first. */
-export const SIDENAV_FOUND_GROUP = "flex flex-col gap-[2px] @max-regular/page:flex-row @max-regular/page:flex-wrap @max-regular/page:items-center @max-regular/page:gap-2";
+export const SIDENAV_FOUND = "flex flex-col gap-[2px] @max-[44rem]/page:basis-full @max-[44rem]/page:gap-2";
+/** One category of them; under 44rem a row that wraps, its name first. */
+export const SIDENAV_FOUND_GROUP = "flex flex-col gap-[2px] @max-[44rem]/page:flex-row @max-[44rem]/page:flex-wrap @max-[44rem]/page:items-center @max-[44rem]/page:gap-2";
 /** The category's name above its pages found: a heading here, not an entry. */
 export const SIDENAV_FOUND_NAME = cx(
-  "flex items-center gap-2 px-[0.7rem] py-[0.45rem] text-sm text-muted @max-regular/page:px-0 @max-regular/page:py-0",
+  "flex items-center gap-2 px-[0.7rem] py-[0.45rem] text-sm text-muted @max-[44rem]/page:px-0 @max-[44rem]/page:py-0",
   "[&>.ui-glyph]:inline-[1.1em]! [&>.ui-glyph]:block-[1.1em]! [&>.ui-glyph]:flex-none [&>.ui-glyph]:align-[0]!",
 );
 /** A page found, set in from its category as a sub-page is. */
-export const SIDENAV_FOUND_LINK = cx(SIDENAV_SUBLINK, "ms-4 @max-regular/page:ms-0");
+export const SIDENAV_FOUND_LINK = cx(SIDENAV_SUBLINK, "ms-4 @max-[44rem]/page:ms-0");
 /** Its name, and under it the card it was found by. */
 export const SIDENAV_FOUND_TEXT = "flex min-inline-0 flex-col";
 export const SIDENAV_FOUND_CARD = "text-xs font-normal text-muted [overflow-wrap:anywhere]";
 /** "No setting matches", where the categories were. */
-export const SIDENAV_NONE = "m-0 block px-[0.7rem] py-[0.45rem] text-sm text-muted @max-regular/page:basis-full @max-regular/page:px-0";
+export const SIDENAV_NONE = "m-0 block px-[0.7rem] py-[0.45rem] text-sm text-muted @max-[44rem]/page:basis-full @max-[44rem]/page:px-0";
 
 /* ---------- One setting: what it is on the left, its control on the right ---------- */
 
@@ -145,6 +158,15 @@ export const WS_UNIT = cx(
 );
 /** A form's buttons and what they said. */
 export const WS_ACTIONS = "flex flex-wrap items-center gap-2 [&_p]:m-0";
+/**
+ * A long form's save status (a plugin's settings): held at the bottom of the view while the form is
+ * on screen, so "Saved." shows by the field changed; its room kept while it is quiet, so nothing moves.
+ * A click goes through it to the row under it, but for its own Investigate button.
+ */
+export const SAVE_PINNED = cx(
+  WS_ACTIONS,
+  "pointer-events-none sticky inset-be-3 z-[1] self-start rounded-md border border-border bg-surface-2 px-2 py-1 data-[quiet]:invisible [&_button]:pointer-events-auto",
+);
 /** Settings › General › Remote backend: its form's fields, one under the other. */
 export const RB_FORM = "flex flex-col gap-3";
 /** What it said of the last change, beside its buttons. */

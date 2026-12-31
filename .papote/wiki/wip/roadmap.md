@@ -31,7 +31,6 @@ Each needs one rule, written on the page that owns it.
 - **Terminal share.** Share set to Read hands an agent the whole history from before the share.
 - **Browser.** Localhost on any port opens without asking; the proxy forwards a plain-HTTP `Host` unchecked and CONNECT does not check SNI.
 - **Shell.** A `ui-dialog` can pose as Papote (no origin mark); a notification button's label is the agent's words with the command only in the tooltip.
-- **Environment deny-list.** `GIT_SSH_COMMAND`, `GIT_CONFIG_*` and `RUSTC_WRAPPER` still pass to programs.
 - **Terminal profiles.** The profile lookup finds `.bat` and `.cmd` files that `papote-process` refuses on the ConPTY path.
 - **Security plugin finding ids** are 64 bits of unsalted SHA-256 and sit in committed allowlists, so a weak secret can be brute-forced.
 - **Junctions.** Every junction is refused, so a plugin cannot work in a pnpm `node_modules` tree on Windows; allow some, or accept it.
@@ -74,7 +73,9 @@ Each needs one rule, written on the page that owns it.
 
 ## Platforms and remote
 
-- Linux and macOS bundles and updates: only the Windows NSIS installer is built; Apple notarisation if macOS ships ([[Desktop app (Tauri)]]).
+- Linux and macOS bundles and updates: only the Windows NSIS installer is built; Apple notarisation if macOS ships ([[Desktop app (Tauri)]]). A Linux bundle needs its own step that places `papote-server`, the plugin runner and `rtk` beside the app, and the release scripts expect `.exe` names.
+- **Linux desktop gaps.** In an Ubuntu 24.04 container on 2026-12-30, a debug build of the app started, drew its window and closed cleanly, and most plugins worked. Still missing there: spell check; clicks on a desktop notification, and removing the old ones; the guard on where the main window may navigate; capturing the whole screen (Screenshot). Never tried: a real desktop session, Wayland, a release build, the lookup of the default browser.
+- **Rust plugin on Linux.** A build script that compiles C (the `cc` crate) finds no `cc` or `ar`, since a plugin's programs get a `PATH` of the granted programs' folders only; a system with no `/usr/bin/cc` (NixOS) cannot link.
 - A second sandbox line: a separate OS user for programs with a firewall keyed on it, and per-OS walls around the runner (AppContainer and a Job object, bubblewrap and Landlock) ([[Plugin isolation]]).
 - Remote boxes: one isolated Docker box per user reached by a phone app; hosted updates, the server image on GHCR ([[Remote backend]]).
 - A phone app and phone-width top bar.

@@ -137,7 +137,9 @@ impl Engine {
             }
             if matches!(
                 conv.state,
-                ConversationState::Working | ConversationState::NeedsYou
+                ConversationState::Working
+                    | ConversationState::NeedsYou
+                    | ConversationState::Interrupted
             ) {
                 return Err(EngineError::Conflict(format!(
                     "\"{}\" is still running or waiting on a card: learn from it once its turn ends",

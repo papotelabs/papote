@@ -14,9 +14,11 @@
 //!   ([`crate::conversation::Turn::pool`]) and the caller controls it
 //!   ([`crate::start_tools`]).
 //!
-//! `nested`, `handoff` and `start` are judged by the approval level (`agent.call:<way>:<agent>`):
-//! a card where it asks (Ask every and Ask for shells), no card where it allows (Only most
-//! important and Never ask); `new` runs nothing, so it asks nothing.
+//! `nested` and `handoff` are judged by the approval level (`agent.call:<way>:<agent>`): a card
+//! where it asks (Ask every and Ask for shells), no card where it allows (Only most important
+//! and Never ask). `start` is judged as `conversation.child:start`, the first of the acts on a
+//! conversation the caller started (`send`, `stop`, `close` and `wait` are the others): only Ask
+//! every asks as shipped. `new` runs nothing, so it asks nothing.
 //!
 //! The called agent may get its own model and effort, never its own approval level: a nested
 //! run and a handoff keep the caller's, and `new` gives it to the conversation it prepares.
@@ -43,7 +45,8 @@ runs. mode `start`: a new conversation with it that runs at once, in the backgro
 this call returns its id (c_...) and link, and you go on. Its cost and steps count against this \
 turn's cap, as a nested run's do: this turn and every turn of the conversations it started share \
 one budget, and when it is spent the turns drawing on it pause. You control a conversation you \
-started, and only those, without the person being asked. You are told when one changes state: a message from Papote in \
+started, and only those, usually without the person being asked (their approval level may ask \
+first: `conversation.child:` start, send, stop, close, wait). You are told when one changes state: a message from Papote in \
 this conversation names it, gives its new state (its turn ended or was stopped, it needs the \
 person's answer, or it was closed) and its last message cut short, and starts a turn of yours \
 when you are idle; so do not poll, and wait only when you cannot go on without it. \
@@ -55,7 +58,7 @@ papote__close_conversation closes it. With mode `new` or `start`, `workingFolder
 that conversation work in this conversation's working folder, on the same files, instead of a \
 folder of its own (in the workspace folder when this conversation has none of its own); it shares \
 the folder and cannot end it. The person may be asked first, as the conversation's approval level \
-says (for `start`, no card where it allows it). In every mode the called agent keeps your approval \
+says (for `start`, as `conversation.child:start`, no card where it allows it). In every mode the called agent keeps your approval \
 level. A called agent cannot hand off; calls nest at most 3 deep, and so do started conversations \
 (a started conversation's agent may start one too).";
 

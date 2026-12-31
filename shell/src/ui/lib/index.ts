@@ -37,6 +37,7 @@ export { CommitList, type CommitListProps } from "./git/CommitList";
 export { Conflict, type ConflictProps } from "./git/Conflict";
 export { Slider, type SliderProps } from "./Slider";
 export { SelectList, type ActivateVia, type SelectListProps, type SelectListRow } from "./SelectList";
+export { SortMenu, type SortMenuProps } from "./SelectListBar";
 export { applyMove, type ReorderTarget, type SortDirection, type SortOption, type SortState } from "./listOrder";
 export { Rail, RAIL_BADGE_MAX, type RailEntry, type RailProps } from "./Rail";
 export { SplitView, Splitter, type SplitShare, type SplitterProps } from "./Splitter";

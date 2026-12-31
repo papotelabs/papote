@@ -267,7 +267,7 @@ mod tests {
         assert_eq!(found, ApiKeyFound::Env);
         assert_eq!(
             check,
-            ApiKeyCheck::Refused("authentication failed: invalid x-api-key".to_owned())
+            ApiKeyCheck::Refused("authentication failed: Unauthorized".to_owned())
         );
 
         let ok = "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"data\":[],\"has_more\":false}";

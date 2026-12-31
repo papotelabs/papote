@@ -19,6 +19,9 @@ export function capIsSet(value: number): boolean {
 /** The backend holds steps in a `u32`. */
 export const MAX_STEPS_LIMIT = 4_294_967_295;
 
+/** The server's `COST_CAP_MAX_USD` (crates/papote-core/src/conversation_settings.rs), which refuses more with -32602. */
+export const MAX_COST_LIMIT = 10_000;
+
 export type Parsed = { ok: true; value: number } | { ok: false; error: string };
 
 /** Digits only: no sign, no exponent, no decimal point. */
@@ -68,7 +71,10 @@ export function parseCost(text: string): Parsed {
   if (/^-\s*[\d.]/.test(t)) return fail(sf.t("cost.notNegative"));
   if (!DECIMAL.test(t)) return fail(sf.t("cost.notDecimal"));
   const value = Number(t);
-  if (!Number.isFinite(value)) return fail(sf.t("cost.tooLarge"));
+  // Compared as typed, before rounding, as the server does.
+  if (!Number.isFinite(value) || value > MAX_COST_LIMIT) {
+    return fail(sf.t("cost.tooLarge", { max: `$${MAX_COST_LIMIT.toLocaleString("en-US", { minimumFractionDigits: 2 })}` }));
+  }
   if (value === 0) return { ok: true, value: 0 };
   // The backend rounds to millionths of a dollar: a cap that rounds to nothing would be no cap.
   if (Math.round(value * 1_000_000) < 1) return fail(sf.t("cost.tooSmall"));
@@ -202,12 +208,12 @@ export function saveRetention(
 export const DEFAULT_IDLE_MINUTES = 10;
 export const IDLE_MINUTES_RANGE = { min: 1, max: 1440 } as const;
 
-export interface IdleDraft {
+export type IdleDraft = {
   /** What the person typed, or null while the field shows the saved value. */
   minutes: string | null;
   /** Never ticked or unticked, or null while it shows the saved state. */
   never: boolean | null;
-}
+};
 
 export type IdleCheck = { ok: true; patch: SettingsPatch } | { ok: false; errors: { minutes: string } };
 

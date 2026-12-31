@@ -53,8 +53,10 @@ async fn presets_are_merged_set_published_reset_and_deleted() {
         listed["result"],
         json!({
             "presets": [{
-                "id": "asker.plan", "plugin": "asker", "place": "start",
-                "title": "Plan a feature", "prompt": "Plan a feature for {workspace}",
+                "id": "asker.plan", "plugin": "asker", "place": "start", "places": ["start"],
+                "title": "Plan a feature", "prompt": "Plan a feature for {{ fact.workspace }}",
+                "syntax": "jinja", "inputs": [], "needsDialog": false, "needs": [],
+                "uses": { "env": [], "papote": [], "fact": ["workspace"], "input": [] },
                 "choice": { "agent": "asker.planner", "effort": "high" },
                 "group": "ask", "priority": 0, "hidden": false, "edited": false,
                 "missing": [{ "field": "agent", "value": "asker.planner" }]

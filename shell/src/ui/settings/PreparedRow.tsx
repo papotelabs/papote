@@ -1,6 +1,7 @@
-// One preset of Settings › Prepared conversations (mockup generic/prepared-conversations-settings.html
-// `.pc-row`): its icon, name, place, "changed by you" and "hidden" marks, the template on one line,
-// its setup and source; flagged under it when its setup names what the workspace lacks. On the
+// One preset of Settings › Prepared conversations (wiki: Prepared conversations › Screens › 4):
+// its icon, name, a badge per place it shows at, "changed by you" and "hidden" marks, the template
+// on one line, its setup, source and Variables (env in the warning tone, Papote, inputs, from
+// `uses`); flagged under it when its setup names what the workspace lacks. On the
 // right: the show/hide switch, Edit, and Delete (the person's own) or Reset (a plugin's they
 // changed). A change of a preset whose plugin is gone is a dimmed row with Forget only.
 
@@ -10,12 +11,13 @@ import type { GonePreset } from "@bindings/GonePreset";
 import type { PreparedPreset } from "@bindings/PreparedPreset";
 import { For, Show } from "solid-js";
 import { ASSISTANT, agentLabel, effortLabel, providerLabel, shownModel } from "../../state/pame";
-import { OWN, WAND, placeOfPreset } from "../../state/preparedMenu";
-import { missingText } from "../../state/preparedSettings";
-import { pst } from "../../state/preparedSettingsStrings";
-import { Button, Glyph, IconButton, SwitchControl } from "../lib";
+import { listText } from "../../state/catalog";
+import { OWN, WAND } from "../../state/preparedMenu";
+import { missingText, placesOfPreset } from "../../state/preparedSettings";
+import { pst, pstCount } from "../../state/preparedSettingsStrings";
+import { Badge, Button, Glyph, IconButton, SwitchControl } from "../lib";
 import {
-  PC_ACTS, PC_FLAG, PC_ICO, PC_MAIN, PC_META, PC_MOD, PC_NAME, PC_PLACE, PC_ROW, PC_ROW_OFF, PC_TAG, PC_TPL,
+  PC_ACTS, PC_BADGES, PC_FLAG, PC_ICO, PC_MAIN, PC_META, PC_MOD, PC_NAME, PC_PLACE, PC_ROW, PC_ROW_OFF, PC_TAG, PC_TPL,
 } from "./preparedLook";
 
 /** "Agent", then "Provider · Model · effort" as set; the workspace's defaults when nothing is. */
@@ -30,12 +32,33 @@ export function setupParts(choice: ChoicePatch | undefined, options: ChoiceOptio
   return { agent, run: run.length === 0 ? pst("row.defaults") : run.join(" · ") };
 }
 
+/** The Variables badges: env (the person's own only, in the warning tone), Papote, inputs; none when it uses none. */
+function Variables(props: { preset: PreparedPreset }) {
+  const uses = () => props.preset.uses;
+  const env = () => (props.preset.plugin === OWN ? uses().env : []);
+  return (
+    <Show when={env().length + uses().papote.length + uses().input.length > 0}>
+      <span class={PC_BADGES} role="group" aria-label={pst("row.vars")} data-part="variables">
+        <Show when={env().length > 0}>
+          <Badge tone="warning" title={pst("row.vars.env.title", { names: listText(env()) })}>{pst("row.vars.env", { count: env().length })}</Badge>
+        </Show>
+        <Show when={uses().papote.length > 0}>
+          <Badge title={pst("row.vars.papote.title", { names: listText(uses().papote) })}>{pst("row.vars.papote", { count: uses().papote.length })}</Badge>
+        </Show>
+        <Show when={uses().input.length > 0}>
+          <Badge title={pst("row.vars.inputs.title", { names: listText(uses().input) })}>{pstCount("row.vars.inputs", uses().input.length)}</Badge>
+        </Show>
+      </span>
+    </Show>
+  );
+}
+
 export function PresetRow(props: {
   preset: PreparedPreset;
   /** The plugin's name; null for the person's own. */
   pluginName: string | null;
-  /** Its place in words (preparedSettingsPlaces.ts). */
-  placeName: string;
+  /** A place in words (preparedSettingsPlaces.ts). */
+  placeName: (place: string) => string;
   options: ChoiceOptions | null;
   busy: boolean;
   onShow: (shown: boolean) => void;
@@ -56,7 +79,11 @@ export function PresetRow(props: {
       <div class={PC_MAIN}>
         <div class={PC_NAME}>
           <b>{props.preset.title}</b>
-          <span class={PC_PLACE} data-part="place" title={placeOfPreset(props.preset)}>{props.placeName}</span>
+          <span class={PC_BADGES} role="list" aria-label={pst("row.places")}>
+            <For each={placesOfPreset(props.preset)}>
+              {(place) => <span role="listitem" class={PC_PLACE} data-part="place" title={place}>{props.placeName(place)}</span>}
+            </For>
+          </span>
           <Show when={props.preset.edited}><span class={PC_MOD} data-part="edited">{pst("row.edited")}</span></Show>
           <Show when={props.preset.hidden}><span class={PC_TAG}>{pst("row.hidden")}</span></Show>
         </div>
@@ -65,6 +92,7 @@ export function PresetRow(props: {
           <span>{setup().agent}</span>
           <span>{setup().run}</span>
           <Show when={props.pluginName}>{(name) => <span class={PC_TAG}>{name()}</span>}</Show>
+          <Variables preset={props.preset} />
         </div>
         <For each={props.preset.missing}>
           {(m) => <p class={PC_FLAG} data-preset-missing={m.field}><Glyph name="triangle-alert" /> {missingText(m)}</p>}

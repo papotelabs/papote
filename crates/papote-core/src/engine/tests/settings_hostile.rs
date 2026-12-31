@@ -110,6 +110,27 @@ fn a_cost_that_is_neither_zero_nor_a_positive_amount_is_refused() {
 }
 
 #[test]
+fn a_cost_above_the_maximum_is_refused_and_the_stored_cap_stays() {
+    let w = world();
+    let set = |cost| SettingsPatch {
+        max_cost_per_turn: Some(cost),
+        ..Default::default()
+    };
+    block_on(w.engine.set_settings(&w.slug, &set(5.0))).unwrap();
+    for cost in [1e20, 10000.01] {
+        invalid(
+            block_on(w.engine.set_settings(&w.slug, &set(cost))).unwrap_err(),
+            "maxCostPerTurn",
+        );
+    }
+    let ws = block_on(w.store.workspace(&w.slug)).unwrap().unwrap();
+    assert_eq!(ws.settings.max_cost_per_turn, 5.0);
+    block_on(w.engine.set_settings(&w.slug, &set(10000.0))).unwrap();
+    let ws = block_on(w.store.workspace(&w.slug)).unwrap().unwrap();
+    assert_eq!(ws.settings.max_cost_per_turn, 10000.0);
+}
+
+#[test]
 fn one_bad_field_among_good_ones_changes_and_tells_nothing() {
     let w = world();
     let before = block_on(w.store.workspace(&w.slug)).unwrap().unwrap();

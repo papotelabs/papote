@@ -1,11 +1,11 @@
 import { EditorSelection, EditorState } from "@codemirror/state";
-import type { PreparedPreset } from "@bindings/PreparedPreset";
 import { describe, expect, it } from "vitest";
 import { pageOffsetField, setPageOffset } from "../src/editor/page";
 import { selectionFacts, selectionLines, selectionText } from "../src/editor/selectionFacts";
 import { editorPlaceOf, presetEntries } from "../src/editor/selectionPresets";
 import type { PresetItem } from "../src/state/preparedMenu";
 import { SEPARATOR, type MenuAction } from "../src/ui/lib/contextMenu";
+import { presetFixture, usesFixture } from "./preparedFixtures";
 
 const TEXT = ["one", "two", "three", "four", "five"].join("\n");
 
@@ -65,9 +65,7 @@ describe("editorPlaceOf", () => {
 });
 
 describe("presetEntries", () => {
-  const preset = (title: string): PreparedPreset => ({
-    id: `files.${title}`, plugin: "files", place: "files.editor-selection", title, prompt: "{selection}", priority: 0, hidden: false, edited: false, missing: [],
-  });
+  const preset = (title: string) => presetFixture(`files.${title}`, { place: "files.editor-selection", prompt: "{{ fact.selection }}", uses: usesFixture({ fact: ["selection"] }) });
   const item = (title: string, missing: string[] = []): PresetItem => ({ preset: preset(title), plugin: null, id: `prepared.files.${title}`, icon: "wand", missing });
 
   it("adds nothing when the place offers none", () => {

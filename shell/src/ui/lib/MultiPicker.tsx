@@ -9,6 +9,7 @@ import { Checkbox, TextField } from "./fields";
 import { FieldNote, noteAttrs, type Notes } from "./FieldNote";
 import { chipText, matchOptions, toggled } from "./formModel";
 import { FORM_EN } from "./formStrings";
+import { IconButton } from "./Button";
 import { Chip } from "./layout";
 import { Popover } from "./Menu";
 import { classes, type Native } from "./native";
@@ -24,11 +25,13 @@ export interface MultiPickerProps extends Notes, Native<HTMLDivElement> {
   summary?: string;
   disabled?: boolean;
   width?: number;
+  /** An icon button of this Lucide icon opens it, rather than the chip (a narrow head): its name and tooltip say what the chip would. */
+  icon?: string;
   onChange?: (values: string[]) => void;
 }
 
 export function MultiPicker(props: MultiPickerProps) {
-  const [own, rest] = splitProps(props, ["label", "value", "options", "placeholder", "filterLabel", "summary", "disabled", "width", "hint", "error", "onChange", "class"]);
+  const [own, rest] = splitProps(props, ["label", "value", "options", "placeholder", "filterLabel", "summary", "disabled", "width", "icon", "hint", "error", "onChange", "class"]);
   const id = createUniqueId();
   const [open, setOpen] = createSignal(false);
   const [anchor, setAnchor] = createSignal<HTMLElement>();
@@ -38,17 +41,35 @@ export function MultiPicker(props: MultiPickerProps) {
   const chosenLabels = () => own.options.filter((o) => own.value.includes(o.value)).map((o) => o.label);
   const text = () =>
     chipText(chosenLabels(), own.summary, own.placeholder ?? own.label, (count) => fill(FORM_EN.count, { count }));
+  const name = () => fill(FORM_EN.named, { label: own.label, value: chosenLabels().length === 0 ? FORM_EN.none : text() });
+  const toggle = () => { if (open()) close(); else setOpen(true); };
   return (
     <div {...rest} class={classes("ui-multi-picker flex min-inline-0 flex-col items-start gap-1", own.class)}>
-      <Chip
-        ref={setAnchor}
-        caret
-        disabled={own.disabled}
-        label={text()}
-        aria-label={fill(FORM_EN.named, { label: own.label, value: chosenLabels().length === 0 ? FORM_EN.none : text() })}
-        {...noteAttrs(`${id}-note`, own)}
-        onPress={() => { if (open()) close(); else setOpen(true); }}
-      />
+      <Show
+        when={own.icon}
+        fallback={
+          <Chip
+            ref={setAnchor}
+            caret
+            disabled={own.disabled}
+            label={text()}
+            aria-label={name()}
+            {...noteAttrs(`${id}-note`, own)}
+            onPress={toggle}
+          />
+        }
+      >
+        {(icon) => (
+          <IconButton
+            ref={setAnchor}
+            icon={icon()}
+            disabled={own.disabled}
+            label={name()}
+            {...noteAttrs(`${id}-note`, own)}
+            onPress={toggle}
+          />
+        )}
+      </Show>
       <FieldNote id={`${id}-note`} hint={own.hint} error={own.error} />
       <Popover open={open()} anchor={anchor()} label={own.label} width={own.width} compactWidth="fill" placement="bottom-start" onClose={close}>
         <div class="flex flex-col gap-2">

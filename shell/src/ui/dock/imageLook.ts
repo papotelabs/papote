@@ -53,4 +53,4 @@ export const MSG_IMAGE_BOX = "grid inline-full block-full place-items-center rou
 
 /** The dialog showing an image larger: as wide as the window allows. */
 export const BIG_DIALOG = "inline-[min(72rem,calc(100%-2*var(--space-5)))]!";
-export const BIG_IMG = "mx-auto block max-inline-full max-block-[75vh] object-contain";
+

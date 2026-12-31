@@ -11,6 +11,7 @@ import { createComponent } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { PresetList } from "../src/state/preparedPresets";
+import { presetFixture, type PresetFixture } from "./preparedFixtures";
 
 const request = vi.hoisted(() => vi.fn<(method: string, params: unknown) => Promise<unknown>>((method) => {
   if (method === "prepared.delete") return Promise.resolve({ presets: [], gone: [], wandHidden: [] });
@@ -53,9 +54,7 @@ afterEach(() => {
   presetList.set(undefined);
 });
 
-const preset = (id: string, over: Partial<PreparedPreset> = {}): PreparedPreset => ({
-  id, plugin: id.split(".")[0] ?? "own", place: "start", title: id, prompt: "Hi", priority: 0, hidden: false, edited: false, missing: [], ...over,
-});
+const preset = (id: string, over: Partial<PresetFixture> = {}): PreparedPreset => presetFixture(id, { place: "start", title: id, prompt: "Hi", ...over });
 const gone: GonePreset = { id: "wiki.update", change: { title: "Update the page" } };
 
 function mount(presets: PreparedPreset[]): void {

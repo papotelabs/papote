@@ -204,13 +204,15 @@ describe("the address bar", () => {
   });
 
   it.each(["javascript:alert(1)", "file:///C:/Windows/win.ini", "data:text/html,<script>1</script>", "javascript://%0aalert(1)"])(
-    "sends %s to the backend as typed, which refuses it, and shows the refusal",
+    "refuses %s in the view: no open call, the note says why, the tab is not busy",
     async (url) => {
-      await start(backend(world(), { "page.open": () => { throw new Error("page.open: only http, https and about:blank addresses open"); } }));
+      await start(backend(world()));
       await send(field(), "submit", { value: url });
-      expect(opened()).toEqual([url]);
-      expect(note()).toContain("only http, https and about:blank");
+      expect(opened()).toEqual([]);
+      expect(note()).toContain("does not open in the Browser tab");
       expect(noteNode().props.tone).toBe("danger");
+      expect(button("Reload").label).toBe("Reload");
+      expect(() => button("Stop")).toThrow();
     },
   );
 

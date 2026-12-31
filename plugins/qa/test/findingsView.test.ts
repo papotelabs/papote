@@ -81,16 +81,13 @@ describe("All findings", () => {
     expect(iconButton("Fix Save does nothing").props.disabled).toBeUndefined();
   });
 
-  it("opens a screenshot in Files when the picture itself is clicked", async () => {
+  it("draws a screenshot zoomable, and leaves the pointer to the shell, with a link to its file", async () => {
     await start();
     await act(shell, table(), "select", { key: "f_1" });
     const picture = shell.all("ui-image")[0]!;
-    const pointer = { x: 1, y: 1, shift: false, ctrl: false, alt: false, meta: false };
-    await act(shell, picture, "click", { ...pointer, button: 2 });
-    await act(shell, picture, "click", { ...pointer, button: 1 });
-    expect(shell.sent("navigate")).toEqual([]);
-    await act(shell, picture, "click", { ...pointer, button: 0 });
-    expect(shell.sent("navigate").at(-1)?.route).toBe("papote:files/.papote/qa/runs/r_2/save.png");
+    expect(picture.props.zoom).toBe(true);
+    expect(picture.events).toEqual([]);
+    expect(shell.one("ui-link", { href: "file:.papote/qa/runs/r_2/save.png" })).toBeTruthy();
   });
 
   it("leaves out what a finding does not have", async () => {

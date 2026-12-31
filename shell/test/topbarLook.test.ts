@@ -3,7 +3,8 @@
 // gear or the bell wrapping.
 
 import { describe, expect, it } from "vitest";
-import { BELL_BUTTON } from "../src/ui/frame/bellLook";
+import { AGENTS_DOT, AGENTS_NEED } from "../src/ui/frame/agentsLook";
+import { BELL_BADGE, BELL_BUTTON } from "../src/ui/frame/bellLook";
 import { BAR, BAR_END, HEADER_ITEMS, TB_ICON, WORKSPACE_ITEMS } from "../src/ui/frame/topbarLook";
 import { CHIP } from "../src/ui/lib/chipLook";
 
@@ -86,6 +87,14 @@ describe("the top bar at compact width", () => {
     expect(sized.sort()).toEqual(box.sort());
     const iconOf = (list: string) => classes(list).filter((c) => c.includes(".ui-icon]:")).map((c) => c.replace(/^.*\]:/, "")).sort();
     expect(iconOf(HEADER_ITEMS)).toEqual(iconOf(BELL_BUTTON));
+  });
+
+  it("marks an open robot or bell by its icon's colour alone, a box on hover only", () => {
+    expect(classes(BELL_BUTTON).filter((c) => c.startsWith("aria-expanded:"))).toEqual(["aria-expanded:text-[var(--core)]"]);
+  });
+
+  it("draws the bell's count and the robot's dots above the next button's hover box", () => {
+    for (const list of [BELL_BADGE.run, BELL_BADGE.need, AGENTS_NEED, AGENTS_DOT]) expect(classes(list)).toContain("z-1");
   });
 
   it("keeps a squeezed chip's content inside its border", () => {

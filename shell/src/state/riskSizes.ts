@@ -17,6 +17,7 @@ export const SIZES: readonly Size[] = ["small", "medium", "large"];
 export const SIZED_KINDS: readonly string[] = [
   "program", "files.read", "files.write", "files.cache", "network", "page", "embed", "secret", "capability", "tool",
   "agent.call", "settings.change", "plugin.add", "workspace.delete",
+  "conversation.child",
 ];
 
 /** A group of rows of one kind. */

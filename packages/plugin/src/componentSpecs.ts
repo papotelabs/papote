@@ -107,7 +107,7 @@ export const COMPONENTS = {
   },
   "ui-markdown": { props: ["text", "path", "wikiLinks", "httpLinks", "scrollTo"], events: ["link", "scroll"], children: false },
   "ui-svg": { props: ["svg", "label", "fit", "zoom"], events: [], children: false },
-  "ui-image": { props: ["label", "source", "args", "rev", "fit", "backdrop"], events: ["load", "error", "click", "drag", "dragend", "wheel"], children: false },
+  "ui-image": { props: ["label", "source", "args", "rev", "fit", "backdrop", "zoom"], events: ["load", "error", "click", "drag", "dragend", "wheel"], children: false },
   "ui-pdf": { props: ["label", "source", "args", "rev"], events: ["load", "error"], children: false },
   "ui-video": { props: ["label", "source", "args", "rev", "loop", "muted", "autoplay", "controls", "maxHeight"], events: ["load", "error"], children: false },
   "ui-graph": { props: ["label", "nodes", "edges", "groups", "direction", "selected", "fit", "empty", "edgeLabels", "focus", "minimap", "legend"], events: ["select", "contextmenu", "toggle"], children: false },

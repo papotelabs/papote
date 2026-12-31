@@ -167,8 +167,8 @@ describe("the selected scenario", () => {
     ]);
     const images = shell.all("ui-image");
     expect(images.map((i) => i.props)).toEqual([
-      { label: "After the press", source: "evidence", args: { path: "runs/r_2/save.png" } },
-      { label: "plain.png", source: "evidence", args: { path: "runs/r_2/plain.png" } },
+      { label: "After the press", source: "evidence", args: { path: "runs/r_2/save.png" }, zoom: true },
+      { label: "plain.png", source: "evidence", args: { path: "runs/r_2/plain.png" }, zoom: true },
     ]);
     expect(shell.one("ui-link", { href: "file:.papote/qa/runs/r_2/save.png" })).toBeTruthy();
     expect(shell.textOf(shell.one("ui-link", { href: "file:.papote/qa/runs/r_2/login.webm" }))).toBe("Open video (login.webm)");

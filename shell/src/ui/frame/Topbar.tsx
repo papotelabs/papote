@@ -4,15 +4,15 @@
 // (HistoryNav.tsx), then the breadcrumb: the workspace switcher, and the items plugins lend the
 // workspace (`shell.status` with `area: "workspace"`, the Git branch and checkout chips) drawn as its
 // next parts, each cut before it reaches the search (on a Settings page, from 110rem where it fits,
-// a "Settings" pill after them; the pressed gear says it at every width); the search field centred
+// a "Settings" pill after them; the violet gear says it at every width); the search field centred
 // on the window (SearchField.tsx: it opens the palette and shows its key); at the end the items plugins lend the header (`shell.status` with `area: "header"`, the
 // Screenshot plugin's camera), the robot (Agents.tsx: the conversations that need the person and
 // those working), the bell (Bell.tsx) and the Settings gear, at an even pitch. The workspace's tabs
 // are not in the bar there: they stand in the tabs rail beside the page.
 //
 // Under regular width the bar is as before the rail: one row that wraps, Search an icon among the
-// tools, the tabs on a row of their own last (HeaderTabs.tsx; none on a Settings page, where the
-// pressed gear says it); under 44rem a second row for Back and Forward, a dev build's pill, the
+// tools, the tabs on a row of their own last (HeaderTabs.tsx; on a Settings page too, none marked
+// open there, the violet gear saying where the person is); under 44rem a second row for Back and Forward, a dev build's pill, the
 // workspace items and the header items (topbarLook.ts's BAR). Power plugins' views placed at
 // `header.start` and `header.end` (InjectPlace) come first and last. The nodes are in the page in
 // the order each width draws them (barLayout.ts), so Tab follows what is seen.
@@ -61,7 +61,7 @@ import { SICO_STROKE } from "../lib/look";
 const LOGO = cx("inline-flex items-center rounded-sm px-[0.3rem] py-[0.125rem] text-inherit no-underline", TOUCH);
 /**
  * On a Settings page, "Settings" after the breadcrumb, from 110rem (1760px; under it the bar has no
- * room for it beside the breadcrumb, and the pressed gear says it, as at compact width). Still short
+ * room for it beside the breadcrumb, and the violet gear says it, as at compact width). Still short
  * of room, its word is cut, down to the gear.
  */
 const HERE = cx(
@@ -69,7 +69,8 @@ const HERE = cx(
   "ms-3 max-[110rem]:hidden",
 );
 /**
- * The gear, at the end on every page; pressed on a Settings page. Below regular width its auto
+ * The gear, at the end on every page; on a Settings page its icon is in Papote's violet, with no box
+ * (a box there read as a hover that stayed), as the robot's and the bell's while open. Below regular width its auto
  * margin pushes it to the row's end; from regular width BAR_END's `justify-end` does, keeping the
  * header items, the robot and the bell beside it (an auto margin there would take the end's free
  * room and leave them by the search). From regular width its end
@@ -79,7 +80,7 @@ const HERE = cx(
  */
 const GEAR = cx(
   "relative max-regular:ms-auto regular:me-[calc((3rem-1px)/2-1.125rem-var(--space-2))] wide:me-[calc((3.25rem-1px)/2-1.125rem-var(--space-2))] inline-grid flex-none place-items-center rounded-sm border border-transparent text-[1rem] text-inherit no-underline",
-  "hover:bg-surface-2 aria-[current=page]:border-accent-line aria-[current=page]:bg-accent-soft aria-[current=page]:text-accent-text",
+  "hover:bg-surface-2 aria-[current=page]:text-[var(--core)]",
   "[&_.sico]:block-[1.15rem] [&_.sico]:inline-[1.15rem] max-regular:block-[44px] max-regular:inline-[44px]",
   TB_ICON,
 );
@@ -144,10 +145,10 @@ export function Topbar(props: { workspace: Workspace | null; settings: boolean }
   // The dev build's pill: after the logo; under 44rem on the second row, after Back and Forward,
   // so the first row's room goes to the workspace's name (about 40px: "Ho…" became "Home").
   const dev = <DevPill />;
-  // Under regular width, the workspace's tabs on a row of their own; none on a Settings page.
+  // Under regular width, the workspace's tabs on a row of their own, on a Settings page too.
   const tabs = (
     <span class="contents" data-part="bar-tabs">
-      <Show when={!props.settings && props.workspace?.slug}>{(slug) => <HeaderTabs slug={slug()} />}</Show>
+      <Show when={props.workspace?.slug}>{(slug) => <HeaderTabs slug={slug()} />}</Show>
     </span>
   );
   const here = (
@@ -349,7 +350,7 @@ export function WorkspaceSwitcher(props: { current: Workspace | null }) {
                 >
                   <WorkspaceAvatar slug={ws.slug} avatar={ws.avatar} size={28} />
                   <span class={NMAIN}>
-                    <b class="text-sm">{ws.name}</b>{" "}
+                    <b class="text-sm truncate" title={ws.name}>{ws.name}</b>{" "}
                     <Show when={ws.folder}>{(folder) => <FolderLine path={folder()} />}</Show>
                   </span>
                 </a>

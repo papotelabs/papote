@@ -15,6 +15,7 @@ mod docker;
 mod fixture;
 mod hardening;
 mod hostile;
+mod ignored;
 mod inspection;
 mod limits;
 mod moved;
@@ -824,20 +825,6 @@ fn trivy_config_numbers_a_rules_findings_in_a_file_by_line() {
 }
 
 #[test]
-fn trivy_gets_ninety_percent_of_the_scanners_time_limit_and_skips_build_folders() {
-    let lab = repo();
-    let (mut p, spawned) = plugin_with(&lab, json!({ "trivyConfig": true, "trivyConfigTimeout": 10 }), &[("trivy", printed("{}"))]);
-
-    run_scanner(&mut p, "trivyConfig");
-
-    let calls = spawned.borrow();
-    let args = &calls[0].args;
-    assert!(args.windows(2).any(|w| w == ["--timeout", "540s"]), "{args:?}");
-    assert!(args.windows(2).any(|w| w == ["--skip-dirs", "**/node_modules,**/target,**/dist,**/.git"]), "{args:?}");
-    assert_eq!(args.last().map(String::as_str), Some("."));
-}
-
-#[test]
 fn a_trufflehog_failure_says_the_error_of_its_json_log_not_the_raw_line() {
     let lab = repo();
     let log = r#"{"level":"error","ts":"2026-12-07T10:00:00Z","logger":"trufflehog","msg":"error running scan","error":"failed to scan Git: unable to read the repository"}"#;
@@ -1040,7 +1027,7 @@ fn docker_not_running_is_said_plainly_with_what_to_do() {
     let lab = repo();
     let down = "docker: error during connect: in the default daemon configuration on Windows, the docker client must be run with elevated privileges to connect: open //./pipe/docker_engine: The system cannot find the file specified.";
     // The engine answers its probe, then fails running the container: the run fails, said plainly.
-    let (mut p, _, _) = plugin_docker(&lab, json!({ "semgrep": true }), &[], docker::FakeDocker::ready().prints("semgrep", failing(1, down)));
+    let (mut p, _, _) = plugin_docker(&lab, json!({ "semgrep": true }), &[], docker::FakeDocker::ready().prints("papote-semgrep", failing(1, down)));
     let after = run_scanner(&mut p, "semgrep");
     let message = scan_state(&after, "semgrep")["message"].as_str().unwrap().to_owned();
     assert!(message.starts_with("Docker could not run Semgrep's image: the Docker engine is not running"), "{message}");

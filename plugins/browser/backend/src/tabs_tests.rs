@@ -120,7 +120,12 @@ fn the_tab_manages_tabs_with_the_core_requests_of_the_same_names() {
             json!({ "v": 1, "tab": "t2", "conversation": "c_1", "level": "read", "duration": "turn" }),
         ),
         ("page.unshare", json!({ "tab": "t2" }), "browser.unshare", json!({ "v": 1, "tab": "t2" })),
-        ("page.open", json!({ "url": "example.com", "tab": "t2" }), "browser.open", json!({ "v": 1, "url": "https://example.com", "tab": "t2" })),
+        (
+            "page.open",
+            json!({ "url": "example.com", "tab": "t2" }),
+            "browser.open",
+            json!({ "v": 1, "url": "https://example.com", "timeoutMs": 10_000, "tab": "t2" }),
+        ),
         ("page.navigate", json!({ "action": "back", "tab": "t2" }), "browser.navigate", json!({ "v": 1, "action": "back", "tab": "t2" })),
         ("page.history", json!({ "tab": "t2" }), "browser.history", json!({ "v": 1, "tab": "t2" })),
         ("page.status", json!({}), "browser.status", json!({ "v": 1 })),

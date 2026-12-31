@@ -69,8 +69,18 @@ export const RAIL_XP = cx(
 /** The line between the tabs and the rail's foot. */
 export const RAIL_SEP = "block-px flex-none bg-border group-data-[form=labels]/rail:mx-[2px] group-data-[form=labels]/rail:my-[6px] mx-2 my-[6px]";
 
-/** The foot: All tabs, then the collapse button beside it (`labels`) or under it. */
-export const RAIL_FOOT = "flex flex-none gap-[2px] group-data-[form=labels]/rail:items-center flex-col group-data-[form=labels]/rail:flex-row";
+/**
+ * The foot: Marketplace, then All tabs, then the collapse button; in `labels` the last two side by
+ * side on a line under Marketplace's (it wraps), in the other forms each under the one before.
+ */
+export const RAIL_FOOT = "flex flex-none gap-[2px] group-data-[form=labels]/rail:items-center flex-col group-data-[form=labels]/rail:flex-row group-data-[form=labels]/rail:flex-wrap";
+
+/**
+ * Marketplace in the foot: a line of its own in `labels`. Over its icon (`stacked`) its label may
+ * take the row's whole width, a little tighter, so the word is not cut at 72 px.
+ */
+export const RAIL_MARKET = "group-data-[form=labels]/rail:basis-full";
+export const RAIL_MARKET_LABEL = "group-data-[form=stacked]/rail:max-inline-full! group-data-[form=stacked]/rail:tracking-[-0.03em]";
 
 /** All tabs in the foot: a row, the room left beside the collapse button. */
 export const RAIL_ALL = "group-data-[form=labels]/rail:min-inline-0 group-data-[form=labels]/rail:flex-1";

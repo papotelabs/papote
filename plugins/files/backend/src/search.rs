@@ -16,7 +16,7 @@ use crate::pattern::note_plain;
 use crate::ranges::ranges;
 use crate::read::{Answer, binary_value};
 use crate::rg::{self, Programs, Query, Scope};
-use crate::walk::walk;
+use crate::walk::{walk, walk_each};
 use crate::workspace::{Target, Unit, Workspace, byte_cut, clip, head, io_error, is_binary, line_text, opt_usize, scan};
 use papote_plugin_sdk::Args;
 use regex::{Regex, RegexBuilder};
@@ -383,19 +383,23 @@ fn searched(rel: &str, abs: &Path, a: &Across, cap: usize) -> Option<Value> {
 /// `until` before the end.
 fn by_walk(ws: &Workspace, limits: &Limits, a: &Across, cap: usize, until: Option<Instant>) -> (Vec<Value>, Value, bool) {
     let dir = if a.scope.dir == "." { "" } else { a.scope.dir };
-    let walked = walk(ws, limits, dir, a.scope.glob, until);
-    let mut partial = walked.partial;
-    let mut files = Vec::new();
+    let mut files: Vec<Value> = Vec::new();
     let mut binary = Vec::new();
-    for (rel, abs) in &walked.files {
+    let mut cut = false;
+    // Each file is searched as the walk finds it: a search cut at `until` answers what it found.
+    let walked = walk_each(ws, limits, dir, a.scope.glob, until, &mut |rel, abs| {
         if until.is_some_and(|t| Instant::now() >= t) {
-            partial = true;
-            break;
+            cut = true;
+            return;
         }
         if is_text(rel, abs, &mut binary) {
             files.extend(searched(rel, abs, a, cap));
         }
-    }
+    });
+    let partial = walked.partial || cut;
+    // The walk's order is not the order of whole paths (`a-b/x` before `a/x`).
+    files.sort_by(|x, y| x["path"].as_str().cmp(&y["path"].as_str()));
+    binary.sort();
     let note = "excluded and binary name what was skipped; gitignored counts the entries .gitignore left out".to_owned();
     let skipped = skipped(Some(listed(walked.excluded, 20)), Some(listed(binary, 20)), Some(walked.gitignored), note);
     (files, skipped, partial)

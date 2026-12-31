@@ -79,6 +79,8 @@ export interface SearchRun {
   moreFiles?: number;
   /** The search stopped at its time limit: what was found until then. */
   partial?: boolean;
+  /** What searched: `"rg"`, or `"files (without rg: <why>)"`. */
+  searchedWith?: string;
 }
 
 /** A UTF-16 range of a text, `from` included and `to` excluded. */
@@ -194,6 +196,7 @@ export function isSearchRun(v: unknown): v is SearchRun {
     isCount(v.matches) &&
     (v.moreFiles === undefined || isCount(v.moreFiles)) &&
     (v.partial === undefined || typeof v.partial === "boolean") &&
+    (v.searchedWith === undefined || typeof v.searchedWith === "string") &&
     Array.isArray(v.files) &&
     v.files.every((f) => isObject(f) && isRelPath(f.path) && isCount(f.count))
   );

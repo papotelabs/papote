@@ -309,7 +309,9 @@ export interface ComponentProps {
    * A raster image or an SVG, drawn by the shell as an `<img>` whose alt is `label`: the shell
    * fetches it itself through the plugin's handler `source` with `args` (again when `rev` changes),
    * so no bytes cross the worker. An SVG is never inlined: its scripts never run. A view that
-   * listens to `click`, `drag`, `dragend` or `wheel` gets the pointer on it (a map). See
+   * listens to `click`, `drag`, `dragend` or `wheel` gets the pointer on it (a map). With `zoom`
+   * the person zooms, pans, fits and maximises it, as an SVG drawing (not for a view that takes
+   * the pointer itself). See
    * {@link ImageProps}, `ImageEvents`, {@link ImageAnswer} and `MAX_IMAGE_BYTES`.
    */
   "ui-image": ImageProps;

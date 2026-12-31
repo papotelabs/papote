@@ -257,11 +257,12 @@ fn unsaved_text_is_synced_as_a_change_without_a_save() {
 
 #[test]
 fn live_diagnostics_wait_for_the_list_of_the_text_sent() {
-    let (mut session, wire) = started::<Plain>(HashMap::new(), json!({}));
     let diagnostic = json!({ "range": { "start": { "line": 0, "character": 0 }, "end": { "line": 0, "character": 1 } }, "severity": 1, "message": "bad" });
-    server_says(
-        &wire,
-        json!({ "jsonrpc": "2.0", "method": "textDocument/publishDiagnostics", "params": { "uri": uri("src/main.plain"), "version": 1, "diagnostics": [diagnostic] } }),
+    // Its list for the text, once it was told the text.
+    let published = json!({ "jsonrpc": "2.0", "method": "textDocument/publishDiagnostics", "params": { "uri": uri("src/main.plain"), "version": 1, "diagnostics": [diagnostic] } });
+    let (mut session, wire) = started::<Plain>(
+        HashMap::from([("after textDocument/didOpen", published)]),
+        json!({}),
     );
     let answer = editor::call(
         &mut session,
