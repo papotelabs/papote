@@ -44,6 +44,15 @@ pub struct Analyzer {
     /// The health and message of its status when a load ends, and with its ask for a reload;
     /// `None`: ok. An `error` one leaves the project unloaded.
     pub troubled: Option<(&'static str, &'static str)>,
+    /// Told the configuration changed for a lend, it first says its trouble again, quiescent: a
+    /// status it wrote before it read the change.
+    pub stale_status: bool,
+    /// A lent load says it works only once the kept configuration was pulled back.
+    pub late_busy: bool,
+    /// A lent pull starts no load, and it says nothing of it.
+    pub inert: bool,
+    /// A lent load was started and has not said so yet ([`Analyzer::late_busy`]).
+    pub starting: bool,
     pub held: Option<Value>,
     pub chatting: usize,
     pub queued: bool,
@@ -114,6 +123,9 @@ impl Analyzer {
             }
             (Some("workspace/didChangeConfiguration"), None) => {
                 let keeps = self.keeps_lent && self.autoreload.last() == Some(&json!(true));
+                if self.stale_status && self.queued {
+                    self.status(None, true);
+                }
                 if !(self.deaf || keeps) {
                     self.pull();
                 }
@@ -134,10 +146,22 @@ impl Analyzer {
     fn pulled(&mut self, answer: &Value) {
         let autoreload = answer["result"][0]["cargo"]["autoreload"].clone();
         self.autoreload.push(autoreload.clone());
-        if autoreload != true || !self.queued {
+        if autoreload != true && self.starting {
+            self.starting = false;
+            self.status(None, false);
+            if !self.slow_load {
+                self.finish_load();
+            }
+            return;
+        }
+        if autoreload != true || !self.queued || self.inert {
             return;
         }
         self.queued = false;
+        if self.late_busy {
+            self.starting = true;
+            return;
+        }
         self.status(None, false);
         if self.keeps_asking {
             self.queued = true;
@@ -291,6 +315,12 @@ pub fn asks() -> Analyzer {
     Analyzer { at_start: Some(ASKS), ..Analyzer::default() }
 }
 
+/// One still scanning: it says what its first load wants only when the test makes it
+/// (`status`), so a file can change between its start and its ask.
+pub fn scans() -> Analyzer {
+    Analyzer { scans: true, ..asks() }
+}
+
 impl Run {
     pub fn call(&mut self, name: &str, arguments: Value) -> Result<Value, String> {
         let call = ToolCall { name, arguments: &arguments, meta: &Value::Null };
@@ -309,6 +339,11 @@ impl Run {
                 params["args"][key] = value;
             }
         }
+        self.plugin_handle(method, params)
+    }
+
+    /// The plugin's handler `method` called with `params`; an error as `{ error }`.
+    pub fn plugin_handle(&mut self, method: &str, params: Value) -> Value {
         self.plugin.handle(method, &params, &mut self.out).unwrap_or_else(|error| json!({ "error": format!("{error:?}") }))
     }
 

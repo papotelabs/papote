@@ -10,7 +10,8 @@
 //! The editor never waits long: a busy server answers no item rather than an error. So does a
 //! question about the project while the plugin says it is not loaded ([`Readiness`]): the server
 //! is not asked, since it would answer nothing as if final. The editor's slots have no "not yet"
-//! of their own but completion's `incomplete` (ask again), which that answer carries.
+//! of their own but completion's `incomplete` (ask again), which that answer carries while the
+//! project loads, and not once it failed to load.
 
 use std::time::Duration;
 
@@ -129,16 +130,19 @@ pub fn none(params: &Value) -> Value {
     json!({ "items": [], "rev": params.pointer("/args/rev") })
 }
 
-/// [`Server::tend`] before an editor's call, as before an agent's tool; when it refuses, the
-/// server is stopped and the refusal is the answer. Then whether the project is loaded.
+/// [`Server::tend`] before an editor's call, as before an agent's tool, on what the server has
+/// written so far, read first; when it refuses, the server is stopped and the refusal is the
+/// answer. Then whether the project is loaded.
 pub fn tended<S: Server>(session: &mut Session<S>, host: &dyn Host) -> Result<bool, String> {
+    session.pump(0);
     S::tend(session, host).inspect_err(|why| session.stop_because(why))?;
     Ok(*session.readiness() == Readiness::Ready)
 }
 
-/// What a handler about the project answers while it is not loaded: no item, `incomplete` for
-/// completion (the editor asks again). The unsaved text of a live call is still told, so the
-/// server holds it once the project is loaded.
+/// What a handler about the project answers while it is not loaded: no item, with `incomplete`
+/// for completion while it loads (the editor asks again), never once it failed to load (it would
+/// ask for ever). The unsaved text of a live call is still told, so the server holds it once the
+/// project is loaded.
 fn not_yet<S: Server>(
     session: &mut Session<S>,
     host: &dyn Host,
@@ -153,7 +157,7 @@ fn not_yet<S: Server>(
         position::synced(session, host, path, params)?;
     }
     let mut answer = none(params);
-    if method == "completion" {
+    if method == "completion" && session.readiness().is_loading() {
         answer["incomplete"] = json!(true);
     }
     Ok(answer)

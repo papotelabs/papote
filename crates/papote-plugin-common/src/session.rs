@@ -107,8 +107,6 @@ pub struct Session<S: Server> {
     lent: Option<config::Lent>,
     /// The configurations lent since the project was last [`Readiness::Ready`].
     lends: u32,
-    /// The `experimental/serverStatus` notifications it sent.
-    statuses: u64,
     readiness: Readiness,
     server_version: Option<String>,
     stderr: String,
@@ -166,7 +164,6 @@ impl<S: Server> Session<S> {
             pinned: Value::Null,
             lent: None,
             lends: 0,
-            statuses: 0,
             readiness: Readiness::Ready,
             server_version: None,
             stderr: String::new(),

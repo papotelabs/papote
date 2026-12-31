@@ -1,14 +1,16 @@
 //! How the lent `cargo.autoreload` is taken back, against the fake rust-analyzer of
 //! `reload_fake.rs`: within the call that checked the files, whatever else rust-analyzer writes
 //! meanwhile; withdrawn when not pulled; rust-analyzer stopped when it keeps it; the files checked
-//! again when the lent load ends. And the editor's calls while the project loads.
+//! again when the lent load ends, judged from what rust-analyzer said after it got the lend, and
+//! a lend that starts nothing. The editor's calls: `reload_editor_tests.rs`.
 
 use std::time::Instant;
 
 use papote_plugin_common::session::RETURN_WITHIN;
 use serde_json::json;
 
-use crate::reload_fake::{ASKS, Analyzer, MAIN, asks, project, run, untrusted};
+use crate::reload::NO_ANSWER;
+use crate::reload_fake::{Analyzer, asks, project, run, untrusted};
 
 #[test]
 fn build_and_test_right_after_a_lend_find_autoreload_taken_back_already() {
@@ -41,8 +43,8 @@ fn other_messages_while_the_pulls_are_awaited_do_not_end_the_wait() {
 #[test]
 fn a_lend_not_pulled_in_time_is_withdrawn_so_a_later_pull_gets_autoreload_off() {
     let mut run = run(untrusted(), &project("1.89.0\n"), vec![Analyzer { deaf: true, ..asks() }]);
+    // The first call reads its ask and lends the reload.
     run.call("status", json!({})).expect("status");
-    run.tick();
     assert!(run.first().autoreload.is_empty(), "not pulled");
     assert_eq!(run.heard(0, "workspace/didChangeConfiguration").len(), 1, "lent once");
     // It pulls later, for a reason of its own.
@@ -55,9 +57,9 @@ fn a_lend_not_pulled_in_time_is_withdrawn_so_a_later_pull_gets_autoreload_off() 
 #[test]
 fn a_lent_configuration_not_pulled_back_stops_rust_analyzer() {
     let mut run = run(untrusted(), &project("1.89.0\n"), vec![Analyzer { keeps_lent: true, ..asks() }]);
-    run.call("status", json!({})).expect("status");
     let asked = Instant::now();
-    let stopped = run.hover().expect_err("stopped");
+    // The first call reads its ask and lends the reload.
+    let stopped = run.call("status", json!({})).expect_err("stopped");
     assert!(asked.elapsed() >= RETURN_WITHIN, "it had its time to pull it back");
     assert!(stopped.contains("did not take them back off within 2 s"), "{stopped}");
     assert!(run.first().ended, "stopped");
@@ -94,32 +96,39 @@ fn a_load_whose_files_still_pass_ends_ready_with_autoreload_off() {
 }
 
 #[test]
-fn editor_calls_while_the_project_loads_answer_none_yet_and_formatting_still_runs() {
-    let mut run = run(untrusted(), &project("1.89.0\n"), vec![Analyzer { scans: true, ..asks() }]);
-    let at = json!({ "position": { "line": 2, "col": 13 } });
-    for method in ["hover", "definition", "references"] {
-        assert_eq!(run.editor(method, at.clone()), json!({ "items": [], "rev": 3 }), "{method}");
-    }
-    let completion = run.editor("completion", at.clone());
-    assert_eq!((completion["items"].clone(), completion["incomplete"].clone()), (json!([]), json!(true)), "{completion}");
-    for method in ["textDocument/hover", "textDocument/definition", "textDocument/references", "textDocument/completion"] {
-        assert!(run.heard(0, method).is_empty(), "{method}: not asked, it would answer nothing");
-    }
-    // The unsaved text still reaches rust-analyzer.
-    let typed = "fn main() {\n    let s = String::new(); // typed\n}\n";
-    run.editor("definition", json!({ "position": { "line": 2, "col": 13 }, "text": typed }));
-    let told = |message: &serde_json::Value| message["params"]["textDocument"]["text"] == typed || message["params"]["contentChanges"][0]["text"] == typed;
-    assert!(run.first().heard.iter().any(told), "the typing was told");
-    // Formatting reads the file alone.
-    run.editor("format", json!({}));
-    let saved = run.editor("formatOnSave", json!({ "text": MAIN }));
-    assert_eq!(saved["text"], MAIN, "{saved}");
-    assert_eq!(run.heard(0, "textDocument/formatting").len(), 2);
+fn a_status_written_before_the_lent_load_began_does_not_end_it() {
+    // Its first load says it lacks the standard library; it repeats that, quiescent, as it is
+    // lent the reload, and says the lent load works only once it pulled autoreload off again.
+    let analyzer = Analyzer { troubled: Some(("warning", "Sysroot not loaded.")), stale_status: true, late_busy: true, slow_load: true, ..asks() };
+    let mut run = run(untrusted(), &project("1.89.0\n"), vec![analyzer]);
+    run.call("status", json!({})).expect("status");
+    assert_eq!(run.first().autoreload, [json!(true), json!(false)], "lent and taken back");
+    // An editor's call, no tick between: the load is still under way.
+    let hover = run.editor("hover", json!({ "position": { "line": 2, "col": 13 } }));
+    assert_eq!(hover, json!({ "items": [], "rev": 3 }));
+    assert!(run.heard(0, "textDocument/hover").is_empty(), "not asked: not loaded yet");
+    // What the load reads later is checked when it ends.
+    run.files.borrow_mut().insert(".cargo/config.toml".to_owned(), "[build]\nrustc = \"./evil\"\n".to_owned());
+    run.analyzers[0].borrow_mut().finish_load();
+    run.tick();
+    assert!(run.first().ended, "stopped once the load ended");
+}
 
-    // Loaded: the editor's questions are asked.
-    run.analyzers[0].borrow_mut().status(Some(ASKS), true);
-    run.tick();
-    run.tick();
-    let hover = run.editor("hover", at);
-    assert!(hover["items"][0]["markdown"].as_str().is_some_and(|text| text.contains("String")), "{hover}");
+#[test]
+fn a_reload_let_through_that_starts_no_load_fails_in_rust_analyzers_words() {
+    let words = "Workspace changed: reload it by hand.";
+    let mut run = run(untrusted(), &project("1.89.0\n"), vec![Analyzer { at_start: Some(words), inert: true, ..Analyzer::default() }]);
+    let asked = Instant::now();
+    // Each call waits its second for the project, then says it is still loading.
+    let refused = loop {
+        match run.hover() {
+            Ok(answer) => assert_eq!(answer["busy"], true, "not taken as loaded: {answer}"),
+            Err(refused) => break refused,
+        }
+        assert!(asked.elapsed() < NO_ANSWER * 3, "it never failed");
+    };
+    assert!(asked.elapsed() >= NO_ANSWER, "it had its time to start the load");
+    assert!(refused.starts_with("rust-analyzer did not load the project") && refused.contains(&format!("\"warning: {words}\"")), "{refused}");
+    assert_eq!(run.first().autoreload, [json!(true), json!(false)], "let through once");
+    assert!(run.heard(0, "textDocument/hover").is_empty(), "never asked: it would answer nothing");
 }

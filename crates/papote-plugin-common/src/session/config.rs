@@ -22,8 +22,10 @@ pub const RETURN_WITHIN: Duration = Duration::from_secs(2);
 pub(super) struct Lent {
     state: State,
     at: Instant,
-    /// How many statuses the server had sent when it was lent.
-    statuses: u64,
+    /// Whether the server said it works (a status not quiescent) since it was served. A status
+    /// read before then does not count: written before the server got the lent configuration, it
+    /// says nothing of what that started.
+    worked: bool,
 }
 
 enum State {
@@ -99,7 +101,7 @@ impl<S: Server> Session<S> {
         self.lent = Some(Lent {
             state: State::Waiting(patch),
             at: Instant::now(),
-            statuses: self.statuses,
+            worked: false,
         });
         self.notify(
             "workspace/didChangeConfiguration",
@@ -135,13 +137,24 @@ impl<S: Server> Session<S> {
         })
     }
 
-    /// How long ago the last configuration was lent, while the server has sent no status since
-    /// (`experimental/serverStatus`): the status it had sent before is about what it did before.
-    pub fn lend_unanswered(&self) -> Option<Duration> {
+    /// How long ago the last configuration was lent, while the server has not said it works
+    /// (an `experimental/serverStatus` not quiescent) since it was served: what the lent
+    /// configuration was to start has not shown. A status read before it was served, even one
+    /// read after it was lent, does not count: the server wrote it before it got the lent one.
+    pub fn lend_unworked(&self) -> Option<Duration> {
         self.lent
             .as_ref()
-            .filter(|lent| lent.statuses == self.statuses)
+            .filter(|lent| !lent.worked)
             .map(|lent| lent.at.elapsed())
+    }
+
+    /// A status saying the server works: counted for the lent configuration once served.
+    pub(super) fn lent_works(&mut self) {
+        if let Some(lent) = self.lent.as_mut()
+            && !matches!(lent.state, State::Waiting(_))
+        {
+            lent.worked = true;
+        }
     }
 
     /// The configuration a pull is answered with now when it is not the kept one: the lent one,

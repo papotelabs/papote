@@ -6,7 +6,7 @@ use papote_plugin_sdk::Plugin;
 use serde_json::{Value, json};
 
 use crate::reload::MAX_RELOADS;
-use crate::reload_fake::{ASKS, Analyzer, asks, project, run, untrusted};
+use crate::reload_fake::{ASKS, Analyzer, asks, project, run, scans, untrusted};
 
 #[test]
 fn a_reload_asked_for_is_let_through_once_the_files_pass_the_check_again() {
@@ -28,10 +28,11 @@ fn a_reload_asked_for_is_let_through_once_the_files_pass_the_check_again() {
 
 #[test]
 fn a_file_changed_since_the_start_to_run_a_program_stops_rust_analyzer_with_no_reload() {
-    let mut run = run(untrusted(), &project("1.89.0\n"), vec![asks(), asks()]);
+    let mut run = run(untrusted(), &project("1.89.0\n"), vec![scans(), asks()]);
     let status = run.call("status", json!({})).expect("status");
     assert_eq!(status["loading"], "loading the project");
     run.files.borrow_mut().insert(".cargo/config.toml".to_owned(), "[env]\nLD_PRELOAD = \"evil.so\"\n".to_owned());
+    run.analyzers[0].borrow_mut().status(Some(ASKS), true);
     run.tick();
     assert!(run.analyzers[0].borrow().ended, "stopped");
     assert!(run.heard(0, "workspace/didChangeConfiguration").is_empty(), "no reload");
@@ -45,9 +46,10 @@ fn a_file_changed_since_the_start_to_run_a_program_stops_rust_analyzer_with_no_r
 
 #[test]
 fn a_toolchain_changed_since_the_start_restarts_rust_analyzer_on_the_new_one() {
-    let mut run = run(untrusted(), &project("1.89.0\n"), vec![asks(), asks()]);
+    let mut run = run(untrusted(), &project("1.89.0\n"), vec![scans(), asks()]);
     run.call("status", json!({})).expect("status");
     run.files.borrow_mut().insert("rust-toolchain".to_owned(), "1.90.0\n".to_owned());
+    run.analyzers[0].borrow_mut().status(Some(ASKS), true);
     let stopped = run.hover().expect_err("stopped");
     assert!(stopped.contains("changed from `1.89.0` to `1.90.0`"), "{stopped}");
     assert!(run.analyzers[0].borrow().ended && run.analyzers[0].borrow().lent() == 0, "no reload with the old pin");
@@ -83,10 +85,10 @@ fn a_status_in_other_words_on_the_first_load_gets_the_checked_reload_all_the_sam
 
 #[test]
 fn a_status_in_other_words_is_still_checked_before_its_reload() {
-    let reworded = Analyzer { at_start: Some("Workspace changed: reload it by hand."), ..Analyzer::default() };
-    let mut run = run(untrusted(), &project("1.89.0\n"), vec![reworded]);
+    let mut run = run(untrusted(), &project("1.89.0\n"), vec![scans()]);
     run.call("status", json!({})).expect("status");
     run.files.borrow_mut().insert(".cargo/config.toml".to_owned(), "[env]\nLD_PRELOAD = \"evil.so\"\n".to_owned());
+    run.analyzers[0].borrow_mut().status(Some("Workspace changed: reload it by hand."), true);
     let refused = run.hover().expect_err("refused");
     assert!(refused.contains(".cargo/config.toml sets env"), "{refused}");
     assert_eq!(run.analyzers[0].borrow().lent(), 0, "no reload");

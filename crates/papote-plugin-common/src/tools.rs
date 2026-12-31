@@ -117,8 +117,11 @@ pub fn call<S: Server>(
     }
 }
 
-/// [`Server::tend`]; when it refuses, the server is stopped and the refusal is the answer.
+/// [`Server::tend`] on what the server has written so far, read first: a status still unread
+/// would leave the plugin judging from an older one. When it refuses, the server is stopped and
+/// the refusal is the answer.
 fn tended<S: Server>(session: &mut Session<S>, host: &dyn Host) -> Result<(), String> {
+    session.pump(0);
     S::tend(session, host).inspect_err(|why| session.stop_because(why))
 }
 

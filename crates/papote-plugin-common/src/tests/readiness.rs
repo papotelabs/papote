@@ -34,7 +34,7 @@ fn a_lent_configuration_answers_one_pull_then_the_kept_one_comes_back() {
         .lend_config(json!({ "b": { "c": true } }))
         .expect("lent");
     assert_eq!(session.lends(), 1);
-    assert!(session.lend_waiting() && session.lend_unanswered().is_some());
+    assert!(session.lend_waiting() && session.lend_unworked().is_some());
     assert_eq!(session.lend(), Some(Lend::Waiting));
     assert_eq!(
         sent(&wire, "workspace/didChangeConfiguration").len(),
@@ -77,17 +77,98 @@ fn a_lent_configuration_answers_one_pull_then_the_kept_one_comes_back() {
         told + 2
     );
 
-    // Its status after the lend answers it.
-    server_says(
-        &wire,
-        json!({ "jsonrpc": "2.0", "method": "experimental/serverStatus", "params": { "health": "ok", "quiescent": true } }),
-    );
-    session.pump(0);
-    assert!(session.lend_unanswered().is_none() && session.quiescent());
     session.set_readiness(Readiness::Loading("loading".into()));
     assert_eq!(session.lends(), 1, "a load still under way keeps its count");
     session.set_readiness(Readiness::Ready);
     assert_eq!(session.lends(), 0, "the bound is per load");
+}
+
+fn status(quiescent: bool) -> Value {
+    json!({ "jsonrpc": "2.0", "method": "experimental/serverStatus", "params": { "health": "warning", "quiescent": quiescent, "message": "m" } })
+}
+
+#[test]
+fn only_a_working_status_read_after_the_lent_configuration_was_served_shows_what_it_started() {
+    let (mut session, wire) = started::<Pulling>(HashMap::new(), json!({}));
+    session.lend_config(json!({ "x": true })).expect("lent");
+    // Written before the server got the lent configuration: about what it did before.
+    server_says(&wire, status(false));
+    server_says(&wire, status(true));
+    server_says(&wire, pull(7));
+    session.pump(0);
+    assert!(
+        matches!(session.lend(), Some(Lend::Unreturned(_))),
+        "served"
+    );
+    assert!(session.lend_unworked().is_some(), "nothing shown since");
+    server_says(&wire, pull(8));
+    server_says(&wire, status(true));
+    session.pump(0);
+    assert_eq!(session.lend(), Some(Lend::Returned));
+    assert!(
+        session.lend_unworked().is_some(),
+        "a quiescent status shows no work"
+    );
+    server_says(&wire, status(false));
+    session.pump(0);
+    assert!(session.lend_unworked().is_none() && !session.quiescent());
+}
+
+#[test]
+fn a_pull_already_on_its_way_when_a_configuration_is_lent_takes_it_and_the_next_returns_it() {
+    let (mut session, wire) = started::<Pulling>(HashMap::new(), json!({ "x": false }));
+    // The server pulled for a reason of its own; the plugin has not read that pull yet.
+    server_says(&wire, pull(7));
+    let told = sent(&wire, "workspace/didChangeConfiguration").len();
+    session.lend_config(json!({ "x": true })).expect("lent");
+    session.pump(0);
+    assert_eq!(pulled(&wire, 7)["x"], true, "the pull read first is served");
+    assert!(matches!(session.lend(), Some(Lend::Unreturned(_))));
+    // The pulls the two notifications ask for: the first returns it, the next gets the kept one.
+    assert_eq!(
+        sent(&wire, "workspace/didChangeConfiguration").len(),
+        told + 2
+    );
+    server_says(&wire, pull(8));
+    server_says(&wire, pull(9));
+    session.pump(0);
+    assert_eq!(
+        (pulled(&wire, 8)["x"].clone(), pulled(&wire, 9)["x"].clone()),
+        (json!(false), json!(false))
+    );
+    assert_eq!(session.lend(), Some(Lend::Returned));
+    assert_eq!(
+        sent(&wire, "workspace/didChangeConfiguration").len(),
+        told + 2,
+        "served once, told nothing more"
+    );
+}
+
+#[test]
+fn completion_asks_again_while_the_project_loads_and_not_once_it_failed_to_load() {
+    let mut host = files();
+    host.0.insert("src/a.pull".to_owned(), "let x\n".to_owned());
+    let (mut session, wire) = started::<Pulling>(HashMap::new(), json!({}));
+    let params =
+        json!({ "args": { "path": "src/a.pull", "rev": 2, "position": { "line": 1, "col": 4 } } });
+    let complete = |session: &mut crate::session::Session<Pulling>| {
+        crate::editor::call(session, &host, "completion", "src/a.pull", &params).expect("an answer")
+    };
+    session.set_readiness(Readiness::Loading("loading the project".into()));
+    assert_eq!(
+        complete(&mut session),
+        json!({ "items": [], "rev": 2, "incomplete": true })
+    );
+    session.set_readiness(Readiness::Failed("it will not load".into()));
+    assert_eq!(
+        complete(&mut session),
+        json!({ "items": [], "rev": 2 }),
+        "asked again, it would be for ever"
+    );
+    assert!(
+        sent(&wire, "textDocument/completion").is_empty(),
+        "not asked"
+    );
 }
 
 #[test]

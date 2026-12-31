@@ -14,6 +14,14 @@
 //! component add rust-src`": no standard library, the project's own code answers), which
 //! `status` passes on; an `error` health fails the load ([`Readiness::Failed`]) in its words.
 //!
+//! A lent load ends when rust-analyzer is quiescent again after a status saying it works, read
+//! once the lent configuration was served ([`Session::lend_unworked`]); a status read before then,
+//! even after the lend, was written before rust-analyzer got it, and says nothing of that load.
+//! What rust-analyzer already wrote is read before each judgement (before a tool, an editor's
+//! call and at each tick of the timer). A
+//! reload let through that shows no work within [`NO_ANSWER`] started nothing: then a health not
+//! ok fails the load in rust-analyzer's words, rather than take an empty project as loaded.
+//!
 //! `rust-analyzer/reloadWorkspace` is no way to load: rust-analyzer 1.88 queues the reload and
 //! starts it only while `cargo.autoreload` is on (sent right after `initialized`, or once the
 //! status asked for it, it is answered and nothing loads). So the plugin lends `cargo.autoreload`
@@ -32,8 +40,10 @@
 //! again (its `Fetching` step: a fraction of a second on a small project, more on a large one); a
 //! file changed meanwhile is read unchecked by that load. So once the load ends (rust-analyzer
 //! quiescent again), the files are checked again, and a refusal stops rust-analyzer: a key
-//! added during the load runs at most in that load, never after. A change after it makes
-//! rust-analyzer ask again, and is checked then.
+//! added during the load runs at most in that load, never after. A change after it is checked
+//! when rust-analyzer asks again, before anything loads it: rust-analyzer 1.88 asks for a change
+//! of `Cargo.toml`, but often not for a `.cargo/config.toml` created alone (seen live), and then
+//! nothing loads that file either.
 //!
 //! A check that refuses stops rust-analyzer with no reload, with the same refusal as at a start,
 //! and the next call's start refuses again without starting it. A toolchain that changed stops it
@@ -56,8 +66,9 @@ pub const ASKS_RELOAD: &str = "a manual workspace reload is required";
 pub const LOADING: &str = "loading the project";
 /// The reloads lent per load, at most: past them, the project fails to load.
 pub const MAX_RELOADS: u32 = 3;
-/// How long the plugin waits for rust-analyzer's first status after a lend before it reads the
-/// status it had before as its answer.
+/// How long the plugin waits, once a reload was let through, for a status saying rust-analyzer
+/// works (the load it started) before it takes it that the reload started nothing. rust-analyzer
+/// 1.88 says so within milliseconds of pulling autoreload on.
 pub const NO_ANSWER: Duration = Duration::from_secs(10);
 /// How a status's health reads when rust-analyzer failed (the session words it `<health>: <message>`).
 const ERROR: &str = "error";
@@ -72,11 +83,22 @@ pub fn tend(session: &mut Session<RustAnalyzer>, host: &dyn Host) -> Result<(), 
     if let Some(Lend::Unreturned(waited)) = session.lend() {
         return if waited < RETURN_WITHIN { Ok(()) } else { Err(not_returned()) };
     }
-    if session.lend_unanswered().is_some_and(|waited| waited < NO_ANSWER) || !session.quiescent() {
+    if !session.quiescent() {
         return Ok(());
     }
     let load_ended = session.lend() == Some(Lend::Returned);
     if load_ended {
+        match session.lend_unworked() {
+            // Its load has not shown yet: a quiescent status read now is from before it.
+            Some(waited) if waited < NO_ANSWER => return Ok(()),
+            Some(_) => {
+                // Checked all the same, should a load have run without a status saying so.
+                session.end_lend();
+                check(host, &pinned)?;
+                return no_load(session);
+            }
+            None => {}
+        }
         // The lent load ended: what it read meanwhile is checked again.
         session.end_lend();
         check(host, &pinned)?;
@@ -103,6 +125,20 @@ pub fn tend(session: &mut Session<RustAnalyzer>, host: &dyn Host) -> Result<(), 
         // Loaded, or failed: its word is `status`'s to pass on.
         Some(_) => Ok(()),
     }
+}
+
+/// A reload let through that started no load within [`NO_ANSWER`] (no status saying rust-analyzer
+/// works since it got autoreload on): an ok health is its own word that the project is loaded;
+/// any other is no load, failed in its words rather than taken as a project loaded empty.
+fn no_load(session: &mut Session<RustAnalyzer>) -> Result<(), String> {
+    match session.health().map(str::to_owned) {
+        None => ready(session),
+        Some(health) => {
+            eprintln!("rust-analyzer: a reload was let through and started no load in {} s", NO_ANSWER.as_secs());
+            session.set_readiness(Readiness::Failed(started_nothing(&health)));
+        }
+    }
+    Ok(())
 }
 
 fn ready(session: &mut Session<RustAnalyzer>) {
@@ -172,6 +208,14 @@ fn load_failed(health: &str) -> String {
     format!(
         "rust-analyzer could not load the project, and says \"{health}\". Fix what it names (call rust.status for what \
          it says now); the next reload it asks for is checked and let through."
+    )
+}
+
+fn started_nothing(health: &str) -> String {
+    format!(
+        "rust-analyzer did not load the project: it was let reload it, started no load within {} s, and says \
+         \"{health}\". Call rust.status for what it says now; the next reload it asks for is checked and let through.",
+        NO_ANSWER.as_secs()
     )
 }
 

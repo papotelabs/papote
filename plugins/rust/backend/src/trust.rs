@@ -53,6 +53,13 @@ impl Pins {
     ///   variable wins over the file. rust-analyzer itself starts in the plugin's folder, so
     ///   rustup reads no file of the repository for it: a rustup proxy runs the person's default
     ///   toolchain's and pins that toolchain on everything it starts, which `extraEnv` overrides.
+    ///
+    /// A project that names no toolchain gets no pin of the plugin's: it asks for no new
+    /// permission to pin one (the person's choice). Installed through
+    /// rustup, rust-analyzer already keeps the toolchain it started with, which its proxy pinned.
+    /// A rust-analyzer installed without rustup has nothing pinned then, so a toolchain file added
+    /// later could choose the toolchain of the cargo and rustc it runs until the next check, which
+    /// sees the toolchain changed and stops it ([`crate::reload`]).
     pub fn config(&self) -> Value {
         let mut pinned = json!({ "cargo": { "autoreload": false } });
         if let Some(toolchain) = &self.toolchain {

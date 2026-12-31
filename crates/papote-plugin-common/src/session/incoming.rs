@@ -192,11 +192,13 @@ impl<S: Server> Session<S> {
 
     /// `experimental/serverStatus`: busy until quiescent, and its health when not `ok`.
     fn status_changed(&mut self, params: &Value) {
-        self.statuses = self.statuses.saturating_add(1);
         self.quiescent = params
             .get("quiescent")
             .and_then(Value::as_bool)
             .unwrap_or(true);
+        if !self.quiescent {
+            self.lent_works();
+        }
         let health = params.get("health").and_then(Value::as_str).unwrap_or("ok");
         self.health = (health != "ok").then(|| {
             let message = params

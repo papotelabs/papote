@@ -177,16 +177,15 @@ impl Pipe for FakePipe {
     }
 }
 
-/// A server that answers `initialize` (unless `answers` says otherwise), and each other request
-/// with `answers[method]`.
+/// A server that answers `initialize` (unless `answers` says otherwise), each other request
+/// with `answers[method]`, and a notification with the message `answers["after <method>"]`.
 fn fake(answers: HashMap<&'static str, Value>) -> (FakePipe, Rc<RefCell<Wire>>) {
     let wire = Rc::new(RefCell::new(Wire::default()));
     let respond: Respond = Box::new(move |message| {
-        let (Some(id), Some(method)) = (
-            message.get("id"),
-            message.get("method").and_then(Value::as_str),
-        ) else {
-            return Vec::new();
+        let method = message.get("method").and_then(Value::as_str);
+        let (Some(id), Some(method)) = (message.get("id"), method) else {
+            let after = method.and_then(|method| answers.get(format!("after {method}").as_str()));
+            return after.cloned().into_iter().collect();
         };
         if method == "initialize" && !answers.contains_key("initialize") {
             return vec![
