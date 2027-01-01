@@ -19,7 +19,7 @@ import { withoutTrailingDots } from "./trailingDots";
 export const NP_PROVIDERS = ["claude-code", "anthropic", "gemini-cli"] as const;
 export type NpProvider = (typeof NP_PROVIDERS)[number];
 
-/** Each one's official setup guide, opened in the system browser. */
+/** Each one's official setup guide, opened as a web link (the Browser tab or the system browser). */
 export const SETUP_GUIDES: Record<NpProvider, string> = {
   "claude-code": "https://docs.claude.com/en/docs/claude-code/setup",
   anthropic: "https://docs.claude.com/en/api/getting-started",

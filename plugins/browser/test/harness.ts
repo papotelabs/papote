@@ -109,13 +109,18 @@ export async function settled(): Promise<void> {
   for (let i = 0; i < 10; i += 1) await vi.advanceTimersByTimeAsync(1);
 }
 
-export async function start(handlers: Record<string, Handler>, query: Record<string, unknown> = {}): Promise<void> {
+/** Starts the tab and sends `init`, without waiting for it: a test that holds a call of the start uses it. */
+export async function boot(handlers: Record<string, Handler>, query: Record<string, unknown> = {}, extra: Record<string, unknown> = {}): Promise<void> {
   shell = new FakeShell(handlers);
   started.push(shell);
   shell.install();
   vi.resetModules();
   await import("../views/tab.ts");
-  shell.init(query);
+  shell.init(query, extra);
+}
+
+export async function start(handlers: Record<string, Handler>, query: Record<string, unknown> = {}, extra: Record<string, unknown> = {}): Promise<void> {
+  await boot(handlers, query, extra);
   await settled();
   expect(shell.refused).toEqual([]);
 }

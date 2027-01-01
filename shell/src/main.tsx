@@ -18,6 +18,7 @@ import { startNotifications } from "./state/notifications";
 import { listenForPushClicks, startPush } from "./state/pushLive";
 import { startPanelMotion } from "./state/motion";
 import { startTheme } from "./state/theme";
+import { startWebLinks } from "./state/webLinks";
 import { updates } from "./state/updateClient";
 import { startUpdateToasts } from "./state/updateToast";
 import { newsReady, openUpdateAll, pluginNews, securityText, withdrawnText } from "./state/pluginUpdateNews";
@@ -75,6 +76,8 @@ function startShell(host: HTMLElement) {
   // The background tray's own entries (the app's update downloading), declared again on each connection.
   startOwnBackground();
   startClient();
+  // Web links the person clicks open in the Browser tab when the workspace on screen has it (state/webLinks.ts).
+  startWebLinks();
   // Settings › Experimental's flags, before the stores they gate.
   startExperimental();
   // Papote's own updates: the app's status and events, inside the desktop app only, and only while

@@ -3,7 +3,7 @@
 // › OAuth 2.1; mockups mcp-links/detail.html "A sign-in is running", notice.html).
 //
 // `mcp.signIn` answers the authorize address at once; the shell opens it in the system browser
-// (https only, `openExternal`). The link has no "signing in" status: the shell keeps "a sign-in is
+// (https only, `openInSystemBrowser`: never the Browser tab). The link has no "signing in" status: the shell keeps "a sign-in is
 // running" itself, from the link's status and `checkedAt` when it started, and ends it when the
 // topic `mcpLinks` shows either change (connected, or needs sign-in with the failure's words), when
 // the link is gone, or on Cancel. An address that cannot be opened cancels the sign-in at once.

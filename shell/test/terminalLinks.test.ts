@@ -190,6 +190,13 @@ describe("activation", () => {
     expect(events).toEqual([["link", { kind: "url", href: "https://example.com/", at: 1 }]]);
   });
 
+  it("opens the system browser, past the Browser tab, when Shift is held too", () => {
+    const { r, open } = route();
+    const [link] = provided(buffer(["go https://example.com/"]), r);
+    link?.activate({ ctrlKey: true, metaKey: false, shiftKey: true, button: 0 } as MouseEvent, "");
+    expect(open).toHaveBeenCalledWith("https://example.com/", { system: true });
+  });
+
   it("sends a path without opening anything", () => {
     const { r, events, open } = route();
     const [link] = provided(buffer(["x", "error at src/a.ts:3"]), r, 2);
@@ -212,7 +219,7 @@ describe("activation", () => {
     expect(link?.decorations).toEqual({ pointerCursor: false, underline: true });
     link?.hover?.(click(), "");
     link?.leave?.(click(), "");
-    expect(tips).toEqual(["https://example.com/ · Ctrl click opens it in your browser, outside Papote", null]);
+    expect(tips).toEqual(["https://example.com/ · Ctrl click opens it in a browser", null]);
   });
 
   it("finds nothing when the links prop is off", () => {

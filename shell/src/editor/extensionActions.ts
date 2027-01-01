@@ -1,5 +1,5 @@
 // What a click on a gutter marker or a lens item does (wiki: Code editor widget, "Extension
-// points"): a `link` is followed, an in-app route in place and an `https:` address outside. A
+// points"): a `link` is followed, an in-app route in place and an `https:` address as a web link (state/external.ts). A
 // contributor's `handler` and a `popover` are not run yet (the core cannot call one contribution;
 // `ui-slot` hosts only `shell.viewer`), so they are drawn as text, not as buttons.
 

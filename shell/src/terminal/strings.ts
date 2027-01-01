@@ -31,7 +31,7 @@ const EN = {
   "term.find.count": "{current} of {total}",
   "term.find.found": "{total} found",
   "term.find.many": "{count}+",
-  "term.link.url": "{href} · {key} click opens it in your browser, outside Papote",
+  "term.link.url": "{href} · {key} click opens it in a browser",
   "term.link.path": "{path} · {key} click opens it",
   "term.link.pathLine": "{path}, line {line} · {key} click opens it",
   "term.link.pathLineCol": "{path}, line {line}, column {col} · {key} click opens it",

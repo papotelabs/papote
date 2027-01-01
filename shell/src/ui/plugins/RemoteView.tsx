@@ -43,6 +43,12 @@ export interface RemoteViewProps {
   slot: "shell.tab" | "shell.status" | "conversation.card" | "shell.pane" | "shell.viewer" | "shell.widget" | `${string}.${string}`;
   /** The slot's context: in the first `init`, then sent as `context` each time it changes. */
   context: Record<string, unknown>;
+  /**
+   * Facts the shell alone gives for one delivery of the context (a tab's `clickedLink`): `facts`,
+   * tracked, answers them or null; they go into the next `context` or the first `init` only, then
+   * `taken` runs and they are never told again. Set by PluginTabPage from state/clickedLink.ts.
+   */
+  once?: { facts: () => Readonly<Record<string, unknown>> | null; taken: () => void };
   /** The view asked to change the address (checked already); absent: its `navigate` is ignored. */
   onNavigate?: (message: NavigateMessage) => void;
   /**

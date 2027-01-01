@@ -326,7 +326,7 @@ export function createView(port: Port): View {
 
     openExternal(url) {
       const href = httpsHref(url);
-      if (href === null) return Promise.reject(new CallError("not-https", "Only a well-formed https: address opens outside Papote."));
+      if (href === null) return Promise.reject(new CallError("not-https", "Only a well-formed https: address opens."));
       return request((id) => ({ t: "open-external", id, url: href }));
     },
 

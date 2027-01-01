@@ -6,6 +6,10 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Changed
+
+- **A web link the person clicks in Papote opens in the Browser tab at once.** When the shell's context carries `clickedLink`, the same address as the route's `?open=`, the tab loads it in a new tab of the person's and shows it (the active tab is reused only while it is still the new-tab page, shared with no agent and loading nothing); it never replaces a page the person has, nor touches an agent's or a shared tab. Two links clicked quickly open two tabs; the same click arriving again while it opens, a reload or a poll opens nothing more. A failure (the limit on tabs, no browser found, a page that does not load) shows the tab's usual message with the address kept in the bar. An `?open=` with no matching `clickedLink` still only fills the bar and waits for Enter.
+
 ### Fixed
 
 - The Browser tab no longer stays stuck on "The tabs could not be read: plugin timed out" after an address that does not answer (e.g. `192.168.0.1`): the open gives up after 10 s, under the 15 s the tab waits for, so the tab's next calls (tab list, Stop, new tab) go through.

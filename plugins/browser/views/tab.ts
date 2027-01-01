@@ -5,6 +5,8 @@
 // shell's `ui-browser` from the core's stream. A tab with no address shows the new-tab page.
 // Control is shared: an agent that controls the tab never locks the person out of it.
 //
+// A web link the person clicked in Papote arrives as `?open=` with the shell's `clickedLink` and
+// loads at once in a tab of theirs (clicks.ts); any other `?open=` waits in the bar for Enter.
 // The backend (`page.*`, which asks the core) is polled, as it pushes nothing: while the tab is
 // shown the tab list is read every second, and so is the active page's history (so the bar
 // follows links clicked in the page). Words come from strings.ts, in the view's locale.
@@ -17,7 +19,8 @@ import {
 import { bodyOf } from "./body.ts";
 import { navButtons, stripTabs } from "./chromeModel.ts";
 import { drivable, errorPageOf, loadProblem, openFailed, refusalStale } from "./loadError.ts";
-import { barOf, failed, finished, initial, linkAsk, messageOf, moved, offered, refusedTyped, started, stopped, typed, type History, type TabState } from "./model.ts";
+import { clickedLinks } from "./clicks.ts";
+import { barOf, clickedOpen, failed, finished, initial, linkAsk, messageOf, moved, offered, refusedTyped, started, stopped, typed, type History, type TabState } from "./model.ts";
 import type { slot } from "./slot.ts";
 import { noteOf, stripOf, type Note } from "./tabDraws.ts";
 import { buildWindow, openShareDialog, type Window } from "./tabParts.ts";
@@ -70,8 +73,9 @@ let dialogSlot!: ReturnType<typeof slot>;
 let who!: ReturnType<typeof whoParts>;
 let stripDraw!: ReturnType<typeof stripOf>;
 let noteDraw!: ReturnType<typeof noteOf>;
-/** Whether a first tab was already asked for while the person had none. */
+/** Whether a first tab was already asked for while the person had none; `firstTab` its call while it runs. */
 let emptyHandled = false;
+let firstTab: Promise<void> | null = null;
 
 const shown = (): Tab | undefined => tabs?.tabs.find((t) => t.id === (viewing ?? tabs?.active));
 const own = (t: Tab | undefined): t is Tab => t !== undefined && t.agent === null;
@@ -203,7 +207,7 @@ function setTabs(next: Tabs): void {
   if (!next.tabs.some((t) => t.agent === null)) {
     if (!emptyHandled) {
       emptyHandled = true;
-      void act("page.tab_new", {});
+      firstTab = act("page.tab_new", {}).then(() => { firstTab = null; });
     }
   } else emptyHandled = false;
   others.only(new Set(next.tabs.map((t) => t.id))); // a closed tab's state and calls go with it
@@ -303,11 +307,13 @@ function open(address: string): Promise<void> {
     s = refusedTyped(s, w.t(refusal, { text: url })); draw();
     return Promise.resolve();
   }
-  // The open answers while the page may still load: its end, or its failure, comes with the tab list.
-  const on = shown()?.id ?? null;
-  const args = tabArg();
   const blank = barOf(url) === ""; // about:blank is the new-tab page: the bar empties, and holds nothing while it loads
   if (blank) s = { ...s, editing: false, address: "" };
+  return load(url, shown()?.id ?? null, tabArg(), blank);
+}
+
+/** Opens `url` in tab `on` (`args` names it to the backend). The open answers while the page may still load: its end, or its failure, comes with the tab list. */
+function load(url: string, on: string | null, args: Record<string, string>, blank = false): Promise<void> {
   return run(async () => {
     await call("page.open", { url, ...args });
     await refresh();
@@ -434,10 +440,19 @@ onVisibilityChange((visible) => {
 });
 onDispose(() => { watcher.stop(); });
 
+/** Web links the person clicked in Papote (clicks.ts): each loads at once, in the new-tab page shown or a new tab. */
+const openClicked = clickedLinks({
+  tabs: () => tabs, refresh, firstTab: () => firstTab, newTab: () => call("page.tab_new", {}),
+  busy: (id) => { const st = stateOf(id); return st.busy || st.opening !== null; },
+  show: async (id) => { if (viewing === null && tabs?.active === id) draw(); else await select(id); },
+  load: (url, id) => load(url, id, { tab: id }),
+  failed: (url, message) => { s = { ...offered(s, url), error: message ?? s.error ?? w.t("tabsFailed", { reason: "page.tab_new: no new tab" }) }; draw(); },
+});
+
 /**
- * A `browser:` link's arrival: the route's query asks for an address (it goes in the bar and opens
- * on the person's Enter) or an agent's page (its tab is shown). The query is cleared at once, so a
- * reload does not ask again.
+ * A `browser:` link's arrival: the route's query asks for an address or an agent's page (its tab is
+ * shown). An address the person clicked in Papote (the shell's `clickedLink`) loads at once in a tab of
+ * theirs; any other goes in the bar and opens on their Enter. The query is cleared at once: a reload asks nothing.
  */
 async function arrive(context: Record<string, unknown>): Promise<void> {
   const raw = typeof context.query === "object" && context.query !== null ? (context.query as Record<string, unknown>) : {};
@@ -447,6 +462,7 @@ async function arrive(context: Record<string, unknown>): Promise<void> {
   navigate({ query: {}, replace: true });
   if (ask.kind === "open") {
     viewing = null;
+    if (clickedOpen(context, query)) return openClicked(ask.url);
     draw();
     s = offered(s, ask.url);
     draw();

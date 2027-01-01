@@ -9,12 +9,13 @@ export type { Handler, Message, Node } from "@papote/plugin-common/testing";
 export const turns = async (): Promise<void> => { for (let i = 0; i < 10; i += 1) await new Promise((r) => setTimeout(r, 0)); };
 
 export class FakeShell extends CommonFakeShell {
-  init(query: Record<string, unknown> = {}): void {
-    this.initView("shell.tab", { tab: "browser", path: [], query }, "wide");
+  /** `extra`: more of the context beside the route, such as the shell's `clickedLink`. */
+  init(query: Record<string, unknown> = {}, extra: Record<string, unknown> = {}): void {
+    this.initView("shell.tab", { tab: "browser", path: [], query, ...extra }, "wide");
   }
 
-  context(query: Record<string, unknown>): void {
-    this.sendContext({ tab: "browser", path: [], query });
+  context(query: Record<string, unknown>, extra: Record<string, unknown> = {}): void {
+    this.sendContext({ tab: "browser", path: [], query, ...extra });
   }
 
   /** The shell shows or hides the tab. */
