@@ -31,7 +31,9 @@ export function loadWords(code: string): Key {
  */
 export function openFailed(s: TabState, url: string, message: string, over: string | null = null): TabState {
   const code = netCode(message);
-  return code === null ? { ...s, busy: false, error: message } : { ...s, busy: false, error: null, refused: { url, code, over } };
+  // Nothing loads: the bar keeps the address, and no load's end is awaited (tabStates.ts `loadEnded`).
+  const done = { ...s, busy: false, opening: null };
+  return code === null ? { ...done, error: message } : { ...done, error: null, refused: { url, code, over } };
 }
 
 /** The engine's error page a tab shows, as a key that changes when another one commits; `null` for any other page. */
@@ -63,7 +65,7 @@ export function loadProblem(tab: Tab | undefined, s: TabState): LoadProblem | nu
   if (s.refused !== null && !refusalStale(tab, s)) return { url: s.refused.url, code: s.refused.code, retry: "open" };
   if (tab !== undefined && tab.loadError !== null) {
     // The engine's error page may have no address of its own: then the one asked for stands.
-    const url = securityOf(tab.url) === "none" ? s.refused?.url ?? s.address : tab.url;
+    const url = securityOf(tab.url) === "none" ? s.opening ?? s.refused?.url ?? s.address : tab.url;
     return { url, code: tab.loadError, retry: "reload" };
   }
   return null;

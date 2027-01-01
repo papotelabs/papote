@@ -63,6 +63,14 @@ async fn a_check_answers_and_leaves_every_owners_page_alone() {
         let access = access_of(&owner);
         browser.call(owner, access, open).await.expect("opened");
     }
+    // The person's open answers while its page may still load.
+    let person_url = format!("{site}/person");
+    common::wait_for_tabs(&browser, "the person's page loaded", |list| {
+        list.tabs
+            .first()
+            .is_some_and(|t| t.url == person_url && !t.loading)
+    })
+    .await;
 
     let checked = browser
         .check(

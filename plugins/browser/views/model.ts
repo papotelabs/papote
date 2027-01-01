@@ -29,23 +29,45 @@ export interface TabState {
    * open began (`errorPageOf`), so that older page never hides this newer refusal.
    */
   refused: { url: string; code: string; over: string | null } | null;
+  /**
+   * The address the person opened, held in the bar while the tab loads it (the page's own address
+   * is still the old one, or about:blank): the open answers before the page has loaded, and the
+   * end of the load, or its failure, comes through the tab list (tabStates.ts `loadEnded`).
+   */
+  opening: string | null;
+  /**
+   * Where an open began (the tab's address then, `from`) and whether the tab was seen loading since: a
+   * tab list that still shows that page, not loading, may be the core's last saved state, not the
+   * load's end (tabStates.ts `loadEnded`). `null`: no open, or its start unknown.
+   */
+  opened: { from: string; loading: boolean } | null;
+  /** A call's failure that happened while the tab was hidden, not yet shown: it comes back with the tab (tabStates.ts `restored`). */
+  unread: string | null;
 }
 
-export const initial = (): TabState => ({ address: "", editing: false, history: null, live: false, busy: false, error: null, asked: null, refused: null });
+export const initial = (): TabState => ({ address: "", editing: false, history: null, live: false, busy: false, error: null, asked: null, refused: null, opening: null, opened: null, unread: null });
 
 /** The bar's text changed by the person. */
 export function typed(s: TabState, address: string): TabState {
   return { ...s, address, editing: true };
 }
 
-/** The page moved: the bar follows unless the person is typing in it. */
-export function moved(s: TabState, history: History): TabState {
-  return { ...s, history, address: s.editing ? s.address : history.url, error: null, refused: null };
+/** What the bar shows for a page at `url`: never about:blank, which is the new-tab page (an empty bar with its placeholder). */
+export function barOf(url: string): string {
+  return url.trim().toLowerCase() === "about:blank" ? "" : url;
 }
 
-/** A call started; `submitted` when it was the bar's own (Enter): the bar stops being edited. */
-export function started(s: TabState, submitted = false): TabState {
-  return { ...s, busy: true, error: null, refused: null, asked: null, editing: submitted ? false : s.editing };
+/** The page moved: the bar follows unless the person is typing in it, or an address they opened still loads. */
+export function moved(s: TabState, history: History): TabState {
+  return { ...s, history, address: s.editing ? s.address : (s.opening ?? barOf(history.url)), error: null, refused: null, unread: null };
+}
+
+/**
+ * A call started; `opening` the address it opens, when it was the bar's own (Enter): the bar stops
+ * being edited and holds that address while it loads. Any other call (Back, Reload…) drops it.
+ */
+export function started(s: TabState, opening: string | null = null, from: string | null = null): TabState {
+  return { ...s, busy: true, error: null, unread: null, refused: null, asked: null, editing: opening !== null ? false : s.editing, opening, opened: opening !== null && from !== null ? { from, loading: false } : null, address: opening ?? s.address };
 }
 
 /** The tab's own call ended, with its failure if any: Reload shows again. */
@@ -53,9 +75,14 @@ export function finished(s: TabState, error: string | null = null): TabState {
   return { ...s, busy: false, error };
 }
 
-/** Stop pressed while a call runs: the loading state ends now; the bar shows the page's address unless it is being edited. */
+/**
+ * Stop pressed while a call runs or the tab loads: the loading state ends now. An address the
+ * person opened stays in the bar, held as if typed (the page stopped before it came is still the
+ * old one, or about:blank); else the bar shows the page's address unless it is being edited.
+ */
 export function stopped(s: TabState, pageUrl: string): TabState {
-  return { ...s, busy: false, address: s.editing ? s.address : (s.history?.url ?? pageUrl) };
+  const address = s.editing ? s.address : (s.opening ?? barOf(s.history?.url ?? pageUrl));
+  return { ...s, busy: false, opening: null, editing: s.editing || s.opening !== null, address };
 }
 
 /** An address refused in the view, with no call: the note says why, the bar keeps the typed text. */

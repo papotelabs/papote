@@ -71,12 +71,7 @@ impl FakePlugins {
             .get(plugin)
             .cloned()
             .ok_or_else(|| unknown(plugin))?;
-        let approved: BTreeMap<String, String> = self
-            .setting_approvals(workspace)
-            .into_iter()
-            .filter(|a| a.plugin == plugin)
-            .map(|a| (a.key, a.hash))
-            .collect();
+        let approved = self.approved_of(workspace, plugin);
         let local: BTreeMap<String, Value> = self
             .local_settings_given(workspace)
             .into_iter()
@@ -87,6 +82,15 @@ impl FakePlugins {
         let settings = resolve_with(plugin, &schema, text.as_deref(), &approved, &local);
         // The fake keeps no manifest order: the page lists its settings by key.
         Ok(SettingsPage::new(plugin, schema, &[], settings))
+    }
+
+    /// The hashes of the approved values of `plugin` in `workspace`, by key.
+    fn approved_of(&self, workspace: &WorkspaceSlug, plugin: &str) -> BTreeMap<String, String> {
+        self.setting_approvals(workspace)
+            .into_iter()
+            .filter(|a| a.plugin == plugin)
+            .map(|a| (a.key, a.hash))
+            .collect()
     }
 
     /// The local settings last given for `workspace`.
@@ -110,7 +114,8 @@ impl FakePlugins {
     ) -> Result<SettingsPage, SettingsError> {
         let page = self.fake_settings(workspace, plugin)?;
         let text = self.settings_file(workspace, plugin);
-        let new = set_value(&page.schema, text.as_deref(), key, value)?;
+        let approved = self.approved_of(workspace, plugin);
+        let new = set_value(&page.schema, text.as_deref(), key, value, &approved)?;
         self.set_settings_file(workspace, plugin, new.as_deref());
         Ok(self.fake_settings(workspace, plugin)?)
     }

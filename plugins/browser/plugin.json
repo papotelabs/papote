@@ -50,6 +50,7 @@
       "items": {
         "type": "string"
       },
+      "format": "host",
       "title": "Other hosts agents may open",
       "sensitive": true,
       "description": "Besides localhost, 127.0.0.1 and [::1]: one host per row (docs.rs, staging.example.com:8443), whole, without a scheme or a path. A private network address or file: opens only when listed here. Always allow on a card adds the host here.",
