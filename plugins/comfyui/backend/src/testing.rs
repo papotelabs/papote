@@ -35,6 +35,19 @@ pub struct World {
     pub files: HashMap<String, String>,
     pub now: u64,
     pub random: u64,
+    /// `/api/prompt` gives no answer: `Some(true)` after queueing the prompt (the reply was lost),
+    /// `Some(false)` without.
+    pub prompt_fails: Option<bool>,
+    /// A prompt queued is in neither the queue nor the history (it is there, unseen).
+    pub hide_queued: bool,
+    /// How long each `/api/history/{id}` takes; past the request's own time, it fails then.
+    pub history_ms: u64,
+    /// `/api/queue` answers HTTP 500.
+    pub queue_error: bool,
+    /// A cancel gets no answer.
+    pub cancel_error: bool,
+    /// Writing a data file fails.
+    pub fail_writes: bool,
 }
 
 impl World {
@@ -91,17 +104,26 @@ fn queue_entry(n: usize, id: &str) -> Value {
 }
 
 impl Host for Fake {
-    fn get(&mut self, url: &str, _max: usize, _total: Duration) -> Result<(u16, Vec<u8>), String> {
+    fn get(&mut self, url: &str, _max: usize, total: Duration) -> Result<(u16, Vec<u8>), String> {
         let mut w = self.0.borrow_mut();
         w.gets.push(url.to_owned());
         if !w.up {
             return Err("connection refused".into());
         }
         let path = url.strip_prefix(crate::api::BASE).ok_or("not the granted origin")?;
+        if path.starts_with("/api/history/") && w.history_ms > 0 {
+            let took = w.history_ms.min(total.as_millis() as u64);
+            w.now += took;
+            if took < w.history_ms {
+                return Err("timed out".into());
+            }
+        }
         let body = if path == "/api/system_stats" {
             w.stats.clone()
         } else if path == "/internal/folder_paths" {
             w.folder_paths.clone()
+        } else if path == "/api/queue" && w.queue_error {
+            return Ok((500, Vec::new()));
         } else if path == "/api/queue" {
             let running: Vec<Value> = w.running.iter().enumerate().map(|(n, id)| queue_entry(n, id)).collect();
             let pending: Vec<Value> = w.pending.iter().enumerate().map(|(n, id)| queue_entry(n + 10, id)).collect();
@@ -126,11 +148,21 @@ impl Host for Fake {
         }
         if url.ends_with("/api/prompt") {
             let (code, answer) = w.prompt_answer.clone().unwrap_or((200, json!({})));
-            if code == 200 {
+            let queued = match w.prompt_fails {
+                Some(queued) => queued,
+                None => code == 200,
+            };
+            if queued && !w.hide_queued {
                 let id = body["prompt_id"].as_str().unwrap_or_default().to_owned();
                 w.pending.push(id);
             }
+            if w.prompt_fails.is_some() {
+                return Err("timed out".into());
+            }
             return Ok((code, answer.to_string().into_bytes()));
+        }
+        if w.cancel_error && url.ends_with("/cancel") {
+            return Err("timed out".into());
         }
         if let Some(rest) = url.split("/api/jobs/").nth(1) {
             let id = rest.trim_end_matches("/cancel").to_owned();
@@ -197,8 +229,35 @@ impl Host for Fake {
     }
 
     fn write_file(&mut self, name: &str, text: &str) -> Result<(), String> {
-        self.0.borrow_mut().files.insert(name.to_owned(), text.to_owned());
+        let mut w = self.0.borrow_mut();
+        if w.fail_writes {
+            return Err("the disk is full".into());
+        }
+        w.files.insert(name.to_owned(), text.to_owned());
         Ok(())
+    }
+}
+
+/// A run of workflow `workflow` asked for by conversation `conversation` (the person's when
+/// `None`), made at `created`, with `images`.
+pub fn job(id: &str, workflow: &crate::workflow::Workflow, conversation: Option<&str>, created: u64, images: Vec<crate::jobs::Image>) -> crate::jobs::Job {
+    crate::jobs::Job {
+        id: id.into(),
+        created,
+        by: match conversation {
+            Some(c) => crate::jobs::By::Agent { conversation: Some(c.into()), title: None },
+            None => crate::jobs::By::Person,
+        },
+        workflow: workflow.id.clone(),
+        workflow_name: workflow.name.clone(),
+        prompt: "x".into(),
+        width: None,
+        height: None,
+        steps: None,
+        values: Default::default(),
+        images,
+        test: false,
+        revision: Some(workflow.revision()),
     }
 }
 

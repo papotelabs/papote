@@ -62,8 +62,17 @@ fn read_json(host: &mut dyn Host, name: &str) -> Value {
     }
 }
 
+/// The largest file written: what the data folder's reader takes back (`stored_file::MAX_FILE`).
+pub const MAX_STORED: usize = papote_plugin_support::stored_file::MAX_FILE as usize;
+
+/// Writes `value` as `name`, unless it would be larger than can be read back: the file kept then
+/// stays as it was.
 fn write_json(host: &mut dyn Host, name: &str, value: &Value) -> Result<(), String> {
-    host.write_file(name, &value.to_string()).map_err(|e| format!("Could not save the plugin's {name}: {e}"))
+    let text = value.to_string();
+    if text.len() > MAX_STORED {
+        return Err(format!("Could not save the plugin's {name}: it would be larger than {} MiB.", MAX_STORED / (1024 * 1024)));
+    }
+    host.write_file(name, &text).map_err(|e| format!("Could not save the plugin's {name}: {e}"))
 }
 
 fn opt_text(v: &Value, key: &str, max: usize) -> Option<String> {
@@ -126,17 +135,33 @@ pub fn save_workflows(host: &mut dyn Host, all: &[Workflow]) -> Result<(), Strin
     )
 }
 
-/// The recent runs, oldest first.
+/// The recent runs, oldest first, at most [`MAX_JOBS`] of them.
 pub fn load_jobs(host: &mut dyn Host) -> Vec<Job> {
     let v = read_json(host, JOBS);
-    v["jobs"].as_array().into_iter().flatten().filter_map(Job::from_stored).collect()
+    let mut jobs: Vec<Job> = v["jobs"].as_array().into_iter().flatten().filter_map(Job::from_stored).collect();
+    let over = jobs.len().saturating_sub(MAX_JOBS);
+    jobs.drain(..over);
+    jobs
 }
 
-/// Saves `jobs`, keeping [`MAX_JOBS`]: the oldest that ended go first.
-pub fn save_jobs(host: &mut dyn Host, jobs: &mut Vec<Job>) -> Result<(), String> {
-    while jobs.len() > MAX_JOBS {
+/// Makes room for one more run below [`MAX_JOBS`]: the oldest that ended go first. Only ever
+/// before a run is added, so the new one stays and the others' places hold until then.
+pub fn prune(jobs: &mut Vec<Job>) {
+    while jobs.len() >= MAX_JOBS {
         let oldest = jobs.iter().position(Job::is_final).unwrap_or(0);
         jobs.remove(oldest);
     }
-    write_json(host, JOBS, &json!({ "jobs": jobs.iter().map(Job::to_stored).collect::<Vec<_>>() }))
+}
+
+/// Saves `jobs` as they are; past what can be read back, only the newest that fit.
+pub fn save_jobs(host: &mut dyn Host, jobs: &[Job]) -> Result<(), String> {
+    let stored: Vec<Value> = jobs.iter().map(Job::to_stored).collect();
+    // `{"jobs":[` and `]}`, then each run and its comma.
+    let mut size = 11 + stored.iter().map(|j| j.to_string().len() + 1).sum::<usize>();
+    let mut from = 0;
+    while size > MAX_STORED && from < stored.len() {
+        size -= stored[from].to_string().len() + 1;
+        from += 1;
+    }
+    write_json(host, JOBS, &json!({ "jobs": stored[from..] }))
 }

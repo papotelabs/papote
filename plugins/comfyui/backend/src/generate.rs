@@ -106,6 +106,10 @@ impl ComfyUi {
                 values.insert(key.into(), checked);
             }
         }
+        // The seed: `seed`, else `inputs.seed`, else the workflow's own when it keeps one; random
+        // only when none is set. Each image's seed is written when it is queued.
+        let inputs_seed = values.remove("seed").and_then(|s| s.as_u64());
+        let seed = seed.or(inputs_seed).or_else(|| wf.fixed_seed());
         let size = |k: &str| values.get(k).and_then(Value::as_u64).or_else(|| wf.input(k).and_then(|i| i.default.as_u64()));
         let up = self.ensure_running()?;
         let now = self.host.now_ms();
@@ -128,33 +132,46 @@ impl ComfyUi {
             values,
             images,
             test: false,
+            revision: Some(wf.revision()),
         };
-        self.jobs.push(job);
-        let j = self.jobs.len() - 1;
+        let id = job.id.clone();
+        let j = self.add_job(job);
         if up {
             for n in 0..count {
                 self.submit(j, n);
             }
         }
         self.save_jobs();
-        let id = self.jobs[j].id.clone();
         self.wait(&id, out);
         Ok(self.answer(&id, true))
     }
 
-    /// Waits up to [`WAIT_S`] for run `id` to end, moving every run on meanwhile.
+    /// Waits up to [`WAIT_S`] for run `id` to end, moving every run on meanwhile: no request to
+    /// ComfyUI starts after the wait's end, and each gets only the time left.
     fn wait(&mut self, id: &str, out: &mut Outbox) {
-        let start = self.host.now_ms();
+        let end = self.host.now_ms() + WAIT_S * 1000;
         loop {
-            let changed = self.pump_once();
+            let changed = self.pump_once(end);
             if !changed.is_empty() {
                 out.event("jobs", json!({ "jobs": changed }));
             }
             let over = self.job_index(id).is_none_or(|j| self.jobs[j].is_final());
-            if over || self.host.now_ms().saturating_sub(start) + POLL_MS > WAIT_S * 1000 {
+            if over || self.host.now_ms() + POLL_MS > end {
                 return;
             }
             self.host.sleep_ms(POLL_MS);
+        }
+    }
+
+    /// Run `run` as a model names it, when it is one of conversation `mine`'s: another's runs are
+    /// neither read nor stopped, and are answered as no run at all.
+    fn own_run(&self, run: &str, mine: Option<&str>) -> Result<String, String> {
+        let Some((id, _)) = parse_run_ref(run) else {
+            return Err(format!("{:?} is not a run id: give the id comfyui__generate answered, like r7k2m9qa.", api::cut(run, 40)));
+        };
+        match self.job_index(&id) {
+            Some(j) if self.jobs[j].is_of(mine) => Ok(id),
+            _ => Err(format!("There is no run {id} in this conversation: give the id comfyui__generate answered here.")),
         }
     }
 
@@ -189,12 +206,7 @@ impl ComfyUi {
         let args = Args::new(call.arguments);
         args.only_for(&["run", "wait"], "this tool")?;
         if let Some(run) = args.opt_string("run")? {
-            let Some((id, _)) = parse_run_ref(run) else {
-                return Err(format!("{:?} is not a run id: give the id comfyui__generate answered, like r7k2m9qa.", api::cut(run, 40)));
-            };
-            if self.job_index(&id).is_none() {
-                return Err(format!("There is no run {id}: give the id comfyui__generate answered in this conversation."));
-            }
+            let id = self.own_run(run, call.meta["papote/conversation"]["id"].as_str())?;
             if args.opt_bool("wait")?.unwrap_or(true) {
                 self.wait(&id, out);
             }
@@ -205,13 +217,8 @@ impl ComfyUi {
             self.stats = Some(s);
             version
         });
-        let up = match up {
-            Ok(version) => {
-                let q = self.queue().unwrap_or_default();
-                Ok((version, q.running.len(), q.pending.len()))
-            }
-            Err(e) => Err(e),
-        };
+        // A queue that did not answer is unknown, not empty.
+        let up = up.map(|version| (version, self.queue().map(|q| (q.running.len(), q.pending.len()))));
         let starting = up.is_err() && comfy::our_run(self.host.as_mut()).is_some_and(|r| comfy::is_live(&r));
         let on = self.workflows.iter().filter(|w| w.enabled).count();
         Ok(ToolResult::text(words::comfy_status(up, starting, on)))
@@ -220,24 +227,10 @@ impl ComfyUi {
     pub fn cancel_tool(&mut self, call: ToolCall<'_>) -> Result<ToolResult, String> {
         let args = Args::new(call.arguments);
         args.only_for(&["run"], "this tool")?;
+        let mine = call.meta["papote/conversation"]["id"].as_str();
         let ids: Vec<String> = match args.opt_string("run")? {
-            Some(run) => {
-                let Some((id, _)) = parse_run_ref(run) else {
-                    return Err(format!("{:?} is not a run id: give the id comfyui__generate answered.", api::cut(run, 40)));
-                };
-                if self.job_index(&id).is_none() {
-                    return Err(format!("There is no run {id}."));
-                }
-                vec![id]
-            }
-            None => {
-                let mine = call.meta["papote/conversation"]["id"].as_str().map(str::to_owned);
-                self.jobs
-                    .iter()
-                    .filter(|j| !j.is_final() && matches!(&j.by, By::Agent { conversation, .. } if *conversation == mine && mine.is_some()))
-                    .map(|j| j.id.clone())
-                    .collect()
-            }
+            Some(run) => vec![self.own_run(run, mine)?],
+            None => self.jobs.iter().filter(|j| !j.is_final() && j.is_of(mine)).map(|j| j.id.clone()).collect(),
         };
         let mut stopped = 0;
         for id in &ids {
@@ -252,37 +245,54 @@ impl ComfyUi {
     }
 
     /// Cancels the images of run `id` not yet over, each by its own prompt id: ComfyUI stops
-    /// only that prompt, running or waiting. Answers how many it stopped.
+    /// only that prompt, running or waiting. Answers how many it stopped; those stopped before a
+    /// cancel that failed are kept as stopped.
     pub fn cancel_job(&mut self, id: &str) -> Result<usize, String> {
+        use crate::jobs::State;
         let Some(j) = self.job_index(id) else { return Ok(0) };
         let now = self.host.now_ms();
         let mut stopped = 0;
+        let mut failure = None;
         for n in 0..self.jobs[j].images.len() {
             let image = self.jobs[j].images[n].clone();
             let cancelled = match image.state {
-                crate::jobs::State::Waiting => true,
-                crate::jobs::State::Queued | crate::jobs::State::Running => {
+                State::Waiting => true,
+                State::Queued | State::Running => {
                     let url = format!("{}/api/jobs/{}/cancel", api::BASE, image.prompt_id);
                     match self.host.post(&url, &json!({}), crate::plugin::QUICK) {
-                        Ok((200, body)) => serde_json::from_slice::<Value>(&body).ok().and_then(|v| v["cancelled"].as_bool()).unwrap_or(false),
-                        Ok((code, _)) => return Err(format!("ComfyUI answered HTTP {code} to the cancel; the image may still be made.")),
-                        Err(e) => return Err(format!("Could not reach ComfyUI to cancel ({e}); the image may still be made.")),
+                        // `false`: ComfyUI holds it neither waiting nor running. One sent with no
+                        // answer is then never sent again; another has just ended, as the pump reads.
+                        Ok((200, body)) => {
+                            serde_json::from_slice::<Value>(&body).ok().and_then(|v| v["cancelled"].as_bool()).unwrap_or(false) || image.sent.is_some()
+                        }
+                        Ok((code, _)) => {
+                            failure = Some(format!("ComfyUI answered HTTP {code} to the cancel; the image may still be made."));
+                            break;
+                        }
+                        Err(e) => {
+                            failure = Some(format!("Could not reach ComfyUI to cancel ({e}); the image may still be made."));
+                            break;
+                        }
                     }
                 }
                 _ => false,
             };
             if cancelled {
                 let image = &mut self.jobs[j].images[n];
-                image.state = crate::jobs::State::Cancelled;
+                image.state = State::Cancelled;
                 image.ended = Some(now);
                 image.ahead = None;
+                image.sent = None;
                 stopped += 1;
             }
         }
         if stopped > 0 {
             self.save_jobs();
         }
-        Ok(stopped)
+        match failure {
+            Some(why) => Err(why),
+            None => Ok(stopped),
+        }
     }
 }
 

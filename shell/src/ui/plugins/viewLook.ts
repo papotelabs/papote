@@ -92,14 +92,16 @@ const WIDE_FALLBACK = cx(
  * that hold the frame grow, so a header's region and an empty one beside it keep their own height.
  * The frame takes the room left, down to 12rem, the page scrolling when even that leaves no room. Its
  * `flex-basis` beats the iframe's own `block-size: 100%` (frameElement.ts), which resolves to nothing
- * in a page whose height is not set and left it at an iframe's default 150px.
+ * in a page whose height is not set and left it at an iframe's default 150px. The stacks and the
+ * frame are those `framed` names (`frame-column`, `page-frame`): another frame in the same page,
+ * deeper or in a grid's cell, keeps its layout.
  */
 const FRAME_PAGE = cx(
   "framed:p-0",
   "framed:[&>.remote-view]:flex framed:[&>.remote-view]:min-block-0 framed:[&>.remote-view]:flex-[1_1_0] framed:[&>.remote-view]:flex-col",
   "framed:[&>.remote-view>.remote-root]:flex framed:[&>.remote-view>.remote-root]:min-block-0 framed:[&>.remote-view>.remote-root]:flex-[1_1_0] framed:[&>.remote-view>.remote-root]:flex-col",
-  "framed:[&_.ui-stack:has(.ui-frame-fill)]:min-block-0 framed:[&_.ui-stack:has(.ui-frame-fill)]:flex-[1_1_auto]",
-  "framed:[&_.ui-frame-fill>iframe]:min-block-[12rem] framed:[&_.ui-frame-fill>iframe]:flex-[1_1_0]",
+  "framed:frame-column:min-block-0 framed:frame-column:flex-[1_1_auto]",
+  "framed:page-frame:min-block-[12rem] framed:page-frame:flex-[1_1_0]",
 );
 
 /**

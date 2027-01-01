@@ -65,10 +65,40 @@ fn inputs_are_chosen_among_the_graphs_literals() {
     assert!(remove_input(&mut wf, "prompt").is_err());
     remove_input(&mut wf, "guidance").unwrap();
     assert!(remove_input(&mut wf, "guidance").is_err());
+    // Each input on a field of its own, until the limit.
+    let fields: Map<String, Value> = (0..MAX_INPUTS).map(|n| (format!("f{n}"), json!(n))).collect();
+    wf.graph["40"] = json!({ "class_type": "Extra", "inputs": fields });
     for n in 0..MAX_INPUTS {
-        let _ = add_input(&mut wf, &format!("i{n}"), "17", "denoise");
+        let _ = add_input(&mut wf, &format!("i{n}"), "40", &format!("f{n}"));
     }
     assert_eq!(wf.inputs.len(), MAX_INPUTS);
+    assert!(add_input(&mut wf, "more", "17", "denoise").unwrap_err().contains("at most"));
+}
+
+#[test]
+fn one_field_is_one_input_only() {
+    let mut wf = from_file(&z_image_graph().to_string(), "z", "Z", "", None, 0).unwrap();
+    // The width is an input already: a second one there would overwrite what an agent sends it.
+    assert_eq!(add_input(&mut wf, "image_width", "6", "width").unwrap_err(), "That field is the input width already.");
+    remove_input(&mut wf, "width").unwrap();
+    add_input(&mut wf, "image_width", "6", "width").unwrap();
+}
+
+#[test]
+fn the_size_is_the_one_the_samplers_latent_comes_from() {
+    let mut graph = z_image_graph();
+    // An unused size first by id: not the one the sampler draws.
+    graph["0"] = json!({ "class_type": "EmptyLatentImage", "inputs": { "width": 512, "height": 512, "batch_size": 1 } });
+    let wf = from_file(&graph.to_string(), "z", "Z", "", None, 0).unwrap();
+    assert_eq!((wf.input("width").unwrap().node.as_str(), wf.input("height").unwrap().node.as_str()), ("6", "6"));
+    let sent = wf.apply(&[("width".to_owned(), json!(768))].into_iter().collect());
+    assert_eq!((sent["6"]["inputs"]["width"].clone(), sent["0"]["inputs"]["width"].clone()), (json!(768), json!(512)));
+    // Through an upscale between the latent and the sampler.
+    let mut upscaled = z_image_graph();
+    upscaled["11"] = json!({ "class_type": "LatentUpscale", "inputs": { "samples": ["6", 0], "upscale_method": "nearest-exact", "crop": "disabled", "width": 0, "height": 0 } });
+    upscaled["7"]["inputs"]["latent_image"] = json!(["11", 0]);
+    upscaled["0"] = graph["0"].clone();
+    assert_eq!(from_file(&upscaled.to_string(), "z", "Z", "", None, 0).unwrap().input("width").unwrap().node, "6");
 }
 
 #[test]

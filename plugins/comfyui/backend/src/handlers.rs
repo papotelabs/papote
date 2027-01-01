@@ -52,7 +52,7 @@ impl ComfyUi {
             "config.set" => self.config_set(params),
             "job.get" => self.job_get(params),
             "job.cancel" => self.job_cancel(params, out),
-            "job.variation" => self.job_variation(params),
+            "job.variation" => self.job_variation(params, out),
             "image.source" => self.image_source(params),
             m if m.starts_with("workflows.") => self.workflow_handler(m, params, out),
             other => Err(RpcError::new(-32601, format!("unknown method {other}"))),
@@ -83,8 +83,12 @@ impl ComfyUi {
                     self.config.version = s.version.clone();
                     changed = true;
                 }
-                if changed && let Err(e) = self.save_config() {
-                    eprintln!("comfyui: {e}");
+                if changed {
+                    // Another installation answers: its nodes and models are not the last one's.
+                    self.object_info.clear();
+                    if let Err(e) = self.save_config() {
+                        eprintln!("comfyui: {e}");
+                    }
                 }
                 comfy_view = json!({ "up": true, "address": api::ADDRESS, "version": s.version, "vramTotal": s.vram_total, "vramFree": s.vram_free });
                 self.stats = Some(s);
@@ -130,10 +134,15 @@ impl ComfyUi {
         comfy::check_folder(&folder).map_err(bad)?;
         let folder = folder.trim().to_owned();
         let mut last = String::new();
-        let candidates: Vec<Launch> = match &self.config.launch {
-            Some(l) if self.config.folder.as_deref() == Some(folder.as_str()) => vec![l.clone()],
-            _ => comfy::launches(&folder),
-        };
+        // The command that ran from this folder first, then the others it may be started with:
+        // the one saved may be gone (a .venv removed) while another is there.
+        let mut candidates: Vec<Launch> = comfy::launches(&folder);
+        if let Some(l) = self.config.launch.clone().filter(|_| self.config.folder.as_deref() == Some(folder.as_str())) {
+            candidates.retain(|c| *c != l);
+            candidates.insert(0, l);
+        }
+        // Another ComfyUI may answer after this: what the last one said of its nodes goes.
+        self.object_info.clear();
         for launch in candidates {
             match comfy::start(self.host.as_mut(), &launch) {
                 Ok(run) => {
@@ -161,6 +170,7 @@ impl ComfyUi {
             Some(r) if comfy::is_live(&r) => {
                 let id = r["id"].as_str().unwrap_or_default().to_owned();
                 comfy::stop(self.host.as_mut(), &id).map_err(RpcError::failed)?;
+                self.object_info.clear();
                 Ok(json!({ "stopped": true }))
             }
             _ => Err(RpcError::failed("This ComfyUI was not started from Papote: stop it where it was started.")),
@@ -212,13 +222,18 @@ impl ComfyUi {
         Ok(json!({ "stopped": stopped, "job": summary }))
     }
 
-    /// One more image of the run with a new seed, beside the others.
-    fn job_variation(&mut self, params: &Value) -> Result<Value, RpcError> {
+    /// One more image of the run with a new seed, beside the others; every view is told, as
+    /// ComfyUI may refuse it at once and no pump would tell then.
+    fn job_variation(&mut self, params: &Value, out: &mut Outbox) -> Result<Value, RpcError> {
         let j = self.job_of(params)?;
         let job = &self.jobs[j];
         let Some(wf) = self.workflow(&job.workflow) else { return Err(RpcError::failed("The workflow of this run was removed.")) };
         if !wf.enabled {
             return Err(RpcError::failed(format!("The workflow {} is turned off in Agent workflows.", wf.name)));
+        }
+        // The run's settings are the workflow's as it was: changed since, another image would not match them.
+        if job.revision.as_ref().is_some_and(|r| *r != wf.revision()) {
+            return Err(RpcError::failed(format!("The workflow {} changed since this run: make a new image instead.", wf.name)));
         }
         if wf.input("seed").is_none() {
             return Err(RpcError::failed("This workflow takes no seed: another image would be the same one."));
@@ -235,7 +250,9 @@ impl ComfyUi {
         self.submit(j, n);
         self.save_jobs();
         let now = self.host.now_ms();
-        Ok(self.summary(j, now))
+        let summary = self.summary(j, now);
+        out.event("jobs", json!({ "jobs": [summary.clone()] }));
+        Ok(summary)
     }
 
     /// An image's preview as `{ mime, data }` (base64), as `ui-image` asks for it: `{ id: "<run>-<n>" }`.
@@ -247,6 +264,14 @@ impl ComfyUi {
         let j = self.job_index(&run).ok_or_else(|| RpcError::failed("This image is no longer kept."))?;
         let image = self.jobs[j].images.get(n).ok_or_else(|| RpcError::failed("This run has no such image."))?;
         let Some(file) = image.file.clone().filter(|_| image.state == State::Done) else { return Err(RpcError::failed("This image is not made yet.")) };
+        // ComfyUI sends a file by its name in its own output folder: one that saves elsewhere now
+        // (another installation, another --output-directory) may hold another file of that name.
+        if let Some(made_in) = image.dir.clone()
+            && let Some(now_in) = self.current_output_dir()
+            && !same_dir(&made_in, &now_in)
+        {
+            return Err(RpcError::failed(format!("This image was saved in {}, and the ComfyUI running now saves elsewhere.", api::cut(&made_in, 200))));
+        }
         let (code, body) =
             self.host.get(&api::view_url(&file, true), MAX_PREVIEW, QUICK).map_err(|e| RpcError::failed(format!("ComfyUI did not send the image: {e}")))?;
         if code != 200 {
@@ -255,6 +280,21 @@ impl ComfyUi {
         let mime = mime_of(&body).ok_or_else(|| RpcError::failed("ComfyUI sent something that is not an image."))?;
         Ok(json!({ "mime": mime, "data": host::base64(&body) }))
     }
+
+    /// Where the ComfyUI answering now saves its images, asked now; `None` when it cannot tell.
+    fn current_output_dir(&mut self) -> Option<String> {
+        let stats = comfy::stats(self.host.as_mut()).ok()?;
+        let comfy_dir = if stats.output_dir.is_some() { None } else { comfy::install(self.host.as_mut(), stats.portable).map(|(dir, _)| dir) };
+        let dir = comfy::output_dir(Some(&stats), comfy_dir.as_deref());
+        self.stats = Some(stats);
+        dir
+    }
+}
+
+/// The same folder, whatever the case of its letters (Windows) or a trailing separator.
+fn same_dir(a: &str, b: &str) -> bool {
+    let trim = |s: &str| s.trim_end_matches(['\\', '/']).replace('\\', "/").to_lowercase();
+    trim(a) == trim(b)
 }
 
 #[cfg(test)]

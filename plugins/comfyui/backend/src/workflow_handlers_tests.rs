@@ -80,6 +80,76 @@ fn the_person_adds_names_tunes_and_removes_a_workflow() {
 }
 
 #[test]
+fn a_change_that_cannot_be_saved_is_undone_so_it_can_be_tried_again() {
+    let fake = Fake::down();
+    let mut p = fake.plugin();
+    let add = json!({ "text": sdxl(), "id": "sdxl", "name": "SDXL" });
+    fake.w().fail_writes = true;
+    assert!(message(ask(&mut p, "workflows.add", person(add.clone()))).contains("the disk is full"));
+    assert!(p.workflow("sdxl").is_none());
+    fake.w().fail_writes = false;
+    ask(&mut p, "workflows.add", person(add)).unwrap();
+    fake.w().fail_writes = true;
+    for (m, params) in [
+        ("workflows.update", json!({ "id": "sdxl", "name": "Other" })),
+        ("workflows.remove", json!({ "id": "sdxl" })),
+        ("workflows.removeInput", json!({ "id": "sdxl", "name": "width" })),
+        ("workflows.replace", json!({ "id": "sdxl", "text": sdxl() })),
+    ] {
+        assert!(ask(&mut p, m, person(params)).is_err(), "{m}");
+    }
+    let wf = p.workflow("sdxl").unwrap();
+    assert_eq!((wf.name.as_str(), wf.input("width").is_some()), ("SDXL", true));
+}
+
+#[test]
+fn workflows_are_never_saved_larger_than_they_can_be_read_back() {
+    let fake = Fake::down();
+    let mut p = fake.plugin();
+    // Each file within the 512 KiB an import takes; three of them past the 1 MiB a file is read up to.
+    let big = |n: usize| {
+        let mut g: Value = serde_json::from_str(&sdxl()).unwrap();
+        g["6"]["inputs"]["text"] = json!("a cat ".repeat(400 * 1024 / 6));
+        json!({ "text": g.to_string(), "id": format!("big-{n}"), "name": format!("Big {n}") })
+    };
+    ask(&mut p, "workflows.add", person(big(1))).unwrap();
+    ask(&mut p, "workflows.add", person(big(2))).unwrap();
+    let kept = fake.w().files["workflows.json"].clone();
+    assert!(message(ask(&mut p, "workflows.add", person(big(3)))).contains("larger than 1 MiB"));
+    assert_eq!(fake.w().files["workflows.json"], kept, "the file kept is not replaced");
+    assert_eq!(p.workflows.len(), 3);
+    assert_eq!(fake.plugin().workflows.len(), 3, "what was saved reads back");
+}
+
+#[test]
+fn a_replaced_file_keeps_no_second_input_on_one_field() {
+    let mut p = Fake::down().plugin();
+    ask(&mut p, "workflows.add", person(json!({ "text": sdxl(), "id": "sdxl", "name": "SDXL" }))).unwrap();
+    ask(&mut p, "workflows.removeInput", person(json!({ "id": "sdxl", "name": "width" }))).unwrap();
+    ask(&mut p, "workflows.addInput", person(json!({ "id": "sdxl", "name": "image_width", "node": "5", "field": "width" }))).unwrap();
+    // The file again: its own width comes back, and the input on the same field is said dropped.
+    let replaced = ask(&mut p, "workflows.replace", person(json!({ "id": "sdxl", "text": sdxl() }))).unwrap();
+    assert_eq!(replaced["dropped"], json!(["image_width"]));
+    let wf = p.workflow("sdxl").unwrap();
+    assert_eq!(wf.inputs.iter().filter(|i| i.node == "5" && i.field == "width").count(), 1);
+    let mut values = serde_json::Map::new();
+    values.insert("width".into(), json!(768));
+    assert_eq!(wf.apply(&values)["5"]["inputs"]["width"], 768);
+}
+
+#[test]
+fn a_test_uses_the_seed_the_person_fixed() {
+    let fake = Fake::up();
+    let mut p = fake.plugin();
+    ask(&mut p, "workflows.test", person(json!({ "id": "z-image-turbo" }))).unwrap();
+    p.workflows[0].inputs[3].default = json!(42);
+    let job = ask(&mut p, "workflows.test", person(json!({ "id": "z-image-turbo" }))).unwrap();
+    assert_eq!(job["images"][0]["seed"], 42);
+    let sent = fake.w().posts.iter().rev().find(|(u, _)| u.ends_with("/api/prompt")).unwrap().1.clone();
+    assert_eq!(sent["prompt"]["7"]["inputs"]["seed"], 42);
+}
+
+#[test]
 fn the_built_in_workflow_is_only_switched_and_tested() {
     let mut p = Fake::down().plugin();
     ask(&mut p, "workflows.update", person(json!({ "id": "z-image-turbo", "enabled": false }))).unwrap();

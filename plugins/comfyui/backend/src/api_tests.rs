@@ -16,8 +16,18 @@ fn stats_read_the_version_the_card_and_the_output_folder() {
     assert!(parse_stats(b"{}").unwrap_err().contains("does not look like ComfyUI"));
     assert!(parse_stats(b"[]").is_err());
     assert!(parse_stats(b"nope").unwrap_err().contains("no JSON"));
+    // Kept as given, so one refused where it is used is unknown rather than absent.
     let traversal = bytes(json!({ "system": { "argv": ["--output-directory", "..\\up"] } }));
-    assert_eq!(parse_stats(&traversal).unwrap().output_dir, None);
+    assert_eq!(parse_stats(&traversal).unwrap().output_dir.as_deref(), Some("..\\up"));
+}
+
+#[test]
+fn the_output_folder_is_read_in_both_of_argparses_forms_the_last_one_given() {
+    let dir = |argv: Value| parse_stats(&bytes(json!({ "system": { "argv": argv } }))).unwrap().output_dir;
+    assert_eq!(dir(json!(["main.py", "--output-directory=/tmp/generated"])).as_deref(), Some("/tmp/generated"));
+    assert_eq!(dir(json!(["main.py", "--output-directory", "D:\\a", "--output-directory=D:\\b"])).as_deref(), Some("D:\\b"));
+    assert_eq!(dir(json!(["main.py", "--output-directory"])), None);
+    assert_eq!(dir(json!(["main.py", "--output-directoryx=D:\\a"])), None);
 }
 
 #[test]

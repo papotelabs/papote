@@ -87,6 +87,27 @@ fn prompt_node(graph: &Map<String, Value>) -> Option<String> {
     encoders.into_iter().max_by_key(|id| graph[id.as_str()]["inputs"]["text"].as_str().map_or(0, str::len)).map(|id| (*id).clone())
 }
 
+/// The node whose `width` and `height` make the sampler's latent image: followed from a
+/// sampler's `latent_image` up to a few hops (an upscale, a batch between), so an unused size
+/// elsewhere in the graph is never the one an agent sets.
+fn size_node(graph: &Map<String, Value>, ids: &[&String]) -> Option<String> {
+    let sized = |id: &str| {
+        graph.get(id).is_some_and(|n| ["width", "height"].iter().all(|k| n["inputs"][*k].as_u64().is_some_and(|v| (MIN_SIDE..=MAX_SIDE).contains(&v))))
+    };
+    for id in ids.iter().filter(|id| is_sampler(graph[id.as_str()]["class_type"].as_str().unwrap_or(""))) {
+        let mut at = link(&graph[id.as_str()]["inputs"]["latent_image"]);
+        for _ in 0..6 {
+            let Some(node) = at else { break };
+            if sized(node) {
+                return Some(node.to_owned());
+            }
+            let inputs = graph.get(node).and_then(|n| n["inputs"].as_object());
+            at = inputs.and_then(|i| ["samples", "latent", "latent_image"].iter().find_map(|k| i.get(*k).and_then(link)).or_else(|| i.values().find_map(link)));
+        }
+    }
+    None
+}
+
 /// A new workflow from `text`, the file the person gave, named `name` with the id `id`.
 pub fn from_file(text: &str, id: &str, name: &str, description: &str, source: Option<&str>, now: u64) -> Result<Workflow, String> {
     let graph = parse_graph(text)?;
@@ -100,11 +121,14 @@ pub fn from_file(text: &str, id: &str, name: &str, description: &str, source: Op
     let mut ids: Vec<&String> = graph.keys().collect();
     ids.sort_by_key(|id| id.parse::<u64>().unwrap_or(u64::MAX));
     let mut steps = None;
+    // The sampler's own latent when it can be followed; else the first node that holds a size.
+    let sized = size_node(&graph, &ids);
     for id in ids {
         let node = &graph[id];
         let inputs_of = &node["inputs"];
         let side = |k: &str| inputs_of[k].as_u64().filter(|n| (MIN_SIDE..=MAX_SIDE).contains(n));
-        if inputs.iter().all(|i| i.name != "width") && side("width").is_some() && side("height").is_some() {
+        let is_size = sized.as_ref().map_or(side("width").is_some() && side("height").is_some(), |s| s == id);
+        if inputs.iter().all(|i| i.name != "width") && is_size {
             inputs.push(Input { name: "width".into(), node: id.clone(), field: "width".into(), kind: Kind::Integer, default: inputs_of["width"].clone() });
             inputs.push(Input { name: "height".into(), node: id.clone(), field: "height".into(), kind: Kind::Integer, default: inputs_of["height"].clone() });
         }
@@ -185,6 +209,10 @@ pub fn add_input(wf: &mut Workflow, name: &str, node: &str, field: &str) -> Resu
     }
     if wf.inputs.iter().any(|i| i.name == name) {
         return Err(format!("The workflow has an input {name} already."));
+    }
+    // Two inputs on one field: the second's default would overwrite what an agent sent the first.
+    if let Some(other) = wf.inputs.iter().find(|i| i.node == node && i.field == field) {
+        return Err(format!("That field is the input {} already.", other.name));
     }
     if wf.inputs.len() >= MAX_INPUTS {
         return Err(format!("A workflow has at most {MAX_INPUTS} inputs."));

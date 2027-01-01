@@ -3,7 +3,7 @@
 // ComfyUI lacks for it, its last test and what the model reads; Add workflow, Test, Replace file,
 // Edit, Add input and Remove. The built-in workflow is switched and tested only.
 
-import { Region, call, el, onViewEvent, reason, send, type ElementNode } from "@papote/plugin/view";
+import { Region, call, el, isObject, onViewEvent, reason, send, type ElementNode } from "@papote/plugin/view";
 import { jobOf, jobsEventOf, literalsOf, workflowListOf, type WorkflowItem, type WorkflowList } from "../shared/types.ts";
 import { act, tell } from "./act.ts";
 import { idFromName, parseDefault } from "./model.ts";
@@ -14,6 +14,10 @@ export interface Screen {
   node: ElementNode;
   load(): Promise<void>;
   redraw(): void;
+  /** Whether ComfyUI answers now, from the tab's state: the list is read again when that changed. */
+  comfyUp(up: boolean): void;
+  /** The screen left the page: it draws nothing more, and its event handler does nothing. */
+  close(): void;
 }
 
 const small = (text: string) => el("ui-text", { size: "small", emphasis: "low" }, [text]);
@@ -29,57 +33,89 @@ export function workflowsScreen(strings: () => Strings, back: () => void): Scree
   let busy = false;
   const testing = new Set<string>();
 
+  let loading = false;
+  let closed = false;
+
   const take = (v: unknown) => {
     const next = workflowListOf(v);
     if (next) list = next;
     return next !== null;
   };
 
+  /** The inputs a new file no longer holds, told once the backend answered. */
+  function tellDropped(answer: unknown): void {
+    const dropped = isObject(answer) && Array.isArray(answer.dropped) ? answer.dropped.filter((d): d is string => typeof d === "string") : [];
+    if (dropped.length) tell(strings().t("wfDropped", { names: dropped.join(", ") }));
+  }
+
   async function load(): Promise<void> {
+    if (closed) return;
     const s = strings();
+    loading = true;
     try {
       failed = !take(await call("workflows.list", {}));
     } catch (e) {
       failed = true;
       tell(s.t("failed", { reason: reason(e) }), { id: "workflows-load", action: { label: s.t("retry"), run: () => void load() } });
     }
+    loading = false;
     redraw();
   }
 
   async function change(method: string, args: Record<string, unknown>): Promise<boolean> {
     const s = strings();
     const answer = await act<Record<string, unknown>>(method, args, (r) => s.t("wfFailed", { reason: r }));
-    if (answer === null || !take(answer)) return false;
-    const dropped = Array.isArray(answer.dropped) ? answer.dropped.filter((d): d is string => typeof d === "string") : [];
-    if (dropped.length) tell(s.t("wfDropped", { names: dropped.join(", ") }));
+    if (answer === null || !take(answer)) {
+      // A switch moves on screen before it is asked: the list as the backend holds it puts it
+      // back, with any change made before the error.
+      await load();
+      return false;
+    }
+    tellDropped(answer);
     redraw();
     return true;
   }
 
   /** The tests going: their run's id, and the workflow tested. */
   const tests = new Map<string, string>();
+  /** Tests asked and not answered yet, and the test runs a `jobs` event told ended meanwhile. */
+  let asking = 0;
+  const endedEarly = new Set<string>();
 
   async function test(wf: WorkflowItem): Promise<void> {
     testing.add(wf.id);
     redraw();
     const s = strings();
+    asking += 1;
     const job = jobOf(await act("workflows.test", { id: wf.id }, (r) => s.t("wfFailed", { reason: r })));
-    // The outcome lands on the workflow when the image ends, which the `jobs` event tells.
-    if (job && !job.final) tests.set(job.id, wf.id);
+    asking -= 1;
+    // The outcome lands on the workflow when the image ends, which the `jobs` event tells; it
+    // may tell it before this answer comes.
+    const ended = job === null || job.final || endedEarly.has(job.id);
+    if (asking === 0) endedEarly.clear();
+    if (job && !ended) tests.set(job.id, wf.id);
     else {
       testing.delete(wf.id);
       await load();
     }
   }
 
+  // A view keeps its event handlers: a screen closed ignores them.
   onViewEvent("jobs", (data) => {
-    const ended = jobsEventOf(data).filter((j) => j.final && tests.has(j.id));
+    if (closed) return;
+    const finals = jobsEventOf(data).filter((j) => j.final);
+    if (asking > 0) for (const j of finals) if (j.test) endedEarly.add(j.id);
+    const ended = finals.filter((j) => tests.has(j.id));
     for (const j of ended) {
       testing.delete(tests.get(j.id) ?? "");
       tests.delete(j.id);
     }
     if (ended.length) void load();
   });
+
+  function comfyUp(up: boolean): void {
+    if (list !== null && list.comfyUp !== up && !loading) void load();
+  }
 
   function open(d: Dialog): void {
     dialog = d;
@@ -134,8 +170,10 @@ export function workflowsScreen(strings: () => Strings, back: () => void): Scree
     busy = true;
     drawDialog();
     try {
-      if (take(await call(method, args))) {
+      const answer = await call(method, args);
+      if (take(answer)) {
         dialog = null;
+        tellDropped(answer);
       }
     } catch (e) {
       // In the dialog, where the person can fix what they typed.
@@ -147,6 +185,7 @@ export function workflowsScreen(strings: () => Strings, back: () => void): Scree
   }
 
   function drawDialog(): void {
+    if (closed) return;
     const s = strings();
     send(...dialogRegion.fill(dialog ? dialogNode(dialog, s, error, busy, {
       change: (patch) => {
@@ -210,6 +249,7 @@ export function workflowsScreen(strings: () => Strings, back: () => void): Scree
   }
 
   function redraw(): void {
+    if (closed) return;
     const s = strings();
     const full = list !== null && list.workflows.length >= list.max;
     const header = el("ui-page-header", { title: s.t("wfTitle"), icon: "workflow", meta: s.t("wfIntro") }, [
@@ -228,5 +268,5 @@ export function workflowsScreen(strings: () => Strings, back: () => void): Scree
     send(...body.fill(el("ui-stack", { gap: 0 }, [header, content])));
   }
 
-  return { node, load, redraw };
+  return { node, load, redraw, comfyUp, close: () => { closed = true; } };
 }

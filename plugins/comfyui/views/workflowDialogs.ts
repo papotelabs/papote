@@ -115,7 +115,9 @@ const SUBMITS = { add: "wfSave", replace: "wfSaveReplace", edit: "wfSaveEdit", i
 /** The open dialog. */
 export function dialogNode(d: Dialog, s: Strings, error: string | null, busy: boolean, on: DialogEvents): ElementNode {
   if (d.kind === "remove") {
-    return el("ui-confirm", { open: true, title: s.t("wfRemoveTitle", { name: d.wf.name }), text: s.t("wfRemoveText"), confirmLabel: s.t("wfRemove"), cancelLabel: s.t("cancel"), tone: "danger", busy }, [], {
+    // A confirm has no error line: why the removal failed is its body's last line.
+    const why = error ? [el("ui-text", { tone: "danger" }, [error])] : [];
+    return el("ui-confirm", { open: true, title: s.t("wfRemoveTitle", { name: d.wf.name }), text: s.t("wfRemoveText"), confirmLabel: s.t("wfRemove"), cancelLabel: s.t("cancel"), tone: "danger", busy }, why, {
       confirm: () => on.submit(), close: () => on.close(),
     });
   }

@@ -20,6 +20,7 @@ fn job(states: &[State]) -> Job {
         values: Map::new(),
         images: states.iter().enumerate().map(|(n, s)| Image { state: *s, seen: Some(100), ..Image::new(ids[n].into(), Some(n as u64)) }).collect(),
         test: false,
+        revision: Some("0123456789abcdef".into()),
     }
 }
 
@@ -65,10 +66,40 @@ fn failures_cancels_and_lost_images_end() {
 }
 
 #[test]
+fn an_image_sent_with_no_answer_is_sent_again_only_once_comfyui_shows_it_never_took_it() {
+    let sent = || {
+        let mut j = job(&[State::Queued]);
+        j.images[0].sent = Some(100);
+        j
+    };
+    let mut nothing = |_: &str| Some(Ok(None));
+    // In the queue after all: it was taken, and is followed as any other.
+    let mut taken = sent();
+    assert!(taken.advance(Some(&queue(&[], &[A])), 200, &mut nothing));
+    assert_eq!((taken.images[0].state, taken.images[0].sent), (State::Queued, None));
+    // Neither queued nor in the history, well after: ComfyUI never took it.
+    let mut lost = sent();
+    assert!(!lost.advance(Some(&queue(&[], &[])), 100 + LOST_MS, &mut nothing));
+    assert!(lost.advance(Some(&queue(&[], &[])), 101 + LOST_MS, &mut nothing));
+    assert_eq!((lost.images[0].state, lost.images[0].sent, lost.images[0].seen), (State::Waiting, Some(100), None));
+    // A history that never answers cannot tell: it waits, then ends as not known.
+    let mut unknown = sent();
+    let mut silent = |_: &str| None;
+    assert!(!unknown.advance(Some(&queue(&[], &[])), 100 + START_WAIT_MS, &mut silent));
+    assert!(unknown.advance(Some(&queue(&[], &[])), 101 + START_WAIT_MS, &mut silent));
+    assert_eq!((unknown.images[0].state, unknown.images[0].error.as_deref()), (State::Failed, Some(UNSURE)));
+}
+
+#[test]
 fn a_run_is_stored_and_read_back_and_a_bad_record_is_dropped() {
     let mut j = job(&[State::Done, State::Waiting]);
     j.images[0].file = Some(FileRef { filename: "a.png".into(), subfolder: "s".into(), kind: "output".into() });
+    j.images[0].dir = Some("D:\\out".into());
+    j.images[1].sent = Some(150);
     assert_eq!(Job::from_stored(&j.to_stored()), Some(j.clone()));
+    let mut odd_dir = j.to_stored();
+    odd_dir["images"][0]["dir"] = json!("..\\x");
+    assert_eq!(Job::from_stored(&odd_dir).unwrap().images[0].dir, None);
     let person = Job { by: By::Person, ..j.clone() };
     assert_eq!(Job::from_stored(&person.to_stored()), Some(person));
     let mut bad = j.to_stored();

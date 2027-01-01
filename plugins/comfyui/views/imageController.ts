@@ -31,6 +31,9 @@ export interface ControllerOptions {
   open?(n: number): void;
 }
 
+/** The same run as drawn: all but the backend's clock, which moves at each read. */
+export const sameRun = (a: JobSummary, b: JobSummary): boolean => JSON.stringify({ ...a, now: 0 }) === JSON.stringify({ ...b, now: 0 });
+
 export function controller(o: ControllerOptions): Controller {
   let job: JobSummary | null = null;
   let shown = o.shown;
@@ -38,13 +41,23 @@ export function controller(o: ControllerOptions): Controller {
   let poll: Poller | null = null;
   let stopped = false;
 
-  const take = (next: JobSummary) => {
+  /** `pressed`: after a press, whose busy button is drawn again whatever the run says. */
+  const take = (next: JobSummary, pressed = false) => {
     if (stopped) return;
+    // A run only gains images: one with fewer was read before the one shown (a reply that
+    // came after an event), and is older than it.
+    if (job !== null && next.images.length < job.images.length) {
+      if (pressed) o.redraw();
+      return;
+    }
     const grew = job !== null && next.images.length > job.images.length;
+    // A read that changes nothing draws nothing: the image shown is not built again, which
+    // would fetch it afresh and lose its zoom.
+    const same = job !== null && sameRun(job, next);
     job = next;
     if (grew) shown = next.images.length - 1;
     shown = Math.min(Math.max(shown, 0), Math.max(next.images.length - 1, 0));
-    o.redraw();
+    if (!same || pressed) o.redraw();
     if (next.final) poll?.stop();
     else poll?.start();
   };
@@ -83,7 +96,7 @@ export function controller(o: ControllerOptions): Controller {
       const next = jobOf(answer?.job);
       if (next) {
         toast(s.t("stopped"));
-        take(next);
+        take(next, true);
       } else o.redraw();
     },
     variation: async () => {
@@ -93,7 +106,7 @@ export function controller(o: ControllerOptions): Controller {
       const next = jobOf(await act("job.variation", { job: o.job }, (r) => s.t("failed", { reason: r })));
       busy.variation = false;
       // A run with one more image: `take` shows the new one.
-      if (next) take(next);
+      if (next) take(next, true);
       else o.redraw();
     },
     copyPath: (path) => {

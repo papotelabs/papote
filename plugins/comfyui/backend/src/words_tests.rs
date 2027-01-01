@@ -27,6 +27,7 @@ fn job(states: &[State]) -> Job {
             })
             .collect(),
         test: false,
+        revision: None,
     }
 }
 
@@ -69,9 +70,15 @@ fn a_run_going_says_where_it_is_and_how_to_follow_it() {
 
 #[test]
 fn comfyuis_own_status() {
-    assert!(comfy_status(Ok((Some("0.50.0".into()), 0, 0)), false, 1).starts_with("ComfyUI 0.50.0 is running on this computer. It is idle. 1 workflow is on"));
-    assert!(comfy_status(Ok((None, 1, 0)), false, 2).contains("nothing waits. 2 workflows are on"));
-    assert!(comfy_status(Ok((None, 1, 3)), false, 1).contains("3 more wait"));
+    assert!(
+        comfy_status(Ok((Some("0.50.0".into()), Some((0, 0)))), false, 1)
+            .starts_with("ComfyUI 0.50.0 is running on this computer. It is idle. 1 workflow is on")
+    );
+    assert!(comfy_status(Ok((None, Some((1, 0)))), false, 2).contains("nothing waits. 2 workflows are on"));
+    assert!(comfy_status(Ok((None, Some((1, 3)))), false, 1).contains("3 more wait"));
+    // A queue that did not answer is not an idle one.
+    let unread = comfy_status(Ok((None, None)), false, 1);
+    assert!(unread.contains("is running") && unread.contains("queue could not be read") && !unread.contains("idle"), "{unread}");
     assert!(comfy_status(Err("down".into()), true, 1).contains("is starting"));
     assert!(comfy_status(Err("down".into()), false, 1).contains("is not running"));
 }

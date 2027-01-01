@@ -79,6 +79,20 @@ fn start_tries_each_command_and_keeps_the_one_that_ran() {
 }
 
 #[test]
+fn start_tries_the_other_commands_when_the_one_that_ran_is_gone() {
+    let fake = Fake::down();
+    let mut p = fake.plugin();
+    p.config.folder = Some("C:\\Comfy".into());
+    p.config.launch = Some(crate::comfy::launches("C:\\Comfy")[1].clone());
+    // The .venv that ran is gone, and so is the portable build; a venv is there.
+    fake.w().start_refusals = vec!["…\\.venv\\Scripts\\python.exe was not found".into(), "…\\python_embeded\\python.exe was not found".into()];
+    assert_eq!(ask(&mut p, "comfy.start", person(json!({}))).unwrap()["started"], true);
+    let tried: Vec<String> = fake.w().run_calls.iter().filter(|(m, _)| m == "run.start").map(|(_, a)| a["program"].as_str().unwrap().to_owned()).collect();
+    assert_eq!(tried, ["C:\\Comfy\\.venv\\Scripts\\python.exe", "C:\\Comfy\\python_embeded\\python.exe", "C:\\Comfy\\venv\\Scripts\\python.exe"]);
+    assert_eq!(p.config.launch.as_ref().unwrap().program, "C:\\Comfy\\venv\\Scripts\\python.exe");
+}
+
+#[test]
 fn a_comfyui_that_answers_already_is_not_started_again() {
     let mut p = Fake::up().plugin();
     assert!(message(ask(&mut p, "comfy.start", person(json!({ "folder": "C:\\Comfy" })))).contains("already answers"));
@@ -123,6 +137,80 @@ fn a_card_follows_cancels_and_varies_its_run() {
     let j = p.job_index(&job).unwrap();
     p.jobs[j].images.truncate(1);
     assert!(message(ask(&mut p, "job.variation", json!({ "job": job }))).contains("not running"));
+}
+
+fn generated(p: &mut ComfyUi) -> String {
+    let params = json!({ "name": "generate", "arguments": { "prompt": "a fox", "width": 1024 } });
+    let r = p.call_tool(papote_plugin_sdk::ToolCall::parse(&params), &mut Outbox::default()).unwrap();
+    r.card.unwrap().data["job"].as_str().unwrap().to_owned()
+}
+
+#[test]
+fn a_variation_tells_every_view_even_when_comfyui_refuses_it_at_once() {
+    let fake = Fake::up();
+    let mut p = fake.plugin();
+    let job = generated(&mut p);
+    fake.w().prompt_answer = Some((400, json!({ "error": { "message": "no" } })));
+    let mut out = Outbox::default();
+    let v = p.handle("job.variation", &json!({ "job": job }), &mut out).unwrap();
+    assert_eq!(v["images"][1]["state"], "failed");
+    let told: Vec<String> = out.messages().iter().filter(|m| m.contains("view.event") && m.contains("\"jobs\"")).cloned().collect();
+    assert_eq!(told.len(), 1);
+    assert!(told[0].contains(&format!("{job}-2")), "{}", told[0]);
+}
+
+#[test]
+fn a_variation_of_a_workflow_changed_since_is_refused() {
+    let fake = Fake::up();
+    let mut p = fake.plugin();
+    let job = generated(&mut p);
+    // A fixed seed is no change: a variation takes a new one anyway.
+    p.workflows[0].inputs[3].default = json!(42);
+    assert!(ask(&mut p, "job.variation", json!({ "job": job })).is_ok());
+    // A new default size is: the run's size would no longer be what is sent.
+    p.workflows[0].inputs[1].default = json!(512);
+    assert_eq!(
+        message(ask(&mut p, "job.variation", json!({ "job": job }))),
+        "The workflow Z-Image Turbo · text to image changed since this run: make a new image instead."
+    );
+    assert_eq!(fake.w().queued().len(), 2);
+}
+
+#[test]
+fn a_preview_comes_only_from_the_comfyui_that_saved_the_image() {
+    let fake = Fake::up();
+    fake.w().finish_on_sleep = true;
+    fake.w().view = Some((200, b"\x89PNG\r\n\x1a\nrest".to_vec()));
+    let mut p = fake.plugin();
+    let id = format!("{}-1", generated(&mut p));
+    assert!(ask(&mut p, "image.source", json!({ "id": id })).is_ok());
+    // Another ComfyUI now, saving elsewhere: a file of the same name there is another image.
+    fake.w().stats["system"]["argv"] = json!(["main.py", "--output-directory", "E:\\other"]);
+    let views = fake.w().gets.iter().filter(|u| u.contains("/api/view")).count();
+    assert!(message(ask(&mut p, "image.source", json!({ "id": id }))).contains("saves elsewhere"));
+    assert_eq!(fake.w().gets.iter().filter(|u| u.contains("/api/view")).count(), views, "nothing is asked of it");
+    // Started again from its own folder: the same one.
+    fake.w().stats["system"]["argv"] = json!(["main.py", "--output-directory", "c:\\comfy\\comfyui\\output\\"]);
+    assert!(ask(&mut p, "image.source", json!({ "id": id })).is_ok());
+}
+
+#[test]
+fn what_comfyui_said_of_its_nodes_goes_when_another_one_may_answer() {
+    let fake = Fake::up();
+    let mut p = fake.plugin();
+    let classes = |fake: &Fake| fake.w().gets.iter().filter(|u| u.contains("/api/object_info/")).count();
+    ask(&mut p, "workflows.list", json!({})).unwrap();
+    let first = classes(&fake);
+    ask(&mut p, "workflows.list", json!({})).unwrap();
+    assert_eq!(classes(&fake), first, "kept meanwhile");
+    fake.w().now += crate::plugin::INFO_MS + 1;
+    ask(&mut p, "workflows.list", json!({})).unwrap();
+    assert_eq!(classes(&fake), 2 * first, "asked again after a minute");
+    // Another installation answers the tab: asked again at once.
+    fake.w().folder_paths = json!({ "checkpoints": ["D:\\Other\\ComfyUI\\models\\checkpoints"] });
+    ask(&mut p, "state.read", json!({})).unwrap();
+    ask(&mut p, "workflows.list", json!({})).unwrap();
+    assert_eq!(classes(&fake), 3 * first);
 }
 
 #[test]

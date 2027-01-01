@@ -137,6 +137,22 @@ impl Workflow {
         self.inputs.iter().find(|i| i.name == name)
     }
 
+    /// The seed the person fixed for this workflow; `None` when it is random.
+    pub fn fixed_seed(&self) -> Option<u64> {
+        self.input("seed").and_then(|i| i.default.as_u64())
+    }
+
+    /// What its runs depend on, the graph and the inputs with their defaults, as a short text
+    /// (FNV-1a of their JSON): it changes when either does. Not the seed's default: a variation
+    /// takes a new seed whatever it is.
+    pub fn revision(&self) -> String {
+        let default = |i: &Input| if i.name == "seed" { Value::Null } else { i.default.clone() };
+        let inputs: Vec<Value> = self.inputs.iter().map(|i| json!([i.name, i.node, i.field, i.kind.as_str(), default(i)])).collect();
+        let text = json!([self.graph, inputs]).to_string();
+        let hash = text.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
+        format!("{hash:016x}")
+    }
+
     /// The graph's class of node `id`.
     pub fn class_of(&self, node: &str) -> String {
         self.graph[node]["class_type"].as_str().unwrap_or("node").to_owned()

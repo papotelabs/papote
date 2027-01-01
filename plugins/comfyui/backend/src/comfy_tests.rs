@@ -77,6 +77,10 @@ fn an_images_path_is_under_the_output_folder() {
     assert_eq!(output_dir(Some(&custom), Some("C:\\C")).as_deref(), Some("D:\\out"));
     let relative = Stats { output_dir: Some("out".into()), ..Stats::default() };
     assert_eq!(output_dir(Some(&relative), None), None);
+    // ComfyUI takes a relative one from its working folder, which it does not say: unknown, not the default folder.
+    assert_eq!(output_dir(Some(&relative), Some("C:\\C")), None);
+    let traversal = Stats { output_dir: Some("C:\\a\\..\\b".into()), ..Stats::default() };
+    assert_eq!(output_dir(Some(&traversal), Some("C:\\C")), None);
     assert_eq!(file_path("C:\\C\\output\\", &f), "C:\\C\\output\\a\\b\\p_1.png");
     assert_eq!(file_path("/srv/out", &f), "/srv/out/a/b/p_1.png");
 }

@@ -9,7 +9,7 @@
 
 use crate::api::{self, BASE, CLIENT_ID, Queue};
 use crate::host::{Host, uuid};
-use crate::jobs::{Image, Job, START_WAIT_MS, State};
+use crate::jobs::{Image, Job, START_WAIT_MS, State, UNSURE};
 use crate::store::{self, Config};
 use crate::workflow::Workflow;
 use papote_plugin_sdk::{Outbox, RpcError, ToolCall, ToolResult};
@@ -32,9 +32,19 @@ pub struct ComfyUi {
     pumping: bool,
     /// `/api/object_info/<class>` answers, by class: what a workflow's check reads.
     pub object_info: HashMap<String, Value>,
+    /// When [`Self::object_info`] was first filled: it is asked again after [`INFO_MS`].
+    pub info_at: u64,
     /// ComfyUI's last stats, for its `--output-directory`.
     pub stats: Option<api::Stats>,
+    /// When the call in progress must be done asking ComfyUI (a tool's wait, a pump): each
+    /// request gets the time left, and none starts after it.
+    deadline: Option<u64>,
 }
+
+/// How long a pump may ask ComfyUI, the timer's or a tool's wait: within a handler's 15 s.
+pub const PUMP_BUDGET_MS: u64 = 10_000;
+/// How long what ComfyUI said of its nodes and models is kept: another installation may answer later.
+pub const INFO_MS: u64 = 60_000;
 
 impl ComfyUi {
     pub fn new(host: Box<dyn Host>) -> Self {
@@ -46,11 +56,14 @@ impl ComfyUi {
             jobs: Vec::new(),
             pumping: false,
             object_info: HashMap::new(),
+            info_at: 0,
             stats: None,
+            deadline: None,
         }
     }
 
-    /// Loads the data files once.
+    /// Loads the data files once. An image ComfyUI had is given a fresh while to be seen again:
+    /// when it was last seen was not saved each time, and the plugin did not look meanwhile.
     pub fn load(&mut self) {
         if self.loaded {
             return;
@@ -59,6 +72,26 @@ impl ComfyUi {
         self.config = store::load_config(self.host.as_mut());
         self.workflows = store::load_workflows(self.host.as_mut());
         self.jobs = store::load_jobs(self.host.as_mut());
+        let now = self.host.now_ms();
+        for image in self.jobs.iter_mut().flat_map(|j| j.images.iter_mut()) {
+            if matches!(image.state, State::Queued | State::Running) {
+                image.seen = Some(now);
+            }
+        }
+    }
+
+    /// `want`, or less when the deadline in progress comes first; `None` once it passed.
+    pub fn within(&mut self, want: Duration) -> Option<Duration> {
+        let Some(deadline) = self.deadline else { return Some(want) };
+        let left = deadline.saturating_sub(self.host.now_ms());
+        (left > 0).then(|| want.min(Duration::from_millis(left)))
+    }
+
+    /// Adds run `job` after making room for it: answers its place, which holds until the next run is added.
+    pub fn add_job(&mut self, job: Job) -> usize {
+        store::prune(&mut self.jobs);
+        self.jobs.push(job);
+        self.jobs.len() - 1
     }
 
     pub fn save_config(&mut self) -> Result<(), String> {
@@ -70,7 +103,7 @@ impl ComfyUi {
     }
 
     pub fn save_jobs(&mut self) {
-        if let Err(e) = store::save_jobs(self.host.as_mut(), &mut self.jobs) {
+        if let Err(e) = store::save_jobs(self.host.as_mut(), &self.jobs) {
             eprintln!("comfyui: {e}");
         }
     }
@@ -111,14 +144,18 @@ impl ComfyUi {
         if let Some(seed) = job.images[n].seed {
             values.insert("seed".into(), json!(seed));
         }
+        // The prompt id is the plugin's: ComfyUI queues it under that id (0.50's `post_prompt`
+        // takes a client's `prompt_id`), so its queue and history tell whether it holds it.
         let body = json!({ "prompt": wf.apply(&values), "prompt_id": job.images[n].prompt_id, "client_id": CLIENT_ID });
-        let answer = self.host.post(&format!("{BASE}/api/prompt"), &body, QUICK);
+        let Some(total) = self.within(QUICK) else { return };
+        let answer = self.host.post(&format!("{BASE}/api/prompt"), &body, total);
         let image = &mut self.jobs[j].images[n];
         match answer {
             Ok((200, _)) => {
                 image.state = State::Queued;
                 image.queued_at = Some(now);
                 image.seen = Some(now);
+                image.sent = None;
             }
             Ok((400, body)) => {
                 image.state = State::Failed;
@@ -131,15 +168,29 @@ impl ComfyUi {
                 image.ended = Some(now);
             }
             Err(why) => {
-                // Not queued: it stays waiting, and the start's deadline still runs.
-                eprintln!("comfyui: queueing {} failed: {why}", image.prompt_id);
+                // No answer: ComfyUI may have queued it all the same. It is followed as queued,
+                // so a cancel asks ComfyUI, and it is sent again only once ComfyUI shows it does
+                // not hold it (`Job::advance`), until 3 minutes after the first try.
+                eprintln!("comfyui: queueing {} got no answer: {why}", image.prompt_id);
+                image.state = State::Queued;
+                image.queued_at = Some(now);
+                image.seen = Some(now);
+                image.sent = image.sent.or(Some(now));
             }
         }
     }
 
-    /// One turn of the pump: answers the summaries of the runs that changed.
-    pub fn pump_once(&mut self) -> Vec<Value> {
+    /// One turn of the pump, asking ComfyUI until `deadline` at most: answers the summaries of
+    /// the runs that changed.
+    pub fn pump_once(&mut self, deadline: u64) -> Vec<Value> {
         self.load();
+        let outer = self.deadline.replace(self.deadline.map_or(deadline, |d| d.min(deadline)));
+        let changed = self.pump_turn();
+        self.deadline = outer;
+        changed
+    }
+
+    fn pump_turn(&mut self) -> Vec<Value> {
         let now = self.host.now_ms();
         let mut changed: Vec<usize> = Vec::new();
         let waiting: Vec<(usize, usize)> = self
@@ -149,15 +200,20 @@ impl ComfyUi {
             .flat_map(|(j, job)| job.images.iter().enumerate().filter(|(_, i)| i.state == State::Waiting).map(move |(n, _)| (j, n)))
             .collect();
         if !waiting.is_empty() {
-            let up = crate::comfy::stats(self.host.as_mut()).is_ok();
+            let up = self.within(QUICK).is_some_and(|t| crate::comfy::stats_in(self.host.as_mut(), t).is_ok());
             for (j, n) in waiting {
-                if up {
-                    self.submit(j, n);
-                } else if now.saturating_sub(self.jobs[j].created) > START_WAIT_MS {
+                // A prompt never sent waits for ComfyUI to start; one sent with no answer, for
+                // ComfyUI to take it: each 3 minutes at most.
+                let image = &self.jobs[j].images[n];
+                let since = image.sent.or((!up).then_some(self.jobs[j].created));
+                if since.is_some_and(|at| now.saturating_sub(at) > START_WAIT_MS) {
+                    let why = if image.sent.is_some() { UNSURE } else { "ComfyUI did not answer within 3 minutes of being started" };
                     let image = &mut self.jobs[j].images[n];
                     image.state = State::Failed;
-                    image.error = Some("ComfyUI did not answer within 3 minutes of being started".into());
+                    image.error = Some(why.into());
                     image.ended = Some(now);
+                } else if up {
+                    self.submit(j, n);
                 }
                 if self.jobs[j].images[n].state != State::Waiting {
                     changed.push(j);
@@ -167,10 +223,16 @@ impl ComfyUi {
         let busy = self.jobs.iter().any(|j| j.images.iter().any(|i| matches!(i.state, State::Queued | State::Running)));
         if busy {
             let queue = self.queue();
+            let deadline = self.deadline;
             let host = &mut self.host;
             for (j, job) in self.jobs.iter_mut().enumerate() {
                 let mut history = |id: &str| -> Option<Result<Option<api::Ended>, String>> {
-                    match host.get(&format!("{BASE}/api/history/{id}"), api::MAX_BODY, QUICK) {
+                    // No request starts once the deadline passed: the image is looked at next turn.
+                    let left = deadline.map_or(QUICK, |d| Duration::from_millis(d.saturating_sub(host.now_ms())));
+                    if left.is_zero() {
+                        return None;
+                    }
+                    match host.get(&format!("{BASE}/api/history/{id}"), api::MAX_BODY, left.min(QUICK)) {
                         Ok((200, body)) => Some(api::parse_history(&body, id)),
                         _ => None,
                     }
@@ -183,6 +245,7 @@ impl ComfyUi {
         changed.sort_unstable();
         changed.dedup();
         for &j in &changed {
+            self.stamp_dir(j);
             self.record_test(j, now);
         }
         if !changed.is_empty() {
@@ -193,7 +256,8 @@ impl ComfyUi {
 
     /// The pump's turn, and the views told.
     pub fn pump(&mut self, out: &mut Outbox) {
-        let changed = self.pump_once();
+        let deadline = self.host.now_ms() + PUMP_BUDGET_MS;
+        let changed = self.pump_once(deadline);
         if !changed.is_empty() {
             out.event("jobs", json!({ "jobs": changed }));
         }
@@ -202,9 +266,26 @@ impl ComfyUi {
 
     /// ComfyUI's queue, or `None` when it does not answer.
     pub fn queue(&mut self) -> Option<Queue> {
-        match self.host.get(&format!("{BASE}/api/queue"), api::MAX_BODY, QUICK) {
+        let total = self.within(QUICK)?;
+        match self.host.get(&format!("{BASE}/api/queue"), api::MAX_BODY, total) {
             Ok((200, body)) => api::parse_queue(&body).ok(),
             _ => None,
+        }
+    }
+
+    /// Keeps on each image of run `j` just made the output folder it was saved in.
+    fn stamp_dir(&mut self, j: usize) {
+        if !self.jobs[j].images.iter().any(|i| i.state == State::Done && i.dir.is_none()) {
+            return;
+        }
+        if self.stats.is_none()
+            && let Some(total) = self.within(QUICK)
+        {
+            self.stats = crate::comfy::stats_in(self.host.as_mut(), total).ok();
+        }
+        let dir = self.output_dir();
+        for image in self.jobs[j].images.iter_mut().filter(|i| i.state == State::Done && i.dir.is_none()) {
+            image.dir.clone_from(&dir);
         }
     }
 
@@ -230,9 +311,10 @@ impl ComfyUi {
         crate::comfy::output_dir(self.stats.as_ref(), self.config.comfy_dir.as_deref())
     }
 
-    /// The whole path of a done image, when the output folder is known.
+    /// The whole path of a done image, when the output folder is known: the one it was saved in,
+    /// else the one ComfyUI uses now.
     pub fn path_of(&self, image: &Image) -> Option<String> {
-        let out = self.output_dir()?;
+        let out = image.dir.clone().or_else(|| self.output_dir())?;
         image.file.as_ref().map(|f| crate::comfy::file_path(&out, f))
     }
 

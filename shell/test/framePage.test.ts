@@ -64,7 +64,7 @@ const flush = async () => { for (let i = 0; i < 5; i++) await new Promise((r) =>
 
 type Wire = { id: string; kind: "element"; tag: string; props: Record<string, unknown>; events: string[]; children: Wire[] };
 const el = (id: string, tag: string, props: Record<string, unknown> = {}, children: Wire[] = []): Wire => ({ id, kind: "element", tag, props, events: [], children });
-const frame = (props: Record<string, unknown> = {}) => el("f", "ui-frame", { src: `${ORIGIN}/`, title: "ComfyUI", ...props });
+const frame = (props: Record<string, unknown> = {}, id = "f") => el(id, "ui-frame", { src: `${ORIGIN}/`, title: "ComfyUI", ...props });
 const stack = (id: string, children: Wire[] = []) => el(id, "ui-stack", { gap: 0 }, children);
 /** ComfyUI's tab (plugins/comfyui/views/tab.ts): root > [bar's region > header, main region > frame, dialog's region]. */
 const comfy = (f: Wire = frame()) => stack("r", [stack("t", [el("h", "ui-page-header", { title: "ComfyUI", icon: "image" })]), stack("m", [f]), stack("d")]);
@@ -84,16 +84,21 @@ async function mount(...nodes: Wire[]): Promise<HTMLElement> {
   return page;
 }
 
-/** A custom variant's condition, as tailwind.css writes it, as a selector of the page. */
-function variant(name: string): string {
+/** A custom variant's condition, as tailwind.css writes it, `&` standing for the page. */
+function condition(name: string): string {
   const head = `@custom-variant ${name} (`;
   const line = tailwindCss.split("\n").find((l) => l.trim().startsWith(head) && l.trim().endsWith(");"));
   if (line === undefined) throw new Error(`no ${name} variant`);
-  const found = line.trim().slice(head.length, -");".length);
-  return found.replace(/^&/, "*");
+  return line.trim().slice(head.length, -");".length);
 }
+/** A condition on the page (`&:has(…)`), as a selector of the page. */
+const variant = (name: string) => condition(name).replace(/^&/, "*");
 const framed = (page: HTMLElement) => page.matches(variant("framed"));
-const growing = (page: HTMLElement) => [...page.querySelectorAll<HTMLElement>(".ui-stack:has(.ui-frame-fill)")].map((n) => n.dataset.node);
+/** What a selector variant (`& > …, & > …`) names from the page: the test's page is its one `main`. */
+const targets = (name: string) => [...document.querySelectorAll<HTMLElement>(condition(name).replaceAll("&", "main"))];
+/** The stacks that grow, and the frames (their box's node) whose iframe takes the room left. */
+const growing = () => targets("frame-column").map((n) => n.dataset.node);
+const filling = () => targets("page-frame").map((n) => n.parentElement?.dataset.node);
 
 describe("a tab page whose body is a frame with no height", () => {
   it("lays out the column to the frame, grows the stacks that hold it, and the frame takes the room left", () => {
@@ -101,8 +106,8 @@ describe("a tab page whose body is a frame with no height", () => {
       "framed:p-0",
       "framed:[&>.remote-view]:flex", "framed:[&>.remote-view]:flex-[1_1_0]", "framed:[&>.remote-view]:flex-col",
       "framed:[&>.remote-view>.remote-root]:flex", "framed:[&>.remote-view>.remote-root]:min-block-0", "framed:[&>.remote-view>.remote-root]:flex-[1_1_0]",
-      "framed:[&_.ui-stack:has(.ui-frame-fill)]:min-block-0", "framed:[&_.ui-stack:has(.ui-frame-fill)]:flex-[1_1_auto]",
-      "framed:[&_.ui-frame-fill>iframe]:min-block-[12rem]", "framed:[&_.ui-frame-fill>iframe]:flex-[1_1_0]",
+      "framed:frame-column:min-block-0", "framed:frame-column:flex-[1_1_auto]",
+      "framed:page-frame:min-block-[12rem]", "framed:page-frame:flex-[1_1_0]",
     ]));
   });
 
@@ -113,12 +118,27 @@ describe("a tab page whose body is a frame with no height", () => {
     expect(framed(page)).toBe(true);
     // Not `fills`, which would grow every stack, the bar's region and the empty one too.
     expect(page.matches(variant("fills"))).toBe(false);
-    expect(growing(page)).toEqual(["r", "m"]);
+    expect(growing()).toEqual(["r", "m"]);
+    expect(filling()).toEqual(["f"]);
   });
 
   it("is a frame in the view's root, or under up to three stacks", async () => {
     expect(framed(await mount(frame()))).toBe(true);
+    expect(growing()).toEqual([]);
+    expect(filling()).toEqual(["f"]);
     expect(framed(await mount(stack("a", [stack("b", [stack("c", [frame()])])])))).toBe(true);
+    expect(growing()).toEqual(["a", "b", "c"]);
+    expect(filling()).toEqual(["f"]);
+  });
+
+  it("sizes only that frame and its stacks: a deeper frame or one in a grid's cell, in the same page, keeps its layout", async () => {
+    const deep = stack("a", [stack("b", [stack("c", [frame({}, "deep")])])]);
+    const grid = el("g", "ui-grid", { columns: 4, label: "Panels" }, [el("k", "ui-grid-cell", { key: "k", column: 1, row: 1, columns: 1, rows: 1 }, [frame({}, "cell")])]);
+    const page = await mount(stack("r", [stack("m", [frame()]), deep, grid]));
+    expect(page.querySelectorAll(".ui-frame-fill")).toHaveLength(3);
+    expect(framed(page)).toBe(true);
+    expect(growing()).toEqual(["r", "m"]);
+    expect(filling()).toEqual(["f"]);
   });
 
   it("is not a frame with a height of its own: it keeps it, and its page stays as it was", async () => {

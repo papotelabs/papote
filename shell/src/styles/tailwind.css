@@ -34,6 +34,12 @@
    one for a dialog) keeps its own height here. A frame with a height, deeper (a lent panel, a card),
    in a pane or a page view's `ctx.frame` leaves its page as it was. */
 @custom-variant framed (&:has(> .remote-view > .remote-root > .ui-frame-fill, > .remote-view > .remote-root > .ui-stack > .ui-frame-fill, > .remote-view > .remote-root > .ui-stack > .ui-stack > .ui-frame-fill, > .remote-view > .remote-root > .ui-stack > .ui-stack > .ui-stack > .ui-frame-fill));
+/* In such a page, the stacks on the way down to that frame, by the same paths: each one grows. A
+   frame deeper (a fourth stack, a grid's cell) in the same page, and the stacks that hold only it,
+   keep their own layout. */
+@custom-variant frame-column (& > .remote-view > .remote-root > .ui-stack:has(> .ui-frame-fill, > .ui-stack > .ui-frame-fill, > .ui-stack > .ui-stack > .ui-frame-fill), & > .remote-view > .remote-root > .ui-stack > .ui-stack:has(> .ui-frame-fill, > .ui-stack > .ui-frame-fill), & > .remote-view > .remote-root > .ui-stack > .ui-stack > .ui-stack:has(> .ui-frame-fill));
+/* And that frame's iframe, which takes the room left. */
+@custom-variant page-frame (& > .remote-view > .remote-root > .ui-frame-fill > iframe, & > .remote-view > .remote-root > .ui-stack > .ui-frame-fill > iframe, & > .remote-view > .remote-root > .ui-stack > .ui-stack > .ui-frame-fill > iframe, & > .remote-view > .remote-root > .ui-stack > .ui-stack > .ui-stack > .ui-frame-fill > iframe);
 /* A plugin tab's view that opens with its `ui-page-header`: the view's first node, or the first
    node of its first stacks, up to three deep (the Wiki's page: root stack, menu stack, header).
    The header is the page's edge-to-edge bar, with its own padding and divider, and the body under

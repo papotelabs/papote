@@ -2,14 +2,16 @@
 // that starts it, the folder dialog, and the image page.
 
 import { describe, expect, it, vi } from "vitest";
-import { FakeShell, type Handler } from "./fakeShell.ts";
-import { DOWN, UP, image, job } from "./fixtures.ts";
+import { FakeShell, retire, type Handler } from "./fakeShell.ts";
+import { DOWN, UP, image, job, list } from "./fixtures.ts";
 import "./loadViews.ts";
 
 let shell: FakeShell;
+let last: FakeShell | undefined;
 
 async function start(handlers: Record<string, Handler>, path: string[] = []) {
-  shell = new FakeShell(handlers);
+  await retire(last);
+  shell = last = new FakeShell(handlers);
   shell.install();
   vi.resetModules();
   await import("../views/tab.ts");
@@ -174,6 +176,53 @@ describe("the ComfyUI tab's other pages", () => {
     shell.context({ tab: "comfyui", path: [], query: {} });
     await shell.settle();
     expect(shell.all("ui-frame")).toHaveLength(1);
+  });
+
+  it("builds the workflows afresh at each visit and in another locale, each read again", async () => {
+    await start({ "state.read": () => UP, "workflows.list": () => list() });
+    for (const path of [["workflows"], [], ["workflows"]]) {
+      shell.context({ tab: "comfyui", path, query: {} });
+      await shell.settle();
+    }
+    expect(shell.refused).toEqual([]);
+    expect(shell.find("ui-page-header").props.title).toBe("Agent workflows");
+    expect(shell.all("ui-card")).toHaveLength(2);
+    expect(calls("workflows.list")).toHaveLength(2);
+    shell.init("shell.tab", { tab: "comfyui", path: ["workflows"], query: {} }, "regular", "fr-FR");
+    await shell.settle();
+    expect(shell.refused).toEqual([]);
+    expect(calls("workflows.list")).toHaveLength(3);
+    expect(shell.all("ui-card")).toHaveLength(2);
+    expect(shell.all("ui-spinner")).toHaveLength(0);
+  });
+
+  it("stops following an image once its page is left", async () => {
+    await start({ "state.read": () => UP, "job.get": () => job({ final: false }), "workflows.list": () => list() }, ["image", "rabc1234", "1"]);
+    expect(shell.all("ui-image")).toHaveLength(1);
+    shell.context({ tab: "comfyui", path: ["workflows"], query: {} });
+    await shell.settle();
+    const reads = calls("job.get").length;
+    shell.viewEvent("jobs", { jobs: [job({ images: [image(), image({ id: "rabc1234-2" })] })] });
+    shell.post({ t: "hidden" });
+    shell.post({ t: "visible" });
+    await shell.settle();
+    expect(shell.find("ui-page-header").props.title).toBe("Agent workflows");
+    expect(shell.all("ui-image")).toHaveLength(0);
+    expect(calls("job.get")).toHaveLength(reads);
+  });
+
+  it("reads the workflows again when ComfyUI starts while they are shown", async () => {
+    let state: unknown = DOWN;
+    await start({ "state.read": () => state, "workflows.list": () => list(undefined, { comfyUp: state === UP }) }, ["workflows"]);
+    const testItem = () => (shell.find("ui-toolbar", (n) => n.props.label === "SDXL").props.items as { key: string; disabled?: boolean }[])[0];
+    expect(testItem()?.disabled).toBe(true);
+    state = UP;
+    // Shown again, the tab reads the state at once rather than at its next turn.
+    shell.post({ t: "hidden" });
+    shell.post({ t: "visible" });
+    await shell.settle();
+    expect(calls("workflows.list")).toHaveLength(2);
+    expect(testItem()?.disabled).toBe(false);
   });
 
   it("draws again in another locale", async () => {

@@ -6,6 +6,17 @@ import { FakeShell as CommonFakeShell } from "@papote/plugin-common/testing";
 
 export type { Handler, Node } from "@papote/plugin-common/testing";
 
+/**
+ * Hides the view a previous test left running: its pollers stop, so none of its reads reaches the
+ * next test's shell (every shell installs itself as the same global scope, and a read's id could
+ * answer the next view's call of the same id).
+ */
+export async function retire(shell: FakeShell | undefined): Promise<void> {
+  if (!shell) return;
+  shell.post({ t: "hidden" });
+  await shell.settle();
+}
+
 export class FakeShell extends CommonFakeShell {
   init(slot: string, context: Record<string, unknown>, size = "regular", locale = "en"): void {
     this.initView(slot, context, size, locale);

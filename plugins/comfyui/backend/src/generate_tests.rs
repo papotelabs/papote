@@ -118,3 +118,93 @@ fn cancel_stops_this_conversations_images_only() {
     assert!(call(&mut p, "status", json!({ "run": "../x" })).unwrap_err().contains("not a run id"));
     assert!(call(&mut p, "nope", json!({})).unwrap_err().contains("Unknown tool"));
 }
+
+fn call_as(p: &mut ComfyUi, conversation: Option<&str>, name: &str, args: Value) -> Result<ToolResult, String> {
+    let meta = conversation.map_or(json!({}), |c| json!({ "papote/conversation": { "id": c } }));
+    let params = json!({ "name": name, "arguments": args, "_meta": meta });
+    p.call_tool(ToolCall::parse(&params), &mut Outbox::default())
+}
+
+#[test]
+fn a_conversation_neither_reads_nor_stops_anothers_run_nor_a_test() {
+    let fake = Fake::up();
+    let mut p = fake.plugin();
+    let theirs = call(&mut p, "generate", json!({ "prompt": "a" })).unwrap().card.unwrap().data["job"].as_str().unwrap().to_owned();
+    let test = p.handle("workflows.test", &crate::testing::person(json!({ "id": "z-image-turbo" })), &mut Outbox::default()).unwrap();
+    let test = test["id"].as_str().unwrap().to_owned();
+    for run in [&theirs, &test] {
+        for (tool, args) in [("status", json!({ "run": run, "wait": false })), ("cancel", json!({ "run": run }))] {
+            let e = call_as(&mut p, Some("c2"), tool, args.clone()).unwrap_err();
+            assert_eq!(e, format!("There is no run {run} in this conversation: give the id comfyui__generate answered here."), "{tool}");
+            assert!(call_as(&mut p, None, tool, args).is_err(), "a call with no conversation has no runs");
+        }
+    }
+    assert!(!fake.w().posts.iter().any(|(u, _)| u.ends_with("/cancel")), "nothing was stopped");
+    assert!(call_as(&mut p, Some("c1"), "status", json!({ "run": theirs, "wait": false })).unwrap().text.contains("still going"));
+    assert_eq!(call_as(&mut p, Some("c1"), "cancel", json!({ "run": theirs })).unwrap().text, "Stopped 1 image. Anything else ComfyUI is doing goes on.");
+}
+
+#[test]
+fn the_wait_ends_within_its_ten_seconds_when_comfyuis_history_is_slow() {
+    let fake = Fake::up();
+    {
+        let mut w = fake.w();
+        // Taken, but seen in neither the queue nor the history, each history answer 3 s late.
+        w.hide_queued = true;
+        w.history_ms = 3_000;
+    }
+    let mut p = fake.plugin();
+    let start = fake.w().now;
+    let r = call(&mut p, "generate", json!({ "prompt": "a fox", "count": 3 })).unwrap();
+    assert!(r.text.contains("still going"), "{}", r.text);
+    assert!(fake.w().now - start <= 10_000, "answered after {} ms", fake.w().now - start);
+}
+
+#[test]
+fn comfyuis_status_tells_a_queue_it_could_not_read() {
+    let fake = Fake::up();
+    fake.w().queue_error = true;
+    let mut p = fake.plugin();
+    let s = call(&mut p, "status", json!({})).unwrap().text;
+    assert!(s.contains("is running") && s.contains("queue could not be read") && !s.contains("idle"), "{s}");
+}
+
+#[test]
+fn the_seed_is_the_one_asked_for_then_the_workflows_then_random() {
+    let fake = Fake::up();
+    let mut p = fake.plugin();
+    let seeds = |fake: &Fake| {
+        fake.w().posts.iter().filter(|(u, _)| u.ends_with("/api/prompt")).map(|(_, b)| b["prompt"]["7"]["inputs"]["seed"].clone()).collect::<Vec<_>>()
+    };
+    let card = call(&mut p, "generate", json!({ "prompt": "a", "inputs": { "seed": 5 } })).unwrap().card.unwrap();
+    assert_eq!((seeds(&fake), card.data["seeds"].clone()), (vec![json!(5)], json!([5])));
+    fake.w().posts.clear();
+    call(&mut p, "generate", json!({ "prompt": "a", "seed": 9, "inputs": { "seed": 5 } })).unwrap();
+    assert_eq!(seeds(&fake), vec![json!(9)]);
+    fake.w().posts.clear();
+    p.workflows[0].inputs[3].default = json!(42);
+    call(&mut p, "generate", json!({ "prompt": "a", "count": 2 })).unwrap();
+    assert_eq!(seeds(&fake), vec![json!(42), json!(43)]);
+    fake.w().posts.clear();
+    p.workflows[0].inputs[3].default = Value::Null;
+    call(&mut p, "generate", json!({ "prompt": "a" })).unwrap();
+    assert!(seeds(&fake)[0].as_u64().is_some_and(|s| s != 42 && s != 5));
+}
+
+#[test]
+fn a_cancel_that_fails_keeps_the_images_it_stopped_before() {
+    let fake = Fake::up();
+    let mut p = fake.plugin();
+    let wf = p.workflows[0].clone();
+    let mut waiting = p.new_image(true, Some(1));
+    waiting.state = crate::jobs::State::Waiting;
+    let mut queued = p.new_image(true, Some(2));
+    queued.state = crate::jobs::State::Queued;
+    p.jobs.push(crate::testing::job("rabc1234", &wf, Some("c1"), 0, vec![waiting, queued]));
+    fake.w().cancel_error = true;
+    let e = call(&mut p, "cancel", json!({ "run": "rabc1234" })).unwrap_err();
+    assert!(e.contains("may still be made"), "{e}");
+    let again = fake.plugin();
+    let states: Vec<_> = again.jobs[0].images.iter().map(|i| i.state).collect();
+    assert_eq!(states, vec![crate::jobs::State::Cancelled, crate::jobs::State::Queued], "the first one is never queued after a restart");
+}

@@ -1,14 +1,16 @@
 // The Agent workflows screen against a stand-in shell and backend.
 
 import { describe, expect, it, vi } from "vitest";
-import { FakeShell, type Handler } from "./fakeShell.ts";
+import { FakeShell, retire, type Handler } from "./fakeShell.ts";
 import { UP, custom, job, list, workflow } from "./fixtures.ts";
 import "./loadViews.ts";
 
 let shell: FakeShell;
+let last: FakeShell | undefined;
 
 async function start(handlers: Record<string, Handler>) {
-  shell = new FakeShell({ "state.read": () => UP, ...handlers });
+  await retire(last);
+  shell = last = new FakeShell({ "state.read": () => UP, ...handlers });
   shell.install();
   vi.resetModules();
   await import("../views/tab.ts");
@@ -103,6 +105,7 @@ describe("the Agent workflows screen", () => {
     shell.event(dialog(), "submit");
     await shell.settle();
     expect(calls("workflows.replace")[0]?.args).toEqual({ id: "sdxl", text: "{}", source: "sdxl.json" });
+    expect(shell.sent("toast").map((t) => t.text)).toContain("No longer in the file, so removed: guidance.");
     await pressKey(toolbarOf("SDXL"), "input");
     shell.event(shell.one("ui-select"), "change", { value: "3\u0000cfg" });
     await shell.settle();
@@ -138,6 +141,41 @@ describe("the Agent workflows screen", () => {
     await shell.settle();
     expect(shell.text()).toContain("Worked in 3.2 s");
     expect((toolbarOf("Z-Image Turbo · text to image").props.items as { label: string }[])[0]?.label).toBe("Test");
+  });
+
+  it("puts a switch back as the backend holds it when the change is refused", async () => {
+    await start({ "workflows.list": () => list([workflow()]), "workflows.update": () => { throw new Error("the disk is full"); } });
+    const before = shell.one("ui-switch").id;
+    shell.event(shell.one("ui-switch"), "change", { checked: false });
+    await shell.settle();
+    expect(shell.sent("toast").filter((t) => t.tone === "danger").map((t) => t.text)).toEqual(["Could not change the workflow: the disk is full."]);
+    expect(calls("workflows.list")).toHaveLength(2);
+    expect(shell.one("ui-switch").id).not.toBe(before);
+    expect(shell.one("ui-switch").props.checked).toBe(true);
+  });
+
+  it("tells in the dialog why a workflow could not be removed", async () => {
+    await start({ "workflows.list": () => list(), "workflows.remove": () => { throw new Error("the disk is full"); } });
+    await pressKey(toolbarOf("SDXL"), "remove");
+    shell.event(shell.one("ui-confirm"), "confirm");
+    await shell.settle();
+    expect(shell.one("ui-confirm").props.busy).toBe(false);
+    expect(shell.textOf(shell.one("ui-confirm"))).toContain("the disk is full");
+  });
+
+  it("ends a test whose image ended before the backend answered it", async () => {
+    let told = false;
+    await start({
+      "workflows.list": () => list([workflow({ lastTest: told ? { at: 9, ok: true, seconds: 3.2 } : null })]),
+      "workflows.test": () => {
+        told = true;
+        shell.viewEvent("jobs", { jobs: [job({ id: "rtest123", test: true, final: true })] });
+        return job({ id: "rtest123", test: true, final: false, images: [] });
+      },
+    });
+    await pressKey(toolbarOf("Z-Image Turbo · text to image"), "test");
+    expect((toolbarOf("Z-Image Turbo · text to image").props.items as { label: string }[])[0]?.label).toBe("Test");
+    expect(shell.text()).toContain("Worked in 3.2 s");
   });
 
   it("tells a list it cannot read in a toast", async () => {

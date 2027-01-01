@@ -67,7 +67,12 @@ pub fn shown(launch: &Launch, folder: &str) -> String {
 
 /// ComfyUI's state, or why it does not answer.
 pub fn stats(host: &mut dyn Host) -> Result<Stats, String> {
-    match host.get(&format!("{BASE}/api/system_stats"), 256 * 1024, UP_WAIT) {
+    stats_in(host, UP_WAIT)
+}
+
+/// [`stats`] within `total`.
+pub fn stats_in(host: &mut dyn Host, total: Duration) -> Result<Stats, String> {
+    match host.get(&format!("{BASE}/api/system_stats"), 256 * 1024, total.min(UP_WAIT)) {
         Ok((200, body)) => api::parse_stats(&body),
         Ok((code, _)) => Err(format!("something at {} answered HTTP {code}, not as ComfyUI does", api::ADDRESS)),
         Err(e) => Err(e),
@@ -135,10 +140,11 @@ pub fn forget(host: &mut dyn Host, run: &Value) {
 }
 
 /// Where ComfyUI saves its images: `--output-directory` when it was started with one, else
-/// `output` in its own folder. `None` when neither is known.
+/// `output` in its own folder. `None` when neither is known, and for a relative
+/// `--output-directory`: ComfyUI takes it from its working folder, which it does not say.
 pub fn output_dir(stats: Option<&Stats>, comfy_dir: Option<&str>) -> Option<String> {
-    if let Some(dir) = stats.and_then(|s| s.output_dir.clone()).filter(|d| is_absolute(d)) {
-        return Some(dir);
+    if let Some(dir) = stats.and_then(|s| s.output_dir.clone()) {
+        return (is_absolute(&dir) && plain_path(&dir) && dir.len() <= 1024).then_some(dir);
     }
     let (f, sep) = parts(comfy_dir?);
     Some(format!("{f}{sep}output"))

@@ -84,7 +84,17 @@ pub fn parse_stats(body: &[u8]) -> Result<Stats, String> {
     }
     let device = answer["devices"].as_array().and_then(|d| d.first()).cloned().unwrap_or(Value::Null);
     let argv: Vec<&str> = system["argv"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
-    let output_dir = argv.iter().position(|a| *a == "--output-directory").and_then(|i| argv.get(i + 1)).map(|s| (*s).to_owned()).filter(|s| plain_path(s));
+    // As argparse reads it: `--output-directory PATH` or `--output-directory=PATH`, the last one given.
+    let mut output_dir = None;
+    for (i, a) in argv.iter().enumerate() {
+        if *a == "--output-directory" {
+            output_dir = argv.get(i + 1).copied();
+        } else if let Some(path) = a.strip_prefix("--output-directory=") {
+            output_dir = Some(path);
+        }
+    }
+    // Kept as given, checked where it is used: one that is not plain is unknown, not absent.
+    let output_dir = output_dir.map(|s| s.chars().take(1025).collect());
     Ok(Stats {
         version,
         vram_total: device["vram_total"].as_u64(),

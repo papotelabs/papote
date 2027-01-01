@@ -91,16 +91,21 @@ pub fn going(job: &Job, now: u64) -> String {
     )
 }
 
+/// What ComfyUI answered: its version, and how many prompts run and wait in its queue (`None`
+/// when the queue did not answer); an error when it is not running.
+pub type ComfyState = Result<(Option<String>, Option<(usize, usize)>), String>;
+
 /// The status of ComfyUI itself, for `status` without a run.
-pub fn comfy_status(up: Result<(Option<String>, usize, usize), String>, starting: bool, workflows: usize) -> String {
+pub fn comfy_status(up: ComfyState, starting: bool, workflows: usize) -> String {
     match up {
-        Ok((version, running, pending)) => {
+        Ok((version, queue)) => {
             let v = version.map(|v| format!(" {v}")).unwrap_or_default();
-            let busy = match (running, pending) {
-                (0, 0) => "It is idle.".to_owned(),
-                (_, 0) => "It is making an image; nothing waits.".to_owned(),
-                (0, n) => format!("{n} waiting in its queue."),
-                (_, n) => format!("It is making an image; {n} more wait in its queue."),
+            let busy = match queue {
+                None => "Its queue could not be read, so whether it is busy is not known.".to_owned(),
+                Some((0, 0)) => "It is idle.".to_owned(),
+                Some((_, 0)) => "It is making an image; nothing waits.".to_owned(),
+                Some((0, n)) => format!("{n} waiting in its queue."),
+                Some((_, n)) => format!("It is making an image; {n} more wait in its queue."),
             };
             let on = if workflows == 1 { "1 workflow is".to_owned() } else { format!("{workflows} workflows are") };
             format!("ComfyUI{v} is running on this computer. {busy} {on} on for comfyui__generate (comfyui__list_workflows lists them).")

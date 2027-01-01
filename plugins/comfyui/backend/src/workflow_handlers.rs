@@ -6,7 +6,7 @@
 use crate::handlers::by_person;
 use crate::import;
 use crate::jobs::{By, Job, new_job_id};
-use crate::plugin::{ComfyUi, QUICK};
+use crate::plugin::{ComfyUi, INFO_MS, QUICK};
 use crate::store::MAX_WORKFLOWS;
 use crate::workflow::{Workflow, check_value};
 use crate::{api, comfy};
@@ -72,8 +72,13 @@ impl ComfyUi {
     /// Each workflow as the screen draws it, with what it needs that ComfyUI lacks (unknown, `null`, when ComfyUI does not answer).
     fn workflows_list(&mut self) -> Value {
         let up = comfy::stats(self.host.as_mut()).is_ok();
-        if !up {
+        // Kept while ComfyUI answers, for a minute at most: another installation may answer now.
+        let now = self.host.now_ms();
+        if !up || now.saturating_sub(self.info_at) > INFO_MS {
             self.object_info.clear();
+        }
+        if self.object_info.is_empty() {
+            self.info_at = now;
         }
         let all = self.workflows.clone();
         let list: Vec<Value> = all
@@ -144,8 +149,13 @@ impl ComfyUi {
         out
     }
 
-    fn save_list(&mut self) -> Result<Value, RpcError> {
-        self.save_workflows().map_err(failed)?;
+    /// Saves the workflows as changed from `before`: when they cannot be saved, they are put back
+    /// as they were, so the same change can be tried again.
+    fn save_list(&mut self, before: Vec<Workflow>) -> Result<Value, RpcError> {
+        if let Err(e) = self.save_workflows() {
+            self.workflows = before;
+            return Err(failed(e));
+        }
         Ok(self.workflows_list())
     }
 
@@ -169,8 +179,9 @@ impl ComfyUi {
             now,
         )
         .map_err(failed)?;
+        let before = self.workflows.clone();
         self.workflows.push(wf);
-        self.save_list()
+        self.save_list(before)
     }
 
     /// A new file for workflow `id`: its name, description, switch and the inputs still found are kept.
@@ -192,8 +203,9 @@ impl ComfyUi {
                 dropped.push(i.name.clone());
             }
         }
+        let before = self.workflows.clone();
         *self.find_mut(id, true)? = wf;
-        let mut list = self.save_list()?;
+        let mut list = self.save_list(before)?;
         list["dropped"] = json!(dropped);
         Ok(list)
     }
@@ -225,8 +237,9 @@ impl ComfyUi {
             }
         }
         import::check_meta(&wf).map_err(bad)?;
+        let before = self.workflows.clone();
         *self.find_mut(id, false)? = wf;
-        self.save_list()
+        self.save_list(before)
     }
 
     fn workflow_remove(&mut self, params: &Value) -> Result<Value, RpcError> {
@@ -234,8 +247,9 @@ impl ComfyUi {
         args.only(&["id"]).map_err(bad)?;
         let id = args.string("id").map_err(bad)?.to_owned();
         self.find_mut(&id, true)?;
+        let before = self.workflows.clone();
         self.workflows.retain(|w| w.id != id);
-        self.save_list()
+        self.save_list(before)
     }
 
     fn workflow_edit(&mut self, params: &Value, known: &[&str], edit: impl FnOnce(&mut Workflow, &Args<'_>) -> Result<(), String>) -> Result<Value, RpcError> {
@@ -244,8 +258,9 @@ impl ComfyUi {
         let id = args.string("id").map_err(bad)?;
         let mut wf = self.find_mut(id, true)?.clone();
         edit(&mut wf, &args).map_err(failed)?;
+        let before = self.workflows.clone();
         *self.find_mut(id, true)? = wf;
-        self.save_list()
+        self.save_list(before)
     }
 
     /// Makes one image with the workflow's defaults and [`TEST_PROMPT`]; its outcome is kept on the workflow.
@@ -256,7 +271,8 @@ impl ComfyUi {
         if comfy::stats(self.host.as_mut()).is_err() {
             return Err(failed("ComfyUI is not running: start it first.".into()));
         }
-        let image = self.new_image(wf.input("seed").is_some(), None);
+        // The workflow's defaults, its seed included when the person fixed one.
+        let image = self.new_image(wf.input("seed").is_some(), wf.fixed_seed());
         let default = |k: &str| wf.input(k).and_then(|i| i.default.as_u64());
         let job = Job {
             id: new_job_id(self.host.random()),
@@ -271,9 +287,9 @@ impl ComfyUi {
             values: serde_json::Map::new(),
             images: vec![image],
             test: true,
+            revision: Some(wf.revision()),
         };
-        self.jobs.push(job);
-        let j = self.jobs.len() - 1;
+        let j = self.add_job(job);
         self.submit(j, 0);
         let now = self.host.now_ms();
         self.record_test(j, now);

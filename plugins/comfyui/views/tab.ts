@@ -133,16 +133,33 @@ function drawImage(p: NonNullable<typeof page>, route: { run: string; n: number 
   return [...p.top.fill(header), ...p.main.fill(el("ui-stack", { gap: 3, pad: 4 }, [image.ctl.draw()]))];
 }
 
+/** The image page's controller goes with its page: its poll and its events stop. */
+function dropImage(): void {
+  image?.ctl.stop();
+  image = null;
+}
+
+function dropScreen(): void {
+  screen?.close();
+  screen = null;
+}
+
 function draw(): void {
   if (!page) return;
   const p = page;
+  const route = imageRoute(path);
+  if (!route) dropImage();
+  // The screen's node leaves the page with it, and a node removed is never put back: the next
+  // visit builds a new screen, and reads the list again.
+  if (path[0] !== "workflows") dropScreen();
   if (path[0] === "workflows") {
+    const fresh = screen === null;
     screen ??= workflowsScreen(() => s, () => navigate({ path: [] }));
     send(...p.top.fill(null), ...p.main.show(["workflows", s.locale], () => screen?.node ?? null));
     screen.redraw();
+    if (fresh) void screen.load();
     return;
   }
-  const route = imageRoute(path);
   if (route) {
     send(...drawImage(p, route));
     return;
@@ -153,16 +170,14 @@ function draw(): void {
     ])));
     return;
   }
-  image?.ctl.stop();
-  image = null;
   send(...drawMain(p));
 }
 
 function buildPage(): MutationRecord[] {
   const out: MutationRecord[] = page ? [remove(ROOT_ID, 0)] : [];
   page = { top: new Region({ gap: 0 }), main: new Region({ gap: 0 }), dialog: new Region({ gap: 0 }) };
-  screen = null;
-  image = null;
+  dropScreen();
+  dropImage();
   out.push(insert(ROOT_ID, 0, el("ui-stack", { gap: 0 }, [page.top.node, page.main.node, page.dialog.node])));
   return out;
 }
@@ -177,6 +192,8 @@ function take(next: ComfyState): void {
     if (r.state === "failed") tell(line ? s.t("ended", { line }) : s.t("endedNoLine"), { id: "comfy-ended" });
   }
   if (path.length === 0) draw();
+  // ComfyUI started or stopped while the workflows are shown: what they can do changed.
+  else if (path[0] === "workflows") screen?.comfyUp(next.up);
 }
 
 function startReading(): void {
@@ -200,7 +217,6 @@ function pathOf(context: Record<string, unknown>): string[] {
 onContext((context) => {
   path = pathOf(context);
   draw();
-  if (path[0] === "workflows") void screen?.load();
 });
 
 onEnvironmentChange(({ locale }, changed) => {
@@ -216,6 +232,5 @@ onInit((context, init) => {
   path = pathOf(context);
   send(...buildPage());
   draw();
-  if (path[0] === "workflows") void screen?.load();
   startReading();
 });

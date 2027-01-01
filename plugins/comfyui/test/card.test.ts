@@ -2,17 +2,19 @@
 // is made, Cancel, Make a variation, the buttons, and a card the backend no longer knows.
 
 import { describe, expect, it, vi } from "vitest";
-import { FakeShell, type Handler } from "./fakeShell.ts";
+import { FakeShell, retire, type Handler } from "./fakeShell.ts";
 import { image, job } from "./fixtures.ts";
 import "./loadViews.ts";
 
 let shell: FakeShell;
+let last: FakeShell | undefined;
 
 const DATA = { v: 1, job: "rabc1234", prompt: "a red fox in the snow", workflow: "z-image-turbo", workflowName: "Z-Image Turbo", width: 1024, height: 1024, steps: 8, seeds: [42],
   received: "Made 1 image in 2.5 s with Z-Image Turbo (z-image-turbo).\nImage rabc1234-1: saved to C:\\out\\a.png" };
 
 async function start(handlers: Record<string, Handler>, data: unknown = DATA) {
-  shell = new FakeShell(handlers);
+  await retire(last);
+  shell = last = new FakeShell(handlers);
   shell.install();
   vi.resetModules();
   await import("../views/card.ts");
@@ -79,6 +81,42 @@ describe("the image card", () => {
     await shell.settle();
     expect(shell.text()).toContain("1 of 2");
     expect(shell.all("ui-image")).toHaveLength(1);
+  });
+
+  it("keeps the image shown while a read changes nothing, and draws one that does", async () => {
+    let current = job({ final: false, now: 1, images: [image(), image({ id: "rabc1234-2", state: "running", startedAt: 1, seconds: null, file: null, path: null })] });
+    await start({ "job.get": () => current });
+    const shown = shell.one("ui-image").id;
+    current = { ...current, now: 2 };
+    shell.post({ t: "hidden" });
+    shell.post({ t: "visible" });
+    await shell.settle();
+    expect(calls("job.get")).toHaveLength(2);
+    expect(shell.one("ui-image").id).toBe(shown);
+    current = job({ images: [image(), image({ id: "rabc1234-2" })] });
+    shell.post({ t: "hidden" });
+    shell.post({ t: "visible" });
+    await shell.settle();
+    expect(shell.text()).toContain("1 of 2");
+    expect(shell.all("ui-button").map((b) => shell.textOf(b))).toContain("Make a variation");
+  });
+
+  it("keeps a variation an event told over a reply read before it", async () => {
+    let first = true;
+    const two = job({ final: false, images: [image(), image({ id: "rabc1234-2", state: "queued", file: null, path: null })] });
+    await start({
+      "job.get": () => {
+        if (!first) return two;
+        first = false;
+        shell.viewEvent("jobs", { jobs: [two] });
+        return job();
+      },
+    });
+    // The run as the event told it, its two images: the reply with one was older.
+    expect(shell.text()).toContain("1 of 2");
+    shell.event(shell.one("ui-icon-button", { label: "Next image" }), "press");
+    await shell.settle();
+    expect(shell.text()).toContain("Waiting in ComfyUI's queue");
   });
 
   it("says a run no longer kept, and a card of another version", async () => {

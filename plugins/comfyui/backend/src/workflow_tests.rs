@@ -61,6 +61,24 @@ fn values_are_bounded_and_sides_rounded() {
 }
 
 #[test]
+fn the_revision_follows_the_graph_and_defaults_but_not_the_seed() {
+    let wf = builtin(true, None);
+    let base = wf.revision();
+    assert_eq!(base.len(), 16);
+    assert_eq!(builtin(false, Some(json!({ "ok": true }))).revision(), base, "the switch and the last test are not settings");
+    let mut seeded = wf.clone();
+    seeded.inputs[3].default = json!(42);
+    assert_eq!((seeded.revision(), seeded.fixed_seed()), (base.clone(), Some(42)));
+    assert_eq!(wf.fixed_seed(), None);
+    let mut wide = wf.clone();
+    wide.inputs[1].default = json!(512);
+    assert_ne!(wide.revision(), base);
+    let mut regraphed = wf;
+    regraphed.graph["7"]["inputs"]["steps"] = json!(20);
+    assert_ne!(regraphed.revision(), base);
+}
+
+#[test]
 fn names_and_kinds() {
     assert!(is_id("product-shot") && is_id("a1") && !is_id("") && !is_id("A") && !is_id("-a") && !is_id(&"a".repeat(41)));
     assert!(is_input_name("background_2") && !is_input_name("2x") && !is_input_name("a-b"));
