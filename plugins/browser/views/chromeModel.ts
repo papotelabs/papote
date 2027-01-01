@@ -17,8 +17,10 @@ export interface StripTab {
 }
 
 /**
- * A shared tab's mark: an eye (read) or a robot (control) naming who. Shared with several, it
- * shows their count, so the title and the × keep their room, and its name says each with its level.
+ * A shared tab's mark: an eye (read) or a robot (control). The strip's tab keeps its width and
+ * only its title gives way, so the mark shows no name: with one share the icon alone, with several
+ * their count, and the title and the × keep their room. Its name (the tab's accessible name and
+ * tooltip) says who, each with its level; the chip and the banner name them too.
  */
 function shareMark(t: Tab, w: Words, nameOf: (conversation: string) => string): TabMark | undefined {
   const [first, ...rest] = t.shares;
@@ -26,7 +28,7 @@ function shareMark(t: Tab, w: Words, nameOf: (conversation: string) => string): 
   const icon = t.shares.some((x) => x.level === "control") ? "bot" : "eye";
   if (rest.length === 0) {
     const name = nameOf(first.conversation);
-    return { icon, text: name, label: w.t(first.level === "control" ? "sharedControl" : "sharedRead", { name }) };
+    return { icon, label: w.t(first.level === "control" ? "sharedControl" : "sharedRead", { name }) };
   }
   const list = t.shares.map((x) => w.t(x.level === "control" ? "sharedManyControl" : "sharedManyRead", { name: nameOf(x.conversation) })).join("; ");
   return { icon, text: String(t.shares.length), label: w.t("sharedMany", { count: String(t.shares.length), list }) };

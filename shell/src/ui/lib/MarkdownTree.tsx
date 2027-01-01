@@ -1,7 +1,8 @@
 // Draws the safe Markdown tree of state/markdown.ts with Solid: every node is an element or a
 // text, no HTML string is ever parsed. What differs by where it shows (a store page's About,
 // a view's `ui-markdown`) comes in `draw`: the classes, the heading levels, how an image and a
-// local link are handled. An `https:` link opens outside Papote (`onExternalClick`), an `http:`
+// local link are handled. An `https:` link opens in the Browser tab or the system browser
+// (`onExternalClick`), an `http:`
 // one too where `draw.httpLinks` is on, its tooltip saying it is not encrypted; a local link
 // (relative, `#anchor`) never navigates the page: it goes to `draw.local`. A file of the workspace
 // is an image `draw.fileImage` fetches; an `https:` image loads on a click of its placeholder

@@ -1,6 +1,7 @@
 // `ui-link`. An in-app route (checked as a status item's link is) is followed in place, and so is
 // a page of the view's own workspace written `papote:<route>` (state/workspaceLink.ts); an
-// `https://` address opens outside Papote. A link of a plugin's scheme (`file:…`) resolves through
+// `https://` address opens as a web link (state/external.ts: the Browser tab or the system
+// browser). A link of a plugin's scheme (`file:…`) resolves through
 // its owner (`shell.link`) as a message's links do, drawn as a link chip with the view's words,
 // at a link's size and weight, when the view stands in a workspace; anything else is drawn as
 // text, never as a link.

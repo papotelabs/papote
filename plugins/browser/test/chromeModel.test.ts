@@ -34,12 +34,13 @@ describe("stripTabs", () => {
     expect(agent?.mark).toEqual({ icon: "bot", text: "@c_a", label: "Opened by an agent: @c_a" });
   });
 
-  it("marks a tab shared read only with an eye naming the reader", () => {
-    expect(one(tab({ shares: [share("c_r", "read")] }))?.mark).toEqual({ icon: "eye", text: "@c_r", label: "Shared with @c_r, read only" });
+  // The strip's tab keeps its width and only its title gives way: a name in the mark would cut the title ("Ex…"). The mark's name says who.
+  it("marks a tab shared read only with an eye alone, its name naming the reader", () => {
+    expect(one(tab({ shares: [share("c_r", "read")] }))?.mark).toEqual({ icon: "eye", label: "Shared with @c_r, read only" });
   });
 
-  it("marks a tab under control with a robot naming the controller", () => {
-    expect(one(tab({ shares: [share("c_c", "control")] }))?.mark).toEqual({ icon: "bot", text: "@c_c", label: "@c_c can control this tab" });
+  it("marks a tab under control with a robot alone, its name naming the controller", () => {
+    expect(one(tab({ shares: [share("c_c", "control")] }))?.mark).toEqual({ icon: "bot", label: "@c_c can control this tab" });
   });
 
   it("marks a tab shared with several by their count, a robot when one controls it, and names each with its level", () => {

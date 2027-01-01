@@ -1,8 +1,9 @@
 // The terminal's links in xterm (wiki: Terminal widget, "Links"): the shell's own link provider,
 // not xterm's web-links add-on, over the rows xterm draws (links.ts), and the handler of a
 // program's OSC 8 links, held to the same rule. A hovered link is underlined and its target is the
-// node's tooltip; Ctrl or Cmd click activates it: a URL is opened outside Papote, and both kinds
-// are sent as the `link` event. A plain click is left to xterm, which selects.
+// node's tooltip; Ctrl or Cmd click activates it: a URL is opened (the Browser tab when the
+// workspace has it; with Shift too, the system browser), and both kinds are sent as the `link`
+// event. A plain click is left to xterm, which selects.
 
 import type { TerminalLinkEvent } from "@papote/plugin";
 import type { IBufferRange, ILink, ILinkHandler, ILinkProvider } from "@xterm/xterm";
@@ -23,8 +24,8 @@ export interface LinkRoute {
   tooltip(text: string | null): void;
   /** The link under the pointer, or null when it leaves (the right-click menu's link items). */
   hovered?(link: TerminalLinkEvent | null): void;
-  /** Opens a URL outside Papote (log/open.ts). */
-  open(href: string): Promise<OpenResult>;
+  /** Opens a URL (log/open.ts): the Browser tab when the workspace has it; `system`, the system browser. */
+  open(href: string, options?: { system?: boolean }): Promise<OpenResult>;
   mac: boolean;
   locale(): string | undefined;
 }
@@ -32,10 +33,13 @@ export interface LinkRoute {
 /** Underlined when hovered; the arrow stays, since a plain click selects. */
 const DECORATIONS = { pointerCursor: false, underline: true } as const;
 
-/** Sends `event`, and opens it first when it is a URL; a URL that does not open is said. */
-export function activateLink(route: LinkRoute, event: TerminalLinkEvent): void {
+/**
+ * Sends `event`, and opens it first when it is a URL; a URL that does not open is said. `system`:
+ * the system browser, past the Browser tab (Shift held with the link's Ctrl or Cmd click).
+ */
+export function activateLink(route: LinkRoute, event: TerminalLinkEvent, system = false): void {
   if (event.kind === "url") {
-    void route.open(event.href).then((how) => { if (how === "failed" || how === "refused") route.say(t("term.link.failed")); });
+    void (system ? route.open(event.href, { system: true }) : route.open(event.href)).then((how) => { if (how === "failed" || how === "refused") route.say(t("term.link.failed")); });
   }
   route.emit("link", event);
 }
@@ -52,7 +56,7 @@ export function terminalLinkProvider(buffer: () => LinkBuffer, route: LinkRoute)
           text: span.kind === "url" ? span.href : span.path,
           decorations: { ...DECORATIONS },
           activate(e) {
-            if (route.enabled() && isLinkClick(e)) activateLink(route, terminalLinkEvent(span, start.y, route.cwd()));
+            if (route.enabled() && isLinkClick(e)) activateLink(route, terminalLinkEvent(span, start.y, route.cwd()), e.shiftKey);
           },
           hover() {
             const event = terminalLinkEvent(span, start.y, route.cwd());
@@ -76,7 +80,7 @@ export function oscLinkHandler(route: LinkRoute): ILinkHandler {
   return {
     activate(e, uri, range) {
       const href = logUrlOf(uri);
-      if (href !== null && route.enabled() && isLinkClick(e)) activateLink(route, { kind: "url", href, at: range.start.y });
+      if (href !== null && route.enabled() && isLinkClick(e)) activateLink(route, { kind: "url", href, at: range.start.y }, e.shiftKey);
     },
     hover(_e, uri, range) {
       const href = logUrlOf(uri);

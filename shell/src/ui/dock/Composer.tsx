@@ -194,14 +194,17 @@ function MessageForm(props: { conversation: Conversation; onBack?: (() => void) 
     if (stateBusy()) return;
     setStateBusy(true);
     setError(null);
+    let outcome: Awaited<ReturnType<typeof setStateWithUndo>>;
     try {
-      await setStateWithUndo(props.conversation, to);
+      outcome = await setStateWithUndo(props.conversation, to);
     } catch (err) {
       setError(messageOf(err));
       setStateBusy(false);
       return;
     }
     setStateBusy(false);
+    // The person kept a secret conversation open: nothing ended, so stay in it.
+    if (outcome === "cancelled") return;
     // Done or ended, the conversation needs nothing more here: back to the list.
     props.onBack?.();
   };

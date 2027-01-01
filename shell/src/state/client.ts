@@ -117,7 +117,10 @@ export function knownConversation(id: string): Conversation | undefined {
 }
 
 // The stores that persist by conversation id ask whether one is secret (state/secretConversation.ts).
-setSecretLookup((id) => knownConversation(id)?.secret === true);
+setSecretLookup((id) => {
+  const known = knownConversation(id);
+  return known === undefined ? undefined : known.secret === true;
+});
 
 let draftsPruned = false;
 

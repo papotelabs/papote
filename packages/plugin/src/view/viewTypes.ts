@@ -45,7 +45,7 @@ export interface ToastOptions {
    * warning; an action left with neither is not shown.
    */
   action?: { label: string; run?: () => unknown; open?: string };
-  /** How long it stays; the shell's default otherwise (6 s, 10 s with an action). */
+  /** How long it stays; the shell's default otherwise (6 s, 10 s with an action or a cause, more for a long text). */
   timeoutMs?: number;
 }
 
@@ -71,8 +71,8 @@ export interface FailOptions {
    * offers **Investigate** on the toast, handing it over. Left out, the toolkit gives the message
    * of the backend `call` that just failed in this view, when one plainly goes with the toast (its
    * text holds that message, or it failed within the last second; never a declined or cancelled
-   * one); with none, a `lasting` failure carries its own text, and a plain message (a validation, a
-   * refusal) none. The same goes for a `toast` with `tone: "danger"`.
+   * one), else the failure's own text. `null`: nothing to look into (a validation), no Investigate.
+   * A `toast` with `tone: "danger"` carries the call that just failed too, but never its own text.
    */
   cause?: unknown;
 }
@@ -290,7 +290,9 @@ export interface View {
    */
   command<T extends CommandTag, N extends keyof WidgetCommands[T] & string>(node: ElementNode<T>, name: N, args?: WidgetCommands[T][N]): void;
   /**
-   * Opens `url`, an `https:` address, in the system's browser. Call it from an event handler: the
+   * Opens `url`, an `https:` address: in the Browser plugin's tab when the workspace on screen has
+   * it added, as any web link the person clicks, else in the system's browser (always, from a view
+   * of the Browser plugin itself). Call it from an event handler: the
    * shell honours it only within about a second (`ACT_GESTURE_MS`) of the person's press or key
    * that reached this view as an event or a toast action, and opens one address per press.
    * Rejects with a {@link CallError}: `not-https` (checked before anything is sent), `no-gesture`,

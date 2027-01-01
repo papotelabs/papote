@@ -122,8 +122,21 @@ export async function openShareDialog(t: Tab, d: ShareDeps): Promise<void> {
         close();
         return null;
       } catch (error) {
-        return messageOf(error);
+        const now = d.tabs()?.tabs.find((x) => x.id === t.id) ?? t;
+        return shareFailure(messageOf(error), now, draft.conversation, w, d.nameOf);
       }
     },
   })));
+}
+
+/**
+ * A share's failure as the dialog says it: control refused because another conversation holds it
+ * (the core's words are the agents': "another conversation controls t10; ask again once it has
+ * released it") names that conversation from the tab's shares and says what to do; anything else
+ * is the core's words.
+ */
+export function shareFailure(message: string, tab: Tab, asking: string, w: Words, nameOf: (conversation: string) => string): string {
+  if (!/another conversation controls/i.test(message)) return message;
+  const holder = tab.shares.find((x) => x.level === "control" && x.conversation !== asking);
+  return holder === undefined ? w.t("shControlledUnknown") : w.t("shControlled", { name: nameOf(holder.conversation) });
 }

@@ -154,6 +154,11 @@ impl Engine {
         outcome: ActivityOutcome,
         data: Value,
     ) {
+        // The header's own flag: a conversation just ended is gone from the store, so the
+        // store's lookup in `log_activity` no longer knows it.
+        if conv.secret {
+            return;
+        }
         let Some(ws) = &conv.workspace else {
             return;
         };

@@ -160,6 +160,7 @@ mod run_gate_terminal;
 mod search_plugins;
 mod secret;
 mod secret_reveal;
+mod secret_review;
 mod security_settings_hold;
 mod security_settings_secrets;
 mod security_settings_tool;

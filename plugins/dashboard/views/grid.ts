@@ -13,7 +13,7 @@
 import { el, insert, remove, setProp, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import { COLUMNS, MAX_ROWS, type EmptySlot, type Placed } from "../shared/layout.ts";
 import type { PanelData } from "../shared/types.ts";
-import { Frame, shapeOf, type PanelHost } from "./frame.ts";
+import { Frame, shapeOf, type PanelHost, type Twin } from "./frame.ts";
 import { slotWords, type PanelState } from "./model.ts";
 
 export interface GridHost extends PanelHost {
@@ -114,22 +114,23 @@ export class Grid {
         if (e.key.startsWith("slot:")) this.buttons.delete(e.key);
       }
     }
+    const twins = twinsOf(targets.flatMap((t) => ("panel" in t && t.panel ? [t.panel] : [])));
     targets.forEach((t, i) => {
       if (this.entries[i]?.key === t.key) {
         const e = this.entries[i] as Entry;
-        if (e.frame && "panel" in t && t.panel) out.push(...e.frame.update(t.panel));
+        if (e.frame && "panel" in t && t.panel) out.push(...e.frame.retwin(twins.get(t.key) ?? null), ...e.frame.update(t.panel));
         return;
       }
-      const entry = "panel" in t && t.panel ? this.panelEntry(view, t.panel) : this.slotEntry((t as { slot: EmptySlot }).slot);
+      const entry = "panel" in t && t.panel ? this.panelEntry(view, t.panel, twins.get(t.key) ?? null) : this.slotEntry((t as { slot: EmptySlot }).slot);
       out.push(insert(this.node, i, entry.node));
       this.entries.splice(i, 0, entry);
     });
     return out;
   }
 
-  private panelEntry(view: GridView, p: Placed<PanelData>): Entry {
+  private panelEntry(view: GridView, p: Placed<PanelData>, twin: Twin | null): Entry {
     const state = stateOf(view, p);
-    const frame = new Frame(this.host, p, state, view.open === p.id);
+    const frame = new Frame(this.host, p, state, view.open === p.id, twin);
     return { key: p.id, shape: frame.shape, node: frame.cell, frame };
   }
 
@@ -179,6 +180,23 @@ function longestInOrder(keys: readonly string[], at: ReadonlyMap<string, number>
   while (end >= 0) {
     out.unshift(keys[end] as string);
     end = prev[end] as number;
+  }
+  return out;
+}
+
+/**
+ * Which of the panels of one plugin titled alike (the case and the spaces around aside) each one is,
+ * by id, in `panels`' order (the reading order); a panel titled as no other has none.
+ */
+export function twinsOf(panels: readonly PanelData[]): Map<string, Twin> {
+  const named = new Map<string, string[]>();
+  for (const p of panels) {
+    const key = `${p.plugin}\n${p.title.trim().toLowerCase()}`;
+    named.set(key, [...(named.get(key) ?? []), p.id]);
+  }
+  const out = new Map<string, Twin>();
+  for (const ids of named.values()) {
+    if (ids.length > 1) ids.forEach((id, i) => out.set(id, { n: i + 1, count: ids.length }));
   }
   return out;
 }

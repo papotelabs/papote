@@ -21,7 +21,7 @@ export interface TabState {
   busy: boolean;
   /** The last failure, the core's words: a call's, the page's stream's or the agents' list's. */
   error: string | null;
-  /** An address a `browser:` link asked for, in the bar, waiting for the person's Enter. */
+  /** An address a `browser:` link asked for, not clicked by the person, in the bar, waiting for their Enter. */
   asked: string | null;
   /**
    * An address `page.open` refused with an engine's code before the page moved (loadError.ts):
@@ -99,9 +99,10 @@ export function failed(s: TabState, error: string | null): TabState {
 }
 
 /**
- * A `browser:` link asked for `url`: it goes in the bar, held there as if typed, and opens only on
- * the person's Enter. The link's text may come from an agent or a cloned page, and the person's
- * page is signed in as them: they see the whole address before anything is asked of it.
+ * A `browser:` link asked for `url` with no click of the person's behind it (`clickedOpen` false),
+ * or a clicked one that found no tab to load in: it goes in the bar, held there as if typed, and
+ * opens only on the person's Enter. The link's text may come from an agent or a cloned page, and
+ * the person's page is signed in as them: they see the whole address before anything is asked of it.
  */
 export function offered(s: TabState, url: string): TabState {
   return { ...s, address: url, editing: true, asked: url, error: null };
@@ -136,6 +137,15 @@ export function linkAsk(query: Record<string, string>): LinkAsk | null {
   const url = query.open?.trim();
   if (url !== undefined && /^https?:\/\/[^\s]+$/i.test(url)) return { kind: "open", url };
   return null;
+}
+
+/**
+ * Whether the person's own click in Papote led to this `?open=`: the shell then gives the same
+ * address as the context's `clickedLink` (it alone sets it, once for that navigation), and the
+ * address loads at once. Any other arrival (typed, pasted, an agent's link) only fills the bar.
+ */
+export function clickedOpen(context: Record<string, unknown>, query: Record<string, string>): boolean {
+  return typeof context.clickedLink === "string" && query.open !== undefined && context.clickedLink === query.open;
 }
 
 /** The message of a failed call (a `CallError`, an `Error`, anything). */
