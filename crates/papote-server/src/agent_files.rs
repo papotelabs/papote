@@ -142,9 +142,8 @@ impl AgentFiles for DiskAgentFiles {
     }
 
     async fn is_git_repository(&self, folder: &str) -> bool {
-        // `.git` is a folder, or a file in a worktree; only whether it is there is read.
-        let dot_git = Path::new(folder).join(".git");
-        tokio::task::spawn_blocking(move || std::fs::symlink_metadata(dot_git).is_ok())
+        let folder = PathBuf::from(folder);
+        tokio::task::spawn_blocking(move || crate::git_folder::is_repository_top(&folder))
             .await
             .unwrap_or(false)
     }
@@ -349,21 +348,3 @@ pub async fn look_once(engine: &Engine, hub: &Arc<Hub>) {
 #[cfg(test)]
 #[path = "agent_files_tests.rs"]
 mod tests;
-
-#[cfg(test)]
-mod git_tests {
-    // Test helpers panic on a broken setup: that is a failing test.
-    #![allow(clippy::unwrap_used)]
-
-    use super::*;
-
-    #[tokio::test]
-    async fn a_folder_is_a_git_repository_when_it_holds_a_dot_git_folder_or_file() {
-        let (dir, files) = (tempfile::tempdir().unwrap(), DiskAgentFiles::default());
-        let folder = dir.path().to_str().unwrap();
-        assert!(!files.is_git_repository(folder).await);
-        let worktree = "gitdir: ../main/.git/worktrees/w\n";
-        std::fs::write(dir.path().join(".git"), worktree).unwrap();
-        assert!(files.is_git_repository(folder).await, "a worktree's file");
-    }
-}

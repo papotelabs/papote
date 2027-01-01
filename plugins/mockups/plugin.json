@@ -153,5 +153,5 @@
     "delete": { "size": "large" }
   },
   "guide": "GUIDE.md",
-  "note": "\"Mockup\" means a proposed screen kept by the Mockups plugin in .papote/mockups (kinds: ui, wireframe, html), written with mockups.write and shown in Markdown as a ```mockup-<kind> fenced block. Call guide for mockups before writing one."
+  "note": "\"Mockup\" means a proposed screen kept by the Mockups plugin in .papote/mockups (kinds: ui, wireframe, html), written with mockups.write and shown in Markdown as a ```mockup-<kind> fenced block."
 }

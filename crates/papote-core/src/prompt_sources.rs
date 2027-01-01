@@ -11,7 +11,8 @@
 //! of the whole prompt covers them.
 //!
 //! **A file's fingerprint is the whole file's, even when only part of it was written.** The
-//! rules and the permissions text hold blocks written only where their conditions hold
+//! rules, the permissions text and the workspace's `.papote/instructions.md` (named only when
+//! some of it is written) hold blocks written only where their conditions hold
 //! ([`crate::conditions`]) and notes never written, and the permissions text's `{level}` line
 //! becomes the level's sentence: the entry names the file and the version of it that was read,
 //! so git finds that blob, while the text the model was given is the whole prompt's, kept under
@@ -193,7 +194,13 @@ pub fn included(layers: &Layers, agent: Option<&PromptSource>) -> Vec<PromptSour
                 PERMISSIONS_FILE,
             ));
         }
-        if let Some(text) = ws.instructions.as_deref().filter(|t| !t.trim().is_empty()) {
+        // Named when some of it is written for the setup; its fingerprint is the whole file's.
+        let written = |t: &str| {
+            !crate::conditions::render_workspace(t, &layers.setup)
+                .trim()
+                .is_empty()
+        };
+        if let Some(text) = ws.instructions.as_deref().filter(|t| written(t)) {
             out.push(PromptSource::workspace(
                 PromptSourceKind::WorkspaceInstructions,
                 crate::learn::lesson::INSTRUCTIONS_FILE,

@@ -120,7 +120,8 @@ fn outside_a_workspace_the_step_offers_core_tools_only_on_the_home_file_and_defa
         "{rules}"
     );
     assert!(rules.contains("their setup is at fault"), "{rules}");
-    assert!(rules.contains("pull or update a branch"), "{rules}");
+    // Git's rule on pulling is the Git plugin's to say, and Home has no plugin.
+    assert!(!rules.contains("pull or update a branch"), "{rules}");
     assert!(!rules.contains("papote__request_tool"), "{rules}");
     assert!(!rules.contains("<!--"), "{rules}");
     assert!(!req.system.contains("## Permissions"));

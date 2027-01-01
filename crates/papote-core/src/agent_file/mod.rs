@@ -347,8 +347,10 @@ pub trait AgentFiles: Send + Sync {
         Ok(None)
     }
 
-    /// Whether `folder` (a workspace's) is a Git repository: it holds `.git`, a folder or, in a
-    /// worktree, a file. Read at each step for the conditions of the instructions
+    /// Whether `folder` (a workspace's) is a Git repository as the Git plugin opens one: the
+    /// top of a repository whose git directory lies inside it (`.git` a folder, or a file whose
+    /// `gitdir:` leads inside); a subfolder of a repository, or a worktree of one elsewhere, is
+    /// not. Read at each step for the conditions of the instructions
     /// ([`crate::conditions::Condition::Git`]), so a look at the disk and no process. `false`
     /// when it cannot tell.
     async fn is_git_repository(&self, folder: &str) -> bool {

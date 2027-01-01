@@ -113,7 +113,8 @@ impl Engine {
     }
 
     /// Layers 2 and 3 of `slug`: its name and folder, and the plugins added to it, sorted by
-    /// id, each with its manifest's name, `note` and whether it has a guide, as found now. A
+    /// id, each with its manifest's name, `note`, `instructions`, whether its tools map names a
+    /// tool and whether it has a guide, as found now. A
     /// plugin added but no longer found is listed by its id alone. When `can_propose` (the
     /// agent may call `papote.propose_plugin`), the "plugins first" rule and the installed
     /// plugins it could propose follow. The plugins added and whether the folder is a Git
@@ -137,6 +138,10 @@ impl Engine {
                     id: id.to_owned(),
                     name: manifest.map(|m| m.name.clone()),
                     note: manifest.and_then(|m| m.note.clone()),
+                    instructions: manifest.map(|m| m.instructions.clone()).unwrap_or_default(),
+                    // From the manifest's tools map: the host's list is the step's, already in
+                    // the setup, and says nothing of a plugin that offers none to this agent.
+                    lends_tools: manifest.is_some_and(|m| !m.tools.is_empty()),
                     has_guide: manifest.is_some_and(|m| m.guide.is_some()),
                 }
             })

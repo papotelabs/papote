@@ -77,7 +77,11 @@ fn permissions_for(w: &World, req: &ModelRequest) -> String {
 /// The rules and the Permissions section a step offering `req`'s tools starts with.
 fn prefix_for(w: &World, req: &ModelRequest) -> String {
     let rules = crate::conditions::render(DEFAULT_SYSTEM_PROMPT, &setup_of(req));
-    format!("{rules}\n\n{}\n\n## Workspace\n", permissions_for(w, req))
+    format!(
+        "{}\n\n{}\n\n## Workspace\n",
+        rules.trim(),
+        permissions_for(w, req)
+    )
 }
 
 #[test]
@@ -176,7 +180,7 @@ fn the_added_plugins_are_listed_and_their_notes_follow_by_id() {
     let assistant = assistant();
     assert!(
         system.ends_with(&format!(
-            "## Plugin notes\n- `dash`: {}\n- `wiki`: {} (Full guide: \
+            "## Plugin notes\n- `dash`: {}\n- `wiki`: {} (Read its guide first: \
              papote__guide with plugin `wiki`.)
 
 ## Your own instructions

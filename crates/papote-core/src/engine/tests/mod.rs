@@ -77,6 +77,7 @@ mod images;
 mod instruction_watch;
 mod instructions;
 mod instructions_setup;
+mod instructions_size;
 mod last_reply;
 mod learn;
 mod learn_agent_writer;

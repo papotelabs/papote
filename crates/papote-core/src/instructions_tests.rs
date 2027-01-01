@@ -13,6 +13,8 @@ fn plugin(id: &str, name: Option<&str>, note: Option<&str>, has_guide: bool) -> 
         id: id.into(),
         name: name.map(Into::into),
         note: note.map(Into::into),
+        instructions: Vec::new(),
+        lends_tools: false,
         has_guide,
     }
 }
@@ -164,19 +166,26 @@ fn a_note_per_plugin_that_has_one_with_its_guide() {
         plugin("blank", Some("Blank"), Some("   "), true),
         plugin("wiki", Some("Wiki"), Some("Pages."), true),
     ]);
-    let text = layers(Some(ws), None).render();
+    let mut l = layers(Some(ws), None);
+    l.setup = Setup::offering(["papote.guide"]);
+    let text = l.render();
     let notes = &text[text.find("## Plugin notes").unwrap()..];
     let said = |id: &str, note: &str| crate::plugin::plugin_text::mark_note(id, note);
     assert_eq!(
         notes,
         format!(
-            "## Plugin notes\n- `dash`: {}\n- `wiki`: {} (Full guide: papote__guide with \
-             plugin `wiki`.)",
+            "## Plugin notes\n- `dash`: {}\n- `wiki`: {} (Read its guide first: \
+             papote__guide with plugin `wiki`.)",
             said("dash", "Panels."),
             said("wiki", "Pages.")
         )
     );
     assert!(notes.contains("[note of plugin dash:"), "{notes}");
+    // An agent that cannot read a guide is not sent to one.
+    l.setup = Setup::default();
+    let text = l.render();
+    assert!(text.contains(&said("wiki", "Pages.")), "{text}");
+    assert!(!text.contains("papote__guide"), "{text}");
 }
 
 #[test]

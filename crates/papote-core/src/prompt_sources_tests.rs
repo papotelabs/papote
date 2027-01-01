@@ -64,6 +64,31 @@ fn a_file_partly_written_is_named_by_the_whole_files_fingerprint() {
     }
 }
 
+/// The workspace's file is named when some of it is written for the setup, by the whole file's
+/// fingerprint, markers included; not when every line of it was left out.
+#[test]
+fn the_workspace_file_is_named_whole_when_some_of_it_is_written() {
+    let file = "<!-- when tool:git.stage -->\nPull first.\n<!-- end -->\n";
+    let with = |setup: crate::conditions::Setup| Layers {
+        setup,
+        ..layers(
+            Some(WorkspaceLayer {
+                instructions: Some(file.into()),
+                ..Default::default()
+            }),
+            None,
+        )
+    };
+    let none = included(&with(Default::default()), None);
+    assert_eq!(kinds(&none), [PromptSourceKind::Rules]);
+    let some = included(
+        &with(crate::conditions::Setup::offering(["git.stage"])),
+        None,
+    );
+    assert_eq!(some[1].kind, PromptSourceKind::WorkspaceInstructions);
+    assert_eq!(some[1].fingerprint, fingerprint(file));
+}
+
 fn layers(workspace: Option<WorkspaceLayer>, agent: Option<&str>) -> Layers {
     Layers {
         rules: crate::agents::RULES.to_owned(),

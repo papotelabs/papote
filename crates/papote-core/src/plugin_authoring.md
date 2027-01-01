@@ -27,7 +27,7 @@ A **power plugin** has `"power": true`. It may have a **native backend**: any pr
 
 ## 2. plugin.json
 
-Strict JSON: no comments, no trailing commas. **An unknown key is refused**, at the top level and inside every entry of a core slot, so a typo never passes silently. The top-level keys are `$schema`, `id`, `name`, `description`, `category`, `version`, `api`, `papote`, `logo`, `icon`, `mark`, `backend`, `contribute`, `permissions`, `programs`, `tools`, `confirm`, `settings`, `offer`, `requires`, `agents`, `guide`, `note`, `experimental`, `power`, `ui`, `frames`, and the store-page keys (`publisher`, `about`, `screenshots`, `keywords`, `homepage`, `repository`, `support`, `license`, `releaseNotes`).
+Strict JSON: no comments, no trailing commas. **An unknown key is refused**, at the top level and inside every entry of a core slot, so a typo never passes silently. The top-level keys are `$schema`, `id`, `name`, `description`, `category`, `version`, `api`, `papote`, `logo`, `icon`, `mark`, `backend`, `contribute`, `permissions`, `programs`, `tools`, `confirm`, `settings`, `offer`, `requires`, `agents`, `guide`, `note`, `instructions`, `experimental`, `power`, `ui`, `frames`, and the store-page keys (`publisher`, `about`, `screenshots`, `keywords`, `homepage`, `repository`, `support`, `license`, `releaseNotes`).
 
 | Key | What to write |
 |---|---|
@@ -45,7 +45,8 @@ Strict JSON: no comments, no trailing commas. **An unknown key is refused**, at 
 | `contribute` | What the plugin lends: a map from slot id to a list of entries (section 6). |
 | `settings` | Optional: a form Papote draws on the plugin's settings page; values reach the backend in `initialize` (section 4). Each key has a `type` (`boolean`, `integer`, `number`, `string`, `array`, `secret`), `title`, `default`. |
 | `guide` | Optional: a Markdown file of the plugin, served to agents by `papote__guide { "plugin": "<id>" }`. |
-| `note` | Optional: one short line added to every agent's instructions in the workspace. |
+| `note` | Optional: one short line (at most 600 characters) added, under Plugin notes, to the instructions of every agent offered one of the plugin's tools (of every agent, when `tools` lists none). Say when to use the plugin and what its tool list does not say; never list the tools, the agent has them. |
+| `instructions` | Optional: rules written with the note, in the plugin's words, each only where its `when` holds: `[{ "text": "…", "when": ["tool:git.stage", "git"] }]`. A term is `tool:<name or glob>` (the agent is offered it), `plugin:<id>` (added to the workspace) or `git` (the workspace's folder is a Git repository); every term must hold, none: always. Strict: an unknown term, an empty text, over 8 entries, over 600 characters an entry or 1,500 in all refuses the manifest. |
 | `agents` | Optional: globs of agent files in the plugin, `["agents/*.md"]`. Each is Markdown with YAML front matter: `name` and `description` (required), `model` (`fast`, `balanced`, `best`), `effort`, `tools` (`[files.read, <plugin id>.*]`), `upfrontTools` (the tools whose definitions are sent at the start of each request, the others loaded on demand; absent: all of them), `icon` (a Lucide name) and `color` (`fig`, `lagoon`, `sage`, `iris`, `honey`, `neutral`) for its avatar. Quote any value holding `: `. Outside the plugin an agent is `<plugin id>.<name>`. |
 
 **`backend`.** A workspace plugin uses `"kind": "native"`:

@@ -237,6 +237,9 @@ pub struct Manifest {
     pub guide: Option<String>,
     /// Short note for the instructions.
     pub note: Option<String>,
+    /// What it asks Papote to tell an agent, each entry where its `when` holds, written with
+    /// the note ([`super::manifest_instructions`]); checked strictly at load.
+    pub instructions: Vec<super::manifest_instructions::PluginInstruction>,
     /// Not ready for everyone: the Marketplace lists it only while Settings › Experimental's
     /// "Experimental plugins" is on, and marks it. A plugin already added stays added.
     pub experimental: bool,
@@ -351,6 +354,7 @@ pub fn parse(text: &str) -> Result<Manifest, ManifestError> {
         perms::read_tools(raw.tools, raw.confirm, &mut warnings).map_err(invalid)?;
     check_requires(&raw.requires, &mut warnings).map_err(invalid)?;
     warn_files(raw.guide.as_deref(), &raw.agents, &mut warnings);
+    let instructions = super::manifest_instructions::read(raw.instructions).map_err(invalid)?;
     let settings =
         super::settings::schema::parse_all(&raw.settings.entries, &permissions).map_err(invalid)?;
     let settings_order = raw.settings.order;
@@ -394,6 +398,7 @@ pub fn parse(text: &str) -> Result<Manifest, ManifestError> {
         agents: raw.agents,
         guide: raw.guide,
         note: raw.note,
+        instructions,
         experimental: raw.experimental,
         power: raw.power,
         ui: raw.ui,

@@ -28,9 +28,21 @@
 //!   file, never written.
 //! - The marker lines are never written, and a blank line left next to another by a block left
 //!   out goes with it. A text without markers is written unchanged.
+//!
+//! The same syntax serves three texts: Papote's own rules ([`render`]), a workspace's
+//! `.papote/instructions.md` ([`render_workspace`]: the person's comments kept, an emptied
+//! heading left out) and, as a list of terms, a plugin's `instructions` in its manifest, read
+//! strictly there ([`crate::plugin::manifest_instructions`]: an unknown term is refused).
 
 use crate::agent_file::tool_glob;
 use std::collections::BTreeSet;
+
+/// How a block of `.papote/instructions.md` is written, in one line: what `papote.read_instructions`
+/// says above the file, so the Teacher (and whoever reads it) writes blocks right.
+pub const WORKSPACE_SYNTAX: &str = "A block between a line `<!-- when <term> <term>… -->` and \
+a line `<!-- end -->` is written only for an agent where every term holds: tool:<name or glob> \
+(a tool it is offered), plugin:<id> (a plugin added), git (the folder is a Git repository); \
+blocks do not nest, and a heading left empty by a block left out is not written.";
 
 /// What opens a comment line.
 const OPEN: &str = "<!--";
@@ -127,33 +139,217 @@ pub fn render_with(text: &str, setup: &Setup, other: &dyn Fn(&str) -> Option<boo
         Some(condition) => condition.holds(setup),
         None => other(term).unwrap_or(true),
     };
-    let mut out: Vec<&str> = Vec::new();
+    join(&pieces(text, &holds, false))
+}
+
+/// A workspace's `.papote/instructions.md` as written for `setup`: as [`render`], with two
+/// differences, since the person writes this file and its comments are theirs.
+///
+/// - Only the `when` and `end` markers are taken away: any other comment line is written, as
+///   it was before conditions (a person's comment never starts to vanish).
+/// - A heading (`#` to `######`, outside a code fence) whose section is left with nothing
+///   written because of a block left out goes too, so no empty heading is sent.
+///
+/// A text with no `when` or `end` line is returned unchanged, byte for byte.
+pub fn render_workspace(text: &str, setup: &Setup) -> String {
+    let markers = text.split('\n').any(|line| {
+        matches!(
+            marker(line.trim()),
+            Some(Marker::When(_)) | Some(Marker::End)
+        )
+    });
+    if !markers {
+        return text.to_owned();
+    }
+    let holds = |term: &str| Condition::parse(term).is_none_or(|c| c.holds(setup));
+    let mut out = pieces(text, &holds, true);
+    drop_emptied_headings(&mut out);
+    join(&collapse_blanks(out))
+}
+
+/// What is wrong with the blocks of `text`, one line each, in the order found: a `when` line
+/// inside a block (blocks do not nest, so it ends the one before), an `end` with no block
+/// open, a block left open at the end. Empty when every block is closed. A lesson may not add
+/// to them ([`crate::learn::lesson::check_result`]).
+pub fn block_faults(text: &str) -> Vec<String> {
+    let mut faults = Vec::new();
+    let mut open: Option<usize> = None;
+    for (n, line) in text.split('\n').enumerate() {
+        match marker(line.trim()) {
+            Some(Marker::When(_)) => {
+                if let Some(at) = open {
+                    faults.push(format!(
+                        "line {}: a `when` line inside the block of line {}, which has no `<!-- end -->`",
+                        n + 1,
+                        at + 1
+                    ));
+                }
+                open = Some(n);
+            }
+            Some(Marker::End) if open.is_none() => {
+                faults.push(format!(
+                    "line {}: an `<!-- end -->` with no block open",
+                    n + 1
+                ));
+            }
+            Some(Marker::End) => open = None,
+            _ => {}
+        }
+    }
+    if let Some(at) = open {
+        faults.push(format!(
+            "line {}: a block with no `<!-- end -->`, running to the end of the file",
+            at + 1
+        ));
+    }
+    faults
+}
+
+/// Whether `text` ends inside a block: a `when` line with no `end` after it. What is added at
+/// the end of such a text would be written only where that block's terms hold.
+pub fn ends_in_block(text: &str) -> bool {
+    let mut open = false;
+    for line in text.split('\n') {
+        match marker(line.trim()) {
+            Some(Marker::When(_)) => open = true,
+            Some(Marker::End) => open = false,
+            _ => {}
+        }
+    }
+    open
+}
+
+/// One line of a text as written, or the place of lines left out.
+enum Piece<'a> {
+    /// A line written.
+    Line(&'a str),
+    /// One or more lines left out (a marker, a note, a block whose terms do not all hold).
+    Cut,
+}
+
+/// `text`'s lines as written where `holds` answers each term of a `when` line, the places of
+/// those left out marked. A blank line right after a cut, following a blank line (or at the
+/// start), goes: a block left out takes its blank line with it. `keep_notes`: a comment line
+/// that is no marker is written rather than left out.
+fn pieces<'a>(text: &'a str, holds: &dyn Fn(&str) -> bool, keep_notes: bool) -> Vec<Piece<'a>> {
+    let mut out: Vec<Piece<'a>> = Vec::new();
     let mut writing = true;
-    // A line was left out since the last one written: a blank line meeting another goes.
-    let mut cut = false;
     for line in text.split('\n') {
         let trimmed = line.trim();
-        if let Some(marker) = marker(trimmed) {
-            match marker {
-                Marker::When(terms) => writing = terms.split_whitespace().all(&holds),
-                Marker::End => writing = true,
-                Marker::Note => {}
+        match marker(trimmed) {
+            Some(Marker::When(terms)) => {
+                writing = terms.split_whitespace().all(holds);
+                out.push(Piece::Cut);
+                continue;
             }
-            cut = true;
-            continue;
+            Some(Marker::End) => {
+                writing = true;
+                out.push(Piece::Cut);
+                continue;
+            }
+            Some(Marker::Note) if !keep_notes => {
+                out.push(Piece::Cut);
+                continue;
+            }
+            _ => {}
         }
-        if !writing {
-            cut = true;
-            continue;
-        }
-        let after_blank = out.last().is_none_or(|l| l.trim().is_empty());
-        if trimmed.is_empty() && cut && after_blank {
-            continue;
-        }
-        out.push(line);
-        cut = false;
+        out.push(if writing {
+            Piece::Line(line)
+        } else {
+            Piece::Cut
+        });
     }
-    out.join("\n")
+    collapse_blanks(out)
+}
+
+/// `pieces` with each blank line that follows a cut and a blank line (or the start) taken
+/// away, and the cuts merged.
+fn collapse_blanks(pieces: Vec<Piece<'_>>) -> Vec<Piece<'_>> {
+    let mut out: Vec<Piece<'_>> = Vec::new();
+    let mut cut = false;
+    for piece in pieces {
+        match piece {
+            Piece::Cut => {
+                if !cut {
+                    out.push(Piece::Cut);
+                }
+                cut = true;
+            }
+            Piece::Line(line) => {
+                let after_blank = out
+                    .iter()
+                    .rev()
+                    .find_map(|p| match p {
+                        Piece::Line(l) => Some(l.trim().is_empty()),
+                        Piece::Cut => None,
+                    })
+                    .unwrap_or(true);
+                if line.trim().is_empty() && cut && after_blank {
+                    continue;
+                }
+                out.push(Piece::Line(line));
+                cut = false;
+            }
+        }
+    }
+    out
+}
+
+/// Turns into a cut each heading whose section (down to the next heading of its level or
+/// above) holds a cut and no line written but blank ones: what was under it was all left out.
+/// From the last heading up, so a section emptied of its emptied subsections goes too.
+fn drop_emptied_headings(pieces: &mut [Piece<'_>]) {
+    let mut fence = false;
+    let levels: Vec<Option<usize>> = pieces
+        .iter()
+        .map(|p| match p {
+            Piece::Line(line) => {
+                let t = line.trim_start();
+                if t.starts_with("```") || t.starts_with("~~~") {
+                    fence = !fence;
+                    return None;
+                }
+                if fence { None } else { heading_level(t) }
+            }
+            Piece::Cut => None,
+        })
+        .collect();
+    for i in (0..pieces.len()).rev() {
+        let Some(level) = levels[i] else {
+            continue;
+        };
+        let (mut written, mut cut) = (false, false);
+        for (j, piece) in pieces.iter().enumerate().skip(i + 1) {
+            match piece {
+                Piece::Cut => cut = true,
+                Piece::Line(_) if levels[j].is_some_and(|l| l <= level) => break,
+                Piece::Line(line) => written |= !line.trim().is_empty(),
+            }
+        }
+        if cut && !written {
+            pieces[i] = Piece::Cut;
+        }
+    }
+}
+
+/// The level of a Markdown heading line (`## Title` is 2), its leading spaces taken away.
+fn heading_level(line: &str) -> Option<usize> {
+    let level = line.chars().take_while(|&c| c == '#').count();
+    let rest = &line[level..];
+    ((1..=6).contains(&level) && (rest.is_empty() || rest.starts_with([' ', '\t', '\r'])))
+        .then_some(level)
+}
+
+/// The lines written, joined.
+fn join(pieces: &[Piece<'_>]) -> String {
+    let lines: Vec<&str> = pieces
+        .iter()
+        .filter_map(|p| match p {
+            Piece::Line(line) => Some(*line),
+            Piece::Cut => None,
+        })
+        .collect();
+    lines.join("\n")
 }
 
 /// A marker line, read.
@@ -183,3 +379,7 @@ fn marker(line: &str) -> Option<Marker<'_>> {
 #[cfg(test)]
 #[path = "conditions_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "conditions_workspace_tests.rs"]
+mod workspace_tests;

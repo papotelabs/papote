@@ -10,8 +10,12 @@
 //! 2. **the workspace**: its name, folder and the plugins added to it, then the installed
 //!    plugins the agent can propose with the rule to search for one (`papote.search_plugins`)
 //!    and propose it before working around it;
-//! 3. **a short note per plugin**, its manifest's `note`, with where its full guide is read,
-//!    then the workspace's own `.papote/instructions.md` (wiki: Learning from conversations);
+//! 3. **a short note per plugin** that concerns the agent (it is offered one of the plugin's
+//!    tools, or the plugin lends none): its manifest's `note` and the `instructions` whose
+//!    conditions hold, in one span marked as the plugin's words, with where its full guide is
+//!    read when the agent may read it; then the workspace's own `.papote/instructions.md`
+//!    (wiki: Learning from conversations), its blocks written for the setup
+//!    ([`crate::conditions::render_workspace`]);
 //! 4. **the agent's own instructions**, the body of its file.
 //!
 //! Pure: the engine gathers the data through its ports and [`Layers::render`] writes the text.
@@ -21,9 +25,20 @@
 //! other.
 
 use crate::conditions::Setup;
+use crate::plugin::manifest_instructions::PluginInstruction;
 
 /// The wire name of the core's guide tool, named in layer 3.
 const GUIDE_TOOL: &str = "papote__guide";
+
+/// The dotted name of the core's guide tool: a plugin's guide is named only to an agent offered
+/// it.
+const GUIDE_DOTTED: &str = "papote.guide";
+
+/// The heading of layer 3's plugin notes.
+pub const NOTES_HEADING: &str = "## Plugin notes";
+
+/// The heading of the workspace's `.papote/instructions.md`.
+pub const WORKSPACE_INSTRUCTIONS_HEADING: &str = "## Workspace instructions";
 
 /// Most characters of a plugin's display name in layer 2.
 const NAME_MAX: usize = 60;
@@ -118,6 +133,12 @@ pub struct PluginLine {
     pub name: Option<String>,
     /// The manifest's `note`; a blank one counts as none.
     pub note: Option<String>,
+    /// The manifest's `instructions`, in its order; each written where its `when` holds.
+    pub instructions: Vec<PluginInstruction>,
+    /// Whether the manifest's tools map names any tool. A plugin that lends none has its note
+    /// and instructions written for every agent; one that lends some, only for an agent
+    /// offered at least one tool of it (its `<id>.` prefix), whatever the map lists.
+    pub lends_tools: bool,
     /// Whether the manifest names a `guide`, which `papote__guide` then serves.
     pub has_guide: bool,
 }
@@ -158,16 +179,16 @@ impl Layers {
             if let Some(links) = ws.render_links() {
                 parts.push(links);
             }
-            if let Some(notes) = ws.render_notes() {
+            if let Some(notes) = ws.render_notes(&self.setup) {
                 parts.push(notes);
             }
-            if let Some(text) = ws
+            // Written for the setup: a file with no block is sent as it is, trimmed.
+            let written = ws
                 .instructions
                 .as_deref()
-                .map(str::trim)
-                .filter(|t| !t.is_empty())
-            {
-                parts.push(format!("## Workspace instructions\n{text}"));
+                .map(|t| crate::conditions::render_workspace(t, &self.setup));
+            if let Some(text) = written.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
+                parts.push(format!("{WORKSPACE_INSTRUCTIONS_HEADING}\n{text}"));
             }
         }
         if let Some(agent) = self
@@ -248,13 +269,18 @@ impl WorkspaceLayer {
         Some(out)
     }
 
-    /// Layer 3; `None` when no added plugin has a note.
-    fn render_notes(&self) -> Option<String> {
-        let lines: Vec<String> = self.plugins.iter().filter_map(|p| p.note_line()).collect();
+    /// Layer 3, for `setup`: a line per plugin with something to say to this agent, in the
+    /// plugins' order; `None` when none has.
+    fn render_notes(&self, setup: &Setup) -> Option<String> {
+        let lines: Vec<String> = self
+            .plugins
+            .iter()
+            .filter_map(|p| p.note_line(setup))
+            .collect();
         if lines.is_empty() {
             return None;
         }
-        Some(format!("## Plugin notes\n{}", lines.join("\n")))
+        Some(format!("{NOTES_HEADING}\n{}", lines.join("\n")))
     }
 }
 
@@ -299,19 +325,39 @@ impl PluginLine {
         label(&self.id, self.name.as_deref())
     }
 
-    /// `- id: note`, the note marked as the plugin's words and bounded
-    /// ([`crate::plugin::plugin_text::mark_note`]), with where to read its guide; `None`
-    /// without a note.
-    fn note_line(&self) -> Option<String> {
-        let note = self
-            .note
-            .as_deref()
-            .map(|n| crate::plugin::plugin_text::mark_note(&self.id, n))
-            .filter(|n| !n.is_empty())?;
-        let mut line = format!("- `{}`: {note}", self.id);
-        if self.has_guide {
+    /// Whether this agent is told of the plugin: it is offered one of its tools, or the plugin
+    /// lends none (its words then concern every agent).
+    fn concerns(&self, setup: &Setup) -> bool {
+        let prefix = format!("{}.", self.id);
+        !self.lends_tools || setup.tools.iter().any(|t| t.starts_with(&prefix))
+    }
+
+    /// `- id: words`, the note then the instructions that hold in `setup`, marked as the
+    /// plugin's words and bounded ([`crate::plugin::plugin_text::mark_plugin_words`]), then,
+    /// when the agent may call `papote.guide`, where to read the plugin's guide; `None` when the
+    /// plugin does not concern the agent ([`Self::concerns`]) or has nothing to say.
+    fn note_line(&self, setup: &Setup) -> Option<String> {
+        if !self.concerns(setup) {
+            return None;
+        }
+        let applying: Vec<&str> = self
+            .instructions
+            .iter()
+            .filter(|i| i.applies(setup))
+            .map(|i| i.text.as_str())
+            .collect();
+        let words = crate::plugin::plugin_text::mark_plugin_words(
+            &self.id,
+            self.note.as_deref(),
+            &applying,
+        );
+        if words.is_empty() {
+            return None;
+        }
+        let mut line = format!("- `{}`: {words}", self.id);
+        if self.has_guide && setup.tools.contains(GUIDE_DOTTED) {
             line.push_str(&format!(
-                " (Full guide: {GUIDE_TOOL} with plugin `{}`.)",
+                " (Read its guide first: {GUIDE_TOOL} with plugin `{}`.)",
                 self.id
             ));
         }
@@ -322,3 +368,7 @@ impl PluginLine {
 #[cfg(test)]
 #[path = "instructions_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "instructions_plugin_tests.rs"]
+mod plugin_tests;
