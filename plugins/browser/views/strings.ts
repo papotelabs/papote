@@ -12,6 +12,7 @@ const EN = {
   reload: "Reload",
   stop: "Stop",
   retry: "Retry",
+  dismiss: "Dismiss",
   bar: "Page actions",
   more: "More actions",
   page: "The page of the active tab",
@@ -107,6 +108,9 @@ const EN = {
   shSubmitRead: "Share read only",
   shSubmitControl: "Share with control",
   shCancel: "Cancel",
+  // Sharing with control a tab another conversation controls (the core refuses it: one controller at a time).
+  shControlled: "{name} controls this tab. Stop its share first, or share read only.",
+  shControlledUnknown: "Another conversation controls this tab. Stop its share first, or share read only.",
   // A conversation whose title is unknown (or still empty): its id's last characters tell them apart.
   conversationFallback: "Untitled conversation (…{id})",
   // Why the dialog has no titles: the backend could not list the conversations.

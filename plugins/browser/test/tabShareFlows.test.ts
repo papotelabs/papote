@@ -47,7 +47,7 @@ describe("sharing from a background tab's menu", () => {
     await send(shell.one("ui-select"), "change", { value: "c_other" });
     await send(dialog(), "submit");
     expect(calls("page.share")).toEqual([{ tab: "t2", conversation: "c_other", level: "read", duration: "untilStopped" }]);
-    expect(tabByLabel("Page 2").props.mark).toMatchObject({ icon: "eye", text: "Codex · Tests" });
+    expect(tabByLabel("Page 2").props.mark).toEqual({ icon: "eye", label: "Shared with Codex · Tests, read only" });
     expect(tabByLabel("Page 1").props.mark).toBeUndefined();
     // The active tab stays the one shown: no banner for the background tab's share.
     expect(tabByLabel("Page 1").props.current).toBe(true);
@@ -98,7 +98,7 @@ describe("shares that end by themselves", () => {
     if (w.tabs[0]) w.tabs[0].shares = [share("read")];
     await reread();
     expect(shell.one("ui-callout").props.title).toBe("Shared with Claude · Fix layout");
-    expect(tabByLabel("Page 1").props.mark).toMatchObject({ icon: "eye", text: "Claude · Fix layout" });
+    expect(tabByLabel("Page 1").props.mark).toEqual({ icon: "eye", label: "Shared with Claude · Fix layout, read only" });
   });
 
   it("follows a background tab's share ending, leaving the shown tab's banner", async () => {
