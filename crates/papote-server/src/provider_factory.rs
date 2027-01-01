@@ -37,7 +37,7 @@ pub struct RealFactory {
     pub mistral: KeyedApi,
     /// Mammouth, at its address.
     pub mammouth: KeyedApi,
-    /// Ollama's OpenAI-compatible API root (`http://127.0.0.1:11434/v1`).
+    /// Ollama's address (`http://127.0.0.1:11434`; one ending in `/v1` is read as the same).
     pub ollama_base_url: String,
     /// Where Claude Code's processes are registered as their conversations'.
     owners: Arc<ProcessOwners>,
