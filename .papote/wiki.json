@@ -4040,6 +4040,91 @@
         }
       ],
       "page": "wiki/design/files-search-redesign.md"
+    },
+    {
+      "id": "8c63524d-8d79-45ca-934c-d13cbcb34f04",
+      "name": "Core without plugin-specific code",
+      "description": "Proposal, 2027-01-01, not decided and not built: the rule that the core holds no code made for one shipped plugin, the guards that check it, what still breaks it (an audit in five groups) and the general mechanism proposed for each, with a suggested order of pull requests.",
+      "dir": "design",
+      "sources": [
+        {
+          "kind": "file",
+          "path": ".papote/instructions.md"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-guards/tests/guards/plugin_names.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/test/pluginNames.test.ts"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin_authoring.md"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/manifest.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/offer.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/plugins/slots.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/agentList.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/slotWords.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/starters.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/noProvider.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/providers.ts"
+        },
+        {
+          "kind": "file",
+          "path": "bindings/ProviderStatus.ts"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-host/src/requests_provider.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/provider_keyed.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/program_env.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/agent_file/filter.rs"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/openai/plugin.json"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/claude/plugin.json"
+        }
+      ],
+      "page": "wiki/design/core-without-plugin-specific-code.md"
     }
   ]
 }
