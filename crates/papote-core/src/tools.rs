@@ -94,10 +94,8 @@ pub fn dotted_name(wire: &str) -> String {
 /// offered all of them: [`WORKSPACE_ONLY_TOOLS`] need a workspace, [`OUTSIDE_ONLY_TOOLS`]
 /// need none; see [`core_tools_for`].
 pub fn core_tools() -> Vec<ToolSpec> {
-    let tool = |name: &str, description: &str, input_schema| ToolSpec {
-        name: wire_name(name),
-        description: description.to_owned(),
-        input_schema,
+    let tool = |name: &str, description: &str, input_schema| {
+        ToolSpec::new(wire_name(name), description, input_schema)
     };
     vec![
         tool(ASK, ASK_DESCRIPTION, ask_schema()),
@@ -262,11 +260,11 @@ pub fn core_tools() -> Vec<ToolSpec> {
 /// `papote.request_restart`, offered besides [`core_tools`] only while Papote runs in its dev
 /// loop ([`crate::engine::Engine::with_dev_loop`]).
 pub fn request_restart_tool() -> ToolSpec {
-    ToolSpec {
-        name: wire_name(REQUEST_RESTART),
-        description: REQUEST_RESTART_DESCRIPTION.to_owned(),
-        input_schema: request_restart_schema(),
-    }
+    ToolSpec::new(
+        wire_name(REQUEST_RESTART),
+        REQUEST_RESTART_DESCRIPTION,
+        request_restart_schema(),
+    )
 }
 
 /// The core's tools that need a workspace, so are not offered to a conversation outside any:

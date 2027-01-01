@@ -357,8 +357,8 @@
     ]
   },
   "tools": {
-    "status": {},
-    "diff": {},
+    "status": { "upfront": true },
+    "diff": { "upfront": true },
     "log": {},
     "show": {},
     "blame": {},

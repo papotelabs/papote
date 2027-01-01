@@ -41,12 +41,12 @@ Strict JSON: no comments, no trailing commas. **An unknown key is refused**, at 
 | `icon` | A Lucide icon name (`table`, `list-checks`) or a relative `.svg` path. |
 | `backend` | See below. Leave it out for a plugin with views only and no calls. |
 | `permissions` | A list of items (below). |
-| `tools` | The agent tools the backend lists, by bare name, with their size: `{ "summary": {}, "clear": { "size": "large" } }`. `small` (the default), `medium` or `large`; the approval level decides whether a call asks first. The real list comes from the backend's `tools/list`. |
+| `tools` | The agent tools the backend lists, by bare name, with their size: `{ "summary": {}, "clear": { "size": "large" } }`. `small` (the default), `medium` or `large`; the approval level decides whether a call asks first. Mark the few tools an agent needs in almost every conversation `"upfront": true` (`{ "read": { "upfront": true } }`): an agent whose file lists `upfrontTools` gets their definitions at the start of each request, and the others' only when it loads them. The mark changes neither what is offered nor what is permitted. The real list comes from the backend's `tools/list`. |
 | `contribute` | What the plugin lends: a map from slot id to a list of entries (section 6). |
 | `settings` | Optional: a form Papote draws on the plugin's settings page; values reach the backend in `initialize` (section 4). Each key has a `type` (`boolean`, `integer`, `number`, `string`, `array`, `secret`), `title`, `default`. |
 | `guide` | Optional: a Markdown file of the plugin, served to agents by `papote__guide { "plugin": "<id>" }`. |
 | `note` | Optional: one short line added to every agent's instructions in the workspace. |
-| `agents` | Optional: globs of agent files in the plugin, `["agents/*.md"]`. Each is Markdown with YAML front matter: `name` and `description` (required), `model` (`fast`, `balanced`, `best`), `effort`, `tools` (`[files.read, <plugin id>.*]`), `icon` (a Lucide name) and `color` (`fig`, `lagoon`, `sage`, `iris`, `honey`, `neutral`) for its avatar. Quote any value holding `: `. Outside the plugin an agent is `<plugin id>.<name>`. |
+| `agents` | Optional: globs of agent files in the plugin, `["agents/*.md"]`. Each is Markdown with YAML front matter: `name` and `description` (required), `model` (`fast`, `balanced`, `best`), `effort`, `tools` (`[files.read, <plugin id>.*]`), `upfrontTools` (the tools whose definitions are sent at the start of each request, the others loaded on demand; absent: all of them), `icon` (a Lucide name) and `color` (`fig`, `lagoon`, `sage`, `iris`, `honey`, `neutral`) for its avatar. Quote any value holding `: `. Outside the plugin an agent is `<plugin id>.<name>`. |
 
 **`backend`.** A workspace plugin uses `"kind": "native"`:
 

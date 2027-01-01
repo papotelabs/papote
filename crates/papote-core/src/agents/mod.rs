@@ -207,6 +207,7 @@ fn shipped(text: &str, name: &str) -> ParsedAgent {
         effort: None,
         tools: None,
         disallowed_tools: Vec::new(),
+        upfront_tools: None,
         ignored_model: None,
         ignored: Vec::new(),
         unmapped_tools: Vec::new(),
@@ -221,6 +222,8 @@ fn shipped(text: &str, name: &str) -> ParsedAgent {
 mod permissions_tests;
 #[cfg(test)]
 mod settings_tests;
+#[cfg(test)]
+mod upfront_tests;
 #[cfg(test)]
 mod workspace_configurator_tests;
 

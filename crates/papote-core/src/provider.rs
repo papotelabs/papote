@@ -14,7 +14,8 @@ use async_trait::async_trait;
 use serde_json::Value;
 use std::collections::{BTreeMap, VecDeque};
 
-/// A tool as the model sees it: wire name (`papote__ask`), description, input schema.
+/// A tool as the model sees it: wire name (`papote__ask`), description, input schema. Built
+/// with [`ToolSpec::new`] outside this crate, so a field added here breaks no caller.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ToolSpec {
     /// Wire name: `<plugin>__<tool>`.
@@ -23,6 +24,35 @@ pub struct ToolSpec {
     pub description: String,
     /// JSON Schema of its arguments.
     pub input_schema: Value,
+    /// Its definition may be left out of the start of the request and loaded by the model when
+    /// it needs it ([`crate::agent_file::mark_deferred`]: the agent's `upfrontTools` leave it
+    /// out).
+    /// Only where a definition is read: the tool is offered, permitted and judged the same. A
+    /// provider that cannot defer (every one but Claude Code's) sends it upfront. Default
+    /// false.
+    pub deferred: bool,
+}
+
+impl ToolSpec {
+    /// A tool sent upfront.
+    pub fn new(
+        name: impl Into<String>,
+        description: impl Into<String>,
+        input_schema: Value,
+    ) -> Self {
+        Self {
+            name: name.into(),
+            description: description.into(),
+            input_schema,
+            deferred: false,
+        }
+    }
+
+    /// This tool, its definition deferred or not ([`ToolSpec::deferred`]).
+    pub fn with_deferred(mut self, deferred: bool) -> Self {
+        self.deferred = deferred;
+        self
+    }
 }
 
 /// One model call, provider-neutral. `messages` are complete and every tool call has a result.

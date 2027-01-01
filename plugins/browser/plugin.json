@@ -99,7 +99,7 @@
   },
   "tools": {
     "status": {},
-    "open": {},
+    "open": { "upfront": true },
     "read": {},
     "logs": {},
     "wait_for": {},

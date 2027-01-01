@@ -25,11 +25,8 @@ pub(super) fn message(role: Role, blocks: Vec<Block>) -> Message {
 }
 
 fn request_of(blocks: Vec<Block>, with_dice: bool) -> ModelRequest {
-    let tools = with_dice.then(|| ToolSpec {
-        name: DICE_TOOL.into(),
-        description: String::new(),
-        input_schema: json!({ "type": "object" }),
-    });
+    let tools =
+        with_dice.then(|| ToolSpec::new(DICE_TOOL, String::new(), json!({ "type": "object" })));
     ModelRequest {
         model: "demo".into(),
         system: String::new(),
@@ -137,11 +134,11 @@ fn the_demo_is_free_and_has_one_model_without_effort() {
 async fn show_calls_show_file_and_leaves_ask_and_dice_alone() -> Result<(), ProviderError> {
     let offered = |text: &str, with_dice: bool| {
         let mut r = request(text, with_dice);
-        r.tools.push(ToolSpec {
-            name: SHOW_TOOL.into(),
-            description: String::new(),
-            input_schema: json!({ "type": "object" }),
-        });
+        r.tools.push(ToolSpec::new(
+            SHOW_TOOL,
+            String::new(),
+            json!({ "type": "object" }),
+        ));
         r
     };
     let mut stream = DemoProvider

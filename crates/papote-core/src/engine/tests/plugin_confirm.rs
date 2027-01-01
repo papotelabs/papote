@@ -38,11 +38,11 @@ fn asking_world(params: Value, mode: ApprovalMode) -> (World, Answers) {
         },
     ))
     .unwrap();
-    w.plugins.set_tools(vec![ToolSpec {
-        name: "demo__deploy".into(),
-        description: "Deploys.".into(),
-        input_schema: json!({ "type": "object" }),
-    }]);
+    w.plugins.set_tools(vec![ToolSpec::new(
+        "demo__deploy",
+        "Deploys.",
+        json!({ "type": "object" }),
+    )]);
     let answers = Answers::default();
     let params = ConfirmAskParams::parse(&params).unwrap();
     w.plugins

@@ -129,11 +129,11 @@ pub(super) fn methods(w: &World) -> Vec<String> {
 }
 
 pub(super) fn dice_tool() -> ToolSpec {
-    ToolSpec {
-        name: "demo__roll_dice".into(),
-        description: "Rolls dice.".into(),
-        input_schema: json!({ "type": "object" }),
-    }
+    ToolSpec::new(
+        "demo__roll_dice",
+        "Rolls dice.",
+        json!({ "type": "object" }),
+    )
 }
 
 pub(super) fn plain_outcome() -> ToolOutcome {

@@ -193,6 +193,7 @@ mod turn_watch;
 mod unattended;
 mod unattended_cleanup;
 mod unattended_ends;
+mod upfront;
 mod window_console;
 mod working_folder;
 mod working_folder_closed;

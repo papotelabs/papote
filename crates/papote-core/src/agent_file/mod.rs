@@ -22,6 +22,7 @@ mod filter;
 mod list;
 mod look;
 mod parse;
+mod upfront;
 
 pub use edit::{FileEdit, edit_tools};
 pub use filter::{ALWAYS_PRESENT, ToolFilter};
@@ -31,6 +32,7 @@ pub use list::{
 };
 pub use look::AgentColor;
 pub use parse::{ParsedAgent, parse, parse_override};
+pub use upfront::{mark_deferred, upfront};
 
 use crate::choice::{ChoicePatch, Effort};
 use serde::{Deserialize, Serialize};
@@ -168,6 +170,12 @@ pub struct AgentEntry {
     pub tools: Option<Vec<String>>,
     /// The denylist, as Papote names; it wins over `tools`.
     pub disallowed_tools: Vec<String>,
+    /// The file's `upfrontTools`, as Papote names: the tools whose definitions a provider that
+    /// can defer the others sends at the start of the request ([`mark_deferred`]). Absent: every
+    /// tool upfront. Never what the agent is offered or may call.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub upfront_tools: Option<Vec<String>>,
     /// A bare model id the file names (`claude-opus-4-6`), ignored with a warning: the agent
     /// runs on the usual model order. Absent: none.
     #[serde(default, skip_serializing_if = "Option::is_none")]

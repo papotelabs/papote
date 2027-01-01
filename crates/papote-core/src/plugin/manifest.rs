@@ -211,6 +211,10 @@ pub struct Manifest {
     /// understate it: the add card lists every tool with its size, and the person's Risk sizes
     /// table overrides it.
     pub tool_sizes: BTreeMap<String, Size>,
+    /// The tools it marks essential (`tools.<name>.upfront`), by bare name: their definitions
+    /// are sent at the start of a request even to an agent whose `upfrontTools` does not name
+    /// them ([`crate::agent_file::mark_deferred`]). Never what is offered or permitted.
+    pub tool_upfront: BTreeSet<String>,
     /// The tools a level asks about, by bare name, with the reason the gate's card gives:
     /// made from [`Manifest::tool_sizes`] (medium: `changes-workspace`; large: `hard-to-undo`
     /// unless the older `confirm` map gave another reason).
@@ -343,7 +347,7 @@ pub fn parse(text: &str) -> Result<Manifest, ManifestError> {
     if let Some(backend) = &raw.backend {
         check_backend(backend, &permissions, raw.power).map_err(invalid)?;
     }
-    let (tools, tool_sizes, confirm) =
+    let (tools, tool_sizes, confirm, tool_upfront) =
         perms::read_tools(raw.tools, raw.confirm, &mut warnings).map_err(invalid)?;
     check_requires(&raw.requires, &mut warnings).map_err(invalid)?;
     warn_files(raw.guide.as_deref(), &raw.agents, &mut warnings);
@@ -381,6 +385,7 @@ pub fn parse(text: &str) -> Result<Manifest, ManifestError> {
         requests,
         tools,
         tool_sizes,
+        tool_upfront,
         confirm,
         settings,
         settings_order,

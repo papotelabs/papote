@@ -38,11 +38,11 @@ pub(super) fn refusing_world_logging(logging: bool) -> World {
     if logging {
         w.engine = w.restarted().with_activity_sink(w.sink.clone());
     }
-    w.plugins.set_tools(vec![ToolSpec {
-        name: "demo__fetch".into(),
-        description: "Fetches.".into(),
-        input_schema: json!({ "type": "object" }),
-    }]);
+    w.plugins.set_tools(vec![ToolSpec::new(
+        "demo__fetch",
+        "Fetches.",
+        json!({ "type": "object" }),
+    )]);
     let desk = w.engine.refusal_desk();
     w.plugins
         .set_reporter(Reporter(Arc::new(move |a: &Activity| desk.report(a))));

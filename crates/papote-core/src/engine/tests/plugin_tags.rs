@@ -84,11 +84,11 @@ fn tags_given_during_a_plugins_call_are_saved_with_its_result_and_published() {
             assert_eq!(now.tags, ["bug", "github:issue-1"]);
             hook_answers.lock().unwrap().push(answer);
         })));
-    w.plugins.set_tools(vec![ToolSpec {
-        name: "github-links__link".into(),
-        description: "Links an issue.".into(),
-        input_schema: json!({ "type": "object" }),
-    }]);
+    w.plugins.set_tools(vec![ToolSpec::new(
+        "github-links__link",
+        "Links an issue.",
+        json!({ "type": "object" }),
+    )]);
     w.plugins.push(Ok(ToolOutcome {
         content: "Linked.".into(),
         is_error: false,
@@ -233,11 +233,11 @@ fn an_unattended_runs_and_a_nested_agents_pages_are_their_workspaces() {
     assert!(of_workspace(&u.slug, stored.as_ref()), "{stored:?}");
 
     let w = world_with_helper(false);
-    w.plugins.set_tools(vec![ToolSpec {
-        name: "demo__roll_dice".into(),
-        description: "Rolls dice.".into(),
-        input_schema: json!({ "type": "object" }),
-    }]);
+    w.plugins.set_tools(vec![ToolSpec::new(
+        "demo__roll_dice",
+        "Rolls dice.",
+        json!({ "type": "object" }),
+    )]);
     w.plugins.push(Ok(ToolOutcome {
         content: "Rolled 8.".into(),
         is_error: false,

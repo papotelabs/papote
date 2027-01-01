@@ -62,11 +62,11 @@ fn conversation() -> ConversationId {
 async fn bare(cap: u64, child: Option<Supervised>) -> Bare {
     let endpoint = Endpoint::start().await.unwrap();
     let (tx, rx) = mpsc::channel(CHANNEL);
-    let ask = papote_core::provider::ToolSpec {
-        name: ASK.into(),
-        description: "Asks the person".into(),
-        input_schema: serde_json::json!({"type": "object"}),
-    };
+    let ask = papote_core::provider::ToolSpec::new(
+        ASK,
+        "Asks the person",
+        serde_json::json!({"type": "object"}),
+    );
     let route = endpoint.register("r_test", "cred".into(), vec![ask], tx.clone());
     let slot = Arc::new(crate::slots::Slots::default())
         .acquire(&conversation(), None, &Default::default())
