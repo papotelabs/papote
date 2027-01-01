@@ -2,7 +2,7 @@
 //! conversation's own workspace's presets, listed, added, changed, hidden, split and deleted
 //! through the same checks and writes as `prepared.set` and `prepared.delete`; offered only
 //! where an agent's file names them, and never outside a workspace. How the level judges a
-//! change is in [`super::prepared_tools_gate`].
+//! change is in [`super::prepared_core_tools_gate`].
 
 use super::agents::start_with;
 use super::confirm_notify::result_of;

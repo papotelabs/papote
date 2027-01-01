@@ -6,7 +6,7 @@
 
 use super::World;
 use super::confirm_notify::result_of;
-use super::prepared_tools::{answer, call, stored, world_in, world_with_level};
+use super::prepared_core_tools::{answer, call, stored, world_in, world_with_level};
 use crate::approval_levels::LevelStore;
 use crate::card::CardBody;
 use crate::choice::ApprovalMode;

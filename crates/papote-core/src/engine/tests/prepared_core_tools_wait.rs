@@ -4,7 +4,7 @@
 //! refuses a change whose card would show.
 
 use super::confirm_notify::result_of;
-use super::prepared_tools::{answer, call, seed, stored, world_in};
+use super::prepared_core_tools::{answer, call, seed, stored, world_in};
 use crate::automation::unattended::UNATTENDED_REFUSAL;
 use crate::automation::{Automation, AutomationRef};
 use crate::choice::ApprovalMode;
