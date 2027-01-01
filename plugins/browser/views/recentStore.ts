@@ -133,7 +133,7 @@ export class RecentStore {
     this.save();
   }
 
-  /** The person opened `address` in the bar: its host, removed before, is listed again. */
+  /** The person opened `address`, typed in the bar or a link clicked in Papote: its host, removed before, is listed again. */
   opened(address: string): void {
     this.relist(typedHost(address));
     this.save();

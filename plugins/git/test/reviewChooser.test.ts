@@ -189,12 +189,127 @@ describe("the list for choosing what to review", () => {
 
   it("shows each chip's rows, with its count", async () => {
     await startPane(conversations(backend()));
-    expect(shell.all("ui-chip").map((n) => n.props.label)).toEqual(["All", "Conversations 1", "Pull requests 1", "Branches"]);
+    expect(shell.all("ui-chip").map((n) => n.props.label)).toEqual(["All", "Conversations 1", "Pull requests 1", "Branches 2"]);
     await act(shell.one("ui-chip", { label: "Pull requests 1" }), "press");
     expect(lists()).toEqual(["Pull requests"]);
-    await act(shell.one("ui-chip", { label: "Branches" }), "press");
+    await act(shell.one("ui-chip", { label: "Branches 2" }), "press");
     expect(titles("Branches")).toEqual(["feature/x", "origin/dev"]);
-    expect(shell.one("ui-chip", { label: "Branches" }).props.selected).toBe(true);
+    // Compare two branches is there too.
+    expect(titles("Anything else")).toEqual(["Compare two branches…"]);
+    expect(shell.one("ui-chip", { label: "Branches 2" }).props.selected).toBe(true);
+  });
+
+  it("counts each branch's commits to review with one call against the base its rows name", async () => {
+    const asked: unknown[] = [];
+    const b = backend();
+    await startPane(b, {}, { "review.ahead": (args) => { asked.push(args); return { state: "ok", base: "main", ahead: { "feature/x": 2, "origin/dev": 1, main: 0 } }; } });
+    await act(shell.one("ui-chip", { label: "Branches 2" }), "press");
+    expect(asked).toEqual([{ base: "main" }]);
+    expect(rows("Branches").map((n) => shell.textOf(n))).toEqual([expect.stringContaining("2 commits"), expect.stringContaining("1 commit")]);
+  });
+
+  it("says once, with git's reason, that the branches' commits were not counted, and nothing on each row", async () => {
+    const b = backend();
+    // An older git (2.38 to 2.40) is refused for ever: a row saying "not counted in time" would never change.
+    b.ahead = { state: "failed", message: "Git counts the commits of every branch at once from version 2.41: update Git to see them" };
+    await startPane(b);
+    await act(shell.one("ui-chip", { label: "Branches 2" }), "press");
+    expect(rows("Branches").map((n) => shell.textOf(n)).some((t) => t.includes("not counted"))).toBe(false);
+    expect(texts().filter((t) => t.startsWith("The branches' commits are not counted"))).toEqual(["The branches' commits are not counted: Git counts the commits of every branch at once from version 2.41: update Git to see them"]);
+  });
+
+  it("says in a sentence, with what to do, that a repository with no remote has no pull requests", async () => {
+    const b = conversations(backend());
+    b.pulls = { state: "refused", reason: "no-remote", message: "this repository has no remote to list pull requests of" };
+    await startPane(b);
+    const said = "No pull requests: this repository has no remote named origin on GitHub. Add one (git remote add origin <address>) to list its pull requests.";
+    expect(texts()).toContain(said);
+    expect(texts()).not.toContain("this repository has no remote to list pull requests of");
+  });
+
+  it("says a started review is being counted until its count is in, never the marks' count first", async () => {
+    const b = backend();
+    b.started = STARTED;
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const open = b.handlers()["review.open"]!;
+    shell = new FakeShell({ ...b.handlers(), "review.open": async (args) => { await gate; return open(args); } });
+    shell.install();
+    vi.resetModules();
+    await import("../views/review.ts");
+    shell.holdCalls();
+    shell.initReview([], {});
+    await vi.waitFor(() => expect(titles("Started")).toEqual(["main ← feature/x"]));
+    const row = (): string => shell.textOf(rows("Started")[0]!);
+    expect(row()).toContain("Counting the files viewed…");
+    expect(row()).not.toContain("1 file");
+    release();
+    await vi.waitFor(() => expect(row()).toMatch(/\d+ of \d+ files viewed/));
+  });
+
+  it("lists no branch without a commit the base lacks, and says why Branches is empty then", async () => {
+    const b = backend();
+    b.ahead = { state: "ok", base: "main", ahead: { "feature/x": 0, "origin/dev": 0 } };
+    await startPane(b);
+    // Counted: nothing new on them, so none is said to be under Branches.
+    expect(texts().some((t) => t.includes("listed under Branches"))).toBe(false);
+    await act(shell.all("ui-chip").find((n) => String(n.props.label).startsWith("Branches"))!, "press");
+    expect(shell.all("ui-chip").map((n) => n.props.label)).toContain("Branches 0");
+    expect(lists()).not.toContain("Branches");
+    expect(texts()).toContain("2 branches have no commit the base branch lacks: nothing new to review. Commit on one, or compare two branches.");
+  });
+
+  it("says Branches not loaded with Retry when the branches could not be read, never reading them for ever", async () => {
+    const b = backend();
+    let fail = true;
+    const list = b.handlers().branches!;
+    await startPane(b, {}, { branches: (args) => { if (fail) throw new Error("timed out"); return list(args); } });
+    await act(shell.all("ui-chip").find((n) => String(n.props.label).startsWith("Branches"))!, "press");
+    expect(texts()).toContain("Branches not loaded");
+    expect(shell.all("ui-spinner").map((n) => n.props.label)).not.toContain("Reading the branches…");
+    fail = false;
+    // The pane says it under the list too (reviewPane.ts), with its own Retry: either reads them again.
+    await act(shell.all("ui-button").find((n) => shell.textOf(n) === "Retry")!, "press");
+    expect(titles("Branches")).toEqual(["feature/x", "origin/dev"]);
+    expect(texts()).not.toContain("Branches not loaded");
+  });
+
+  it("says under All that branches are listed under Branches, and Show branches shows them, the focus going to the filter", async () => {
+    await startPane(conversations(backend()));
+    expect(lists()).not.toContain("Branches");
+    expect(texts()).toContain("2 branches to review are listed under Branches.");
+    await act(shell.byText("ui-button", "Show branches"), "press");
+    expect(shell.one("ui-chip", { label: "Branches 2" }).props.selected).toBe(true);
+    expect(titles("Branches")).toEqual(["feature/x", "origin/dev"]);
+    expect(texts()).not.toContain("2 branches to review are listed under Branches.");
+    // The button pressed is gone with its line: the focus is put in the filter, not left to fall to the page.
+    expect(shell.all("ui-button").filter((n) => shell.textOf(n) === "Show branches")).toEqual([]);
+    expect(shell.one("ui-text-field", { label: "Filter what to review" }).props.autoFocus).toBe(true);
+  });
+
+  it("says why Branches lists no branch: all started, or none besides the base", async () => {
+    const b = backend();
+    b.branchList = { ...(b.branchList as object), local: [{ name: "main", head: "aaaaaaa", date: "2026-01-02T00:00:00Z" }, { name: "feature/x", current: true, head: "bbbbbbb", date: "2026-01-03T00:00:00Z" }], remote: [] };
+    b.started = STARTED;
+    await startPane(b);
+    await act(shell.one("ui-chip", { label: "Branches 1" }), "press");
+    expect(titles("Started")).toEqual(["main ← feature/x"]);
+    expect(texts()).toContain("Every other branch is already under Started.");
+    expect(titles("Anything else")).toEqual(["Compare two branches…"]);
+    b.started = { state: "ok", more: false, reviews: [] };
+    b.branchList = { ...(b.branchList as object), local: [{ name: "main", current: true, head: "aaaaaaa", date: "2026-01-02T00:00:00Z" }] };
+    await act(shell.one("ui-icon-button", { label: "Read the list again" }), "press");
+    expect(texts()).toContain("No branch to review besides the base branch: create one, or compare two branches.");
+  });
+
+  it("leaves out a group's note when the filter finds nothing in it", async () => {
+    const b = conversations(backend());
+    b.pulls = { state: "refused", reason: "not-github", message: "The remote is not on GitHub" };
+    await startPane(b);
+    expect(texts()).toContain("The remote is not on GitHub: there are no pull requests to list.");
+    await act(shell.one("ui-text-field", { label: "Filter what to review" }), "input", { value: "uncommitted" });
+    expect(texts()).not.toContain("The remote is not on GitHub: there are no pull requests to list.");
+    expect(lists()).toEqual(["Conversations with changes", "Anything else"]);
   });
 
   it("puts the focus in its filter on /, and takes the review's keys only while the tab shows no review", async () => {

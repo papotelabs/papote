@@ -77,7 +77,8 @@ fn fetch_failures_are_told_apart() {
     assert_eq!(reason("fatal: unable to access 'https://gitlab.com/x/': Received HTTP code 403 from proxy after CONNECT"), "host-not-granted");
     assert_eq!(reason("Host key verification failed.\nfatal: Could not read from remote repository."), "ssh");
     assert_eq!(reason("fatal: unable to access 'https://nowhere.invalid/': Could not resolve host: nowhere.invalid"), "unreachable");
-    assert_eq!(reason("fatal: '../gone' does not appear to be a git repository"), "failed");
+    assert_eq!(reason("fatal: '../gone' does not appear to be a git repository"), "bad-remote");
+    assert_eq!(reason("fatal: something else"), "failed");
 }
 
 #[test]
@@ -231,12 +232,92 @@ fn fetch_refuses_an_unknown_remote_and_says_why_one_failed() {
     assert_eq!((answer["ok"].as_bool(), answer["reason"].as_str()), (Some(false), Some("no-remote")));
     sh(&ws, &["remote", "set-url", "origin", "../nowhere"]);
     let answer = handler(&mut p, "fetch", json!({})).unwrap();
-    assert_eq!((answer["ok"].as_bool(), answer["reason"].as_str()), (Some(false), Some("failed")));
-    assert!(answer["message"].as_str().unwrap().contains("nowhere"));
+    assert_eq!((answer["ok"].as_bool(), answer["reason"].as_str()), (Some(false), Some("bad-remote")));
+    // Said once, plainly, without git's output under it.
+    let message = answer["message"].as_str().unwrap();
+    assert!(message.starts_with("origin points to ../nowhere, which is not a Git repository: "), "{message}");
+    assert!(!message.contains("fatal") && !message.contains("git fetch failed"), "{message}");
     sh(&ws, &["remote", "remove", "origin"]);
     let answer = handler(&mut p, "fetch", json!({})).unwrap();
     assert_eq!(answer["reason"], "no-remote");
     assert!(handler(&mut p, "fetch", json!({ "remotes": "x" })).unwrap_err().contains("unknown argument"));
+}
+
+#[test]
+fn a_failed_fetch_keeps_the_time_of_the_last_one_that_worked() {
+    let lab = with_remote();
+    let ws = lab.ws();
+    let mut p = plugin(&lab);
+    assert_eq!(handler(&mut p, "fetch", json!({})).unwrap()["ok"], true);
+    // That fetch, in 2020: a failed fetch now must not read as one "just now".
+    let fetch_head = ws.join(".git").join("FETCH_HEAD");
+    let then = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_577_836_800);
+    std::fs::File::options().write(true).open(&fetch_head).unwrap().set_modified(then).unwrap();
+    let last = |p: &mut super::Rig| handler(p, "branches", json!({})).unwrap()["remotes"][0]["lastFetch"].clone();
+    assert_eq!(last(&mut p), "2020-01-01T00:00:00Z");
+    // The remote's folder moves away: its address stays, and fails.
+    let (up, away) = (lab.path().join("up"), lab.path().join("up-away"));
+    std::fs::rename(&up, &away).unwrap();
+    for _ in 0..2 {
+        assert_eq!(handler(&mut p, "fetch", json!({})).unwrap()["reason"], "bad-remote");
+        assert_eq!(last(&mut p), "2020-01-01T00:00:00Z", "each failure keeps it");
+    }
+    assert_eq!(handler(&mut p, "pull", json!({})).unwrap()["reason"], "bad-remote");
+    assert_eq!(last(&mut p), "2020-01-01T00:00:00Z", "a pull's fetch too");
+    // Another address was never fetched, failing or not.
+    sh(&ws, &["remote", "set-url", "origin", "../gone.git"]);
+    assert_eq!(handler(&mut p, "fetch", json!({})).unwrap()["reason"], "bad-remote");
+    assert_eq!(last(&mut p), Value::Null);
+    sh(&ws, &["remote", "set-url", "origin", "../up"]);
+    std::fs::rename(&away, &up).unwrap();
+    assert_eq!(handler(&mut p, "fetch", json!({})).unwrap()["ok"], true);
+    assert_ne!(last(&mut p), "2020-01-01T00:00:00Z", "a fetch that works has its own time");
+}
+
+/// A native host on which git's fetch of the remote runs, then reads as stopped at its time limit:
+/// `FETCH_HEAD` was emptied and written again, and the fetch is an `Err`.
+struct Stopped(super::NativeHost);
+
+impl crate::host::Host for Stopped {
+    fn git(&mut self, run: &crate::host::Run) -> Result<crate::host::RunOutput, crate::host::RunError> {
+        let mut out = self.0.git(run)?;
+        out.timed_out = run.args.iter().any(|a| a == "--recurse-submodules=no");
+        Ok(out)
+    }
+    fn file_size(&self, path: &str) -> Option<u64> {
+        self.0.file_size(path)
+    }
+    fn exists(&self, path: &str) -> bool {
+        self.0.exists(path)
+    }
+    fn read(&self, path: &str) -> Option<Vec<u8>> {
+        self.0.read(path)
+    }
+    fn modified(&self, path: &str) -> Option<u64> {
+        self.0.modified(path)
+    }
+    fn write(&self, path: &str, bytes: &[u8]) -> Result<(), String> {
+        self.0.write(path, bytes)
+    }
+    fn put(&self, path: &str, bytes: &[u8]) -> Result<(), String> {
+        self.0.put(path, bytes)
+    }
+}
+
+#[test]
+fn a_fetch_stopped_at_its_time_limit_keeps_the_time_of_the_last_one_that_worked() {
+    let lab = with_remote();
+    let ws = lab.ws();
+    let mut p = plugin(&lab);
+    assert_eq!(handler(&mut p, "fetch", json!({})).unwrap()["ok"], true);
+    let then = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_577_836_800);
+    std::fs::File::options().write(true).open(ws.join(".git").join("FETCH_HEAD")).unwrap().set_modified(then).unwrap();
+    let mut stopped = papote_plugin_sdk::Server::new(crate::plugin::GitPlugin::new(Box::new(Stopped(super::NativeHost::new(&lab)))));
+    let answer = handler(&mut stopped, "fetch", json!({})).unwrap();
+    assert_eq!(answer["ok"], false, "{answer}");
+    assert_eq!(handler(&mut p, "branches", json!({})).unwrap()["remotes"][0]["lastFetch"], "2020-01-01T00:00:00Z");
+    let record = std::fs::read_to_string(lab.path().join("data").join("fetch-failed.json")).unwrap();
+    assert!(record.contains("../up"), "kept by the remote's URL: {record}");
 }
 
 #[test]

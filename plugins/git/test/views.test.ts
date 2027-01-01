@@ -1,6 +1,6 @@
 // The Changes pane and the Git tab against a stand-in shell and backend: the tree of groups, folders
-// and files, Stage, Unstage, the commit box and Push, the cap and the filter, the edge states, and a
-// file's diff with its controls and its states.
+// and files, Stage, Unstage and Push (the commit box: commitBox.test.ts), the cap and the filter, the
+// edge states, and a file's diff with its controls and its states.
 
 import { describe, expect, it, vi } from "vitest";
 import { FakeBackend, fileDiff, ok } from "./fakeBackend.ts";
@@ -209,68 +209,6 @@ describe("Stage and Unstage in the Changes pane", () => {
   });
 });
 
-describe("the commit box", () => {
-  const commitButton = (): Node => shell.byText("ui-button", "Commit");
-
-  it("is off until there is a message and something staged", async () => {
-    const b = busy();
-    await startPane(b);
-    expect(commitButton().props.disabled).toBe(true);
-    await act(shell.one("ui-text-area"), "input", { value: "Fix it" });
-    expect(commitButton().props.disabled).toBe(false);
-    await act(shell.one("ui-text-area"), "input", { value: "  " });
-    expect(commitButton().props.disabled).toBe(true);
-    b.changes = ok({ unstaged: [{ path: "a.txt", letter: "M" }] });
-    await act(shell.one("ui-icon-button", { label: "Read the repository again" }), "press");
-    await act(shell.one("ui-text-area"), "input", { value: "Fix it" });
-    expect(commitButton().props.disabled).toBe(true);
-    // Amending needs no staged file.
-    await act(shell.one("ui-checkbox", { label: "Amend the last commit" }), "change", { checked: true });
-    expect(commitButton().props.disabled).toBe(false);
-  });
-
-  it("commits, says so, and empties the box", async () => {
-    const b = busy();
-    await startPane(b);
-    await act(shell.one("ui-text-area"), "input", { value: "Fix it\n\nbecause" });
-    await act(commitButton(), "press");
-    expect(b.writes("commit")).toEqual([{ message: "Fix it\n\nbecause" }]);
-    expect(shell.all("ui-text", { tone: "success" }).map((n) => shell.textOf(n))).toEqual(["Committed 4e1c2a9"]);
-    expect(shell.one("ui-text-area").props.value).toBe("");
-    expect(commitButton().props.disabled).toBe(true);
-  });
-
-  it("commits on Ctrl+Enter, and amends", async () => {
-    const b = busy();
-    await startPane(b);
-    await act(shell.one("ui-checkbox", { label: "Amend the last commit" }), "change", { checked: true });
-    await act(shell.one("ui-text-area"), "input", { value: "Better" });
-    await act(shell.one("ui-text-area"), "submit", { value: "Better" });
-    expect(b.writes("commit")).toEqual([{ message: "Better", amend: true }]);
-    expect(shell.text()).toContain("Amended: now 4e1c2a9");
-    expect(shell.one("ui-checkbox").props.checked).toBe(false);
-  });
-
-  it("says a refusal in a danger toast, and keeps the message", async () => {
-    const b = busy();
-    b.queued.commit = [{ ok: false, reason: "no-identity", message: "Git does not know who is committing", missing: ["userName"] }];
-    await startPane(b);
-    await act(shell.one("ui-text-area"), "input", { value: "Fix it" });
-    await act(commitButton(), "press");
-    const [said] = dangers();
-    expect(said).toContain("Commit author name");
-    expect(said).toContain("Git plugin's settings");
-    // The field is not emptied (the shell owns its text) and Commit is still on.
-    expect(commitButton().props.disabled).toBe(false);
-    b.queued.commit = [{ ok: false, reason: "nothing-staged", message: "nothing is staged: stage the files to commit first" }];
-    await act(commitButton(), "press");
-    expect(dangers().at(-1)).toBe("nothing is staged: stage the files to commit first");
-    // The same failure told again replaces its toast; the pane draws none of it.
-    expect(new Set(shell.toasts().map((t) => t.id))).toEqual(new Set(["git-commit"]));
-    expect(drawnDangers()).toEqual([]);
-  });
-});
-
 describe("Push in the Changes pane", () => {
   it("says a push started, then where it pushed in the same toast, with the commits ahead on the button", async () => {
     const b = busy();
@@ -334,6 +272,10 @@ describe("the Changes pane", () => {
     b.changes = { state: "git-missing", message: "git was not found" };
     await act(shell.byText("ui-button", "Refresh"), "press");
     expect(shell.text()).toContain("Install git 2.38");
+    // git init in a terminal, then Refresh: the new repository.
+    b.changes = ok({}, { unborn: true, head: null });
+    await act(shell.byText("ui-button", "Refresh"), "press");
+    expect(shell.text()).toContain("main · no commits yet");
   });
 
   it("says detached HEAD and no commits yet on the branch line", async () => {
@@ -411,13 +353,6 @@ describe("the Git tab", () => {
     expect(shell.messages.filter((m) => (m as { t?: string }).t === "toast")).toHaveLength(1);
   });
 
-  it("starts unified on a narrow view and switches to split", async () => {
-    await startTab(busy(), ["runner.toml"], { side: "unstaged" }, "compact");
-    expect(shell.one("ui-diff").props.layout).toBe("inline");
-    await act(shell.one("ui-segmented", { label: "Layout" }), "change", { value: "split" });
-    expect(shell.one("ui-diff").props.layout).toBe("split");
-  });
-
   it("passes the whitespace option and says when only whitespace changed", async () => {
     const b = busy();
     b.files.set("unstaged:runner.toml", fileDiff("runner.toml", { noChange: true }));
@@ -452,8 +387,19 @@ describe("the Git tab", () => {
     expect((shell.one("ui-page-toolbar").props.items as { key: string }[]).map((i) => i.key)).toEqual(["blame", "refresh"]);
   });
 
+  it("says a file that is in no commit and no change is not in the repository", async () => {
+    const b = busy();
+    b.commits = [];
+    await startTab(b, ["no-such-file.txt"]);
+    expect(shell.text()).toContain("no-such-file.txt is not in this repository: no commit and no change has this path.");
+    expect(shell.text()).not.toContain("has no change now");
+    expect(shell.calls.filter((c) => c.handler === "history").at(-1)?.args).toMatchObject({ path: "no-such-file.txt" });
+    expect(shell.all("ui-link").map((n) => shell.textOf(n))).toHaveLength(1);
+  });
+
   it("says a file has no change now, and an edge state in place of the diff", async () => {
     const b = busy();
+    b.commits = [{ hash: "a".repeat(40), short: "aaaaaaa", parents: [], author: "Ada", date: "2026-11-20T10:00:00+01:00", subject: "Add gone.rs", refs: [] }];
     await startTab(b, ["gone.rs"]);
     expect(shell.text()).toContain("gone.rs has no change now.");
     b.changes = { state: "outside", message: "the repository's top is outside this workspace's folder" };

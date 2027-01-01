@@ -31,9 +31,13 @@ export const STATE_ITEM: Record<StateAction, { label: string; icon: string }> = 
   ended: { label: dmt("state.ended"), icon: "circle-stop" },
 };
 
-/** An end action's item: its title with an ellipsis (it opens the end dialog), its icon, red when it destroys work. */
+/**
+ * An end action's item: its title, with an ellipsis when it opens the end dialog (none for one that
+ * ends at once, state/endNow.ts), its icon, red when it destroys work.
+ */
 export function endItem(action: EndAction): { label: string; icon: string; danger: boolean } {
-  return { label: et("item", { title: action.title }), icon: action.icon ?? "circle-stop", danger: action.danger === true };
+  const label = action.immediate === true ? action.title : et("item", { title: action.title });
+  return { label, icon: action.icon ?? "circle-stop", danger: action.danger === true };
 }
 
 /**

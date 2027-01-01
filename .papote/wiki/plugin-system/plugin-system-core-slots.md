@@ -17,7 +17,7 @@ The list is `CORE_SLOTS` in [contribute_parse.rs](file:crates/papote-core/src/pl
 | `shell.fence` | A renderer for Markdown code blocks of some languages. `id`, `langs`, `frame` | The shell draws them in the plugin's render frame (the Diagrams plugin) |
 | `shell.widget` | A view other plugins' views may place. `id`, `view`, `props` | The shell, through `ui-slot` |
 | `conversation.card` | The card of a tool result. `kind`, `view` | The shell draws it from the result's `_meta["papote/card"]` (`kind`, `data`, `fallback`) |
-| `conversation.workingFolder` | At most one entry: gives a conversation a folder of its own. `handler` is a prefix; `end` lists at most 5 ways to end it | The core calls `<handler>.create`, `.resolve`, `.endPlan` and `.end` ([working_folder.rs](file:crates/papote-core/src/plugin/working_folder.rs)) |
+| `conversation.workingFolder` | At most one entry: gives a conversation a folder of its own. `handler` is a prefix; `end` lists at most 5 ways to end it; one with `"immediate": true` (default false) runs `.end` with no options as soon as it is picked from a menu or a card, with no dialog, its toast the only account of what it did (an `?end=` address still opens the dialog) ([endNow.ts](file:shell/src/state/endNow.ts)) | The core calls `<handler>.create`, `.resolve`, `.endPlan` and `.end` ([working_folder.rs](file:crates/papote-core/src/plugin/working_folder.rs)) |
 
 ## Rules every entry shares
 

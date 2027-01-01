@@ -27,6 +27,8 @@ export interface CompareHost {
   redraw(): void;
   /** Reads everything again (Refresh). */
   reload(): void;
+  /** The Git tab's whitespace option, one for its diffs and a comparison's (fileDiff.ts `shared`). */
+  whitespace?: { get(): string | null; set(option: string | null): void };
 }
 
 export class CompareSection {
@@ -42,7 +44,7 @@ export class CompareSection {
 
   constructor(host: CompareHost) {
     this.host = host;
-    this.diff = new FileDiff({ size: () => host.size(), redraw: () => host.redraw(), reread: () => void this.rereadFile() });
+    this.diff = new FileDiff({ size: () => host.size(), redraw: () => host.redraw(), reread: () => void this.rereadFile(), ...(host.whitespace ? { shared: host.whitespace } : {}) });
   }
 
   /** Another folder is looked at: drops the old comparison and invalidates its reads under way. */
@@ -130,7 +132,7 @@ export class CompareSection {
     return pageHead({ title: w.t("cmp.title") }, totals, this.bar(w, w.t("repoActions"), [{ key: "refresh", label: w.t("refresh"), icon: "refresh-cw" }]));
   }
 
-  /** A header's toolbar: All files goes back to the list, any other key reads everything again. */
+  /** A header's toolbar: All files goes back to the list, a layout of the ⋯ menu is shown, any other key reads everything again. */
   private bar(w: Words, label: string, items: ToolbarItem[], controls: ElementNode[] = []): HeadBar {
     return {
       label,
@@ -139,7 +141,7 @@ export class CompareSection {
       controls,
       press: (key) => {
         if (key === "list") navigate({ route: compareHref(this.place.base ?? "", this.place.head ?? "") });
-        else this.host.reload();
+        else if (!this.diff.press(key)) this.host.reload();
       },
     };
   }
@@ -193,8 +195,10 @@ export class CompareSection {
     const items: ToolbarItem[] = [
       { key: "list", label: w.t("cmp.backToList"), icon: "list", show: "auto" },
       { key: "refresh", label: w.t("refreshLabel"), icon: "refresh-cw", iconOnly: true },
+      ...this.diff.menuItems(w, this.file?.ok ? this.file.value.whitespace : null),
     ];
     const head = pageHead({ ...title, badge: { label: row.letter, tone: letterTone(row.letter, "staged") }, meta: letterMeaning(w, row.letter) }, facts, this.bar(w, w.t("actionsLabel"), items, this.diff.controls(w, this.file?.ok ? this.file.value.whitespace : undefined)));
+    this.diff.placed(head);
     return { head, body: [this.range(w, c), ...this.body(w, c)] };
   }
 

@@ -19,5 +19,8 @@ export const PICKER_EN = {
   "rv.cmp.conversation": "Conversation: {title}",
   "rv.cmp.uncommitted": "Include uncommitted changes",
   "rv.entry.branch": "Review {branch}…",
+  // The branch menu's Review when it cannot open one: the reason in the label, as a menu item has no tooltip.
+  "rv.entry.detached": "Review: HEAD is detached, no branch to review",
+  "rv.entry.same": "Review: {branch} is the base branch and has no commits to push",
   "rv.cmp.guessed": "This conversation does not say what it started from: {base} is used as the base.",
 } as const;

@@ -67,6 +67,12 @@ export const diffTheme = EditorView.theme({
   ".cm-deletedLine del": { textDecoration: "none" },
   "&.cm-merge-a .cm-changedLineGutter, .cm-deletedLineGutter": { background: "var(--bad-text)" },
   "&.cm-merge-b .cm-changedLineGutter, .cm-changedLineGutter": { background: "var(--ok-text)" },
+  // A side with no text (a new file's "Nothing", a deleted one's): the library still marks its one
+  // empty line as changed, and unified draws it as a removed line. It has no line: nothing is marked
+  // (diffEditors.ts sets the attributes and hides its line number).
+  "&[data-diff-empty] .cm-changedLine, &[data-diff-empty] .cm-inlineChangedLine, &[data-diff-empty] .cm-insertedLine": { backgroundColor: "transparent" },
+  "&[data-diff-empty] .cm-changedLineGutter, &[data-diff-a-empty] .cm-deletedLineGutter": { background: "none" },
+  "&[data-diff-a-empty] .cm-deletedChunk": { display: "none" },
   // A fold of unchanged lines (diffCollapse.ts): how many it hides, then what it reveals. A flat bar:
   // `background` whole replaces merge's near-white gradient, and its `⦚` marks at both ends go.
   ".cm-collapsedLines": {

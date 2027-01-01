@@ -62,7 +62,7 @@ const EN = {
   "find.invalid": "Invalid regular expression",
   "find.none": "No matches",
   "find.count": "{current} of {total}",
-  "link.url": "{href} · opens in your browser, outside Papote",
+  "link.url": "{href} · opens in a browser",
   "link.path": "Open {path}",
   "link.pathLine": "Open {path} at line {line}",
   "say.linkFailed": "The link could not be opened.",

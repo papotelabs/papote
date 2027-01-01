@@ -12,7 +12,7 @@ import type { PluginPane } from "../src/plugins/contributions";
 vi.mock("../src/ui/plugins/RemoteView", () => ({ RemoteView: () => document.createElement("div") }));
 vi.mock("../src/ui/plugins/WandButton", () => ({ WandButton: () => document.createElement("button") }));
 
-const { TabPane } = await import("../src/ui/plugins/Panes");
+const { PANE_TURNS_BELOW, TabPane } = await import("../src/ui/plugins/Panes");
 
 beforeAll(() => {
   vi.stubGlobal("ResizeObserver", class { observe(): void { /* none */ } unobserve(): void { /* none */ } disconnect(): void { /* none */ } });
@@ -51,10 +51,26 @@ describe("a tab pane's head", () => {
     expect(host.querySelector("[data-pane-lender]")).toBeNull();
   });
 
-  it("takes half of a narrow page when its view fills", () => {
+  // QA: stacked above a narrow page, the pane left the diff a strip of 57px. Narrow, it fills the
+  // work area in its turn, and no longer has a height of its own to drag.
+  it("fills a narrow work area in its turn, with no share of height nor height splitter", () => {
     const section = draw(paneOf("Wiki", "Pages")).querySelector<HTMLElement>("#tab-pane");
-    expect(section?.className.split(/\s+/)).toEqual(expect.arrayContaining([
-      "@max-regular:max-block-[38%]", "@max-regular:fills:block-[50%]", "@max-regular:fills:max-block-[50%]",
-    ]));
+    const classes = section?.className.split(/\s+/) ?? [];
+    expect(classes).toEqual(expect.arrayContaining(["@max-[40rem]/page:inline-auto", "@max-[40rem]/page:flex-1"]));
+    expect(classes.some((c) => c.includes("tab-pane-h") || c.includes("max-block-"))).toBe(false);
+    expect(section?.hasAttribute("data-turn-away")).toBe(false);
+  });
+
+  // QA: at 1280×800 with the conversations panel open the page is about 46rem, under the compact
+  // class's 48rem: both still stand side by side there. They take turns only under 40rem.
+  it("stands beside the page down to a page of 40rem, not the compact class", () => {
+    const section = draw(paneOf("Wiki", "Pages")).querySelector<HTMLElement>("#tab-pane");
+    const classes = section?.className.split(/\s+/) ?? [];
+    expect(PANE_TURNS_BELOW).toBe("40rem");
+    expect(classes.some((c) => c.startsWith("@max-regular"))).toBe(false);
+    expect(classes).toContain(`@max-[${PANE_TURNS_BELOW}]/page:inline-auto`);
+    const bars = [...(section?.querySelectorAll<HTMLElement>('[role="separator"]') ?? [])];
+    expect(bars.map((b) => [b.dataset.action, b.getAttribute("aria-orientation")])).toEqual([["resize-tab-pane", "vertical"]]);
+    expect(bars[0]?.className).toContain(`@max-[${PANE_TURNS_BELOW}]/page:hidden`);
   });
 });

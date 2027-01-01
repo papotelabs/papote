@@ -4,7 +4,7 @@
 // chosen item and a popover's own Close (on a phone, or when it leaves no room outside it: popoverLook.ts)
 // call `onClose` with the reason. Their way out is overlay.ts's.
 
-import { Show, createComputed, createContext, createEffect, createSignal, onCleanup, splitProps, useContext, type JSX } from "solid-js";
+import { Show, createComputed, createContext, createEffect, createMemo, createSignal, onCleanup, splitProps, useContext, type JSX } from "solid-js";
 import { Portal } from "solid-js/web";
 import type { ClosePayload, Placement } from "@papote/plugin";
 import type { Box } from "../../plugins/placement";
@@ -172,6 +172,9 @@ export function MenuItem(props: MenuItemProps) {
   const [own, rest] = splitProps(props, ["label", "icon", "keys", "danger", "disabled", "checked", "detail", "submenu", "onSelect", "class", "onKeyDown", "ref"]);
   const chosen = useContext(MenuChosen);
   const check = () => typeof own.checked === "boolean";
+  // Read in the handlers through a memo made here, in the item's owner: a prop written as a
+  // condition (`submenu={a ? { open } : undefined}`) would make a memo with no owner at each press.
+  const hasSubmenu = createMemo(() => own.submenu !== undefined);
   // The item itself: a press counts only when it is the person's, aimed at it (trustedPress.ts).
   let itemEl: HTMLButtonElement | undefined;
   return (
@@ -190,11 +193,11 @@ export function MenuItem(props: MenuItemProps) {
       onClick={(e) => {
         if (itemEl === undefined || !pressCounts(e, itemEl)) return;
         own.onSelect?.(itemEl);
-        if (!own.submenu) chosen();
+        if (!hasSubmenu()) chosen();
       }}
       onKeyDown={(e) => {
         if (typeof own.onKeyDown === "function") own.onKeyDown(e);
-        if (e.defaultPrevented || !own.submenu || e.key !== "ArrowRight") return;
+        if (e.defaultPrevented || !hasSubmenu() || e.key !== "ArrowRight") return;
         e.preventDefault();
         if (itemEl !== undefined && pressCounts(e, itemEl)) own.onSelect?.(itemEl);
       }}

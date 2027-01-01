@@ -153,25 +153,41 @@ export async function fetchEndPlan(r: EndRequest, options?: EndValues): Promise<
   return (await connection.request("conversation.endPlan", params)).plan;
 }
 
-/** Ends the conversation (or answers the card) with the dialog's values. */
-export async function runEnd(r: EndRequest, options: EndValues): Promise<ConversationEndResult> {
+/** Ends the conversation (or answers the card) with the dialog's values; none for an action that ends at once (state/endNow.ts). */
+export async function runEnd(r: EndRequest, options?: EndValues): Promise<ConversationEndResult> {
   return connection.request("conversation.end", {
     conversation: r.conversation,
     action: r.action.id,
-    options,
+    ...(options === undefined ? {} : { options }),
     ...(r.card === null ? {} : { card: r.card }),
   });
 }
 
+/** The plugin's own words of a `-32002` refusal (`EndRefusal`), or null for any other failure. */
+function refusalMessage(error: unknown): string | null {
+  if (!(error instanceof RpcFailure) || error.code !== codes.conflict) return null;
+  const data = error.data;
+  if (typeof data === "object" && data !== null && "message" in data && typeof data.message === "string" && data.message.trim() !== "") {
+    return data.message;
+  }
+  return null;
+}
+
 /** A refusal in words: the plugin's message of a `-32002` (`EndRefusal`), else the error's. */
 export function endRefusalText(error: unknown): string {
-  if (error instanceof RpcFailure && error.code === codes.conflict) {
-    const data = error.data;
-    if (typeof data === "object" && data !== null && "message" in data && typeof data.message === "string" && data.message.trim() !== "") {
-      return data.message;
-    }
-  }
-  return messageOf(error);
+  return refusalMessage(error) ?? messageOf(error);
+}
+
+/** Whether the end was refused by the plugin, in its words (an expected outcome), not a call that failed. */
+export function isEndRefusal(error: unknown): boolean {
+  return refusalMessage(error) !== null;
+}
+
+/** The `reason` of the plugin's refusal (`would-lose`, `conflicts`…), or null for any other failure. */
+export function endRefusalReason(error: unknown): string | null {
+  if (refusalMessage(error) === null || !(error instanceof RpcFailure)) return null;
+  const data = error.data;
+  return typeof data === "object" && data !== null && "reason" in data && typeof data.reason === "string" ? data.reason : null;
 }
 
 /**
@@ -250,7 +266,7 @@ export function endOutcome(result: Pick<ConversationEndResult, "message" | "link
 
 /**
  * The plugin's words once it ended, in a toast: its message and warnings, if any; with a `link`
- * (the pull request it opened), the toast's action is that link, opened in the system browser.
+ * (the pull request it opened), the toast's action is that link, opened as a web link (the Browser tab or the system browser).
  */
 export function endedToast(result: ConversationEndResult): void {
   const link = result.link;

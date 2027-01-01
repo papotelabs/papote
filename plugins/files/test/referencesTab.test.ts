@@ -80,7 +80,7 @@ describe("Find references in the Search side", () => {
     expect(refsList().props.count).toBe(3);
   });
 
-  it("opens the file at the line on a plain click on a line row, and only selects a file's row", async () => {
+  it("opens the file at the line on a plain click on a line row, and hides or shows a file's lines on a click on its row", async () => {
     await findReferences();
     const line = shell.all("ui-list-item").find((n) => String(n.props.label).includes("run(x)"));
     const navs = () => shell.messages.filter((m) => (m as { t: string }).t === "navigate") as { path?: string[]; query?: Record<string, string> }[];
@@ -89,6 +89,10 @@ describe("Find references in the Search side", () => {
     click("b.ts");
     await shell.settle();
     expect(navs()).toHaveLength(before);
+    expect(refsList().props.count).toBe(3);
+    click("b.ts");
+    await shell.settle();
+    expect(refsList().props.count).toBe(5);
     click(String(line?.props.key));
     await shell.settle();
     expect(navs().at(-1)).toMatchObject({ path: ["b.ts"], query: { line: "9" } });

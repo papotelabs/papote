@@ -167,3 +167,12 @@ fn the_size_settings_stop_at_the_manifests_maximums() {
         (2048 * 1024, 1024 * 1024, 10_000, 2048 * 1024)
     );
 }
+
+#[test]
+fn every_setting_has_a_title_and_a_help_line() {
+    let manifest: serde_json::Value = serde_json::from_str(include_str!("../../../plugin.json")).unwrap();
+    let settings = manifest["settings"].as_object().unwrap();
+    let text = |v: &serde_json::Value| v.as_str().is_some_and(|s| !s.trim().is_empty());
+    let bare: Vec<&str> = settings.iter().filter(|(_, s)| !text(&s["title"]) || !text(&s["description"])).map(|(key, _)| key.as_str()).collect();
+    assert!(bare.is_empty(), "settings with no title or no help line: {bare:?}");
+}

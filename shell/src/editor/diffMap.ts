@@ -25,9 +25,13 @@ export interface DiffMark extends MapMark {
   index: number;
 }
 
-/** How many lines of `doc` the range `from`..`to` covers (0 when it is empty). */
+/**
+ * How many lines of `doc` the range `from`..`to` covers (0 when it is empty). A doc with no text
+ * has none: the library's chunk still spans its one empty line (a new file against "Nothing"),
+ * which would make an addition a change.
+ */
 function linesIn(doc: Text, from: number, to: number): number {
-  if (to <= from) return 0;
+  if (to <= from || doc.length === 0) return 0;
   return doc.lineAt(Math.min(to - 1, doc.length)).number - doc.lineAt(Math.min(from, doc.length)).number + 1;
 }
 

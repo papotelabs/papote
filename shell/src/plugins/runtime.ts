@@ -58,6 +58,8 @@ export class ViewRuntime {
   /** The slot's context as last told (`setContext` changes it), and its JSON to compare. */
   private context: Record<string, unknown>;
   private contextJson: string;
+  /** Facts for the next `context` or `init` only (`setContext`'s `once`); null: none. */
+  private once: Record<string, unknown> | null = null;
   /** When the last `navigate` messages came, oldest first. */
   private navigations: number[] = [];
   /** The widgets drawn, by node id, and the commands that came before theirs was. */
@@ -87,7 +89,7 @@ export class ViewRuntime {
       automation: null,
       ...deps,
     };
-    this.acts = new ViewActs(this.deps.acts);
+    this.acts = new ViewActs(setup.plugin === undefined ? this.deps.acts : { plugin: setup.plugin, ...this.deps.acts });
     this.asks = new ViewAsks(this.deps.asks, this.acts, this.deps.workspace, (m) => { this.post(m); });
     this.announcer = new Announcer({ now: this.deps.now, later: this.deps.later });
     const { setTimer, clearTimer, now } = this.deps;
@@ -103,14 +105,29 @@ export class ViewRuntime {
 
   /**
    * The slot's context changed (a tab's address moved): sent as `context` while the view runs,
-   * kept for its first `init` before. Nothing is sent when it is the same.
+   * kept for its first `init` before. Nothing is sent when it is the same. `once`: facts of this one
+   * delivery (a `clickedLink` the shell handled), added to the next `context` or first `init` only,
+   * and sent even when the context is the same; never kept for a later one. A new context that
+   * comes without them before they are told drops them, as they were the old address's.
    */
-  setContext(context: Record<string, unknown>): void {
+  setContext(context: Record<string, unknown>, once?: Readonly<Record<string, unknown>>): void {
     const json = JSON.stringify(context);
-    if (json === this.contextJson) return;
-    this.context = plainCopy(context);
-    this.contextJson = json;
-    if (this.state().kind === "running") this.post({ t: "context", context: this.context });
+    const changed = json !== this.contextJson;
+    if (!changed && once === undefined) return;
+    if (changed) {
+      this.context = plainCopy(context);
+      this.contextJson = json;
+    }
+    this.once = once === undefined ? null : plainCopy(once);
+    if (this.state().kind === "running") this.post({ t: "context", context: this.toldContext() });
+  }
+
+  /** The context to tell now: with the one-delivery facts, which go once told. */
+  private toldContext(): Record<string, unknown> {
+    const once = this.once;
+    if (once === null) return this.context;
+    this.once = null;
+    return { ...this.context, ...once };
   }
 
   /** Fetches the module, starts the worker, sends `init`, starts the watchdog. */
@@ -435,7 +452,7 @@ export class ViewRuntime {
       t: "init",
       api: VIEW_API,
       slot: this.setup.slot,
-      context: this.context,
+      context: this.toldContext(),
       theme: this.env.theme,
       locale: this.env.locale,
       size: this.env.size,

@@ -24,6 +24,9 @@ const EN = {
   "all.hidden": "Hidden",
   "all.reset": "Reset order",
   "all.keys": "Space shows or hides the tab.",
+  "all.filter": "Find a tab",
+  "all.filterKeys": "Down arrow goes to the tabs found; Enter opens the first.",
+  "all.noMatch": "No tab matches “{query}”.",
   "all.loading": "Loading…",
   "all.none": "No tab yet.",
   // The tabs rail's foot: the link to the plugins' Marketplace, and the button that shows its
@@ -33,6 +36,10 @@ const EN = {
   "rail.expand": "Expand sidebar",
   // The shown tab's level-one heading in the work area, read by screen readers alone (ui/frame/PageHeading.tsx).
   "page.heading": "{title} in {workspace}",
+  // In a narrow work area the tab's pane and its page take turns (ui/frame/WorkArea.tsx): the
+  // page's button back to the pane, named by the pane's title.
+  "pane.back": "Back to {pane}",
+  "pane.showPage": "Show {tab}",
 } as const;
 
 export type TabStringKey = keyof typeof EN;

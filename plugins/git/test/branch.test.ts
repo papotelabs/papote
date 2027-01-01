@@ -105,6 +105,19 @@ const act = (n: Node, name: string, payload: unknown = null): Promise<void> => a
 
 afterEach(() => { vi.useRealTimers(); });
 
+/** Under the test's fake timers: moves them by `ms`, then lets the view and the shell answer each other. */
+const turn = async (ms = 0): Promise<void> => { for (let i = 0; i < 5; i += 1) await vi.advanceTimersByTimeAsync(i === 0 ? ms : 0); };
+/**
+ * Under the test's fake timers: lets the view and the shell answer each other until `done`, then
+ * what follows from it, moving the clock 1 ms a step (a timer set within a timer waits 1 ms) and
+ * never near SLOW_MS: far less than the time a switch runs before its start is told.
+ */
+async function until(done: () => boolean): Promise<void> {
+  for (let i = 0; i < 100 && !done(); i += 1) await vi.advanceTimersByTimeAsync(1);
+  expect(done()).toBe(true);
+  await vi.advanceTimersByTimeAsync(SLOW_MS / 10);
+}
+
 const chip = (): Node => branchChip(shell);
 const popover = (): Node => branchPopover(shell);
 const openIt = (): Promise<void> => act(chip(), "press");
@@ -164,8 +177,11 @@ describe("the branch switcher", () => {
         : { ok: true, branch: args.branch, list: list({ branch: "release/0.4", ahead: 0, behind: 2 }) }),
     });
     await openIt();
-    await act(picks(), "change", { value: "local:release/0.4" });
-    expect(shell.calls.at(-1)).toEqual({ handler: "branch.switch", args: { branch: "release/0.4" } });
+    // Time moves only when the test says: a switch answered at once never ran SLOW_MS, however busy the machine.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], now: NOW });
+    shell.event(picks(), "change", { value: "local:release/0.4" });
+    await until(() => shell.toasts().length > 0);
+    expect(shell.calls.filter((c) => c.handler === "branch.switch")).toEqual([{ handler: "branch.switch", args: { branch: "release/0.4" } }]);
     // Why git refused is a toast, with the files in the way and the way to Changes: the dropdown draws none of it.
     const why = "Can't switch to release/0.4. It would overwrite uncommitted changes: runner.toml. Commit or discard them first. Papote does not stash them for you.";
     expect(shell.toasts()).toEqual([expect.objectContaining({ id: "git-branch-switch", tone: "danger", text: why, action: { label: "Open Git › Changes" } })]);
@@ -174,12 +190,13 @@ describe("the branch switcher", () => {
     expect(popover().props.open).toBe(true);
     expect(picks().props.value).toBe("local:main");
     shell.pressToast("git-branch-switch");
-    await shell.settle();
+    await until(() => shell.sent("navigate").length > 0);
     expect(shell.sent("navigate").at(-1)).toMatchObject({ route: CHANGES_ROUTE });
     // A refused switch is no use.
     expect(shell.state.has("branch.recent")).toBe(false);
     refuse = false;
-    await act(section("br.localLabel"), "change", { value: "local:release/0.4" });
+    shell.event(section("br.localLabel"), "change", { value: "local:release/0.4" });
+    await until(() => chip().props.label === "release/0.4");
     // A switch that ends at once says nothing: the chip shows it.
     expect(shell.toasts()).toHaveLength(1);
     expect(popover().props.open).toBe(false);
@@ -247,7 +264,6 @@ describe("the branch switcher", () => {
     await openIt();
     // The timers are the test's from here: the switch is held, and time moves when the test says.
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], now: NOW });
-    const turn = async (ms = 0): Promise<void> => { for (let i = 0; i < 5; i += 1) await vi.advanceTimersByTimeAsync(i === 0 ? ms : 0); };
     shell.event(picks(), "change", { value: "local:release/0.4" });
     await turn();
     expect(shell.calls.at(-1)?.handler).toBe("branch.switch");
@@ -280,7 +296,9 @@ describe("the branch switcher", () => {
     await openIt();
 
     expect(shell.one("ui-callout", { tone: "warning" }).props.title).toBe("A rebase is in progress on main");
-    expect(shell.text()).toContain("2 of 5 commits applied.");
+    // The step is the commit git is on: not yet applied when it stopped on its conflicts.
+    expect(shell.text()).toContain("Stopped at commit 2 of 5.");
+    expect(shell.text()).not.toContain("commits applied");
     expect(allOptions().filter((o) => o.value !== "local:main").every((o) => o.disabled)).toBe(true);
     expect(shell.byText("ui-button", "Create branch from here…").props.disabled).toBe(true);
     expect(shell.byText("ui-button", "Fetch").props.disabled).toBe(false);
@@ -325,6 +343,33 @@ describe("the branch switcher", () => {
     expect(popover().props.open).toBe(false);
     // The new local branch it made is the latest use.
     expect(shell.state.get("branch.recent")).toEqual(["local:fix/ci-cache"]);
+  });
+
+  it("takes the one branch the filter leaves on Enter, and nothing among several", async () => {
+    await start({ branches: () => list(), "branch.switch": () => ({ ok: true, branch: "release/0.4", list: list({ branch: "release/0.4" }) }) });
+    await openIt();
+    const filter = shell.one("ui-text-field", { labelHidden: true });
+    // release/0.4 and the spike: two to choose from.
+    await act(filter, "input", { value: "s" });
+    await act(filter, "submit", { value: "s" });
+    expect(shell.calls.some((c) => c.handler.startsWith("branch."))).toBe(false);
+    await act(filter, "input", { value: "release" });
+    await act(filter, "submit", { value: "release" });
+    expect(shell.calls.at(-1)).toEqual({ handler: "branch.switch", args: { branch: "release/0.4" } });
+  });
+
+  it("has no filter nor divider in a folder with no repository, and a Refresh that brings them back", async () => {
+    let answer: unknown = { state: "not-repository", message: "C:/notes is not a Git repository" };
+    await start({ branches: () => answer });
+    await openIt();
+    expect(shell.all("ui-text-field", { labelHidden: true })).toEqual([]);
+    expect(shell.all("ui-divider")).toEqual([]);
+    expect(shell.text()).toContain("No repository here. Run git init in a terminal, then Refresh.");
+    answer = list();
+    await act(shell.byText("ui-button", "Refresh") as Node, "press");
+    expect(shell.all("ui-text-field", { labelHidden: true })).toHaveLength(1);
+    expect(shell.all("ui-divider")).toHaveLength(1);
+    expect(shell.text()).not.toContain("No repository here");
   });
 
   it("reads again on the notices branch and changes", async () => {

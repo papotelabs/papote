@@ -25,13 +25,27 @@ export function branchReviewHref(branch: string, branches: BranchesOk | null, ro
   return target === null ? null : reviewHref(target);
 }
 
+/** The Branch chip's Review: its branch and address, or why there is none (`detached`, `same`: the branch is its own base with nothing to push; null: not known yet). */
+export type ChipReview = { branch: string; href: string } | { branch: string | null; href: null; why: "detached" | "same" | null };
+
 /**
  * The Review of the branch the Branch chip shows, and its address: the main checkout's branch (none
- * when HEAD is detached), or the branch of the worktree looked at (`row`, with its folder). Null when
- * there is nothing to compare.
+ * when HEAD is detached), or the branch of the worktree looked at (`row`, with its folder). On the
+ * base branch itself (main, say), its commits not pushed yet are what there is to review: it is
+ * compared with its upstream. Else nothing to compare, and why.
  */
-export function chipReview(branches: BranchesOk | null, row: WorktreeRow | null, inWorktree: boolean): { branch: string; href: string } | null {
-  const branch = inWorktree ? (row?.branch ?? null) : branches?.detached === true ? null : (branches?.branch ?? null);
-  const href = branch === null ? null : branchReviewHref(branch, branches, row);
-  return branch === null || href === null ? null : { branch, href };
+export function chipReview(branches: BranchesOk | null, row: WorktreeRow | null, inWorktree: boolean): ChipReview {
+  const detached = !inWorktree && branches?.detached === true;
+  const branch = inWorktree ? (row?.branch ?? null) : detached ? null : (branches?.branch ?? null);
+  if (branch === null) return { branch, href: null, why: detached ? "detached" : null };
+  const href = branchReviewHref(branch, branches, row) ?? aheadOfUpstream(branch, branches, inWorktree);
+  return href === null ? { branch, href, why: "same" } : { branch, href };
+}
+
+/** The Review of `branch` against its upstream, when the main checkout's branch has commits not pushed there; else null. */
+function aheadOfUpstream(branch: string, branches: BranchesOk | null, inWorktree: boolean): string | null {
+  const upstream = branches?.upstream ?? null;
+  if (inWorktree || upstream === null || (branches?.ahead ?? 0) < 1) return null;
+  const source = sourceOf({ base: upstream, compare: { kind: "branch", name: branch, uncommitted: false } });
+  return source === null ? null : reviewHref({ source, folder: null });
 }

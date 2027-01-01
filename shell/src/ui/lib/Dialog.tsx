@@ -105,7 +105,9 @@ export function Dialog(props: DialogProps) {
         if (outside) own.onClose("outside");
       }}
     >
-      <div class="ui-dialog-in flex flex-col gap-4 p-5">
+      {/* Both may shrink to the dialog's height: a body with a part that scrolls on its own keeps
+          what follows it in view (EndDialog.tsx's fields); any other scrolls with the dialog. */}
+      <div class="ui-dialog-in flex min-block-0 flex-col gap-4 p-5">
         <header class="ui-dialog-head flex items-center justify-between gap-3">
           {/* A long unbroken title wraps anywhere rather than widening the dialog. */}
           <h2 class="m-0 flex min-inline-0 items-center gap-2 text-lg [overflow-wrap:anywhere]" id={titleId}>{own.mark}<span class="min-inline-0">{own.title}</span></h2>
@@ -114,7 +116,7 @@ export function Dialog(props: DialogProps) {
           </Show>
         </header>
         {/* A view's trailing row of buttons alone is a footer: at the end, as DialogFooter's. */}
-        <div class="ui-dialog-body flex flex-col gap-3 [&>.ui-row:last-child:not(:has(>:not(.ui-button)))]:justify-end">{own.children}</div>
+        <div class="ui-dialog-body flex min-block-0 flex-col gap-3 [&>.ui-row:last-child:not(:has(>:not(.ui-button)))]:justify-end">{own.children}</div>
       </div>
     </dialog>
   );

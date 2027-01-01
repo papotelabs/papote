@@ -117,6 +117,9 @@ describe("a raster image in the Files tab", () => {
     expect(facts()).toBe(`PNG image · 1,440 × 900 · ${s.size(PNG_SIZE)}`);
     await on("error", { code: "decode", message: "The image could not be decoded." });
     expect(texts()).toContain(s.t("imageFailed"));
+    // The shell's image already says it could not be shown and why: this line says what to do, not the same again, nor a retry that cannot help.
+    expect(s.t("imageFailed")).not.toMatch(/could not be shown|retry/);
+    expect(s.t("imageFailed")).toContain("replace it");
     expect(facts()).toBe(s.t("imageFacts", { type: "PNG image", size: s.size(PNG_SIZE) }));
     await on("load", { width: 10, height: 20 });
     expect(texts()).not.toContain(s.t("imageFailed"));

@@ -86,7 +86,7 @@ export const COMPONENTS = {
     children: false,
     within: ["ui-rail"],
   },
-  "ui-splitter": { props: ["label", "value", "min", "max", "direction"], events: ["change"], children: true },
+  "ui-splitter": { props: ["label", "value", "min", "max", "direction", "narrow"], events: ["change", "narrow"], children: true },
   "ui-tooltip": { props: ["for", "text"], events: [], children: false },
   "ui-slot": { props: ["slot", "contribution", "context", "layout", "fallback", "headingOffset"], events: ["config"], children: false },
   "ui-code-editor": {

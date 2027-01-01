@@ -93,4 +93,24 @@ describe("a pane's badge", () => {
     await flush();
     expect(fakes.call).toHaveBeenCalledTimes(3);
   });
+
+  // QA: viewing a conversation's worktree, the Changes badge still counted the main checkout's files.
+  it("counts the worktree the tab views, asked again when it changes, no count kept from the other folder", async () => {
+    const { navigate } = await import("../src/state/router");
+    navigate("/w/w/mail", { exact: true });
+    fakes.call.mockResolvedValue({ text: "2", tone: "primary" });
+    const host = document.createElement("div");
+    document.body.append(host);
+    dispose = render(() => createComponent(PaneRail, { workspace: "w", owner: "mail", open: null, onPick: () => undefined, panes: [paneOf("running")] }), host);
+    await vi.waitFor(() => { expect(host.textContent).toContain("2"); });
+    expect(fakes.call).toHaveBeenLastCalledWith("w", "mail", "unread", { pane: "inbox" });
+    let answer: (v: unknown) => void = () => undefined;
+    fakes.call.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    navigate("/w/w/mail?wt=hello-2", { exact: true });
+    expect(fakes.call).toHaveBeenLastCalledWith("w", "mail", "unread", { pane: "inbox", folder: "hello-2" });
+    expect(host.textContent).not.toContain("2");
+    answer({ text: "" });
+    navigate("/w/w/mail", { exact: true });
+    expect(fakes.call).toHaveBeenLastCalledWith("w", "mail", "unread", { pane: "inbox" });
+  });
 });

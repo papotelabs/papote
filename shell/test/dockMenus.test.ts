@@ -125,6 +125,13 @@ describe("headEntries", () => {
     item.run();
     expect(end).toHaveBeenCalledWith(discard);
   });
+  it("titles an end action that ends at once without the ellipsis a dialog would follow", () => {
+    const discard = { id: "discard", title: "End and discard", danger: true, immediate: true };
+    const offers = conversationOffers({ workspace: "dev", state: "your-turn" }, { frame: "dev", full: false }, [discard]);
+    const item = action(headEntries(offers, act, "l", "c", noop), "end-discard");
+    expect(item.label).toBe("End and discard");
+    expect(item.danger).toBe(true);
+  });
 });
 
 describe("messageEntries", () => {

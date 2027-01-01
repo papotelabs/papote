@@ -1,22 +1,28 @@
 // The "All tabs" button, at the foot of the tabs rail (`look: "rail"`, TabsRail.tsx) or at the end
 // of the compact top bar's strip, and its list (the library's popover, as the workspace
 // switcher's): every tab, hidden ones dimmed, in the person's order.
+// A filter under its title, which takes the focus as the list opens (the popover's first field),
+// keeps the rows whose title holds its text (case and surrounding spaces aside), hidden ones too;
+// it is empty each time the list opens and when the workspace changes. ↓ goes to the rows, Enter
+// opens the first row found, Escape empties the filter, then closes the list; ↑ on the first row
+// goes back to it. No row found: a line says so, as a status.
 // A click selects a row, a double-click or Enter opens its tab; its eye (Space, from the keyboard) shows or hides it; rows move by a drag or Alt+↑/↓
-// (SelectList's own moves); Reset order goes back to the plugins' order, greyed while the order is
+// (SelectList's own moves) while the filter is empty: among some rows alone, a move's place is
+// unclear. Reset order goes back to the plugins' order, greyed while the order is
 // that one. A row's right-click menu has the eye's Show or Hide and Reset order (frameMenus.ts).
 // From the strip the list opens under the button, never over the bar; from the rail, beside it.
-// Its height is what the window leaves under the top bar (28rem at most) and its rows scroll
-// inside. While the open tab is hidden, or scrolled out of the list's view, the button is current
+// Its height is what the window leaves under the top bar (28rem at most): the title, the filter
+// and Reset order stay, the rows scroll inside. While the open tab is hidden, or scrolled out of the list's view, the button is current
 // (the strip's accent underline, the rail's filled row), shows that tab's icon, and its name says
 // which of the two; otherwise the rail's counts the tabs scrolled out of its view.
 
-import { Match, Show, Switch, createEffect, createSignal, createUniqueId, onCleanup, type JSX } from "solid-js";
+import { Match, Show, Switch, createEffect, createMemo, createSignal, createUniqueId, on, onCleanup, type JSX } from "solid-js";
 import type { TopicState } from "../../api/topics";
 import type { PluginTab } from "../../state/plugins";
 import { conversationParam, navigate, viewWorktree } from "../../state/router";
 import { tabPlaceHref } from "../../state/tabPlaces";
 import { tabt } from "../../state/tabStrings";
-import { Button, Popover, SelectList } from "../lib";
+import { Button, Popover, SelectList, TextField } from "../lib";
 import { iconButtonLook } from "../lib/Button";
 import { contextMenu } from "../lib/contextMenu";
 import { Icon, LucideIcon } from "../lib/Icon";
@@ -124,11 +130,61 @@ export function AllTabs(props: AllTabsProps) {
     return b && getComputedStyle(b).direction === "rtl" ? "left-start" : "right-start";
   };
   const keysHintId = createUniqueId();
-  /** Space on a row shows or hides its tab, the eye's action (the list keeps Enter, the arrows and Alt+arrows). */
-  const toggleByKey = (e: KeyboardEvent) => {
-    if (e.key !== " " || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+  const filterHintId = createUniqueId();
+  const [query, setQuery] = createSignal("");
+  const needle = () => query().trim().toLowerCase();
+  const filtering = () => needle() !== "";
+  /** The rows the filter keeps, in the person's order. */
+  const found = createMemo(() => {
+    const q = needle();
+    return q === "" ? props.tabs : props.tabs.filter((t) => t.tab.title.toLowerCase().includes(q));
+  });
+  // Another workspace's tabs: its filter starts empty.
+  createEffect(on(() => props.slug, () => { setQuery(""); }, { defer: true }));
+  /** The list opens, or closes, with an empty filter. */
+  const toggle = () => {
+    setQuery("");
+    setOpen(!open());
+  };
+  /** SelectList's move of one row (`multiple={false}`). */
+  const move = (keys: string[], to: ReorderTarget) => {
+    const key = keys[0];
+    if (key !== undefined) props.onMove(key, to);
+  };
+  let field: HTMLInputElement | undefined;
+  let list: HTMLElement | undefined;
+  const plain = (e: KeyboardEvent) => !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
+  /** ↓ to the first row, Enter opens the first found, Escape empties a filter with text (overlay.ts's OWN_ESCAPE leaves it to the field). */
+  const onFieldKey = (e: KeyboardEvent) => {
+    if (!plain(e) || e.isComposing) return;
+    if (e.key === "ArrowDown") {
+      const row = list?.querySelector<HTMLElement>('[role="option"]');
+      if (!row) return;
+      e.preventDefault();
+      row.focus();
+    } else if (e.key === "Enter" && filtering()) {
+      e.preventDefault();
+      const first = found()[0];
+      if (first) go(first);
+    } else if (e.key === "Escape" && query() !== "") {
+      e.preventDefault();
+      setQuery("");
+    }
+  };
+  /**
+   * Space on a row shows or hides its tab, the eye's action (the list keeps Enter, the arrows and
+   * Alt+arrows); ↑ on the first row goes back to the filter.
+   */
+  const onRowKey = (e: KeyboardEvent) => {
+    if (!plain(e)) return;
     const target = e.target instanceof Element ? e.target : null;
-    const segment = target?.closest('[role="option"]')?.querySelector<HTMLElement>("[data-tab]")?.dataset.tab;
+    const row = target?.closest('[role="option"]');
+    if (e.key === "ArrowUp" && row && row === list?.querySelector('[role="option"]') && field) {
+      e.preventDefault();
+      field.focus();
+      return;
+    }
+    const segment = e.key === " " ? row?.querySelector<HTMLElement>("[data-tab]")?.dataset.tab : undefined;
     if (segment === undefined) return;
     e.preventDefault();
     props.onHide(segment, !props.hidden.has(segment));
@@ -150,7 +206,7 @@ export function AllTabs(props: AllTabsProps) {
               aria-controls="all-tabs-pop"
               aria-current={stood() ? "page" : undefined}
               data-action="all-tabs"
-              onPress={() => setOpen(!open())}
+              onPress={toggle}
             >
               <Show when={stood()}>
                 {(t) => <span class={TAB_ICON} data-tab={t().segment}><LucideIcon name={t().tab.icon} /></span>}
@@ -160,7 +216,7 @@ export function AllTabs(props: AllTabsProps) {
           </span>
         }
       >
-        <RailAllButton anchorRef={anchorRef} label={label()} stood={stood()} more={more()} tip={props.tip} onPress={() => setOpen(!open())} />
+        <RailAllButton anchorRef={anchorRef} label={label()} stood={stood()} more={more()} tip={props.tip} onPress={toggle} />
       </Show>
       {/* The popover sets the button's aria-haspopup and aria-expanded. */}
       <Popover open={open()} anchor={button()} placement={placement()} label={tabt("all.list")} id="all-tabs-pop" class={LIST_POP} onClose={close}>
@@ -180,18 +236,33 @@ export function AllTabs(props: AllTabsProps) {
             <p class="px-2 text-xs text-muted">{tabt("all.none")}</p>
           </Match>
           <Match when={props.tabs.length > 0}>
+            <span class="sr-only" id={filterHintId}>{tabt("all.filterKeys")}</span>
+            <TextField
+              ref={(el) => { field = el; }}
+              search
+              label={tabt("all.filter")}
+              labelHidden
+              placeholder={tabt("all.filter")}
+              class="flex-none"
+              value={query()}
+              aria-describedby={filterHintId}
+              data-field="all-tabs-filter"
+              // overlay.ts's OWN_ESCAPE: the popover leaves this Escape to the field.
+              data-own-escape={query() === "" ? "false" : "true"}
+              onInput={setQuery}
+              onKeyDown={onFieldKey}
+            />
+            <Show when={found().length > 0} fallback={<p class="m-0 px-2 text-xs text-muted" role="status" data-part="all-tabs-no-match">{tabt("all.noMatch", { query: query().trim() })}</p>}>
             <SelectList
+              ref={(el) => { list = el; }}
               label={tabt("all.list")}
-              items={props.tabs}
+              items={found()}
               itemKey={(t) => t.segment}
               multiple={false}
               onActivate={go}
               current={(t) => t.segment === props.current}
-              onReorder={(keys, to) => {
-                const key = keys[0];
-                if (key !== undefined) props.onMove(key, to);
-              }}
-              onKeyDown={toggleByKey}
+              onReorder={filtering() ? undefined : move}
+              onKeyDown={onRowKey}
               aria-describedby={keysHintId}
               data-part="all-tabs-list"
             >
@@ -236,6 +307,7 @@ export function AllTabs(props: AllTabsProps) {
                 );
               }}
             </SelectList>
+            </Show>
           </Match>
         </Switch>
         <span class={POP_SEP} />

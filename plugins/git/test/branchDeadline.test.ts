@@ -191,7 +191,7 @@ describe("the branch list not read", () => {
     answer = { state: "not-repository", message: "C:/notes is not a Git repository" };
     await act(chip(), "press");
     expect(chip().props.label).toBe("No repository");
-    expect(shell.text()).toContain("This folder is not a Git repository: C:/notes is not a Git repository");
+    expect(shell.text()).toContain("No repository here. Run git init in a terminal, then Refresh.");
     expect(shell.all("ui-text", { tone: "danger" })).toEqual([]);
     expect(shell.toasts()).toHaveLength(1);
   });

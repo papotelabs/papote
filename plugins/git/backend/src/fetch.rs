@@ -17,10 +17,11 @@
 
 use std::collections::BTreeMap;
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::branches;
-use crate::git::Git;
+use crate::git::{Git, Repo};
+use crate::host::RunOutput;
 use crate::network;
 use crate::switch::{not_run, refusal};
 
@@ -59,6 +60,8 @@ pub fn classify(stderr: &str) -> (&'static str, &'static str) {
         ("unreachable", "the remote could not be reached: check the network and the remote's address")
     } else if has("index.lock") || has(".lock': File exists") {
         ("locked", "another git is writing in this repository: try again once it ends")
+    } else if has("' does not appear to be a git repository") {
+        ("bad-remote", "the remote's address is not a Git repository: correct it in a terminal (git remote set-url), then try again")
     } else {
         ("failed", "git failed")
     }
@@ -97,14 +100,67 @@ pub fn pick_for(names: &[String], asked: Option<&str>, what: &str) -> Result<Str
     }
 }
 
+/// The record of the fetches that failed, by the name of their `FETCH_HEAD` in the component.
+/// git empties `FETCH_HEAD` as a fetch starts, so a fetch that fails leaves it with a fresh time,
+/// which would read as a fetch just made. Each entry keeps the time the failure left on it
+/// (`at`) and each remote URL's last fetch before it (`lastFetch`): while `FETCH_HEAD` keeps that
+/// time, the remotes keep their times from before ([`kept_times`]).
+pub const FAILED: &str = "/data/fetch-failed.json";
+
+fn read_failed(git: &Git) -> Map<String, Value> {
+    match git.host().read(FAILED).map(|bytes| serde_json::from_slice::<Value>(&bytes)) {
+        Some(Ok(Value::Object(record))) => record,
+        _ => Map::new(),
+    }
+}
+
+fn write_failed(git: &Git, record: &Map<String, Value>) {
+    let written = serde_json::to_vec(record).map_err(|e| e.to_string()).and_then(|bytes| git.host().put(FAILED, &bytes));
+    if let Err(why) = written {
+        eprintln!("git: {FAILED} could not be written: {why}");
+    }
+}
+
+/// Each remote URL's last fetch before the failed one that left `fetch_head` at `time`; None when
+/// the last fetch did not fail (or nothing says it did).
+pub fn kept_times(git: &Git, fetch_head: &str, time: Option<u64>) -> Option<Map<String, Value>> {
+    let record = read_failed(git);
+    let entry = record.get(fetch_head)?;
+    (time.is_some() && entry["at"].as_u64() == time).then(|| entry["lastFetch"].as_object().cloned().unwrap_or_default())
+}
+
+/// Runs `git fetch` of `remote`, whose URLs are `urls`, and keeps the remotes' last fetch times
+/// when it fails ([`FAILED`]): git ended with a failure, or ran out of time or was stopped (an
+/// `Err`), once it had emptied `FETCH_HEAD`. When the times from before could not be read, nothing
+/// is kept: a guess would be worse than the failure's time.
+pub fn run_fetch(git: &mut Git, repo: &Repo, urls: &[String], remote: &str) -> Result<RunOutput, String> {
+    let fetch_head = branches::fetch_head(repo);
+    let was = git.host().modified(&fetch_head);
+    let before = branches::remotes(git, repo);
+    let result = network::run(git, urls, false, &["fetch", "--recurse-submodules=no", "--end-of-options", remote]);
+    let mut record = read_failed(git);
+    if result.as_ref().is_ok_and(|output| output.exit_code == Some(0)) {
+        if record.remove(&fetch_head).is_some() {
+            write_failed(git, &record);
+        }
+    } else if let (Ok(before), Some(at)) = (&before, git.host().modified(&fetch_head).filter(|at| Some(*at) != was)) {
+        // By URL with no credential (`branches::fetch_urls` takes them out), as `FETCH_HEAD` names
+        // them: a remote given another address was never fetched.
+        let times: Map<String, Value> = before.iter().filter_map(|r| Some((r["url"].as_str()?.to_owned(), r["lastFetch"].clone()))).collect();
+        record.insert(fetch_head, json!({ "at": at, "lastFetch": times }));
+        write_failed(git, &record);
+    }
+    result
+}
+
 /// `fetch { remote? }`.
-pub fn fetch(git: &mut Git, asked: Option<&str>) -> Result<Value, Value> {
+pub fn fetch(git: &mut Git, repo: &Repo, asked: Option<&str>) -> Result<Value, Value> {
     let names = branches::remote_names(git).map_err(|m| not_run(git, m))?;
     let remote = pick(&names, asked)?;
     let before = snapshot(git, &remote).map_err(|m| not_run(git, m))?;
     let urls = network::urls(git, &remote, false).map_err(|m| not_run(git, m))?;
     let work = crate::activity::begin(&format!("fetch:{remote}"), format!("Fetching {remote}"));
-    let output = match network::run(git, &urls, false, &["fetch", "--recurse-submodules=no", "--end-of-options", &remote]) {
+    let output = match run_fetch(git, repo, &urls, &remote) {
         Ok(output) => output,
         Err(message) => return Ok(not_run(git, message)),
     };

@@ -158,7 +158,8 @@ export class FileColumn {
     if (!read.ok || failureOf(w, read) !== null) return padded([notLoaded(w, "missing.diff", () => this.host.reshow(path, false))]);
     const f = read.value;
     if (!("a" in f)) return padded([el("ui-text", { tone: "warning" }, [w.maybe(`rv.state.${f.state}`, f.message)]), el("ui-text", { size: "small" }, [f.message])]);
-    const instead = this.diff.instead(w, path, f);
+    // Open in editor as the ⋯ menu offers it: any file the change leaves on disk.
+    const instead = this.diff.instead(w, path, f, f.b.ref === "empty" ? null : path);
     if (instead !== null) return padded(instead);
     const { a, b } = reviewSides(w, f, this.host.target(), this.host.isCommit());
     if (this.lastDiff !== path) this.jump = true;

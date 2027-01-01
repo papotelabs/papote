@@ -4,7 +4,8 @@
 // `Splitter` is the bar alone, for a layout that sizes its regions itself (the frame's grid);
 // `SplitView` is `ui-splitter`: two regions and the bar, the first region's share in percent.
 
-import { Show, createSignal, splitProps, type JSX } from "solid-js";
+import { Show, createEffect, createMemo, createSignal, on, onCleanup, splitProps, untrack, type JSX } from "solid-js";
+import { listFocusTarget, rootRem, turnsAt } from "./turnFocus";
 import { percentText } from "./libStrings";
 import { classes, cx, type Native } from "./native";
 import { DRAG_SLOP, clampTo, splitterDrag, splitterKey, type Orientation } from "./roving";
@@ -147,7 +148,25 @@ export interface SplitViewProps extends Native<HTMLDivElement> {
   onChange?: (value: number) => void;
   first: JSX.Element;
   second?: JSX.Element;
+  /**
+   * Under 40rem of its own width (lib/turnFocus.ts), the region that shows alone, filling it, the
+   * bar not drawn; the other stays mounted, not drawn (out of the tab order and the accessibility
+   * tree). Without it, both always stand beside the bar.
+   */
+  narrow?: "first" | "second";
+  /** With `narrow`: whether it is under 40rem now, once first measured and at each crossing. */
+  onNarrow?: (narrow: boolean) => void;
 }
+
+/**
+ * With `narrow`, the splitter is the container its regions and bar read (`split`), laid out around
+ * the region not shown. Under 40rem: the region shown fills it (its share's basis set aside), the
+ * other is laid over it and not drawn (`invisible`: its scroll and its view kept), the bar hidden.
+ */
+const SPLIT_TURNS = "@container/split relative";
+const REGION_SHOWN = "outline-none @max-[40rem]/split:flex-[1_1_0]!";
+const REGION_AWAY = "outline-none @max-[40rem]/split:invisible @max-[40rem]/split:absolute @max-[40rem]/split:inset-0";
+const BAR_TURNS = "@max-[40rem]/split:hidden";
 
 /**
  * A region: a column that scrolls. A `ui-scroll` in it fills it, uncapped (not displayLook's 24rem):
@@ -169,11 +188,34 @@ const REGION = cx(
  * while it moves. Each region is a column, so a child that grows (a plugin tab's, TAB_PAGE) fills it.
  */
 export function SplitView(props: SplitViewProps) {
-  const [own, rest] = splitProps(props, ["label", "direction", "share", "onChange", "first", "second", "class"]);
+  const [own, rest] = splitProps(props, ["label", "direction", "share", "onChange", "first", "second", "class", "narrow", "onNarrow"]);
   const [moving, setMoving] = createSignal<number | null>(null);
   const value = () => clampTo(own.share, moving() ?? own.share.value);
   const row = () => (own.direction ?? "row") === "row";
   let box: HTMLDivElement | undefined;
+  let firstBox: HTMLDivElement | undefined;
+  let secondBox: HTMLDivElement | undefined;
+  // Whether it takes turns at all, not which region: a turn changes no observer and tells nothing.
+  const turns = createMemo(() => own.narrow !== undefined);
+  const narrowNow = createRegionTurns({ box: () => box, on: turns, onNarrow: (n) => { untrack(() => own.onNarrow?.(n)); } });
+  // The region shown changed while narrow: the focus goes with it (lib/turnFocus.ts).
+  const cameFrom: { first: HTMLElement | null; second: HTMLElement | null } = { first: null, second: null };
+  createEffect(on(() => own.narrow, (next, before) => {
+    if (next === undefined || before === undefined || next === before || !narrowNow()) return;
+    const leaving = before === "first" ? firstBox : secondBox;
+    const had = document.activeElement;
+    // The body: the focused control was removed by the same update (the last file tab closed from
+    // the keyboard), so the focus has left the region turned away, with nowhere to go back to.
+    const lost = had === null || had === document.body;
+    if (!lost && !(had instanceof HTMLElement && leaving?.contains(had) === true)) return;
+    if (!lost && had instanceof HTMLElement) cameFrom[before] = had;
+    const shown = next === "first" ? firstBox : secondBox;
+    queueMicrotask(() => {
+      const to = next === "first" ? listFocusTarget(shown ?? null, cameFrom.first) : (cameFrom.second?.isConnected === true && shown?.contains(cameFrom.second) === true ? cameFrom.second : shown);
+      to?.focus({ preventScroll: true });
+    });
+  }));
+  const regionLook = (which: "first" | "second") => (own.narrow === undefined ? undefined : own.narrow === which ? REGION_SHOWN : REGION_AWAY);
   /** Percent per pixel: the box's length along the bar's axis. */
   const perPixel = () => {
     const r = box?.getBoundingClientRect();
@@ -181,9 +223,16 @@ export function SplitView(props: SplitViewProps) {
     return length > 0 ? 100 / length : 0;
   };
   return (
-    <div {...rest} ref={box} class={classes(cx("ui-splitter flex min-block-0 min-inline-0", !row() && "flex-col"), own.class)} data-direction={row() ? "row" : "column"}>
-      <div class={cx(REGION, "flex-none")} style={{ "flex-basis": `${value()}%` }}>{own.first}</div>
+    <div
+      {...rest}
+      ref={box}
+      class={classes(cx("ui-splitter flex min-block-0 min-inline-0", !row() && "flex-col", turns() && SPLIT_TURNS), own.class)}
+      data-direction={row() ? "row" : "column"}
+      data-narrow={own.narrow}
+    >
+      <div ref={firstBox} class={cx(REGION, "flex-none", regionLook("first"))} style={{ "flex-basis": `${value()}%` }} tabindex={turns() ? "-1" : undefined} data-region="first">{own.first}</div>
       <Splitter
+        class={turns() ? BAR_TURNS : undefined}
         label={own.label}
         orientation={row() ? "vertical" : "horizontal"}
         value={value()}
@@ -198,8 +247,35 @@ export function SplitView(props: SplitViewProps) {
         }}
       />
       <Show when={own.second}>
-        <div class={cx(REGION, "flex-[1_1_0]")}>{own.second}</div>
+        <div ref={secondBox} class={cx(REGION, "flex-[1_1_0]", regionLook("second"))} tabindex={turns() ? "-1" : undefined} data-region="second">{own.second}</div>
       </Show>
     </div>
   );
+}
+
+/**
+ * While `on`, whether the box is under 40rem wide (lib/turnFocus.ts), following it, and
+ * `onNarrow` once first measured and at each crossing. Off (no `narrow` prop), nothing is measured
+ * nor sent. Without ResizeObserver (jsdom), never narrow.
+ */
+function createRegionTurns(o: { box: () => HTMLElement | undefined; on: () => boolean; onNarrow: (narrow: boolean) => void }): () => boolean {
+  const [narrow, setNarrow] = createSignal(false);
+  createEffect(() => {
+    const box = o.box();
+    if (!o.on() || box === undefined || typeof ResizeObserver !== "function") return;
+    let told: boolean | null = null;
+    const measure = () => {
+      const now = turnsAt(box.getBoundingClientRect().width, rootRem());
+      setNarrow(now);
+      if (now !== told) {
+        told = now;
+        o.onNarrow(now);
+      }
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(box);
+    onCleanup(() => { observer.disconnect(); setNarrow(false); });
+  });
+  return narrow;
 }

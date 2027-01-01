@@ -8,7 +8,8 @@
 // watches), the view looks every POLL_MS instead, as it did before the watch existed. The
 // backend's own writes for the agent come at once, as the notice `disk`, and make it look now. The
 // versions the editor reports (`ready`, `saved`, `merged`, `conflict`, `resolved`) are recorded,
-// so the editor's own saves and a clash already shown are not sent again.
+// so the editor's own saves and a clash already shown are not sent again. A file gone from disk
+// (deleted or moved) is told once (`gone`), and again once it is back.
 
 import { createPoller, type Poller } from "@papote/plugin/view";
 import { docId } from "./root.ts";
@@ -29,6 +30,8 @@ export interface WatchHooks {
   visible?(): boolean;
   /** The file's version is not the last one known: send `rebase`. */
   changed(path: string): void;
+  /** The file is no longer on disk (`gone`: deleted or moved), or is there again (`back`); told once each way. */
+  gone?(path: string, gone: boolean): void;
   schedule(fn: () => void, ms: number): unknown;
   cancel(handle: unknown): void;
 }
@@ -95,6 +98,7 @@ export class DiskWatch {
   watch(path: string | null): void {
     if (path === this.path) return;
     this.path = path;
+    this.absent = false;
     this.generation += 1;
     const mine = this.generation;
     const push = this.push;
@@ -164,6 +168,8 @@ export class DiskWatch {
 
   /** How many changes `looked` told, so `check` sees whether its look found one. */
   private changes = 0;
+  /** The last look found the file watched gone from disk. */
+  private absent = false;
 
   /** The view is shown or hidden: no look while hidden, one at once when shown. */
   setVisible(visible: boolean): void {
@@ -177,6 +183,11 @@ export class DiskWatch {
     // A look asked at another root (the tab switched meanwhile) is about another file.
     if (path !== this.path || key !== docId(path)) return;
     const now = versionOf(answer);
+    const gone = (answer as { gone?: unknown } | null)?.gone === true;
+    if ((gone || now !== null) && gone !== this.absent) {
+      this.absent = gone;
+      this.hooks.gone?.(path, gone);
+    }
     const known = this.known.get(key);
     if (now !== null && known !== undefined && now !== known) {
       this.remember(key, now);
