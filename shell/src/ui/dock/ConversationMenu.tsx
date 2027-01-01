@@ -87,7 +87,7 @@ export function ConversationMenu(props: {
           compactWith: () => { setView("compact"); },
           learn: () => { openLearn([c]); },
           exportFile: () => { void exportWithToast(c.id); },
-          setState: (offer) => { runAction(props.onError, setStateWithUndo(c, offer.to)); },
+          setState: (offer) => { runAction(props.onError, setStateWithUndo(c, offer.to).then(() => undefined)); },
           // The item's action is the shown one: the dialog gets the declared one.
           end: (action) => { openEnd({ conversation: c.id, action: offers.ends.find((a) => a.id === action.id) ?? action, card: null }); },
           rename: () => { setView("rename"); },
@@ -248,7 +248,7 @@ export function SharedItems(props: {
             detail={offer.why ?? offer.detail}
             disabled={offer.why !== null}
             data-action={`state-${offer.action}`}
-            onSelect={() => { run(setStateWithUndo(props.conversation, offer.to)); }}
+            onSelect={() => { run(setStateWithUndo(props.conversation, offer.to).then(() => undefined)); }}
           />
         )}
       </For>

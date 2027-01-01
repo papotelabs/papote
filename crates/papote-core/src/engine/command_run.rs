@@ -42,6 +42,10 @@ use crate::plugin::names::GrantOwner;
 use crate::plugin::permissions::HostOs;
 use crate::plugin::refused::{Refusal, RefusedResource};
 
+/// What a secret conversation is told when it calls a command.
+pub(super) const SECRET_REFUSED: &str = "commands are not available in a secret conversation: \
+     their output would be saved on disk and their run recorded in Activity";
+
 /// A command's result, with what the message keeps of it.
 pub(super) struct Ran {
     pub content: String,
@@ -65,11 +69,7 @@ impl Engine {
         // A command's output is saved on disk and its run is an Activity entry: neither is
         // allowed for a secret conversation, which keeps nothing but in memory.
         if run.conv.secret {
-            return Ok(error(
-                "commands are not available in a secret conversation: their output would be \
-                 saved on disk and their run recorded in Activity"
-                    .to_owned(),
-            ));
+            return Ok(error(SECRET_REFUSED.to_owned()));
         }
         let CommandPlan {
             request,

@@ -189,6 +189,45 @@ fn the_turns_in_a_status_come_from_both_sides() {
 }
 
 #[test]
+fn the_turns_in_a_status_are_listed_oldest_first_across_both_sides() {
+    let rig = rig();
+    let (_, older, _) = rig.saved_secret(10);
+    let plain = rig.conversation(false, 20);
+    let newer = rig.turn(&plain);
+    block_on(rig.store.commit(ChangeSet {
+        conversations: vec![plain],
+        turns: vec![newer.clone()],
+        ..Default::default()
+    }))
+    .unwrap();
+    let found = block_on(rig.store.turns_with_status(TurnStatus::Running)).unwrap();
+    assert_eq!(found, [older, newer]);
+}
+
+#[test]
+fn a_late_write_for_a_wiped_secret_conversation_goes_nowhere() {
+    let rig = rig();
+    let (conv, turn, _) = rig.saved_secret(10);
+    block_on(rig.store.mark_deleted(&conv.id, Timestamp(5))).unwrap();
+
+    // A write that overlapped the wipe: dropped, never routed to the store behind.
+    let late = rig.message(&conv, &turn, "too late");
+    block_on(rig.store.commit(ChangeSet {
+        messages: vec![late],
+        turns: vec![turn],
+        conversations: vec![conv.clone()],
+        ..Default::default()
+    }))
+    .unwrap();
+
+    assert_eq!(rig.inner.commits(), 0);
+    assert_eq!(rig.store.held(), 0, "not brought back either");
+    assert!(block_on(rig.inner.messages(&conv.id)).unwrap().is_empty());
+    assert!(block_on(rig.inner.turns(&conv.id)).unwrap().is_empty());
+    assert_eq!(block_on(rig.inner.conversation(&conv.id)).unwrap(), None);
+}
+
+#[test]
 fn a_secret_conversation_keeps_no_instruction_text() {
     let rig = rig();
     let (conv, _, _) = rig.saved_secret(10);
