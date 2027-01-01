@@ -310,3 +310,9 @@ function partFor(tag: string): Part {
   };
   return Object.hasOwn(parts, tag) ? (parts[tag] ?? Nothing) : Nothing;
 }
+
+/** Every tag this registry draws (RemoteData.tsx's control and plain tags are checked against it). */
+export function drawnTags(): string[] {
+  partFor("");
+  return Object.keys(parts ?? {});
+}

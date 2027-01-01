@@ -50,13 +50,14 @@ use crate::worktree;
 /// The time the git commands of one handler call share, leaving the rest of the 15 s.
 pub const HANDLER_MS: u64 = 12_000;
 /// The handlers, by name.
-pub const NAMES: [&str; 36] = [
+pub const NAMES: [&str; 37] = [
     show::MENU,
     pr_meta::SHOW,
     review::SHARE,
     pulls::NAME,
     review::PULLS,
     review::STARTED,
+    review::AHEAD,
     review::OPEN,
     review::FILE,
     review::MARK,
@@ -258,8 +259,9 @@ pub fn call(git: &mut Git, workspace: &str, limits: &Limits, state: &mut State, 
         }
         "resolve" => {
             let args = Args::new(params);
-            args.only(&["path", "text"])?;
-            explore::resolve(git, &repo_path(args.string("path")?)?, args.string("text")?)
+            args.only(&["path", "text", "delete"])?;
+            let path = repo_path(args.string("path")?)?;
+            if args.flag("delete")? { explore::resolve_deleted(git, &path) } else { explore::resolve(git, &path, args.string("text")?) }
         }
         "compare" => {
             let args = Args::new(params);
@@ -360,7 +362,7 @@ fn write(git: &mut Git, repo: &Repo, workspace: &str, limits: &Limits, method: &
         }
         _ => {
             args.only(&["remote"])?;
-            fetch::fetch(git, args.opt_string("remote")?)
+            fetch::fetch(git, repo, args.opt_string("remote")?)
         }
     };
     let mut answer = answer.unwrap_or_else(|refusal| refusal);

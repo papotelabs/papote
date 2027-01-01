@@ -29,6 +29,8 @@ describe("a regular expression the backend refuses", () => {
     expect(field().props.error).toBe(s.t("regexInvalid", { reason: "unclosed group" }));
     expect(rows()).toEqual(["main.rs", "README.md"]);
     expect(row("README.md").props.dim).toBe(true);
+    // Drawn as a button, not as plain text.
+    expect(textButton(s.t("searchPlain")).props.emphasis).toBeUndefined();
     await press(textButton(s.t("searchPlain")));
     expect(runs().at(-1)).toEqual({ query: "(", regex: false, caseSensitive: false });
     expect(pressed()).toEqual([["case", false], ["regex", false]]);
@@ -50,7 +52,8 @@ describe("no result", () => {
     answerWith(({ caseSensitive }) => (caseSensitive ? { files: [], matches: 0 } : { files: [{ path: "a.rs", count: 1 }], matches: 1 }));
     await enter("Zed");
     const empty = shell.find("ui-empty");
-    expect(empty.props).toMatchObject({ title: s.t("searchNoneTitle", { query: "Zed" }), text: s.t("searchNoneCase") });
+    // Compact: in a short results pane, its words and its button stay in view.
+    expect(empty.props).toMatchObject({ title: s.t("searchNoneTitle", { query: "Zed" }), text: s.t("searchNoneCase"), compact: true });
     expect(texts()).toContain(s.t("searchNoMatch"));
     await press(textButton(s.t("matchCaseOff")));
     expect(runs().at(-1)).toEqual({ query: "Zed", regex: false, caseSensitive: false });
@@ -110,13 +113,22 @@ describe("a failed search", () => {
     expect(shell.find("ui-empty").props.title).toBe(s.t("searchNotLoaded"));
   });
 
-  it("says when a file's lines could not be listed, and closes it", async () => {
+  it("says under the count that a file's lines could not be read, closes it, and offers Search again", async () => {
     await enter("main");
-    linesWith(() => Promise.reject(new Error("gone")));
+    // A file gone from disk leaves the list instead (searchGone.test.ts).
+    linesWith(() => Promise.reject(new Error("README.md: refused by the Papote sandbox or the system")));
     shell.event(list(), "toggle", { key: "README.md", index: 1, expanded: true });
     await shell.settle();
-    expect(texts().some((t) => t.startsWith("Search failed:") && t.includes("gone"))).toBe(true);
+    // The count stays: the rest of the results are still good.
+    expect(texts()).toContain(s.plural("matches", 3, { files: s.plural("files", 2) }));
+    expect(shell.text(callout())).toMatch(/^The lines of README\.md could not be read \(.*refused by the Papote sandbox/);
+    expect(texts().some((t) => t.startsWith("Search failed"))).toBe(false);
     expect(row("README.md").props.expanded).toBe(false);
+    answerWith(() => ({ files: [{ path: "src/main.rs", count: 2 }], matches: 2 }));
+    await press(textButton(s.t("searchAgain")));
+    expect(runs()).toHaveLength(2);
+    expect(rows()).toEqual(["main.rs"]);
+    expect(shell.all("ui-callout")).toEqual([]);
   });
 });
 

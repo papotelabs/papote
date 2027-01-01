@@ -407,21 +407,43 @@ fn keep_executable(_path: &Path, _temp: &Path) {}
 
 /// Creates `path` with `bytes`, never over an existing entry (`AlreadyExists` then), and never
 /// leaving it half written: the name is taken empty first, then the content is renamed over it.
+/// When the content cannot be written, the empty file taken is removed again, unless something
+/// wrote in it meanwhile: a name it took stays only when its removal fails too.
 pub fn create_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     std::fs::OpenOptions::new().write(true).create_new(true).open(path)?;
     if bytes.is_empty() {
         return Ok(());
     }
-    write_atomic(path, bytes)
+    let written = write_atomic(path, bytes);
+    if written.is_err() && std::fs::symlink_metadata(path).is_ok_and(|m| m.is_file() && m.len() == 0) {
+        let _ = std::fs::remove_file(path);
+    }
+    written
 }
 
-/// An IO error as the agent reads it.
+/// The longest name of one file or folder a disk takes: 255 bytes of UTF-8 on Linux and macOS,
+/// 255 UTF-16 units on Windows. A name over 255 UTF-16 units is over both.
+pub const NAME_MAX: usize = 255;
+
+/// The refusal of a name too long (`segment`): its start is quoted, since the whole would fill
+/// the message.
+pub fn name_too_long(segment: &str) -> String {
+    let start: String = segment.chars().take(24).collect();
+    format!(
+        "this name is too long: a file or folder name can have at most {NAME_MAX} letters without accents, fewer with accents or in other scripts on some disks (it starts “{start}…”)"
+    )
+}
+
+/// An IO error as the agent reads it. The disk's refusal of a name over its limit (a segment of
+/// `rel` over [`NAME_MAX`] bytes) reads as [`name_too_long`].
 pub fn io_error(rel: &str, e: &std::io::Error) -> String {
+    let longest = rel.split('/').max_by_key(|s| s.len()).unwrap_or(rel);
     match e.kind() {
         std::io::ErrorKind::NotFound => format!("file not found: {rel}"),
         std::io::ErrorKind::PermissionDenied => {
             format!("{rel}: refused by the Papote sandbox or the system: {e}")
         }
+        std::io::ErrorKind::InvalidFilename if longest.len() > NAME_MAX => name_too_long(longest),
         _ => format!("{rel}: {e}"),
     }
 }

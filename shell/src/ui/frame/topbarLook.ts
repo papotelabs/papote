@@ -37,11 +37,15 @@ export const TAB_XP = "inline-flex items-center justify-center text-bad-text [&_
 /**
  * The bar. Above the whole frame (z 30), its popovers too.
  *
- * From regular width (the mockups "A Side rail"): 48px high, three columns, the outer two of equal
- * room, so the search (BAR_MIDDLE) stands centred on the window: the context at the start
- * (BAR_START: the brand box over the tabs rail, Back and Forward, the workspace, branch and
- * checkout), the utilities at the end (BAR_END). Its `data-form` is the rail's (railForm.ts), for
- * the brand box's width.
+ * From regular width (the mockups "A Side rail"): 48px high, three columns: the context at the
+ * start (BAR_START: the brand box over the tabs rail, Back and Forward, the workspace, branch and
+ * checkout), the search (BAR_MIDDLE), the utilities at the end (BAR_END). The outer two share the
+ * room equally while the start's parts fit in its half, so the search stands centred on the window;
+ * a start that needs more takes its whole width first (`minmax(max-content,1fr)`: the end column
+ * gives up its empty room, the search leaves the centre), then the search narrows, down to its
+ * icon (`--search-min`), and only then is a name cut (BAR_START's cap). The end column keeps its
+ * buttons (`min-content`). Its `data-form` is the rail's (railForm.ts), for the brand box's width.
+ * It is the container (`bar`) whose width that cap reads.
  *
  * Under it, one row that wraps (BAR_START and BAR_END add no box): the workspace's tabs on a row
  * of their own (HeaderTabs.tsx), the rows touching (their 44px targets space them). Under 44rem the
@@ -52,20 +56,54 @@ export const TAB_XP = "inline-flex items-center justify-center text-bad-text [&_
  * overlaps or leaves at 390px.
  */
 export const BAR = cx(
-  "topbar group/bar relative z-30 flex flex-none items-center gap-3 border-be border-border bg-surface px-4 py-[0.375rem] max-wide:gap-2",
+  "topbar group/bar @container/bar relative z-30 flex flex-none items-center gap-3 border-be border-border bg-surface px-4 py-[0.375rem] max-wide:gap-2",
   "max-regular:flex-wrap max-regular:gap-x-1 max-[44rem]:gap-x-0 max-regular:gap-y-0 max-regular:px-3 max-regular:py-1",
-  "regular:grid regular:block-[3rem] regular:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] regular:py-0 regular:ps-0 regular:pe-2",
+  "regular:grid regular:block-[3rem] regular:grid-cols-[minmax(max-content,1fr)_minmax(var(--search-min),var(--search-max))_minmax(min-content,1fr)] regular:py-0 regular:ps-0 regular:pe-2",
 );
 
 /**
- * The bar's start from regular width: one row that never takes more than its column, so a long
- * workspace, branch or checkout name is cut (each shrinks to its ellipsis) before it reaches the
- * search; what still cannot shrink is clipped, clear of the focus rings. No box below it.
+ * The bar's room from regular width, as custom properties on the bar: its gap (`--bar-gap`), the
+ * search's narrowest (its icon) and usual widths (BAR_MIDDLE's column), and what the workspace
+ * items (WORKSPACE_ITEMS) keep and take. Their floor counts only the parts there: the slash and
+ * the branch chip at its narrowest (4rem), the folder chip (its slash, icon and caret; 4rem where
+ * its name shows) and each quick button (a 0.25rem gap and a count's 2.375rem). They take what they
+ * hold up to `--items-cap`: 10rem for the slash, the branch chip and the folder chip, and one quick
+ * button (feature/one whole beside Publish), or 5.5rem for the first two beside every other part
+ * (`main` whole beside the folder chip and both counts). Each selector reads the items' own boxes: none
+ * nests a `:has()` in another, which a browser drops with the whole rule.
  */
-export const BAR_START = "contents regular:flex regular:min-inline-0 regular:items-center regular:self-stretch regular:overflow-clip regular:[overflow-clip-margin:4px]";
+export const BAR_ROOM = cx(
+  "[--bar-gap:0.5rem] wide:[--bar-gap:0.75rem]",
+  "has-[[data-area=workspace]_.ui-chip[data-join=end]]:[--checkout-floor:3.25rem]",
+  "data-[form=labels]:min-[96rem]:has-[[data-area=workspace]_.ui-chip[data-join=end]]:[--checkout-floor:4rem]",
+  "data-[form=icons]:min-[84rem]:has-[[data-area=workspace]_.ui-chip[data-join=end]]:[--checkout-floor:4rem]",
+  "has-[[data-area=workspace]_.ui-row+.ui-row>.ui-button]:[--quick-floor:2.625rem]",
+  "has-[[data-area=workspace]_.ui-row+.ui-row>.ui-button~.ui-button]:[--quick-floor:5.25rem]",
+  "[--items-floor:calc(4rem_+_var(--checkout-floor,0rem)_+_var(--quick-floor,0rem))]",
+  "[--items-cap:max(calc(10rem_+_min(var(--quick-floor,0rem),2.625rem)),calc(5.5rem_+_var(--checkout-floor,0rem)_+_var(--quick-floor,0rem)))]",
+  "[--search-min:2.25rem]",
+  "[--search-max:15rem] wide:[--search-max:18.75rem] min-[110rem]:[--search-max:27.5rem]",
+);
 
-/** The search's column from regular width, between the two. */
-export const BAR_MIDDLE = "flex min-inline-0 justify-center";
+/**
+ * The bar's start from regular width: one row as wide as its parts (BAR's first column), never
+ * wider than the bar leaves once the search is its icon and the end has its buttons (`--bar-end-w`,
+ * measured by Topbar.tsx), so a long workspace, branch or checkout name is cut there, each shrinking
+ * to its ellipsis, rather than reach the search; what still cannot shrink is clipped, clear of the
+ * focus rings. No box below it.
+ */
+export const BAR_START = cx(
+  "contents regular:flex regular:min-inline-0 regular:items-center regular:self-stretch regular:overflow-clip regular:[overflow-clip-margin:4px]",
+  "regular:max-inline-[calc(100cqw_-_0.5rem_-_2_*_var(--bar-gap)_-_var(--search-min)_-_var(--bar-end-w,9rem))]",
+);
+
+/**
+ * The search's column from regular width, between the two: its column's width (BAR: from its icon
+ * to `--search-max`), a container the field reads (SearchField.tsx: its key, then its words, give
+ * way when narrow). Its font is the switcher's name's, so the `ch` in its queries counts as the
+ * name's characters do.
+ */
+export const BAR_MIDDLE = "@container/search flex min-inline-0 justify-center inline-full text-sm font-semibold";
 
 /** The bar's end from regular width: the header items, the robot, the bell and the gear, at the end and with no gap (TB_ICON's pitch). No box below it. */
 export const BAR_END = "contents regular:flex regular:min-inline-0 regular:items-center regular:justify-end regular:gap-0";
@@ -114,39 +152,44 @@ export const SWITCHER_BOX = "inline-flex min-inline-0 flex-[0_1_auto] items-cent
 export const WORKSPACE_ITEMS = cx(
   // From regular width they give up their room before the switcher, whose name stays whole while
   // they can still shrink (a weight so large the switcher's share rounds to nothing, as the
-  // checkout's below), down to a floor that counts only what is there, so no empty room after
-  // the chip is taken from the workspace's name. From wide width, what they hold, up to 7rem for
-  // the branch (a long one keeps "⑂ featu… ▾", a short one stays whole), plus the checkout chip's
-  // slash, icon and caret and a Pull button when there are. Under it (beside the labelled rail,
-  // 7rem and the switcher's narrowest overflow the column at 1024px), and in an engine without
-  // `calc-size` (WebKit), the narrowest: the slash and the branch chip's icon and caret (4rem),
-  // plus the same parts.
+  // checkout's below), down to a floor that counts only what is there (BAR_ROOM's, which the
+  // search leaves room for), so no empty room after the chip is taken from the workspace's name.
+  // From wide width, what they hold up to `--items-cap` (feature/one whole beside Publish, `main`
+  // beside the folder chip and both counts). Under it, and in an engine without `calc-size`
+  // (WebKit), the narrowest: the slash and the branch chip's icon and caret (4rem), plus the parts.
   "inline-flex min-inline-0 flex-none items-center gap-1 max-regular:flex-[1_1_0%] regular:flex-[0_100000_auto] regular:gap-0",
-  "regular:has-[.ui-chip]:min-inline-[calc(4rem+var(--checkout-floor,0rem)+var(--quick-floor,0rem))]",
-  "wide:has-[.ui-chip]:supports-[min-inline-size:calc-size(max-content,size)]:min-inline-[calc-size(max-content,min(size,calc(7rem+var(--checkout-floor,0rem)+var(--quick-floor,0rem))))]",
-  "regular:has-[.ui-chip[data-join=end]]:[--checkout-floor:3.25rem] regular:has-[.ui-row:not(:has(.ui-chip))_.ui-button]:[--quick-floor:2.25rem]",
+  "regular:has-[.ui-chip]:min-inline-[var(--items-floor)]",
+  // A chip's label takes at most 22 characters from regular width (feature/one, Main checkout
+  // whole): a longer branch is cut there rather than take the search's room.
+  "regular:[&_.ui-chip-label]:max-inline-[22ch]",
+  "wide:has-[.ui-chip]:supports-[min-inline-size:calc-size(max-content,size)]:min-inline-[calc-size(max-content,min(size,var(--items-cap)))]",
+  // The quick Pull, Push and Publish buttons with the bar's tighter padding (their hover box still
+  // around the icon and count), so the branch's name keeps the room.
+  "regular:[&_.ui-row+.ui-row>.ui-button]:px-[0.25rem]",
   "[&_[data-status]]:min-inline-0 [&_[data-status]]:shrink [&_.remote-view]:min-inline-0 [&_.remote-root]:min-inline-0",
   "[&_.remote-root]:overflow-clip [&_.remote-root]:[overflow-clip-margin:3px]",
-  // From regular width every box of the view gives way too (a chip in a row in a row), so the cut
-  // falls on a chip's label, with its ellipsis, not on the view's edge.
-  "regular:[&_.remote-root_*]:min-inline-0",
+  // Every box of the view gives way too (a chip in a row in a row), so the cut falls on a chip's
+  // label, with its ellipsis, not on the view's edge: at 400px too, where "Main checkout" ran past
+  // the bar's second row.
+  "[&_.remote-root_*]:min-inline-0",
   // A row with no chip (the branch's Pull ↓4 and Push ↑2 buttons) keeps its width: the chips give way
   // first, the checkout before the branch, down to its slash, icon and caret.
   // (Each "/" is drawn with an empty alternative text, `content: "/" / ""`: not read in a name.)
-  "regular:[&_.remote-root_.ui-row:not(:has(.ui-chip))]:flex-none",
+  "[&_.remote-root_.ui-row:not(:has(.ui-chip))]:flex-none",
+  // A chip's own reserved width (the branch chip's `minWidth`) gives way at every width, to its icon
+  // and caret; a row of chips clips what it cannot hold rather than draw it past the bar.
+  "[&_.ui-chip]:min-inline-[3rem]! [&_.remote-root_.ui-row:has(>.ui-chip)]:overflow-clip [&_.remote-root_.ui-row:has(>.ui-chip)]:[overflow-clip-margin:3px]",
   // The weight is so large that the branch's share rounds to nothing (layout counts 1/64 px): a
   // fraction of a pixel would already cut its name with an ellipsis.
   "regular:[&_[data-status]:has(.ui-chip[data-join=end])]:shrink-[100000] regular:[&_.ui-chip[data-join=end]]:shrink-[100000] regular:[&_.ui-chip[data-join=end]]:min-inline-[4rem]!",
   // Even that weight takes a fraction of a pixel from the branch, enough for its ellipsis: from 110rem,
   // where the bar has the room, a branch joined to a checkout (at most the plugin's 12rem) keeps its
   // width whole. A branch alone still shrinks there, to its ellipsis, beside a long workspace name.
-  // A row of chips clips what it cannot hold rather than draw it over the next row.
   "min-[110rem]:[&_.ui-chip[data-join=start]]:shrink-0",
-  "regular:[&_.remote-root_.ui-row:has(>.ui-chip)]:overflow-clip regular:[&_.remote-root_.ui-row:has(>.ui-chip)]:[overflow-clip-margin:3px]",
   "regular:before:mx-[2px] regular:before:flex-none regular:before:text-[17px] regular:before:font-light regular:before:text-border-strong regular:before:content-['/'_/_'']",
-  // A chip's own reserved width (the branch chip's `minWidth`) would hold the switcher's room: it
-  // gives way, down to its icon and caret (the checkout drawn as its icon, as at 1280px in the mockup).
-  "regular:[&_.ui-chip]:min-inline-[3rem]! regular:[&_.ui-chip]:block-[2rem] regular:[&_.ui-chip]:rounded-sm regular:[&_.ui-chip]:border-transparent regular:[&_.ui-chip]:bg-transparent regular:[&_.ui-chip]:px-[7px] regular:[&_.ui-chip]:text-sm",
+  // From regular width a chip reads as a part of the breadcrumb (the checkout drawn as its icon, as
+  // at 1280px in the mockup).
+  "regular:[&_.ui-chip]:block-[2rem] regular:[&_.ui-chip]:rounded-sm regular:[&_.ui-chip]:border-transparent regular:[&_.ui-chip]:bg-transparent regular:[&_.ui-chip]:px-[7px] regular:[&_.ui-chip]:text-sm",
   "regular:[&_.ui-chip:hover]:bg-surface-2 regular:[&_.ui-chip[aria-expanded=true]]:bg-surface-2",
   "regular:[&_.ui-chip[data-join=end]]:ps-0 regular:[&_.ui-chip[data-join=end]]:before:me-[9px] regular:[&_.ui-chip[data-join=end]]:before:text-[17px] regular:[&_.ui-chip[data-join=end]]:before:font-light regular:[&_.ui-chip[data-join=end]]:before:text-border-strong regular:[&_.ui-chip[data-join=end]]:before:content-['/'_/_'']",
   "regular:[&_.ui-chip[data-join=end]_.ui-chip-label]:font-normal regular:[&_.ui-chip[data-join=end]_.ui-chip-label]:text-text-2",

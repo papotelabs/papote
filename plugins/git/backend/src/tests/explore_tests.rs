@@ -164,6 +164,114 @@ fn conflict_and_resolve_refuse_a_file_that_is_not_in_conflict() {
     assert_eq!(handler(&mut p, "resolve", json!({ "path": "a.txt", "text": big })).unwrap()["reason"], "too-large");
 }
 
+/// `a.txt` deleted on `main` and changed on `side`, or the other way round with `main_deletes`
+/// false, then `side` merged into `main`: a modify/delete conflict.
+fn deleted_on_one_side(main_deletes: bool) -> TempDir {
+    let lab = repo();
+    let ws = lab.ws();
+    sh(&ws, &["checkout", "-q", "-b", "side"]);
+    if main_deletes {
+        write(&ws, "a.txt", "one\nfrom side\nthree\n");
+        sh(&ws, &["commit", "-q", "-am", "Side"]);
+    } else {
+        sh(&ws, &["rm", "-q", "a.txt"]);
+        sh(&ws, &["commit", "-q", "-m", "Side deletes"]);
+    }
+    sh(&ws, &["checkout", "-q", "main"]);
+    if main_deletes {
+        sh(&ws, &["rm", "-q", "a.txt"]);
+        sh(&ws, &["commit", "-q", "-m", "Main deletes"]);
+    } else {
+        write(&ws, "a.txt", "one\nfrom main\nthree\n");
+        sh(&ws, &["commit", "-q", "-am", "Main"]);
+    }
+    let home = lab.path().join("home");
+    let merge = git_command()
+        .args(["-c", "user.name=Ada", "-c", "user.email=ada@example.com", "merge", "side"])
+        .current_dir(&ws)
+        .env("HOME", &home)
+        .env("USERPROFILE", &home)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .output()
+        .unwrap();
+    assert!(!merge.status.success(), "the merge must conflict");
+    lab
+}
+
+#[test]
+fn a_file_deleted_on_one_side_says_which_and_is_kept_or_deleted() {
+    // Deleted in HEAD: the working folder holds the side's text, with no marker.
+    let lab = deleted_on_one_side(true);
+    let mut p = plugin(&lab);
+    let read = handler(&mut p, "conflict", json!({ "path": "a.txt" })).unwrap();
+    assert_eq!((read["state"].clone(), read["deletedBy"].clone(), read["exists"].clone()), (json!("deleted"), json!("ours"), json!(true)));
+    assert_eq!(read["how"], "deleted-by-us");
+    assert!(read["message"].as_str().unwrap().contains("deleted in HEAD"), "{read}");
+    // Kept: staging it takes the side's text.
+    assert_eq!(handler(&mut p, "stage", json!({ "paths": ["a.txt"] })).unwrap()["ok"], true);
+    assert_eq!(sh(&lab.ws(), &["ls-files", "-u"]), "");
+    assert!(sh(&lab.ws(), &["ls-files"]).contains("a.txt"));
+
+    // Deleted on the side merged in, and deleted here too.
+    let lab = deleted_on_one_side(false);
+    let mut p = plugin(&lab);
+    let read = handler(&mut p, "conflict", json!({ "path": "a.txt" })).unwrap();
+    assert_eq!((read["state"].clone(), read["deletedBy"].clone()), (json!("deleted"), json!("theirs")));
+    let done = handler(&mut p, "resolve", json!({ "path": "a.txt", "delete": true })).unwrap();
+    assert_eq!((done["ok"].clone(), done["deleted"].clone()), (json!(true), json!(true)));
+    assert!(!lab.ws().join("a.txt").exists());
+    assert_eq!(sh(&lab.ws(), &["ls-files", "-u"]), "");
+    assert!(!sh(&lab.ws(), &["ls-files"]).contains("a.txt"));
+    // Resolved: deleting again is refused.
+    assert_eq!(handler(&mut p, "resolve", json!({ "path": "a.txt", "delete": true })).unwrap()["reason"], "not-conflicted");
+}
+
+#[test]
+fn a_file_each_side_renamed_elsewhere_is_said_deleted_on_both_and_added_on_one() {
+    // a.txt renamed to b.txt here and to c.txt on the side merged in: git leaves a.txt with its
+    // base alone, b.txt with ours alone and c.txt with theirs alone.
+    let lab = repo();
+    let ws = lab.ws();
+    sh(&ws, &["checkout", "-q", "-b", "side"]);
+    sh(&ws, &["mv", "a.txt", "c.txt"]);
+    sh(&ws, &["commit", "-q", "-m", "Side renames"]);
+    sh(&ws, &["checkout", "-q", "main"]);
+    sh(&ws, &["mv", "a.txt", "b.txt"]);
+    sh(&ws, &["commit", "-q", "-m", "Main renames"]);
+    let home = lab.path().join("home");
+    let merge = git_command()
+        .args(["-c", "user.name=Ada", "-c", "user.email=ada@example.com", "merge", "side"])
+        .current_dir(&ws)
+        .env("HOME", &home)
+        .env("USERPROFILE", &home)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .output()
+        .unwrap();
+    assert!(!merge.status.success(), "the merge must conflict");
+    let mut p = plugin(&lab);
+    let read = |p: &mut super::Rig, path: &str| handler(p, "conflict", json!({ "path": path })).unwrap();
+    let a = read(&mut p, "a.txt");
+    assert_eq!((a["state"].as_str(), a["how"].as_str()), (Some("deleted"), Some("deleted-by-both")), "{a}");
+    assert!(a["message"].as_str().unwrap().contains("deleted on both sides"), "{a}");
+    let b = read(&mut p, "b.txt");
+    assert_eq!((b["how"].as_str(), b["deletedBy"].as_str()), (Some("added-by-us"), Some("theirs")), "{b}");
+    assert!(b["message"].as_str().unwrap().starts_with("b.txt is only in HEAD"), "{b}");
+    let c = read(&mut p, "c.txt");
+    assert_eq!((c["how"].as_str(), c["deletedBy"].as_str()), (Some("added-by-them"), Some("ours")), "{c}");
+    assert!(c["message"].as_str().unwrap().starts_with("c.txt is only in the side merged in"), "{c}");
+    // Deleting resolves the one deleted on both sides.
+    assert_eq!(handler(&mut p, "resolve", json!({ "path": "a.txt", "delete": true })).unwrap()["ok"], true);
+}
+
+#[test]
+fn deleting_is_refused_for_a_conflict_both_sides_have() {
+    let lab = conflicted();
+    let mut p = plugin(&lab);
+    assert_eq!(handler(&mut p, "resolve", json!({ "path": "a.txt", "delete": true })).unwrap()["reason"], "not-deleted");
+    assert!(lab.ws().join("a.txt").exists());
+    assert!(handler(&mut p, "resolve", json!({ "path": "a.txt", "delete": "yes" })).is_err());
+}
+
 #[test]
 fn markers_left_counts_the_conflicts_a_text_still_has() {
     use crate::explore::markers_left;

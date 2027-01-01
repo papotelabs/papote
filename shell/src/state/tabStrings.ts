@@ -33,6 +33,10 @@ const EN = {
   "rail.expand": "Expand sidebar",
   // The shown tab's level-one heading in the work area, read by screen readers alone (ui/frame/PageHeading.tsx).
   "page.heading": "{title} in {workspace}",
+  // In a narrow work area the tab's pane and its page take turns (ui/frame/WorkArea.tsx): the
+  // page's button back to the pane, named by the pane's title.
+  "pane.back": "Back to {pane}",
+  "pane.showPage": "Show {tab}",
 } as const;
 
 export type TabStringKey = keyof typeof EN;

@@ -293,6 +293,13 @@ pub trait PluginHost: Send + Sync {
         super::working_folder_runs::FolderRunsStopped::default()
     }
 
+    /// Removes what the plugins kept on disk for `workspace` (their data and cache folders, keyed
+    /// by slug): called once it is deleted, and at a creation, for what an older deletion left, so
+    /// a new workspace of the same slug never inherits it. Fails with why. The default keeps none.
+    async fn forget_workspace_files(&self, _workspace: &WorkspaceSlug) -> Result<(), String> {
+        Ok(())
+    }
+
     /// Every plugin found, valid or refused, for the add and remove rules. Starts nothing.
     fn found(&self) -> Found;
 

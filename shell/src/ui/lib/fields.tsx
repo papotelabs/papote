@@ -3,7 +3,7 @@
 // is labelled where it stands (`aria-labelledby` or `aria-label`, as a settings row does). The
 // caller owns the value: a choice calls back at once and the caller sets the prop back.
 
-import { For, Show, createEffect, on, splitProps, type JSX } from "solid-js";
+import { For, Index, Show, createEffect, on, splitProps, type JSX } from "solid-js";
 import { rowsOf } from "../../plugins/components";
 import { CHOICE_BOX, CHOICE_GRID, DISABLED, FOCUS_INSET, TOUCH } from "./look";
 import { classes, cx, type Native } from "./native";
@@ -392,25 +392,27 @@ export function Segmented(props: SegmentedProps) {
   const [own, rest] = splitProps(props, ["value", "options", "label", "disabled", "onChange", "lead", "class"]);
   return (
     <fieldset {...rest} class={classes(SEGMENTED, own.class)} aria-label={own.label ?? rest["aria-label"]}>
-      <For each={own.options}>
+      {/* By place, not by object: options made anew with the same values (a plan asked again) keep
+          their buttons, and the focus on the one pressed. */}
+      <Index each={own.options}>
         {(o) => {
-          const on = () => o.value === own.value;
+          const on = () => o().value === own.value;
           return (
             <button
               type="button"
               class={SEGMENT}
               aria-pressed={on()}
-              title={o.detail}
-              disabled={(own.disabled ?? false) || (o.disabled ?? false)}
-              data-value={o.value}
-              onClick={() => { if (!on()) own.onChange?.(o.value); }}
+              title={o().detail}
+              disabled={(own.disabled ?? false) || (o().disabled ?? false)}
+              data-value={o().value}
+              onClick={() => { if (!on()) own.onChange?.(o().value); }}
             >
-              {own.lead?.(o)}
-              {o.label}
+              {own.lead?.(o())}
+              {o().label}
             </button>
           );
         }}
-      </For>
+      </Index>
     </fieldset>
   );
 }

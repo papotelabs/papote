@@ -7,6 +7,7 @@ import { el, type ElementNode } from "@papote/plugin/view";
 import type { BranchesOk } from "../shared/branches.ts";
 import { fetchRemote } from "./branchModel.ts";
 import { PULL_MODES, type PullMode } from "./branchPanels.ts";
+import type { ChipReview } from "./reviewEntry.ts";
 import type { Words } from "./strings.ts";
 
 /** What the menu's entries do; `close` takes the menu away before any of them runs. */
@@ -25,8 +26,16 @@ export interface MenuState {
   b: BranchesOk | null;
   idle: boolean;
   canCreate: boolean;
-  /** The branch the Review entry opens a review of (the one looked at); null: none to review. */
-  review: string | null;
+  /** The Review entry: the branch it opens a review of (the one looked at), or why there is none, said in its label. */
+  review: ChipReview;
+}
+
+/** The Review entry's label: the branch it reviews, else why it is off (a menu item has no tooltip). */
+function reviewLabel(w: Words, review: ChipReview): string {
+  if (review.href !== null) return w.t("rv.entry.branch", { branch: review.branch });
+  if (review.why === "detached") return w.t("rv.entry.detached");
+  if (review.why === "same" && review.branch !== null) return w.t("rv.entry.same", { branch: review.branch });
+  return w.t("rv.title");
 }
 
 export function chipMenu(w: Words, at: { x: number; y: number }, { b, idle, canCreate, review }: MenuState, acts: MenuActs): ElementNode {
@@ -52,7 +61,7 @@ export function chipMenu(w: Words, at: { x: number; y: number }, { b, idle, canC
     pull,
     item(pushLabel, "arrow-up", canPush ? () => acts.push(publish) : null),
     el("ui-divider", {}),
-    item(review === null ? w.t("rv.title") : w.t("rv.entry.branch", { branch: review }), "git-pull-request", review === null ? null : () => acts.review()),
+    item(reviewLabel(w, review), "git-pull-request", review.href === null ? null : () => acts.review()),
     item(w.t("br.newBranch"), "plus", canCreate ? () => acts.create() : null),
     item(w.t("refresh"), "rotate-cw", () => acts.refresh()),
   ], { close: () => acts.close() });

@@ -45,7 +45,7 @@ fn a_fetch_that_fails_ends_its_activity_and_gives_no_estimate() {
     sh(&ws, &["remote", "set-url", "origin", "../nowhere"]);
     let mut p = plugin(&lab);
     take_sent();
-    assert_eq!(handler(&mut p, "fetch", json!({})).unwrap()["reason"], "failed");
+    assert_eq!(handler(&mut p, "fetch", json!({})).unwrap()["reason"], "bad-remote");
     assert_eq!(methods(&sent()), ["background.begin", "background.end"]);
     handler(&mut p, "fetch", json!({})).unwrap();
     assert!(sent()[0].1.get("estimate").is_none());

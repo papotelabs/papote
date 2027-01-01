@@ -66,6 +66,17 @@ export class SearchResults {
     this.flat = null;
   }
 
+  /** Drops the files at or under `path` (deleted or moved): how many files went, and their matching lines. */
+  drop(path: string): { files: number; lines: number } {
+    const gone = this.files.filter((f) => f.path === path || f.path.startsWith(`${path}/`));
+    if (gone.length === 0) return { files: 0, lines: 0 };
+    this.files = this.files.filter((f) => !gone.includes(f));
+    for (const f of gone) this.lines.delete(f.path);
+    this.model.invalidate();
+    this.flat = null;
+    return { files: gone.length, lines: gone.reduce((n, f) => n + f.count, 0) };
+  }
+
   /** How many files the results list. */
   get size(): number {
     return this.files.length;

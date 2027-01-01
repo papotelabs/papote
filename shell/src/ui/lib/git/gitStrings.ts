@@ -27,6 +27,4 @@ export const GIT_WORDS = {
   conflictOf: (n: number, total: number): string => fill("Conflict {n} of {total}", { n, total }),
   /** The summary line of a conflict view. */
   summary: (resolved: number, total: number): string => (total === 0 ? "No conflicts." : fill("{resolved} of {total} conflicts resolved", { resolved, total })),
-  /** A commit's accessible name in the list: hash, subject. */
-  commit: (hash: string, subject: string): string => fill("{hash} {subject}", { hash, subject }),
 } as const;

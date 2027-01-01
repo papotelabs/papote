@@ -113,9 +113,7 @@ export class ReviewSection {
     this.pickPage.reset();
   }
 
-  private target(): ReviewTarget | null {
-    return this.place.review ?? null;
-  }
+  private target(): ReviewTarget | null { return this.place.review ?? null; }
 
   private ok(): ReviewOk | null {
     return this.review?.ok && this.review.value.state === "ok" ? this.review.value : null;
@@ -284,9 +282,7 @@ export class ReviewSection {
     void this.show(path);
   }
 
-  private goTo(path: string | null): void {
-    if (path !== null) this.pick(path);
-  }
+  private goTo(path: string | null): void { if (path !== null) this.pick(path); }
 
   /** Reads the file shown; true when the answer changed the file's row (its id or review state). */
   private async readFile(seq: number): Promise<boolean> {
@@ -403,6 +399,8 @@ export class ReviewSection {
       void this.show(null);
       return;
     }
+    // No file shown: the page is drawn again (the end message gives way to Open the first file not viewed), the address stays, as a mark made in another view must not move this one.
+    if (this.current === null) return this.host.redraw();
     if (path === this.current) this.syncSwitch();
     this.column.paintChrome();
   }
@@ -451,7 +449,7 @@ export class ReviewSection {
       meta: commit?.subject ?? null,
       viewed: row !== null && isViewed(row),
       markable: this.markable(),
-      layout: this.choices.layout(),
+      layout: this.host.size() === "compact" ? this.diff.shown() : this.choices.layout(), compact: this.host.size() === "compact",
       hideWhitespace: this.choices.hideWhitespace,
       history: this.place.fromHistory === true || commit !== null,
     }, {
@@ -462,7 +460,9 @@ export class ReviewSection {
       },
       setLayout: (layout) => this.choices.setLayout(layout),
       press: (key) => this.pressed(key, target),
+      menu: (key) => void this.diff.press(key),
     });
+    this.diff.placed(head);
     this.viewedSwitch = viewed;
     const state = this.ok();
     const padded = (nodes: ElementNode[]): Page => ({ head, body: [el("ui-stack", { gap: 3, pad: 3 }, nodes)], flush: true });

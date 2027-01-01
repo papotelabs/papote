@@ -168,6 +168,44 @@ pub fn version(ws: &Workspace, params: &Value) -> Result<Value, String> {
     }
 }
 
+/// `editor.recreate { path, base }`: writes back a file deleted or moved on disk while its editor
+/// held unsaved edits, as it was at `base` (the version the editor started from), so that the
+/// editor's own save of those edits then finds its base and writes them. The bytes are the kept
+/// text of `base` ([`Bases`]) as the file had them: `\n` or `\r\n` endings, with or without a BOM,
+/// whichever gives `base` again. Never over an entry (`{ exists: true }` then: the save goes to the
+/// file there); refused when the base's text is not kept or was a file with mixed endings.
+pub fn recreate(ws: &Workspace, bases: &Bases, params: &Value) -> Result<Value, String> {
+    let args = Args::new(params);
+    args.only_for(&["path", "base"], "this tool")?;
+    let t = ws.resolve(args.string("path")?)?;
+    let rel = t.rel.as_str();
+    let base = args.string("base")?;
+    // The name is the one the file had: not judged as a new one (`aux.c` is a file on Linux), but
+    // Git's own folder and links stay refused, as `resolve` refuses a path outside the workspace.
+    crate::workspace::refuse_git(rel)?;
+    ws.refuse_links(rel, false, "nothing was written")?;
+    if std::fs::symlink_metadata(&t.abs).is_ok() {
+        return Ok(json!({ "exists": true }));
+    }
+    let text = bases
+        .get(base)
+        .ok_or_else(|| format!("{rel}: its text as last opened is no longer kept; copy your text into a new file"))?;
+    let crlf = text.replace('\n', "\r\n");
+    let bytes = [text.as_bytes(), crlf.as_bytes()]
+        .into_iter()
+        .flat_map(|b| [b.to_vec(), [BOM, b].concat()])
+        .find(|b| crate::workspace::version_of(b) == base)
+        .ok_or_else(|| format!("{rel}: its text as last opened cannot be rebuilt byte for byte; copy your text into a new file"))?;
+    if let Some(parent) = t.abs.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| io_error(rel, &e))?;
+    }
+    match crate::workspace::create_atomic(&t.abs, &bytes) {
+        Ok(()) => Ok(json!({ "version": base })),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(json!({ "exists": true })),
+        Err(e) => Err(io_error(rel, &e)),
+    }
+}
+
 /// The text as the editor holds it, from the file's bytes: the BOM left out, each line's `\r\n`
 /// or `\n` read as `\n`, a line that is not UTF-8 read as Latin-1 (as `open` and `read` give it).
 pub fn editor_text(bytes: &[u8]) -> String {

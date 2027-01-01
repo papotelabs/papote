@@ -18,8 +18,9 @@ export const COMMITS = {
   row: `ui-commit flex min-inline-0 flex-1 items-center gap-2 border-0 bg-transparent px-2 text-start text-text hover:bg-surface-2 aria-selected:bg-accent-soft ${FOCUS_INSET}`,
   graph: "ui-commit-graph flex-none self-stretch overflow-visible",
   hash: "ui-commit-hash flex-none font-mono text-xs text-muted",
-  subject: "ui-commit-subject min-inline-0 flex-1 truncate",
-  refs: "flex flex-none items-center gap-1",
+  // The subject keeps a readable start; the refs give way first, each cut with an ellipsis.
+  subject: "ui-commit-subject min-inline-[min(4.5rem,40%)] flex-1 truncate",
+  refs: "flex min-inline-0 items-center gap-1 overflow-hidden",
   author: "ui-commit-author hidden flex-none truncate text-xs text-muted @regular:inline @regular:max-inline-[10rem]",
   time: "ui-commit-time flex-none text-xs text-muted",
   empty: "ui-commit-empty m-0 p-3 text-sm text-muted",
@@ -28,9 +29,9 @@ export const COMMITS = {
 /** A ref's look by kind, a pill. */
 export const REF_LOOK: Record<CommitRefKind, string> = {
   head: "ui-ref flex-none rounded-full border border-accent px-2 text-xs font-semibold text-accent-text",
-  branch: "ui-ref flex-none rounded-full bg-accent-soft px-2 text-xs text-accent-text",
-  remote: "ui-ref flex-none rounded-full bg-surface-2 px-2 text-xs text-muted",
-  tag: "ui-ref flex-none rounded-full bg-pending-bg px-2 text-xs text-pending-text",
+  branch: "ui-ref min-inline-0 truncate rounded-full bg-accent-soft px-2 text-xs text-accent-text",
+  remote: "ui-ref min-inline-0 truncate rounded-full bg-surface-2 px-2 text-xs text-muted",
+  tag: "ui-ref min-inline-0 truncate rounded-full bg-pending-bg px-2 text-xs text-pending-text",
 };
 
 /**

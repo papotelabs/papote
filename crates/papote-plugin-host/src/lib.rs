@@ -138,6 +138,7 @@ mod tool_pages;
 mod versioned_params;
 mod versions;
 mod workspace_facts;
+mod workspace_files;
 mod workspace_meta;
 mod workspace_target;
 

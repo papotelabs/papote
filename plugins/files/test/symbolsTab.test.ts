@@ -123,12 +123,23 @@ describe("Go to symbol in workspace", () => {
     await pass(100, () => shell.event(page(), "key", { name: "Mod+T", mods }));
   }
 
-  it("opens on Ctrl T with a `#` typed, in words about symbols", async () => {
+  it("opens on Ctrl T with the field empty, the `#` implied, in words about symbols", async () => {
     await ctrlT();
     expect(dialog().props.open).toBe(true);
-    expect(field().props.value).toBe("#");
+    expect(field().props.value).toBe("");
     expect(searches).toEqual([]);
     expect(texts()).toContain(s.t("symbolsHint"));
+  });
+
+  it("asks for symbols for the first letter typed after Ctrl T, and stays Go to symbol", async () => {
+    await ctrlT();
+    await pass(150, () => shell.event(field(), "input", { value: "par" }));
+    expect(searches).toEqual([{ query: "par", limit: 50 }]);
+    expect(dialog().props.open).toBe(true);
+    expect(options().map((o) => o.label)).toEqual(["parse", "parent"]);
+    shell.event(field(), "submit", { value: "par" });
+    await shell.settle();
+    expect(navigations().at(-1)).toEqual({ path: ["src", "b.ts"], query: { line: "12" } });
   });
 
   it("asks as the person types, listing each symbol with its kind, its container and its place", async () => {
@@ -177,9 +188,20 @@ describe("Go to symbol in workspace", () => {
     expect(texts()).toContain(s.t("symbolsNone"));
   });
 
-  it("is a file picker again when the `#` goes", async () => {
+  it("turns an open Go to file into Go to symbol on Ctrl T, its field emptied", async () => {
+    await pass(100, () => shell.post({ t: "view-event", name: "action", data: { action: "quick-open" } }));
+    await pass(150, () => shell.event(shell.find("ui-text-field", (n) => n.props.label === s.t("quickLabel")), "input", { value: "ab" }));
     await ctrlT();
-    await pass(150, () => shell.event(field(), "input", { value: "#par" }));
+    expect(field().props.value).toBe("");
+    expect(dialog().props.open).toBe(true);
+    await pass(150, () => shell.event(field(), "input", { value: "par" }));
+    expect(searches).toEqual([{ query: "par", limit: 50 }]);
+  });
+
+  it("in Go to file, a `#` typed asks for symbols and is a file picker again when it goes", async () => {
+    await pass(100, () => shell.post({ t: "view-event", name: "action", data: { action: "quick-open" } }));
+    await pass(150, () => shell.event(shell.find("ui-text-field", (n) => n.props.label === s.t("quickLabel")), "input", { value: "#par" }));
+    expect(searches).toEqual([{ query: "par", limit: 50 }]);
     await pass(150, () => shell.event(field(), "input", { value: "par" }));
     expect(shell.find("ui-dialog", (n) => n.props.title === s.t("quickTitle")).props.open).toBe(true);
     expect(shell.find("ui-listbox", (n) => n.props.label === s.t("quickResults")).props.options).toBeDefined();

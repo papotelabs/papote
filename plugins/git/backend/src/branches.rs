@@ -224,11 +224,18 @@ pub fn parse_fetch_urls(text: &str) -> Vec<(String, String)> {
 /// Each remote with its URL (credentials taken out) and when it was last fetched: the time of
 /// `FETCH_HEAD` for the remotes whose URL it names (git rewrites it on each fetch, so a remote
 /// fetched earlier has no time). A repository with one remote and an empty `FETCH_HEAD` (its
-/// last fetch brought no branch) gets that time too.
+/// last fetch brought no branch) gets that time too. After a fetch that failed (git empties
+/// `FETCH_HEAD` as it starts) each remote keeps its time from before ([`crate::fetch::FAILED`]).
 pub fn remotes(git: &mut Git, repo: &Repo) -> Result<Vec<Value>, String> {
     let list = fetch_urls(git)?;
-    let fetch_head = format!("{}/FETCH_HEAD", repo.git_dir);
+    let fetch_head = fetch_head(repo);
     let time = git.host().modified(&fetch_head);
+    if let Some(kept) = crate::fetch::kept_times(git, &fetch_head, time) {
+        return Ok(list
+            .into_iter()
+            .map(|(name, url)| json!({ "name": name, "url": url, "lastFetch": kept.get(&url).cloned().unwrap_or(Value::Null) }))
+            .collect());
+    }
     let named: Vec<String> = git
         .host()
         .read(&fetch_head)
@@ -242,6 +249,11 @@ pub fn remotes(git: &mut Git, repo: &Repo) -> Result<Vec<Value>, String> {
             json!({ "name": name, "url": url, "lastFetch": fetched })
         })
         .collect())
+}
+
+/// The repository's `FETCH_HEAD`, by its name in the component.
+pub fn fetch_head(repo: &Repo) -> String {
+    format!("{}/FETCH_HEAD", repo.git_dir)
 }
 
 /// Two remote URLs as git writes them in `FETCH_HEAD` and `remote -v`: a trailing `/` or `.git`

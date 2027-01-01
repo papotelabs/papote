@@ -96,7 +96,7 @@ fn branches_and_worktrees_are_reported_when_made_and_ended() {
     let got = events();
     assert_eq!(kinds(&got), ["worktree.created"], "{got:?}");
     assert_eq!((&got[0]["data"]["slug"], &got[0]["data"]["branch"], &got[0]["conversation"]), (&json!("fix"), &json!("papote/fix"), &json!("c_1")));
-    end(&mut p, "discard", json!({ "understand": true }));
+    end(&mut p, "discard", json!({}));
     let got = events();
     assert_eq!(kinds(&got), ["branch.deleted", "worktree.removed"], "{got:?}");
     assert_eq!((&got[1]["data"]["how"], &got[1]["conversation"], &got[0]["data"]["branch"]), (&json!("discarded"), &json!("c_1"), &json!("papote/fix")));

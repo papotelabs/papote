@@ -140,6 +140,10 @@ impl Files {
             "editor.open" => editor::open(ws, limits, &self.bases, params),
             "editor.changes" => editor::changes(ws, limits, &self.bases, params),
             "editor.version" => editor::version(ws, params),
+            "editor.recreate" => {
+                let r = editor::recreate(ws, &self.bases, params);
+                self.changed(r)
+            }
             "editor.dirty" => self.proposals.set_dirty(&ws.folder, params),
             "editor.proposals" => self.proposals.pending(&ws.folder, params),
             "editor.proposal" => self.proposals.settle(params),

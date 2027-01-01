@@ -125,6 +125,21 @@ describe("a setting saved as its field is left", () => {
     expect(host.querySelector('[data-action="reset-setting"]')).not.toBeNull();
   });
 
+  it("draws Saved. in the row last saved, the form's status left to screen readers", async () => {
+    let values: Record<string, unknown> = { title: "Hello", limit: 5, mode: "fast" };
+    handlers.set("plugin.settings.set", (p) => { values = { ...values, [String(p.key)]: p.value }; return page(values, [String(p.key)]); });
+    const host = await open();
+    const rowSave = (key: string) => host.querySelector(`[data-setting="${key}"] [data-row-save]`)?.textContent;
+    edit(host, "title", "New title");
+    await vi.waitFor(() => { expect(rowSave("title")).toBe(sst("saved")); });
+    edit(host, "limit", "7");
+    await vi.waitFor(() => { expect(rowSave("limit")).toBe(sst("saved")); });
+    expect(rowSave("title")).toBeUndefined();
+    const output = q(host, 'output[data-save-status="plugin-settings"]');
+    expect(output.classList.contains("sr-only")).toBe(true);
+    expect(output.closest("[data-quiet]")).not.toBeNull();
+  });
+
   it("saves on Enter, and Escape puts the value in use back without sending", async () => {
     handlers.set("plugin.settings.set", (p) => page({ title: p.value, limit: 5, mode: "fast" }, ["title"]));
     const host = await open();

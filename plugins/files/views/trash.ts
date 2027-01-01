@@ -17,6 +17,8 @@ export interface TrashDeps {
   dirty(path: string): boolean;
   /** Shows the Explorer side. */
   showExplorer(): void;
+  /** `path` went to the trash: the Search side drops its results. */
+  gone(path: string): void;
 }
 
 /** What `file.trash` answers: `token` undoes it, null when the host kept no copy (too large). */
@@ -80,7 +82,10 @@ export class Trash {
   private async trashed(path: string, token: string | null, key: string): Promise<void> {
     const s = this.d.strings();
     const name = nameOf(path);
-    if (rootKey() === key) await this.d.explorer.removed(path);
+    if (rootKey() === key) {
+      this.d.gone(path);
+      await this.d.explorer.removed(path);
+    }
     if (token === null) toast(s.t("trashedNoUndo", { name }), { id: "files-trash" });
     else toast(s.t("trashed", { name }), { id: "files-trash", action: { label: s.t("undo"), run: () => void this.restoreEntry(token, name, key) } });
   }

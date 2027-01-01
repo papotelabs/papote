@@ -33,10 +33,13 @@ describe("presentEnd", () => {
   });
 });
 
+/** A clock that stands still at `t`. */
+const at = (t: number) => () => t;
+
 describe("probeEndSafety", () => {
   it("asks only actions with a safe title, and switches once the answer comes", async () => {
     const plan = vi.fn(() => Promise.resolve(planOf(false)));
-    probeEndSafety("c", [merge, discard], null, 1_000, plan);
+    probeEndSafety("c", [merge, discard], null, at(1_000), plan);
     expect(plan).toHaveBeenCalledTimes(1);
     expect(plan).toHaveBeenCalledWith({ conversation: "c", action: discard, card: null });
     // Unknown until it answers: the declared words, in red.
@@ -48,8 +51,8 @@ describe("probeEndSafety", () => {
   });
 
   it("keeps the answers of a card and of a menu apart", async () => {
-    probeEndSafety("c", [discard], null, 1_000, () => Promise.resolve(planOf(false)));
-    probeEndSafety("c", [discard], "k1", 1_000, () => Promise.resolve(planOf(true)));
+    probeEndSafety("c", [discard], null, at(1_000), () => Promise.resolve(planOf(false)));
+    probeEndSafety("c", [discard], "k1", at(1_000), () => Promise.resolve(planOf(true)));
     await settled();
     expect(endLoses("c", "discard", null, 1_000)).toBe(false);
     expect(endLoses("c", "discard", "k1", 1_000)).toBe(true);
@@ -57,7 +60,7 @@ describe("probeEndSafety", () => {
   });
 
   it("does not read an expired answer", async () => {
-    probeEndSafety("c", [discard], null, 1_000, () => Promise.resolve(planOf(false)));
+    probeEndSafety("c", [discard], null, at(1_000), () => Promise.resolve(planOf(false)));
     await settled();
     expect(endLoses("c", "discard", null, 1_000 + SAFETY_TTL_MS - 1)).toBe(false);
     expect(endLoses("c", "discard", null, 1_000 + SAFETY_TTL_MS)).toBeUndefined();
@@ -65,27 +68,57 @@ describe("probeEndSafety", () => {
 
   it("keeps an answer briefly, then asks again", async () => {
     const plan = vi.fn(() => Promise.resolve(planOf(true)));
-    probeEndSafety("c", [discard], null, 1_000, plan);
-    probeEndSafety("c", [discard], null, 1_001, plan);
+    probeEndSafety("c", [discard], null, at(1_000), plan);
+    probeEndSafety("c", [discard], null, at(1_001), plan);
     await settled();
-    probeEndSafety("c", [discard], null, 1_000 + SAFETY_TTL_MS - 1, plan);
+    probeEndSafety("c", [discard], null, at(1_000 + SAFETY_TTL_MS - 1), plan);
     expect(plan).toHaveBeenCalledTimes(1);
     expect(shownEnd("c", discard, 1_000)).toBe(discard);
-    probeEndSafety("c", [discard], null, 1_000 + SAFETY_TTL_MS, plan);
+    probeEndSafety("c", [discard], null, at(1_000 + SAFETY_TTL_MS), plan);
     expect(plan).toHaveBeenCalledTimes(2);
   });
 
+  it("counts an answer from when it came, not from when it was asked", async () => {
+    let now = 1_000;
+    let answer: (p: EndPlan) => void = () => undefined;
+    probeEndSafety("c", [discard], null, () => now, () => new Promise<EndPlan>((resolve) => { answer = resolve; }));
+    now = 1_000 + SAFETY_TTL_MS + 5;
+    answer(planOf(false));
+    await settled();
+    expect(endLoses("c", "discard", null, now + SAFETY_TTL_MS - 1)).toBe(false);
+  });
+
   it("keeps the declared title when the plan fails or says nothing", async () => {
-    probeEndSafety("c", [discard], null, 1_000, () => Promise.reject(new Error("down")));
-    probeEndSafety("d", [discard], null, 1_000, () => Promise.resolve(planOf()));
+    probeEndSafety("c", [discard], null, at(1_000), () => Promise.reject(new Error("down")));
+    probeEndSafety("d", [discard], null, at(1_000), () => Promise.resolve(planOf()));
     await settled();
     expect(shownEnd("c", discard)).toBe(discard);
     expect(shownEnd("d", discard)).toBe(discard);
   });
 
+  // QA: a worktree conversation with nothing to lose kept a red "End and discard…" 90 s later,
+  // though its dialog said "Nothing is lost": an ask that never answered held every later one back.
+  it("asks again once an ask has gone unanswered for the answer's lifetime, a late answer not overwriting the new one", async () => {
+    let first: (p: EndPlan) => void = () => undefined;
+    const plan = vi.fn()
+      .mockImplementationOnce(() => new Promise<EndPlan>((resolve) => { first = resolve; }))
+      .mockImplementation(() => Promise.resolve(planOf(false)));
+    probeEndSafety("c", [discard], null, at(1_000), plan);
+    probeEndSafety("c", [discard], null, at(1_000 + SAFETY_TTL_MS - 1), plan);
+    expect(plan).toHaveBeenCalledTimes(1);
+    probeEndSafety("c", [discard], null, at(1_000 + SAFETY_TTL_MS), plan);
+    expect(plan).toHaveBeenCalledTimes(2);
+    await settled();
+    expect(endLoses("c", "discard", null, 1_000 + SAFETY_TTL_MS)).toBe(false);
+    // The first ask answers at last, with what was true before: it is older, and dropped.
+    first(planOf(true));
+    await settled();
+    expect(endLoses("c", "discard", null, 1_000 + SAFETY_TTL_MS)).toBe(false);
+  });
+
   it("asks a pending card's plan through the card", () => {
     const plan = vi.fn(() => Promise.resolve(planOf(false)));
-    probeEndSafety("c", [discard], "k1", 1_000, plan);
+    probeEndSafety("c", [discard], "k1", at(1_000), plan);
     expect(plan).toHaveBeenCalledWith({ conversation: "c", action: discard, card: "k1" });
   });
 });

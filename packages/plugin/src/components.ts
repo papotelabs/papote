@@ -106,7 +106,9 @@ export interface ComponentProps {
    * The shell owns the value: see `seq` on `input` events. `label` is drawn above the field;
    * with `labelHidden` it is its accessible name only, and the `placeholder` stands in the field
    * (a filter at the top of a popover). `search`: a filter, a search icon at its start; Escape
-   * empties it, and once empty reaches its popover or dialog. `keyHint`: a key shown at its end, a
+   * empties it, and once empty reaches its popover or dialog; ArrowDown, with no suggestions open,
+   * moves to the first list after it in the `ui-stack` it stands in (a `ui-listbox`, `ui-list`,
+   * `ui-tree`, `ui-table`), where that list's own keys go on. `keyHint`: a key shown at its end, a
    * hint only (`Esc`), at most 12 characters. `autoFocus`: focused, its text selected, when it is
    * inserted, when it turns `true` again on a field already drawn (set it `false`, then `true`), or
    * when the `ui-dialog` it is in opens (each time); outside a dialog only when the focus is already
@@ -251,8 +253,19 @@ export interface ComponentProps {
    * and 90 when absent). The bar is dragged, or focused and moved by the arrow keys (Shift: by
    * 10), Home and End; the shell shows the size at once and sends `change` when a drag ends or a
    * key moves it. `label`: the bar's accessible name.
+   *
+   * `narrow`: while the splitter itself is under 40rem wide (the width under which a tab's side
+   * pane and its page take turns), the two regions take turns too: only the region it names shows,
+   * filling the splitter, and the bar is not drawn; the other stays mounted (its scroll and what was
+   * typed kept), out of the tab order and of what assistive software reads. The view sets it to
+   * `second` when the person opens something from the first region (a file from a list) and back
+   * to `first` from a button of its own ("Back to …"). When it changes while narrow, the focus
+   * moves to the region now shown: back to the control it left there, else its selected row or
+   * first control (`first`), or the region itself (`second`). The shell sends `narrow` once it first
+   * measures the splitter and each time its width crosses 40rem, so the view shows its button back
+   * only while narrow. Without `narrow` the splitter acts as before and sends no `narrow`.
    */
-  "ui-splitter": { label: string; value?: number; min?: number; max?: number; direction?: "row" | "column" };
+  "ui-splitter": { label: string; value?: number; min?: number; max?: number; direction?: "row" | "column"; narrow?: "first" | "second" };
   /** Shown on hover or focus of node `for`. */
   "ui-tooltip": { for: string; text: string };
   /** Another plugin's view drawn in place; see {@link SlotProps}. */

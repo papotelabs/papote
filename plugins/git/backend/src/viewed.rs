@@ -123,6 +123,7 @@ pub fn worktrees(git: &mut Git, repo: &Repo, workspace: &str, limits: &Limits, o
     let head = status::parse(&raw);
     let listed = worktree::list(git).map_err(|f| f.message)?;
     let mut record = worktree::read_record(git);
+    crate::worktree_titles::retitle(git, &mut record);
     let mut rows = Vec::new();
     for l in &listed {
         // Outside the workspace folder is outside the grant; its top is the main checkout.

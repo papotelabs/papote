@@ -1,6 +1,6 @@
 # Git plugin › Worktrees
 
-A conversation can work in a Git worktree of its own, `.papote/work/<name>` on the branch `papote/<name>`. The Git plugin (`plugins/git`) ends such a conversation in one of four ways, each with a form that says what it will do before the person confirms. It also shows the person what a conversation changed (See diff, below). This page is for developers working on those endings and that view; the first three are summarised from the plugin's guide, the fourth in full.
+A conversation can work in a Git worktree of its own, `.papote/work/<name>` on the branch `papote/<name>`. The Git plugin (`plugins/git`) ends such a conversation in one of four ways: three with a form that says what it will do before the person confirms, discard at one click. It also shows the person what a conversation changed (See diff, below). This page is for developers working on those endings and that view; the first three are summarised from the plugin's guide, the fourth in full.
 
 This page was written from the code of the branch that added the fourth way (Git plugin 0.5.0, commit "Git: End, push and open a pull request"). The other ways were not re-read line by line: check `plugins/git/backend/src/finish_plan.rs` before relying on their details.
 
@@ -13,11 +13,11 @@ They are the `end` list of the plugin's `conversation.workingFolder` entry in `p
 | `merge` | End and merge into the current branch | Commits what is uncommitted, brings the branch into the workspace's current branch (squash, rebase or merge commit), removes the worktree and the branch. Nothing reaches a remote. |
 | `push` | End and push to a branch | Commits what is uncommitted, pushes the branch with `-u`, never forced, removes the worktree. The local branch stays. |
 | `pull-request` | End, push and open a pull request | As `push`, then opens a GitHub pull request, and ends only when GitHub has it. See below. |
-| `discard` | End and discard (shown as End and clean up when nothing is lost) | Removes the worktree and its branch. The only red choice. |
+| `discard` | End and discard (shown as End and clean up when nothing is lost) | Removes the worktree and its branch at once, with no dialog, unsaved work included (`"immediate": true`). Its toast says what was removed, how many uncommitted files went with it and, when its commits are on no other branch, `git branch <branch> <tip>` to get them back ([finish_end.rs](file:plugins/git/backend/src/finish_end.rs)). The only red choice. |
 
-Mockups: [1 Branch chip on the main checkout](mockup:git-worktrees/1%20Branch%20chip%20on%20the%20main%20checkout), [6 End menu with a worktree](mockup:git-worktrees/6%20End%20menu%20with%20a%20worktree), [7 End and merge dialog](mockup:git-worktrees/7%20End%20and%20merge%20dialog), [8 End and push dialog](mockup:git-worktrees/8%20End%20and%20push%20dialog), [9 End and discard dialog](mockup:git-worktrees/9%20End%20and%20discard%20dialog).
+Mockups: [1 Branch chip on the main checkout](mockup:git-worktrees/1%20Branch%20chip%20on%20the%20main%20checkout), [6 End menu with a worktree](mockup:git-worktrees/6%20End%20menu%20with%20a%20worktree), [7 End and merge dialog](mockup:git-worktrees/7%20End%20and%20merge%20dialog), [8 End and push dialog](mockup:git-worktrees/8%20End%20and%20push%20dialog), [9 End and discard dialog](mockup:git-worktrees/9%20End%20and%20discard%20dialog) (no longer built: discard has no dialog from a menu).
 
-The person ends a worktree from the conversation's End menu only. The agent's `git.finish` tool and the card it left in the conversation were removed on 2026-12-22.
+The person ends a worktree from the conversation's End menu only: the end actions in its ⋯ menu, or **End** beside Send, which for such a conversation opens a menu of the same actions ([ComposerEnd.tsx](file:shell/src/ui/dock/ComposerEnd.tsx)). Merge, push and pull request open their dialog; discard ends at one click, its item without an ellipsis ([endNow.ts](file:shell/src/state/endNow.ts)); chosen under its safe title, End and clean up, the shell asks the plan again first and runs nothing when work would now be lost, showing the red title again with a toast saying why. An address with `?end=discard` still opens the dialog, so a link alone never ends a conversation; discard's plan there has no field (the **I understand** tick and the worktree fingerprint `state` were removed). The agent's `git.finish` tool and the card it left in the conversation were removed on 2026-12-22.
 
 ## End, push and open a pull request
 

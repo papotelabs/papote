@@ -16,11 +16,23 @@ import { et } from "../../state/emptyStrings";
 import { cutName } from "../../state/textCut";
 import { marketplaceHref } from "../../state/routes";
 import { Button, ButtonLink } from "../lib";
-import { PaneRail, TabPane } from "../plugins/Panes";
+import { PaneRail, TURN_AWAY, TabPane } from "../plugins/Panes";
+import { paneTurn } from "../../state/paneTurn";
+import { tabt } from "../../state/tabStrings";
+import { createPaneTurns } from "./paneTurns";
 import { PluginTabPage } from "../plugins/PluginTabPage";
 import { NotFound } from "../brand/NotFound";
 import { LOADING_LINE } from "../look";
 import { InvestigateError } from "../InvestigateButton";
+
+/**
+ * The work area's box: the pane's rail, the pane and the page side by side; under 40rem (Panes.tsx's
+ * PANE_TURNS_BELOW) a column, the rail a row on top, then the pane or the page in its turn (the
+ * other laid over it, not drawn: `relative`).
+ */
+const WORK_BOX = "relative flex flex-1 min-block-0 @max-[40rem]/page:flex-col";
+/** Narrow, in the page's turn: the way back to the pane's list, above the page (drawn under 40rem only). */
+const BACK_BAR = "hidden flex-none items-center border-be border-border bg-surface px-2 py-1 @max-[40rem]/page:flex";
 
 /** The work area while it shows no tab: why, and the ways on (its empty state, or the unknown tab's not-found state). */
 const EMPTY_WORK = "flex flex-1 flex-col items-center justify-center gap-3 px-5 py-6 text-center";
@@ -74,8 +86,23 @@ export function WorkArea(props: { slug: string; name: string }) {
   const open = createMemo(() => (paneParam() === NO_PANE ? null : openPane(panes(), paneParam())));
   /** The open pane's view stays while the same pane is open. */
   const openKey = createMemo(() => open()?.key ?? null);
-  /** Choosing the open pane closes the column (`?pane=none`); another opens it. A new pane is a history entry. */
-  const pick = (key: string) => { navigate(withPane(open()?.key === key ? NO_PANE : key)); };
+  let box: HTMLDivElement | undefined;
+  const turns = createPaneTurns({ box: () => box, tab: segment, path });
+  /** Narrow, with a pane open: the page's turn hides the pane, the list's hides the page. */
+  const pageAway = () => open() !== null && paneTurn() === "list";
+  /**
+   * Choosing the open pane closes the column (`?pane=none`); another opens it. A new pane is a
+   * history entry. Narrow, in the page's turn, either brings the list back (the chosen pane's).
+   */
+  const pick = (key: string) => {
+    const shown = open()?.key ?? null;
+    if (turns.narrow() && shown !== null && paneTurn() === "page") {
+      if (shown !== key) navigate(withPane(key));
+      turns.toList();
+      return;
+    }
+    navigate(withPane(shown === key ? NO_PANE : key));
+  };
 
   // The page stays mounted while the same tab is shown; another tab starts its own view.
   const keyOf = (t: PluginTab) => `${t.plugin.id}/${t.tab.id}`;
@@ -94,17 +121,39 @@ export function WorkArea(props: { slug: string; name: string }) {
     return e ? keyOf(e) : null;
   });
   return (
-    <>
+    <div ref={box} class={WORK_BOX} data-part="work-box">
       <PaneRail workspace={props.slug} owner={entry()?.plugin.id ?? ""} panes={entry() ? panes() : []} open={open()?.key ?? null} onPick={pick} />
       <Show when={openKey()} keyed>
-        {(k) => <Show when={open()?.key === k ? open() : null}>{(p) => <TabPane workspace={props.slug} snapshot={plugins().data} entry={p()} route={routeInfo()} />}</Show>}
+        {(k) => (
+          <Show when={open()?.key === k ? open() : null}>
+            {(p) => (
+              <TabPane
+                workspace={props.slug}
+                snapshot={plugins().data}
+                entry={p()}
+                route={routeInfo()}
+                away={paneTurn() === "page"}
+                onNavigated={turns.paneNavigated}
+                page={entry()?.tab.title}
+                onShowPage={turns.toPage}
+              />
+            )}
+          </Show>
+        )}
       </Show>
-      <div class="flex min-block-0 min-inline-0 flex-1 flex-col">
+      <div class={cx("flex min-block-0 min-inline-0 flex-1 flex-col", pageAway() && TURN_AWAY)} data-turn-away={pageAway() ? "" : undefined} data-part="work-page">
+        <Show when={paneTurn() === "page" ? open() : null}>
+          {(p) => (
+            <div class={BACK_BAR}>
+              <Button emphasis="low" icon="arrow-left" data-action="pane-back" aria-controls="tab-pane" onPress={turns.toList}>{tabt("pane.back", { pane: p().pane.title })}</Button>
+            </div>
+          )}
+        </Show>
         <Switch>
           <Match when={key()} keyed>
             {(k) => {
               const e = tabs().find((t) => keyOf(t) === k);
-              return e ? <PluginTabPage workspace={props.slug} workspaceName={props.name} entry={e} path={path()} query={pluginQuery()} /> : null;
+              return e ? <PluginTabPage workspace={props.slug} workspaceName={props.name} entry={e} path={path()} query={pluginQuery()} onNavigated={turns.pageNavigated} /> : null;
             }}
           </Match>
           <Match when={plugins().status === "loading"}>
@@ -167,6 +216,6 @@ export function WorkArea(props: { slug: string; name: string }) {
           </Match>
         </Switch>
       </div>
-    </>
+    </div>
   );
 }

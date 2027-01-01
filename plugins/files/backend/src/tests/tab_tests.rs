@@ -85,6 +85,90 @@ fn a_save_of_a_deleted_or_grown_file_is_refused_with_a_code() {
 }
 
 #[test]
+fn a_deleted_file_is_written_back_as_it_was_opened_so_its_edits_save() {
+    for (name, bytes) in [
+        ("lf.txt", &b"one\ntwo\n"[..]),
+        ("crlf.txt", b"one\r\ntwo\r\n"),
+        ("bom.txt", b"\xef\xbb\xbfone\r\ntwo\r\n"),
+    ] {
+        let mut ws = Ws::new("recreate", &[(name, bytes)]);
+        let base = open(&mut ws, name)["version"].as_str().unwrap().to_owned();
+        std::fs::remove_file(ws.path(name)).unwrap();
+        let back = ws.handler("editor.recreate", json!({ "path": name, "base": base })).unwrap();
+        assert_eq!(back, json!({ "version": base }), "{name}");
+        assert_eq!(std::fs::read(ws.path(name)).unwrap(), bytes, "{name}");
+        // The editor's save of its edits now finds its base.
+        let saved = ws
+            .handler(
+                "editor.save",
+                json!({ "path": name, "base": base, "rev": 2, "changes": [{ "from": 8, "to": 8, "insert": "k\n" }] }),
+            )
+            .unwrap();
+        assert!(saved["version"].is_string(), "{name}: {saved}");
+    }
+}
+
+#[test]
+fn a_recreate_never_writes_over_a_file_and_needs_the_base_kept() {
+    let mut ws = Ws::new("recreate-refused", &[("a.txt", b"one\n")]);
+    let base = open(&mut ws, "a.txt")["version"].as_str().unwrap().to_owned();
+    // Back already (someone made it again): nothing is written, the save goes to that file.
+    std::fs::write(ws.path("a.txt"), "theirs\n").unwrap();
+    assert_eq!(
+        ws.handler("editor.recreate", json!({ "path": "a.txt", "base": base })).unwrap(),
+        json!({ "exists": true })
+    );
+    assert_eq!(ws.file("a.txt"), "theirs\n");
+    std::fs::remove_file(ws.path("a.txt")).unwrap();
+    let err = ws.handler("editor.recreate", json!({ "path": "a.txt", "base": "0123456789ab" })).unwrap_err();
+    assert!(err.contains("no longer kept"), "{err}");
+    assert!(!ws.path("a.txt").exists());
+    assert!(ws.handler("editor.recreate", json!({ "path": ".git/x", "base": base })).is_err());
+    assert!(ws.handler("editor.recreate", json!({ "path": "../a.txt", "base": base })).is_err());
+}
+
+#[test]
+fn a_recreate_tells_the_shell_names_changed() {
+    let mut ws = Ws::new("recreate-links", &[("a.txt", b"one\n")]);
+    let base = open(&mut ws, "a.txt")["version"].as_str().unwrap().to_owned();
+    std::fs::remove_file(ws.path("a.txt")).unwrap();
+    let _ = ws.notes();
+    ws.handler("editor.recreate", json!({ "path": "a.txt", "base": base })).unwrap();
+    assert_eq!(
+        ws.notes(),
+        [json!({ "jsonrpc": "2.0", "method": "linksChanged", "params": { "schemes": ["file"] } })]
+    );
+}
+
+#[test]
+fn a_recreate_that_cannot_write_leaves_no_empty_file_behind() {
+    // The name fits the disk, but the temporary file beside it does not: the write fails after
+    // the name was taken.
+    let name = format!("{}.txt", "c".repeat(240));
+    let mut ws = Ws::new("recreate-cleanup", &[(name.as_str(), b"one\n")]);
+    let base = open(&mut ws, &name)["version"].as_str().unwrap().to_owned();
+    std::fs::remove_file(ws.path(&name)).unwrap();
+    for _ in 0..2 {
+        let err = ws.handler("editor.recreate", json!({ "path": name, "base": base })).unwrap_err();
+        assert!(!err.contains("exists"), "{err}");
+        assert!(!ws.path(&name).exists());
+    }
+}
+
+/// A name the file had is written back even where Files would refuse it as a new name.
+#[cfg(unix)]
+#[test]
+fn a_recreate_takes_back_a_name_a_new_file_may_not_have() {
+    for name in ["aux.c", "a:b.md"] {
+        let mut ws = Ws::new("recreate-name", &[(name, b"one\n")]);
+        let base = open(&mut ws, name)["version"].as_str().unwrap().to_owned();
+        std::fs::remove_file(ws.path(name)).unwrap();
+        let back = ws.handler("editor.recreate", json!({ "path": name, "base": base })).unwrap();
+        assert_eq!(back, json!({ "version": base }), "{name}");
+    }
+}
+
+#[test]
 fn a_latin1_file_opens_read_only() {
     let mut ws = Ws::new("latin1", &[("a.txt", b"caf\xe9\n")]);
     let opened = open(&mut ws, "a.txt");

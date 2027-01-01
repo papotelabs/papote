@@ -81,8 +81,11 @@ export interface ComponentEvents {
   /** `key`: the item pressed. */
   "ui-rail": { select: { key: string } };
   "ui-rail-item": Record<never, never>;
-  /** `value`: the first region's new share, in percent. */
-  "ui-splitter": { change: { value: number } };
+  /**
+   * `change`: `value`, the first region's new share, in percent. `narrow` (only with the `narrow`
+   * prop): whether the splitter is now under 40rem wide, its regions taking turns.
+   */
+  "ui-splitter": { change: { value: number }; narrow: { narrow: boolean } };
   "ui-tooltip": Record<never, never>;
   "ui-slot": SlotEvents;
   "ui-code-editor": CodeEditorEvents;

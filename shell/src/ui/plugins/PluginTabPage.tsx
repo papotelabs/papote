@@ -12,6 +12,7 @@ import { currentAddress, currentSearch } from "../../state/router";
 import { tabt } from "../../state/tabStrings";
 import { PageHeading } from "../frame/PageHeading";
 import { Button, Glyph } from "../lib";
+import { cx } from "../lib/native";
 import { InvestigateError } from "../InvestigateButton";
 import { createPluginReload } from "./pluginReload";
 import { RemoteView } from "./RemoteView";
@@ -20,9 +21,11 @@ import { TAB_PAGE, VIEW_FAILED_PAGE, VIEW_FAILED_REASON } from "./viewLook";
 
 /**
  * `workspaceName` names the page's level-one heading with the tab's title (PageHeading.tsx), the
- * page's own unless the view draws one.
+ * page's own unless the view draws one. `onNavigated` hears each `navigate` of the view once
+ * followed (WorkArea.tsx: a route naming a pane brings its list back, state/paneTurn.ts). The page
+ * takes the focus when it takes a narrow work area over (`tabindex="-1"`, no ring of its own).
  */
-export function PluginTabPage(props: { workspace: string; workspaceName: string; entry: PluginTab; path: string[]; query: PluginQuery }) {
+export function PluginTabPage(props: { workspace: string; workspaceName: string; entry: PluginTab; path: string[]; query: PluginQuery; onNavigated?: (m: NavigateMessage) => void }) {
   const plugin = () => props.entry.plugin;
   /**
    * `path` and `query` replace the tab's part (the shell's own parameters stay); `route` goes
@@ -35,9 +38,10 @@ export function PluginTabPage(props: { workspace: string; workspaceName: string;
       : tabHref(props.workspace, props.entry.segment, m.path ?? props.path, m.query ?? props.query, currentSearch());
   const onNavigate = (m: NavigateMessage) => {
     followNavigate(withWorktree(m.route ?? tabAddress(m), m), m);
+    props.onNavigated?.(m);
   };
   return (
-    <main class={TAB_PAGE} id="work-area" data-slot="shell.tab" data-plugin={plugin().id} data-tab={props.entry.tab.id}>
+    <main class={cx(TAB_PAGE, "outline-none")} id="work-area" tabindex="-1" data-slot="shell.tab" data-plugin={plugin().id} data-tab={props.entry.tab.id}>
       <PageHeading text={tabt("page.heading", { title: props.entry.tab.title, workspace: props.workspaceName })} />
       <Show
         when={plugin().state !== "failed"}

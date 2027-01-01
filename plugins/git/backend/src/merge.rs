@@ -28,9 +28,11 @@ const NAMED: usize = 10;
 /// at the same tip: another, or none sent, is `target-moved`.
 pub fn merge(git: &mut Git, limits: &Limits, facts: &Facts, inputs: &Inputs) -> Result<Value, Value> {
     let (Some(target), Some(target_tip)) = (facts.target.as_deref(), facts.target_tip.as_deref()) else {
-        return Err(refusal("no-target", "the workspace's current branch has no commit to merge into"));
+        return Err(refusal("no-target", "the workspace's current branch has no commit to merge into: commit on it first"));
     };
-    let Some(tip) = facts.tip.as_deref() else { return Err(refusal("gone", format!("the branch {} is gone", facts.branch))) };
+    let Some(tip) = facts.tip.as_deref() else {
+        return Err(refusal("gone", format!("the branch {} is gone: End and discard removes what is left of the worktree", facts.branch)));
+    };
     let dirty = !facts.dirty().is_empty();
     // Pressed again after the fast-forward worked and the removal did not: the target moved by
     // the merge itself, and only the removal is left. Anything more merges, into what was confirmed.
@@ -104,7 +106,7 @@ fn confirmed_target(facts: &Facts, confirmed: Option<&str>) -> Result<(), Value>
         Some(confirmed) => {
             let (branch, tip) = confirmed.split_once(' ').unwrap_or((confirmed, ""));
             let said = if facts.target.as_deref() == Some(branch) {
-                format!("{branch} moved since the plan (it was at {}): look at the plan again", short(tip))
+                format!("the branch {branch} moved since the plan (it was at {}): look at the plan again", short(tip))
             } else {
                 format!("the workspace's current branch is now {}, not {}: look at the plan again", facts.target.as_deref().unwrap_or("none"), clip(branch))
             };
@@ -117,7 +119,7 @@ fn confirmed_target(facts: &Facts, confirmed: Option<&str>) -> Result<(), Value>
 fn nothing(facts: &Facts, target: &str) -> Value {
     refusal(
         "nothing-to-merge",
-        format!("{target} already has every change of {}: there is nothing to merge (End and discard removes the worktree)", facts.branch),
+        format!("the branch {target} already has every change of {}: there is nothing to merge (End and discard removes the worktree)", facts.branch),
     )
 }
 
@@ -127,7 +129,7 @@ fn check_message(message: &str) -> Result<(), Value> {
         return Err(refusal("empty-message", "the commit message is empty: say what the change does"));
     }
     if message.contains('\0') || message.len() > MAX_MESSAGE {
-        return Err(refusal("invalid-message", "the commit message has a NUL character or is over 1 MiB"));
+        return Err(refusal("invalid-message", "the commit message has a NUL character or is over 1 MiB: take the character out, or shorten it"));
     }
     Ok(())
 }
@@ -207,7 +209,9 @@ fn commit_tree(git: &mut Git, limits: &Limits, tree: &str, parents: &[&str], mes
 /// Rebases the branch onto `onto` in the worktree, as the person; on a conflict the rebase is
 /// aborted there, so the worktree is as it was. Its new last commit.
 fn rebase(git: &mut Git, limits: &Limits, facts: &Facts, onto: &str) -> Result<String, Value> {
-    let Some(folder) = &facts.folder else { return Err(refusal("gone", "the worktree's folder is gone, and a rebase runs there")) };
+    let Some(folder) = &facts.folder else {
+        return Err(refusal("gone", "the worktree's folder is gone, and a rebase runs there: choose a squash or a merge commit"));
+    };
     in_folder(git, &folder.cwd, &folder.host, &facts.workspace, |git| {
         let identity = edit::identity(git, limits)?;
         let mut args: Vec<&str> = vec!["-c", "commit.gpgsign=false", "-c", "rebase.autoStash=false", "-c", "rebase.updateRefs=false"];

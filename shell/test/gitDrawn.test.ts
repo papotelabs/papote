@@ -54,6 +54,20 @@ describe("ui-commit-list's select", () => {
     expect(row(host, "aaaaaaa111")?.getAttribute("aria-selected")).toBe("true");
   });
 
+  it("names a row by all it shows, refs and time included, each part apart", () => {
+    const at = Date.now() - 5 * 60_000;
+    const host = mount(() => createComponent(CommitList, {
+      label: "History",
+      graph: true,
+      commits: commitsOf([{ hash: "ccccccc333", subject: "Fix it", author: "Ada", at, refs: [{ name: "main" }, { name: "v1", kind: "tag" }] }]),
+    }));
+    const target = row(host, "ccccccc333");
+    expect(target?.hasAttribute("aria-label")).toBe(false);
+    const time = target?.querySelector("time")?.textContent ?? "";
+    expect(time).not.toBe("");
+    expect(target?.textContent).toBe(`ccccccc Fix it main v1 Ada ${time}`);
+  });
+
   it("selects once and activates once on a double-click", () => {
     const { host, selects, activates } = drawn();
     const target = row(host, "bbbbbbb222");

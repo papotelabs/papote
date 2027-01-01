@@ -164,6 +164,8 @@ describe("a change on disk", () => {
     expect(diff.props).toMatchObject({
       path: "a.txt",
       mode: "resolve",
+      // It takes the height its column gives it, beside the editor (its own box spilled under it).
+      fill: true,
       a: { label: s.t("onDisk"), source: "editor", args: { path: "a.txt" } },
       b: { label: s.t("yours"), doc: "a.txt" },
     });
@@ -219,7 +221,7 @@ describe("an agent's edit held for the person", () => {
     await on(editor(), "proposal", { id: "p1", outcome: "stale" });
     expect(hasText(s.t("staleNote", { name: "a.txt" }))).toBe(true);
     await press(s.t("compare"));
-    expect(shell.find("ui-diff").props).toMatchObject({ mode: "view", a: { source: "proposal", args: { id: "p1" } }, b: { doc: "a.txt" } });
+    expect(shell.find("ui-diff").props).toMatchObject({ mode: "view", fill: true, a: { source: "proposal", args: { id: "p1" } }, b: { doc: "a.txt" } });
     clean();
   });
 

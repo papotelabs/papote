@@ -74,6 +74,10 @@ impl PluginHost for Host {
         self.inner.stop_runs_under(ws, folder, within).await
     }
 
+    async fn forget_workspace_files(&self, ws: &WorkspaceSlug) -> Result<(), String> {
+        self.forget_files_of(ws).await
+    }
+
     fn secret_changed(&self, plugin: &PluginId, id: &str, set: bool) {
         self.inner.secret_changed(plugin, id, set);
     }

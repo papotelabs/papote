@@ -4,8 +4,8 @@
 // it is a path among the results, else the first; pressed before that text's results came back, it
 // waits for them, and with no match it leaves the dialog open. A click or Enter in the list opens
 // that one. `main.rs:12` opens line 12. The names are those search sees: excluded and .gitignored files
-// are left out (decision 12). A `#` first turns it into Go to symbol in workspace (Ctrl T opens it so):
-// the text after it is asked of Files' `symbols.search` as the person types, an answer for text typed
+// are left out (decision 12). A `#` first turns it into Go to symbol in workspace (Ctrl T opens it so,
+// with the `#` implied and the field empty): the text after it is asked of Files' `symbols.search` as the person types, an answer for text typed
 // since dropped, and a choice opens the symbol's file at its line.
 
 import { el, send, setProp, setText, text, type ChoiceOption, type ElementNode, type MutationRecord } from "@papote/plugin/view";
@@ -69,6 +69,12 @@ export class QuickOpen {
   private isOpen = false;
   /** Whether the text asks for symbols (`#`): the dialog says so in its words. */
   private symbolMode = false;
+  /**
+   * Opened as Go to symbol (Ctrl T): the field holds the name alone and the `#` is implied. A `#` in
+   * the field would open selected (`autoFocus`), so the first key typed would replace it and turn
+   * the dialog into Go to file.
+   */
+  private symbolsOnly = false;
 
   private readonly strings: () => Strings;
   private readonly chosen: (pick: Pick) => unknown;
@@ -90,23 +96,35 @@ export class QuickOpen {
     });
   }
 
-  /** Opens the picker, with `initial` typed (`#` for symbols: Ctrl T). Open already: its text becomes `initial`. */
+  /**
+   * Opens the picker, with `initial` typed; `#…` opens Go to symbol, the field holding what follows
+   * the `#`. Open already: its text becomes `initial`.
+   */
   open(initial = ""): void {
+    const symbols = initial.startsWith(SYMBOL_PREFIX);
+    const text = symbols ? initial.slice(SYMBOL_PREFIX.length) : initial;
     if (this.isOpen) {
       if (initial !== "" && this.query !== initial) {
-        send(setProp(this.field, "value", initial));
-        this.typed(initial);
+        this.symbolsOnly = symbols;
+        send(setProp(this.field, "value", text));
+        this.typed(text);
       }
       return;
     }
+    this.symbolsOnly = symbols;
     this.isOpen = true;
     this.fresh = true;
     this.picks = [];
     this.shown = null;
     this.enter = null;
     this.symbolMode = false;
-    send(setProp(this.field, "value", initial), setProp(this.list, "options", []), setText(this.note, ""), setProp(this.node, "open", true), ...this.words());
-    this.typed(initial);
+    send(setProp(this.field, "value", text), setProp(this.list, "options", []), setText(this.note, ""), setProp(this.node, "open", true), ...this.words());
+    this.typed(text);
+  }
+
+  /** What the field's `value` asks: in Go to symbol, the name behind its implied `#`. */
+  private queryOf(value: string): string {
+    return this.symbolsOnly && !value.startsWith(SYMBOL_PREFIX) ? SYMBOL_PREFIX + value : value;
   }
 
   /** The dialog's words for files or for symbols, as the text asks. */
@@ -134,7 +152,8 @@ export class QuickOpen {
     send(...this.words());
   }
 
-  private typed(query: string): void {
+  private typed(value: string): void {
+    const query = this.queryOf(value);
     this.query = query;
     const sym = query.startsWith(SYMBOL_PREFIX);
     if (sym !== this.symbolMode) {
@@ -233,7 +252,7 @@ export class QuickOpen {
    * shown, else when they come back (the field's value may be ahead of the last `input`).
    */
   private submitted(value: unknown): void {
-    const query = typeof value === "string" ? value : this.query;
+    const query = typeof value === "string" ? this.queryOf(value) : this.query;
     if (query === this.shown && query === this.query) {
       this.openBest(query);
       return;

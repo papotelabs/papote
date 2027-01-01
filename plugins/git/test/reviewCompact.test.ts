@@ -36,16 +36,37 @@ describe("the Review screen at compact width", () => {
     expect(to.route).toContain("pane=git%3Areview");
   });
 
-  it("keeps the file shown and the layout picked when the view widens or narrows", async () => {
+  it("draws Unified with the layouts in ⋯, and keeps the file shown and the layout picked for a wider view", async () => {
     const { shell } = await startScreen(FILES, { size: "compact", kept: { layout: "split" }, route: ["src", "small.ts"] });
-    expect(shell.one("ui-diff").props.layout).toBe("split");
+    // Two columns of a narrow tab are hard to read: Unified until Split is picked there; the Split kept waits for a wider view.
+    expect(shell.one("ui-diff").props.layout).toBe("inline");
+    expect(shell.all("ui-segmented", { label: "Layout" })).toEqual([]);
+    expect(layoutsPressed(shell)).toEqual({ "layout:inline": true, "layout:split": false });
+    expect(shell.all("ui-switch", { label: "Viewed" })).toHaveLength(1);
     await resize(shell, "wide", ["src", "small.ts"]);
     expect([shown(shell), shell.one("ui-diff").props.layout]).toEqual(["src/small.ts", "split"]);
     await act(shell, shell.one("ui-segmented", { label: "Layout" }), "change", { value: "inline" });
     await resize(shell, "compact", ["src", "small.ts"]);
     expect([shown(shell), shell.one("ui-diff").props.layout]).toEqual(["src/small.ts", "inline"]);
   });
+
+  it("shows Split picked in ⋯ on the same diff, and on the next file", async () => {
+    const { shell } = await startScreen(FILES, { size: "compact", route: ["src", "small.ts"] });
+    const diff = shell.one("ui-diff");
+    await tool(shell, "layout:split");
+    expect([shell.one("ui-diff"), diff.props.layout, layoutsPressed(shell)]).toEqual([diff, "split", { "layout:inline": false, "layout:split": true }]);
+    await tool(shell, "refresh");
+    expect(shell.one("ui-diff").props.layout).toBe("split");
+    await tool(shell, "layout:inline");
+    expect(shell.one("ui-diff").props.layout).toBe("inline");
+  });
 });
+
+/** The ⋯ menu's layouts and whether each is pressed. */
+function layoutsPressed(shell: FakeShell): Record<string, boolean> {
+  const items = shell.one("ui-page-toolbar").props.items as { key: string; pressed?: boolean }[];
+  return Object.fromEntries(items.filter((i) => i.key.startsWith("layout:")).map((i) => [i.key, i.pressed === true]));
+}
 
 describe("the Changes pane's message field", () => {
   async function startPane(size: string): Promise<FakeShell> {

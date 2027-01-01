@@ -24,7 +24,9 @@ describe("which quick buttons show", () => {
 
   it("offers Publish for a branch with no upstream and a remote, not in a worktree", () => {
     const noUpstream = list({ upstream: null, ahead: null, behind: null });
-    expect(kinds(noUpstream)).toEqual(["publish Publish"]);
+    // Its icon alone, as narrow as a count: the bar keeps the chip's name beside it.
+    expect(kinds(noUpstream)).toEqual(["publish "]);
+    expect(quickButtons(w, { b: noUpstream, compact: false, worktree: false })[0]?.icon).toBe("cloud-upload");
     expect(kinds({ ...noUpstream, remotes: [] })).toEqual([]);
     expect(kinds(noUpstream, { worktree: true })).toEqual([]);
     // A worktree's branch with an upstream pulls and pushes as any other.
@@ -101,8 +103,12 @@ describe("the quick buttons in the chip's row", () => {
     expect(shell.all("ui-button", { icon: "arrow-up" })).toHaveLength(0);
 
     shell = await startSwitcher({ branches: () => list({ upstream: null, ahead: null, behind: null }), push: () => ({ ...pushed, upstreamSet: true }) });
-    expect(shell.textOf(pushButton())).toBe("Publish");
-    await act(pushButton(), "press");
+    const publish = shell.one("ui-button", { icon: "cloud-upload" });
+    // An icon with its name and tooltip, no word: beside it the chip keeps room for the branch.
+    expect(shell.textOf(publish)).toBe("");
+    expect(publish.props.label).toBe("Publish main to origin, tracking it from now on");
+    expect(shell.one("ui-tooltip", { for: publish.id }).props.text).toBe("Publish main to origin, tracking it from now on");
+    await act(publish, "press");
     expect(shell.calls.at(-1)).toEqual({ handler: "push", args: { setUpstream: true } });
     expect(toasts()).toEqual(["Published main to origin"]);
   });

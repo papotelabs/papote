@@ -30,4 +30,9 @@ safeTitle?: string,
 /**
  * A Lucide name drawn with `safeTitle`; absent: `icon`.
  */
-safeIcon?: string, };
+safeIcon?: string, 
+/**
+ * The shell runs it at once when chosen: no dialog, no plan shown, no options sent (Git's
+ * discard). A boolean; absent: false, and a dialog first.
+ */
+immediate?: boolean, };

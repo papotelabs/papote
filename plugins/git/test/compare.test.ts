@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { CompareOk } from "../shared/compare.ts";
 import { asCompare, asCompareFile } from "../shared/compare.ts";
 import { compareHref, readPlace, routePlace } from "../views/model.ts";
-import { FakeBackend } from "./fakeBackend.ts";
+import { FakeBackend, fileDiff, ok } from "./fakeBackend.ts";
 import { FakeShell, preload, type Node } from "./fakeShell.ts";
 
 await preload(() => import("../views/tab.ts"));
@@ -164,6 +164,49 @@ describe("the comparison in the Git tab", () => {
     await act(shell.one("ui-segmented", { label: "Layout" }), "change", { value: "split" });
     expect(shell.one("ui-diff").props.layout).toBe("split");
     expect(shell.refused).toEqual([]);
+  });
+
+  it("puts Unified and Split in the ⋯ menu at compact size, and shows the one picked there", async () => {
+    const b = backend();
+    await startTab(b, ["src", "a.rs"], QUERY, "compact");
+    const bar = () => shell.one("ui-page-toolbar", { label: "File actions" });
+    const items = () => bar().props.items as { key: string; pressed?: boolean; show?: string }[];
+    expect(items().map((i) => i.key)).toEqual(["list", "refresh", "layout:inline", "layout:split", "ws:all", "ws:ignore-change", "ws:ignore-all", "ws:ignore-cr-at-eol"]);
+    expect(items().filter((i) => i.pressed === true).map((i) => i.key)).toEqual(["layout:inline", "ws:all"]);
+    // No Whitespace select on a row of its own: the header is the working diff's.
+    expect(shell.all("ui-select", { label: "Whitespace" })).toEqual([]);
+    const diff = shell.one("ui-diff");
+    const calls = b.compareCalls.length;
+    await act(bar(), "press", { key: "layout:split" });
+    // The same diff, laid out again, and nothing read again.
+    expect([shell.one("ui-diff"), diff.props.layout, b.compareCalls.length]).toEqual([diff, "split", calls]);
+    expect(items().filter((i) => i.pressed === true).map((i) => i.key)).toEqual(["layout:split", "ws:all"]);
+    await act(bar(), "press", { key: "ws:ignore-all" });
+    expect(b.compareCalls.at(-1)).toMatchObject({ handler: "compare.file", whitespace: "ignore-all" });
+    expect(items().filter((i) => i.pressed === true).map((i) => i.key)).toEqual(["layout:split", "ws:ignore-all"]);
+    // Wider, the segmented control and the select hold them, not the menu.
+    shell.init(["src", "a.rs"], "wide", QUERY);
+    await shell.settle();
+    expect(items().map((i) => i.key)).toEqual(["list", "refresh"]);
+    expect(shell.one("ui-select", { label: "Whitespace" }).props.value).toBe("ignore-all");
+  });
+
+  it("shows the whitespace option chosen over the working diff, and the working diff the one chosen here", async () => {
+    const b = backend();
+    b.changes = ok({ unstaged: [{ path: "src/a.rs", letter: "M", added: 1, removed: 0 }] });
+    b.files.set("unstaged:src/a.rs", fileDiff("src/a.rs"));
+    await startTab(b, ["src", "a.rs"], { side: "unstaged" }, "compact");
+    await act(shell.one("ui-page-toolbar", { label: "File actions" }), "press", { key: "ws:ignore-cr-at-eol" });
+    shell.context(["src", "a.rs"], QUERY);
+    await shell.settle();
+    expect(b.compareCalls.at(-1)).toMatchObject({ handler: "compare.file", whitespace: "ignore-cr-at-eol" });
+    const pressed = (): string[] => (shell.one("ui-page-toolbar", { label: "File actions" }).props.items as { key: string; pressed?: boolean }[]).filter((i) => i.pressed === true).map((i) => i.key);
+    expect(pressed()).toContain("ws:ignore-cr-at-eol");
+    await act(shell.one("ui-page-toolbar", { label: "File actions" }), "press", { key: "ws:ignore-change" });
+    shell.context(["src", "a.rs"], { side: "unstaged" });
+    await shell.settle();
+    expect(shell.one("ui-diff").props.whitespace).toBe("ignore-change");
+    expect(pressed()).toContain("ws:ignore-change");
   });
 
   it("says a change of whitespace alone under the option chosen, and reads it all on Show all", async () => {

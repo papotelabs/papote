@@ -17,18 +17,19 @@ export type Body =
   | { kind: "loading" }
   | { kind: "binary" | "too-large"; info: FileInfo }
   | { kind: "editor" }
-  /** A Markdown file drawn; `text` null while it loads. */
-  | { kind: "rendered"; text: string | null }
+  /** A Markdown file drawn; `text` null while it loads. `gone`: it could not be read, being no longer on disk. */
+  | { kind: "rendered"; text: string | null; gone?: true }
   /** An image previewed (imagePreview.ts): a raster image, or an SVG shown as Preview. */
   | { kind: "image" }
   /** A PDF shown (pdfPreview.ts). */
   | { kind: "pdf" }
   /** A text a reply was sent (sent.ts) that cannot be shown: Papote kept none, or Files no longer has it. */
   | { kind: "absent"; why: "not-stored" | "unknown" }
-  | { kind: "failed"; reason: string };
+  /** `gone`: no longer on disk, said plainly with a way on (`close`, messageNode). */
+  | { kind: "failed"; reason: string; gone?: true };
 
-/** The body that is a line of text or a spinner: every state but the editor and the rendered document. */
-export function messageNode(s: Strings, path: string | null, b: Body): ElementNode | null {
+/** The body that is a line of text or a spinner: every state but the editor and the rendered document. `close`: closes the file's tab. */
+export function messageNode(s: Strings, path: string | null, b: Body, close?: () => void): ElementNode | null {
   if (path === null || b.kind === "none") return edged(el("ui-text", { emphasis: "low" }, [s.t("pick")]));
   switch (b.kind) {
     case "loading":
@@ -46,6 +47,7 @@ export function messageNode(s: Strings, path: string | null, b: Body): ElementNo
     case "absent":
       return edged(el("ui-text", {}, [s.t(b.why === "not-stored" ? "sentNotStored" : "sentUnknown")]));
     case "failed":
+      if (b.gone) return edged(el("ui-stack", { gap: 2, align: "start" }, [el("ui-text", {}, [s.t("openGone", { path })]), ...(close ? [el("ui-button", { size: "small" }, [s.t("closeTab")], { press: close })] : [])]));
       return edged(el("ui-text", { tone: "danger" }, [s.t("openFailed", { path: isSent(path) ? sentTitle(path, s) : path, reason: b.reason })]));
     case "rendered":
       return b.text === null ? edged(el("ui-spinner", { label: s.t("loading") })) : null;
@@ -54,6 +56,17 @@ export function messageNode(s: Strings, path: string | null, b: Body): ElementNo
     case "pdf":
       return null;
   }
+}
+
+/** Why a file open in the editor's window mode is read-only: its size over Files' setting (`info` as `file.info` gave it). */
+export function overLimit(s: Strings, info: FileInfo | null): string {
+  return info === null ? s.t("overLimitPlain") : s.t("overLimit", { size: s.size(info.size), limit: s.megabytes(info.maxOpenMB) });
+}
+
+/** A Markdown file with no text, or `gone` from disk, Rendered: says so, and offers Text (`toText`), where its text is. */
+export function emptyDocNode(s: Strings, toText: () => void, gone = false): ElementNode {
+  const [title, text, edit] = gone ? ["goneDoc", "goneDocText", "goneDocEdit"] as const : ["emptyDoc", "emptyDocText", "emptyDocEdit"] as const;
+  return edged(el("ui-empty", { icon: "file-text", title: s.t(title), text: s.t(text), compact: true }, [el("ui-button", { size: "small" }, [s.t(edit)], { press: toText })]));
 }
 
 /** The body of a file in `mode`: a Markdown file Rendered, an SVG as its Preview (`image`), else the editor. */

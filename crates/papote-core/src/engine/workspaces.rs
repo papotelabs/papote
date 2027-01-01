@@ -65,6 +65,11 @@ impl Engine {
         }
         for _ in 0..CREATE_ATTEMPTS {
             let slug = self.free_slug_for(&name).await?;
+            // Held from the insert to the publish: a deletion of this slug still finishing (it
+            // frees the slug before it removes the plugin files and publishes `null`) ends
+            // first, so it never wipes the new workspace's files nor publishes over it. Nothing
+            // below takes this hold; a slug taken meanwhile fails the insert and is tried anew.
+            let _edit = self.edit_workspace(&slug).await;
             let ws = Workspace {
                 slug,
                 name: name.clone(),
@@ -78,13 +83,17 @@ impl Engine {
                 // which holds the slug, so another creation's levels are never the ones cleared.
                 // When it cannot be done the workspace is not kept.
                 if let Err(e) = self.levels.delete_workspace(&ws.slug).await {
-                    if let Err(undo) = self.delete_record(&ws.slug).await {
-                        eprintln!(
-                            "papote-core: workspace {}: it could not be taken back after its leftover levels failed to clear: {undo}",
-                            ws.slug
-                        );
-                    }
+                    self.take_back(&ws.slug, "levels").await;
                     return Err(e.into());
+                }
+                // Likewise what the plugins kept on disk under the slug (a Terminal's ended tabs,
+                // the Runner's approvals), left by a deletion that did not remove it.
+                if let Err(why) = self.ports.plugins.forget_workspace_files(&ws.slug).await {
+                    self.take_back(&ws.slug, "plugin files").await;
+                    return Err(EngineError::Conflict(format!(
+                        "the plugin files a deleted workspace {} left could not be removed: {why}",
+                        ws.slug
+                    )));
                 }
                 // The template's levels and Always deny list, the workspace's own from now on.
                 // A store that seeds in the insert's transaction (SQLite) has done it already:
@@ -103,6 +112,16 @@ impl Engine {
             }
         }
         Err(EngineError::Busy)
+    }
+
+    /// Deletes the record of a workspace just created, whose leftover `what` failed to clear;
+    /// a failure is only logged, the caller's error being the one to report.
+    async fn take_back(&self, slug: &WorkspaceSlug, what: &str) {
+        if let Err(undo) = self.delete_record(slug).await {
+            eprintln!(
+                "papote-core: workspace {slug}: it could not be taken back after its leftover {what} failed to clear: {undo}"
+            );
+        }
     }
 
     /// The slug a workspace named `name` would get now: derived from the name, with `-2`,
@@ -141,8 +160,9 @@ impl Engine {
     }
 
     /// Deletes a workspace. Its conversations move to no workspace, kept whole, as before a
-    /// `conversation.move`; its added plugins, their grants and every row kept for it go; its
-    /// plugin processes stop. Its folder on disk is left unless `delete_folder`: then it is
+    /// `conversation.move`; its added plugins, their grants, every row kept for it and its plugins'
+    /// files ([`crate::plugin::PluginHost::forget_workspace_files`]) go; its plugin processes
+    /// stop. Its folder on disk is left unless `delete_folder`: then it is
     /// moved to the system trash, never deleted for good.
     ///
     /// Refused with [`EngineError::WorkspaceRunning`] while a conversation in it has a turn
@@ -236,6 +256,13 @@ impl Engine {
         }
         self.ports.plugins.set_added(slug, Vec::new());
         self.ports.plugins.set_workspace_folder(slug, None);
+        // Its plugins are stopped: what they kept on disk goes too (a Terminal's tabs, the
+        // Runner's history and approvals). What fails to go, a creation of the slug removes.
+        if let Err(why) = self.ports.plugins.forget_workspace_files(slug).await {
+            eprintln!(
+                "papote-core: workspace {slug}: its plugin files could not be removed: {why}"
+            );
+        }
         self.publish_deletion(slug, &moved, defaults.keys());
         Ok(())
     }
