@@ -1,14 +1,14 @@
 # Core without plugin-specific code
 
-**Status: proposed on 2027-01-01. Not decided, not built.** Written after an audit of the code that found the core holds code made for single plugins. The person who owns Papote asked for guards, a rule in the agents' instructions and a plan of the fixes; this page is the plan. Nothing here changes how Papote behaves today.
+**Status: proposed on 2027-01-01; its open questions decided by the person on 2027-01-02 (see [Decisions](#decisions)). Not built.** Written after an audit of the code that found the core holds code made for single plugins. The person who owns Papote asked for guards, a rule in the agents' instructions and a plan of the fixes; this page is the plan. Nothing here changes how Papote behaves today.
 
-It is for the person, who decides, and for the agents that will build each fix in a pull request of its own. Each group below says what the core does today and where, the mechanism proposed, what changes in the manifest, the core, the shell and the plugins, and what is still to decide.
+It is for the person, who decides, and for the agents that will build each fix in a pull request of its own. Each group below says what the core does today and where, the mechanism proposed, what changes in the manifest, the core, the shell and the plugins, and what the person decided on 2027-01-02.
 
 How it was checked: the places below were searched again by name in the code on 2027-01-01 (the audit's line numbers were for commit 2ab9929, and `dev` has moved). What could not be found again is said so, and what was not read again is listed under [Not verified](#not-verified). The section on the guards was checked against their files the same day.
 
 ## The rule
 
-The core (`crates/`, `shell/`, `packages/`) holds no code made for one plugin: it never names a shipped plugin (its id, tools, slots, handlers, settings or files) and never behaves differently for one. The core may change for a plugin's need, but in a general way that any plugin can use through its manifest: a field, a slot, a host capability, a contract component.
+The core (`crates/`, `shell/`, `packages/`) holds no code made for one plugin: it never names a shipped plugin (its id, tools, slots, handlers, settings or files), in code or in the text it ships (prompts, tool descriptions, guides), and never behaves differently for one. The core may change for a plugin's need, but in a general way that any plugin can use through its manifest: a field, a slot, a host capability, a contract component.
 
 The same rule is in `.papote/instructions.md`, under "Papote's own code". A shipped plugin is then a user of the core like any plugin a person writes; removing it, or replacing it by another that declares the same things, changes nothing in the core.
 
@@ -50,7 +50,9 @@ What the guards do not see, and the rule still covers:
 
 In Rust, a file that is test code only because its parent declares it under `#[cfg(test)]` is read as production code; the two such files have a row that says so.
 
-Review and the rule in the agents' instructions cover what the guards do not see; see the open questions.
+Review and the rule in the agents' instructions cover what the guards do not see. A third guard, over the core's Markdown, is decided (see [Decisions](#decisions)) and has its pull request below.
+
+The guards already caught one case: `shell/src/state/webLinks.ts` landed on `dev` on 2027-01-01, after the audit, and the shell's guard failed on it in the pull request's CI run; it is now a `KNOWN` row of group 1.
 
 See [[Backend › Crates and responsibilities]] for the other architecture checks in `guards.rs`.
 
@@ -84,33 +86,36 @@ Front (each found again by name):
 - `shell/src/state/promptText.ts`: Files' `sent.keep` handler, then the Files tab with `?sent=`. Its own comment says it is "the plugin `sent.keep` is called on, whoever owns `file:`".
 - `shell/src/editor/DiffView.tsx` and `editor/sideClient.ts`: a `ui-diff` asks Files' backend for the `files.editor.*` contributions, even in a diff another plugin placed (`callPlugin(workspace, FILES_PLUGIN, …)`).
 - `shell/src/editor/askAboutStart.ts`: `GIT_PLUGIN = "git"`, handler `owners`, for "Ask about these lines".
+- `shell/src/state/webLinks.ts` (on `dev` since 2027-01-01): `BROWSER_SCHEME = "browser"`: a web link the person clicks opens in the tab of the plugin owning the `browser:` scheme, the Browser plugin's link scheme ("the first by id, should two claim it").
 - `packages/plugin/src/view/util.ts` `fileLink()`: writes the `files` tab segment of a link (`workspaceLink(["files", …])`).
 
 ### Proposed
 
-A manifest field declares roles, for instance `provides: ["workspace-files", "line-owners"]`. The core resolves a role to whichever added plugin declares it, as it resolves a link scheme to its owner. Where a mechanism already exists it is used instead:
+A manifest field declares roles, for instance `provides: ["workspace-files", "line-owners"]`. The core resolves a role to whichever added plugin declares it, as it resolves a link scheme to its owner. Roles are a fixed list in the contract: `workspace-files`, `line-owners` and `web-pages` (names proposed). When two added plugins provide one role, the first added is used, as for link schemes (`plugin/links.rs`). Where a mechanism already exists it is used instead:
 
 - `file:` links: the owner of the scheme is already the answer (`agentList.ts`). `promptText.ts` and the link built by `fileLink()` should ask that owner, not name `files`.
 - Image bytes: **alternative** to a role, a core method that reads a workspace file's bytes (`workspace.readFile`, the name is a proposal), since the image handler is a file read with a type. It needs the same checks a plugin's file access has (inside the workspace folder, no `..`). This is simpler than a role and removes `FILES_PLUGIN` from `workspaceImages.ts` without a new manifest field.
 - Tool names in `CLAUDE_CODE`: Claude Code's `Read` maps to "the tool of the role that reads workspace files". The map holds roles, and the core finds the tool's dotted name from the provider of the role. Without a provider, the mapping is left out, as it is when Files is absent today.
-- `agent-writer.md` and `teacher.md`: `tools:` is a list of dotted names read by the agent-file filter. Proposed: the same role syntax in the front matter (`tools: [role:workspace-files, …]`), and neutral wording in the text ("the plugin that reads the workspace's files"). To decide.
-- Diffs and the editor's slots: see group 5, which decides who owns the editor's extension points; once the slots are named without `files.`, the diff can ask the owner of the slot instead of a plugin id.
+- `agent-writer.md` and `teacher.md`: `tools:` is a list of dotted names read by the agent-file filter. An agent file names a role there (`tools: [role:workspace-files, …]`), which the filter turns into the tools of the plugin that provides it; the text says "the plugin that reads the workspace's files".
+- "Ask about these lines": `owners` becomes the handler of the `line-owners` role, its method name and the shape of its answer written in the contract (`plugin_authoring.md`), so any plugin providing the role answers it.
+- Web links: the plugin that provides `web-pages` opens them in its tab; `webLinks.ts` asks for the role, not for the owner of `browser:`.
+- Diffs and the editor's slots: the editor's extension points become the contract's (group 5); once the slots are named without `files.`, the diff asks the owner of the slot instead of a plugin id.
 
 ### What changes
 
 | Part | Change |
 |---|---|
-| Manifest | New optional `provides` (list of role ids); a role is declared by the core's contract (a short fixed list: `workspace-files`, `line-owners`) or free text. Only one provider per role is used; the rule for two is undecided. |
-| Core | A role table built from the added plugins; a request that answers "who provides this role" to the shell; the agent filter reads roles. |
-| Shell | Replace `FILES_PLUGIN` and `GIT_PLUGIN` by a role lookup; keep `link.resolve` where it exists. |
-| Plugins | Files declares `workspace-files`; Git declares `line-owners`. |
+| Manifest | New optional `provides`: role ids from the contract's fixed list (`workspace-files`, `line-owners`, `web-pages`). When two added plugins provide one role, the first added is used. |
+| Core | A role table built from the added plugins; a request that answers "who provides this role" to the shell; the agent filter expands `role:` entries. |
+| Shell | Replace `FILES_PLUGIN`, `GIT_PLUGIN` and `BROWSER_SCHEME` by a role lookup; keep `link.resolve` where it exists. |
+| Plugins | Files declares `workspace-files`; Git declares `line-owners` and answers its handler; Browser declares `web-pages`. |
 
-### To decide
+### Decided (2027-01-02)
 
-- Are roles free text (anyone can add one) or a fixed list in the contract?
-- What happens with two providers of one role: the first by id (as tab ids do today), or the person chooses?
-- Is `owners` a role with a handler contract (a method name and its shape), documented in `plugin_authoring.md`?
-- Does an agent file name a role or a tool? Agent files are read by people.
+- Roles are a fixed list in the contract, not free text.
+- Two plugins that provide one role: the first added is used, as for link schemes.
+- `owners` is the handler of the `line-owners` role, with its method and the shape of its answer written in the contract.
+- An agent file names a role in `tools:`, not a plugin's tool.
 
 ## Group 2: presentation the manifest should carry
 
@@ -128,16 +133,12 @@ A manifest field declares roles, for instance `provides: ["workspace-files", "li
 |---|---|---|
 | Tab order | `rank` (a number) on `shell.tab`, beside `after`; default last | replaces `CORE_TAB_PLUGINS` |
 | Provider tabs together | `group` on `shell.tab` (a string; tabs of one group sit together, at the first one's place) | replaces `PROVIDER_PLUGINS` |
-| Starter plugins | `starter: true` in the manifest, **or** a setting of Papote that lists them | replaces `STARTERS` |
+| Starter plugins | `starter: true` in the manifest | replaces `STARTERS` |
 | Words and icon of an offered slot | `words: { one, many, icon }` on the `offer` entry | replaces the plugin-owned rows of `SLOT_WORDS`; the shell's own slots stay |
 | A fence's noun | `noun` on `shell.fence` (`diagram`, `wireframe`, `mockup`, or text) | replaces `fenceNoun`'s prefixes |
-| Icons | every Lucide icon loaded on demand, **or** a plugin ships its own `.svg` (`icon` already takes a relative `.svg`) | replaces the drawn tables and the test |
+| Icons | the drawn Lucide icons stay, as one generic set of the shell: no table, name or comment ties an icon to a plugin, and any plugin may use any of them | the per-plugin tables join the generic set |
 
-Alternatives:
-
-- Tab rank: keep `after` and fix the order by data (`after` chains). It needs no field, but the chain breaks when a plugin is absent, which is why a rank is proposed.
-- `starter`: a manifest flag makes a third party's plugin a starter by its own say; a setting of Papote (the list of ids, edited by the person) keeps that decision with the person, but then the list names ids again, as data. Recommended: the flag, since the starters are also a catalogue decision. To decide.
-- Icons: loading every Lucide icon on demand grows the bundle's chunk count; a shipped `.svg` per plugin costs the plugin a file. Check the size of an on-demand load before choosing.
+Alternative not taken: keep `after` and fix the tab order by data (`after` chains). It needs no field, but the chain breaks when a plugin is absent, which is why a rank is proposed.
 
 ### What changes
 
@@ -145,13 +146,15 @@ Alternatives:
 |---|---|
 | Manifest | `rank` and `group` on `shell.tab`; `starter`; `words` on an `offer` entry; `noun` on `shell.fence`. Each is optional and unknown to older Papote (the manifest is strict, so `requires` must name the new version). |
 | Core | Carry the fields in the plugin's view of the manifest and in `workspace/<slug>/plugins`. |
-| Shell | `tabPluginOrder` sorts by `rank` then id; `providersTogether` groups by `group`; `starters.ts` reads the flag; `slotWords` falls back to the offer's words; `fenceNoun` reads the fence's noun. |
+| Shell | `tabPluginOrder` sorts by `rank` then id; `providersTogether` groups by `group`; `starters.ts` reads the flag; `slotWords` falls back to the offer's words; `fenceNoun` reads the fence's noun; the icon tables become one generic set. |
 | Plugins | Each shipped plugin declares what the tables held. |
 
-### To decide
+### Decided (2027-01-02)
 
-- The tab rank of a tab whose plugin is experimental: today they come after all the stable ones; keep that rule.
-- Whether the starters' order is the tab order (today's comment says so) or its own.
+- Starters: a manifest flag, `starter: true`, not a setting of Papote.
+- Icons: the drawn set stays, as generic icons; no on-demand loading of every Lucide icon, no `.svg` required of a plugin.
+
+Left to its pull request: a tab whose plugin is experimental keeps today's rule (after all the stable ones); whether the starters' order is the tab order, as today's comment says, or its own.
 
 ## Group 3: providers described by data
 
@@ -178,9 +181,9 @@ Front:
 ### Proposed
 
 1. The manifest says which provider a plugin stands for and which secret holds its key: a `provider` field, `{ "id": "openai", "secret": "apiKey" }`. The secret key becomes `secret:<plugin id>/<secret>` from the declaration, so a plugin's id need not be the provider's.
-2. One `provider.status` request, gated on that declaration (a plugin with no `provider` field is refused), replaces `claude.status` and `anthropic.status`. The answer is today's `ProviderStatus`, plus what the plugin's own status needs (the quota and CLI of Claude Code as an optional typed block).
-3. `ProviderStatus` carries what the shell now holds per id: `label`, a colour, setup lines, a guide link, whether it is recommended, and the plugin and secret that fix a missing key. The shell's `NP_PROVIDERS`, `PROVIDER_NAMES`, `look.ts` dots and `rowFix` read it.
-4. A provider's limits (Claude Code's plan limits card) become settings the plugin declares (`settings`, drawn by the settings page), not a card drawn by the shell.
+2. One `provider.status` request, gated on that declaration (a plugin with no `provider` field is refused), replaces `claude.status` and `anthropic.status`, which stay one release as aliases of it for the plugins already released, then go. The answer is today's `ProviderStatus` plus `meters`, a list of `{ label, used, limit, resets }` (names proposed) for plan limits, drawn by the shell's meter component the same way for any provider; Claude Code's CLI facts (path, version, sign-in) become generic detail lines.
+3. `ProviderStatus` carries what the shell now holds per id: `label`, a colour as a design-system token (`fig`, `lagoon`, …, as agents' `color`), setup lines and a guide link, whether it is recommended, and the plugin and secret that fix a missing key. The setup lines and the guide link are filled by the provider adapter (the `papote-provider-*` crate, which may name its own provider), so they show before any plugin is added. The shell's `NP_PROVIDERS`, `SETUP_GUIDES`, `PROVIDER_NAMES`, `look.ts` dots and `rowFix` read it.
+4. A provider's plan limits (today Claude Code's card in Settings, `ui/settings/ClaudeSettings.tsx`) are the status's `meters`, not a card the shell draws for one provider.
 5. Boundary, to write in the rule and in [[Backend › Crates and responsibilities]]: a provider crate is a core adapter and may name its own provider (`papote-provider-anthropic` naming `anthropic`); the fault is the core naming a plugin and the shell branching per provider id.
 
 **Alternative** to (1): keep the id rule (plugin id = provider id) and document it as the contract of a provider plugin. Cheaper, but then any third-party provider plugin must take the provider's id, and the core's tables still name the provider ids. The declared field removes the id coupling; the enum stays for providers the core runs.
@@ -190,18 +193,18 @@ Front:
 | Part | Change |
 |---|---|
 | Manifest | `provider: { id, secret }`. |
-| Core | `PROVIDER_STATUS` gated on the declaration; `claude.status` and `anthropic.status` removed (or kept one release as aliases); the secret key from the declaration; `ProviderStatus` gains fields (`bindings/ProviderStatus.ts` is generated by ts-rs). |
-| Shell | Delete the per-id tables and branches; draw rows from the answer. |
-| Plugins | Each provider plugin declares `provider` and moves to the one request. `plugins/claude` and `plugins/anthropic` lose their own request. |
+| Core | `PROVIDER_STATUS` gated on the declaration; `claude.status` and `anthropic.status` kept one release as aliases, then removed; the secret key from the declaration; `ProviderStatus` gains the colour token, the adapter's setup lines and guide link, and `meters` (`bindings/ProviderStatus.ts` is generated by ts-rs). |
+| Shell | Delete the per-id tables and branches, and the Claude Code limits card; draw rows and meters from the answer. |
+| Plugins | Each provider plugin declares `provider` and moves to the one request. `plugins/claude` and `plugins/anthropic` lose their own request after the aliases' release. |
 
-The change touches the wasm plugins' WIT (`crates/papote-plugin-runner/wit/plugin.wit` defines `claude`, `provider` and `anthropic` interfaces), so it is a contract change for installed plugins: see "To decide".
+The change touches the wasm plugins' WIT (`crates/papote-plugin-runner/wit/plugin.wit` defines `claude`, `provider` and `anthropic` interfaces), so it is a contract change for installed plugins: hence the aliases for one release.
 
-### To decide
+### Decided (2027-01-02)
 
-- Does `claude.status` stay for plugins already released, and for how long?
-- Where the quota (plan limits) goes in a general answer: a typed optional block or a list of meters.
-- Colour: a token of the design system (`fig`, `lagoon`, …, as agents' `color`) rather than a hex, so the dots follow the theme.
-- Whether the guide link and setup lines are text in the plugin (translated by the plugin) or in the catalogue. The shell's rule is that no visible text is in a component; this moves it to the plugin.
+- `claude.status` and `anthropic.status` stay one release as aliases of `provider.status`, then go.
+- Plan limits: a list of meters in the general answer, not a typed block shaped on one provider's plans.
+- Colour: a design-system token, so the dots follow the theme.
+- Setup lines and guide link: filled by the provider adapter, neither by the plugin nor by the catalogue.
 
 ## Group 4: host capabilities and their settings
 
@@ -223,38 +226,35 @@ Also here:
 
 ### Proposed
 
-**Capability settings. Two options.**
+**Capability settings: a map in the manifest.** A plugin granted a capability maps its own setting names to the ones the capability reads, for instance `"capability:browser": { "settings": { "allowedHosts": "hosts" } }` (shape proposed). The capability's contract in `plugin_authoring.md` lists what each capability reads (`allowedHosts`, `tellSites`, `browser` for `browser`; `maxSessions`, `shareNewSessions`, `defaultProfile` for `terminal`), and the host reads each through the plugin's map, so a second plugin need not take the first one's names. The texts say "the plugin's setting" and take the plugin's name from the data (the plugin that holds the grant); "Runner tab" becomes "the tab of the plugin that holds `run.person`", which the core knows from the grant. The plan had first recommended the keys as the capability's contract alone; the person chose the map.
 
-- (a) The capability's contract. `plugin_authoring.md` documents the setting keys as what any plugin granted the capability provides (`allowedHosts`, `tellSites`, `browser` for `browser`; `maxSessions`, `shareNewSessions`, `defaultProfile` for `terminal`); the texts say "the plugin's setting" and take the plugin's name from the data (the plugin that holds the grant).
-- (b) The manifest maps its own setting names to the capability: `"capability:browser": { "settings": { "allowedHosts": "hosts" } }`.
+**Environment variables: declared in the manifest.** A plugin declares the variables of a denied family its programs need (the Git plugin's `GIT_PLUGIN_TOKEN`, read by its own credential helper), each with why. The core checks each declaration against the rule the comments of `program_env.rs` state (the variable only makes its program do less, or is read by the plugin's own helper, and names no code, path or configuration) and refuses the manifest otherwise; `ALLOWED_IN_DENIED_FAMILIES` loses the Git plugin's entry. The check must refuse a name that makes a tool run code or read a configuration (`GIT_SSH_COMMAND`), which a denied family's prefix alone does not tell. The compiler wrappers (`RUSTC_WRAPPER`, `RUSTC_WORKSPACE_WRAPPER`, allowed empty only) stay a general rule of the core, since they are not named for a plugin.
 
-**Recommended: (a).** The keys are already a fixed interface, used by the host's code and its tests, and a capability that reads a setting under a name the plugin chooses needs a mapping table in every request. (b) is worth its weight only if a second plugin needs a different name for the same meaning, which nothing shows yet. The same applies to "Runner tab": the run capability's texts should name "the tab of the plugin that holds `run.person`", which the core knows from the grant.
-
-**Environment variables.** Keep the general rule the comments of `program_env.rs` already state: a variable that only makes its program do less and names no code, path or configuration may pass. Then either give the token variable a general name any plugin's helper may read (for example `PAPOTE_PLUGIN_TOKEN`), or let a manifest declare such variables and check them against that rule. The compiler wrappers can stay on the same rule with the name as data (a list of variables, each with the reason), since they are not named for a plugin. To decide which.
-
-**Worktree folder.** The `conversation.workingFolder` answer carries the slug (`{ path, label, slug? }`), so the shell stops copying the slug rule and the `.papote/work/<slug>` layout.
+**Worktree folder: the Git plugin's.** `.papote/work/<slug>` is the Git plugin's layout, and the shell does not know it: the `conversation.workingFolder` answers carry what the shell shows and links to (the slug, and the address `?wt=<slug>`), so `pluginAddress.ts` and `conversationMenu.ts` stop copying the slug rule and the layout.
 
 ### What changes
 
 | Part | Change |
 |---|---|
-| Manifest | None for (a); a capability settings map for (b). `conversation.workingFolder`'s `resolve` answer gains `slug`. |
-| Core | Texts built from the grant's plugin name; a documented key list per capability; the token variable renamed or declared. |
-| Shell | `card.hostChoices` says "the plugin's allowed hosts", with the plugin's name passed in; `pluginAddress.ts` and `conversationMenu.ts` read the slug from the answer. |
-| Plugins | Browser and Terminal keep their keys; Git returns the slug and reads the new token name. |
+| Manifest | A capability settings map; declared environment variables; `conversation.workingFolder`'s answers gain the slug and the address the shell shows. |
+| Core | The host reads a capability's settings through the plugin's map; texts built from the grant's plugin name; declared variables checked, and the Git plugin's entry out of `ALLOWED_IN_DENIED_FAMILIES`. |
+| Shell | `card.hostChoices` says "the plugin's allowed hosts", with the plugin's name passed in; `pluginAddress.ts` and `conversationMenu.ts` read the slug and the address from the answer and no longer know `.papote/work/`. |
+| Plugins | Browser and Terminal declare their settings maps; Git declares `GIT_PLUGIN_TOKEN` and returns the slug and the address. |
 
-### To decide
+### Decided (2027-01-02)
 
-- The wording in [[Backend › Crates and responsibilities]] that calls these crates "the cores of" the Browser, Terminal and Runner plugins: to revisit, since they are general capabilities.
-- Whether the `.papote/work/<slug>` folder is the core's (made for conversations, any plugin lends the handler) or the Git plugin's. If it is the Git plugin's, the shell must not know its layout at all and the address `?wt=<slug>` has to come from the answer.
-- The new name of `GIT_PLUGIN_TOKEN`, and whether the old one is read for one release (installed Git plugin versions).
+- Capability settings: a map in the manifest, from the plugin's setting names to the capability's.
+- The `.papote/work/<slug>` folder is the Git plugin's: the shell does not know its layout.
+- `GIT_PLUGIN_TOKEN`: declared in the Git plugin's manifest and checked, not renamed.
+
+Left to the pull requests: the exact check a declared variable passes; whether the core keeps today's built-in exception one release for installed Git plugins that do not declare the variable yet, as the old provider requests do; the wording in [[Backend › Crates and responsibilities]] that calls these crates "the cores of" the Browser, Terminal and Runner plugins, since they are general capabilities.
 
 ## Group 5: moves and wording
 
 ### Moves
 
 - `crates/papote-plugin-common`: only `plugins/rust`, `plugins/typescript` and `plugins/shared/language-server` depend on it (checked by search on 2027-01-01), and it implements the Files plugin's `files.editor.*`, `files.symbols` and `files.save.transform` slots. Proposed: move it under `plugins/shared/`, beside `language-server`. The guard `orphans.rs` and the Cargo workspace paths must follow (the three `Cargo.toml` above name `../../../crates/papote-plugin-common`).
-- `packages/plugin/src/editorExtensions.ts`, `list.ts` and `diff.ts` hold the types of slots the Files plugin owns. **To decide:** whether the editor's extension points belong to the contract (then named without `files.`, and any editor plugin may own them) or to Files (then typed in a package Files owns). The first choice also unblocks group 1's diff case.
+- `packages/plugin/src/editorExtensions.ts`, `list.ts` and `diff.ts` hold the types of slots the Files plugin owns. Decided: the editor's extension points belong to the contract. They become core slots, named without `files.` (`editor.*`, names proposed) and typed like `shell.tab`, and any editor plugin may draw them. This also unblocks group 1's diff case.
 
 ### Wording
 
@@ -264,42 +264,57 @@ Examples and prose that name plugins in text compiled into the core:
 - `crates/papote-core/src/plugin_authoring.md` (the Dashboard sections and example), `agents/workspace-configurator.md` (Dashboard, Runner), `workspace_recipes.md`, `permissions.md`.
 - Shell strings: `shell/src/state/agentStrings.ts` ("Files tab") and the examples in `levelRules.ts`.
 
-Proposed: neutral examples (`acme.tool`, `acme.agent`) and "a plugin that…".
+Decided: no text compiled into the core names a real plugin, not even as data about the catalogue.
 
-**To decide:** text that must point at real plugins (the workspace configurator proposes plugins by name, and a recipe says which plugin to add) is acceptable as data about the catalogue rather than code, as long as it sits in one file that says so, and is not spread through tool descriptions. `plugin_authoring.md` documents the Dashboard because it is the host of `dashboard.panel`; the wording can say "a plugin that offers panels" with the Dashboard as one example.
+- Tool descriptions, rules and shell strings use neutral examples (`acme.tool`, `acme.agent`) and "a plugin that…".
+- `plugin_authoring.md` says "a plugin that offers panels"; the Dashboard's own sections (`dashboard.panel`) move to the Dashboard plugin's guide.
+- The workspace recipes and the configurator's knowledge of plugins move out of the core: each plugin describes its own use cases, and the configurator reads them at run time, through `papote.search_plugins` and the plugins' guides. Where a plugin writes its use cases (its manifest or its guide) is for that pull request.
 
 ## Suggested order of the pull requests
 
 One purpose each, under about 1,500 changed lines, those that remove the most for the least risk first. Each one removes its `KNOWN` rows. The sizes are guesses from the number of files, not measures.
 
-1. **Neutral wording** (group 5, wording): tool descriptions, shell strings, examples in the prompts. Text only, no contract change, clears the visible names.
-2. **Move `papote-plugin-common`** (group 5): a move with paths and the orphan check.
-3. **Slot words and fence nouns from the manifest** (group 2): `words` on `offer`, `noun` on `shell.fence`; the fallback in `slotWords.ts` already exists.
-4. **Tab rank, group and starter flag** (group 2): three optional manifest fields; removes `CORE_TAB_PLUGINS`, `PROVIDER_PLUGINS`, `STARTERS`.
-5. **Capability texts and the worktree slug** (group 4): texts from the grant's plugin name, `card.hostChoices`, the `slug` in `conversation.workingFolder`.
-6. **Roles** (group 1): `provides`, the role lookup, the `FILES_PLUGIN` and `GIT_PLUGIN` cases, the agent filter's map; with the image bytes method if chosen. May be split in two: roles, then the agent files.
-7. **Provider declaration and one status request** (group 3), split: (a) manifest `provider` and the gated `provider.status`, (b) `ProviderStatus` fields and the shell's per-id tables, (c) the limits as settings. The largest and the only one that changes the wasm contract, so last.
-8. **The editor's extension points** (group 5, types): after the decision on who owns them.
-9. **Environment variables** (group 4): once the token's name is decided.
-10. **Icons** (group 2): last, after the size check.
+1. **Neutral examples** (group 5, wording): tool descriptions, rules, shell strings and the plugin guide's examples; the Dashboard's sections move to its own guide. Text only, no contract change.
+2. **The Markdown guard** (decided): a third guard over the core's Markdown (agent files, the plugin guide, the recipes, `permissions.md`) that fails on a plugin's id or tool, with its own two tables. After 1, so its `KNOWN` starts with what 1 leaves (the recipes, the configurator, the agent files' tools).
+3. **Move `papote-plugin-common`** (group 5): a move with paths and the orphan check.
+4. **Slot words and fence nouns from the manifest** (group 2): `words` on `offer`, `noun` on `shell.fence`; the fallback in `slotWords.ts` already exists.
+5. **Tab rank, group and starter flag** (group 2): three optional manifest fields; removes `CORE_TAB_PLUGINS`, `PROVIDER_PLUGINS`, `STARTERS`.
+6. **Capability settings map, texts and the worktree folder** (group 4): the map in the manifest, texts from the grant's plugin name, `card.hostChoices`, the slug and the address in the `conversation.workingFolder` answers.
+7. **The editor's extension points** (group 5): the `files.editor.*` slots become core slots of the contract. Before 8, whose diff case needs them.
+8. **Roles** (group 1): `provides` and the fixed list, the role lookup, the `FILES_PLUGIN`, `GIT_PLUGIN` and `BROWSER_SCHEME` cases, the `line-owners` handler, `role:` in agent files. May be split in two: roles, then the agent files.
+9. **Recipes and plugin knowledge out of the core** (group 5): each plugin describes its use cases and the configurator reads them at run time. After 8, so the agent files already name roles.
+10. **Provider declaration and one status request** (group 3), split: (a) manifest `provider`, the gated `provider.status` and the two aliases; (b) the colour token, the adapters' setup lines and guide links, and `meters`, with the shell's per-id tables and the Claude Code limits card gone; (c) one release later, the aliases removed. The largest, and the only one that changes the wasm contract.
+11. **Environment variables** (group 4): declared variables and their check.
+12. **Icons as a generic set** (group 2): the per-plugin tables join the shell's generic set. Small.
 
 Every pull request follows the branches rules (`pnpm prepush`, tests in the same commit).
 
-## Open questions
+## Decisions
 
-- Roles: free text or a fixed list; what when two plugins provide one role; is `owners` part of the contract?
-- Should an agent file name a role (`role:workspace-files`), or should these agents move to the plugin that owns them?
-- `starter`: a manifest flag or a setting of Papote?
-- Icons: every Lucide icon on demand, or a plugin ships its own `.svg`?
-- Providers: how long does `claude.status` stay for plugins already released? Is colour a design token?
-- Capability settings: (a) the capability's contract, as recommended, or (b) a manifest mapping?
-- Who owns the `.papote/work/<slug>` folder, the core or the Git plugin?
-- The token variable: a general name, or declared in the manifest and checked against the rule?
-- The editor's extension points: the contract's, or Files'?
-- Is text that points at real plugins in the workspace configurator and the recipes acceptable as catalogue data?
-- Should text in prompts and Markdown get a guard too (a test over `agents/*.md` and the guides), since the two guards do not read them?
+Decided by the person on 2027-01-02, on the open questions of this page's first version:
+
+| Question | Decision |
+|---|---|
+| Roles: free text or a fixed list? | A fixed list in the contract. |
+| Two plugins that provide one role? | The first added is used. |
+| Is `owners` part of the contract? | Yes: the handler of the `line-owners` role, written in the contract. |
+| Agent files: a role or a tool? | A role in `tools:`. |
+| Starters: a manifest flag or a setting? | A manifest flag. |
+| Icons? | The drawn set stays, as generic icons. |
+| How long do `claude.status` and `anthropic.status` stay? | One release, as aliases of `provider.status`. |
+| A provider's colour? | A design-system token. |
+| Plan limits in the provider status? | A list of meters. |
+| A provider's setup lines and guide link? | Filled by the provider adapter. |
+| Capability settings? | A map in the manifest. |
+| Who owns `.papote/work/<slug>`? | The Git plugin. |
+| The token variable? | Declared in the manifest and checked. |
+| The editor's extension points? | The contract's. |
+| Text that points at real plugins? | Nowhere in the core. |
+| A guard for prompts and Markdown? | Yes, over all the core's Markdown. |
+
+Left to the pull requests that build them: the names of roles, fields and slots (proposals on this page); the check a declared variable passes, and the token's transition for installed Git plugins; the image bytes of group 1 (the `workspace-files` role or a core method); the starters' order; where a plugin writes its use cases.
 
 ## Not verified
 
 - Not re-read on 2027-01-01, kept from the audit: `agents/teacher.md`, `ui/frame/NoProviderDialog.tsx`, `state/outside.ts`, `ui/settings/ClaudeSettings.tsx`, `state/claudeSettings.ts`, the exports `ClaudeStatus` and `ClaudeCli` in `packages/plugin/src/contract.ts`, `monitorIcons.tsx`, `pluginIcons.tsx`, `workspace_recipes.md`, `permissions.md`, `agentStrings.ts`, `levelRules.ts`, `anthropic_key_watch.rs`, `provider_pick.rs`, `provider_factory.rs`, `tiers.rs`, and the terminal and run texts named in group 4.
-- Proposed field names (`provides`, `rank`, `group`, `starter`, `words`, `noun`, `provider`, `slug`, `workspace.readFile`, `PAPOTE_PLUGIN_TOKEN`) are proposals; none exists.
+- Proposed names (`provides`, `web-pages`, `role:`, `rank`, `group`, `starter`, `words`, `noun`, `provider`, `meters`, `slug`, `editor.*`, `workspace.readFile`) are proposals; none exists.

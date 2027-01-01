@@ -4044,7 +4044,7 @@
     {
       "id": "8c63524d-8d79-45ca-934c-d13cbcb34f04",
       "name": "Core without plugin-specific code",
-      "description": "Proposal, 2027-01-01, not decided and not built: the rule that the core holds no code made for one shipped plugin, the guards that check it, what still breaks it (an audit in five groups) and the general mechanism proposed for each, with a suggested order of pull requests.",
+      "description": "Plan of 2027-01-01, its open questions decided on 2027-01-02, not built: the rule that the core holds no code or text made for one shipped plugin, the guards that check it, what still breaks it (five groups) with the general mechanism decided for each, and an order of pull requests.",
       "dir": "design",
       "sources": [
         {

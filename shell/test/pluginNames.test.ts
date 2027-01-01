@@ -36,7 +36,8 @@ describe("core code names no shipped plugin", () => {
     expect(Object.keys(SOURCES).some((p) => p.includes("packages/plugin/src/"))).toBe(true);
   });
 
-  it("names only what the tables allow, and the tables list only what is named", () => {
+  // It parses every core source with the TypeScript compiler: seconds here, more on a slow CI machine.
+  it("names only what the tables allow, and the tables list only what is named", { timeout: 30_000 }, () => {
     expect(checkTables(scanSources(SOURCES, IDS), OTHER_SENSE, KNOWN)).toEqual([]);
   });
 

@@ -75,5 +75,6 @@ export const KNOWN: Row[] = [
   row("shell/src/state/slotWords.ts", ["dashboard", "files", "security"], "the words of the slots `dashboard.panel`, `security.container` and the `files.*` slots, which those plugins own"),
   row("shell/src/state/starterStrings.ts", ["dashboard", "files", "git", "terminal"], "the name and line of each starter's plugin"),
   row("shell/src/state/starters.ts", ["dashboard", "files", "git", "terminal"], "STARTERS: the plugins the New workspace dialog offers to start with"),
+  row("shell/src/state/webLinks.ts", ["browser"], "BROWSER_SCHEME: web links open in the tab of the plugin owning the Browser plugin's `browser:` scheme; to become a role of the contract"),
   row("shell/src/state/workspaceImages.ts", ["files"], "FILES_PLUGIN: images in Markdown are read through the Files plugin's `file.image` handler (the constant is also used by promptText.ts and DiffView.tsx)"),
 ];
