@@ -60,6 +60,16 @@ describe("the URL check panel", () => {
     expect(shell.one("ui-image").props).toMatchObject({ source: "url.thumbnail", args: { url: URL }, rev: 1, label: `The page at ${URL}: open it in the Browser tab` });
   });
 
+  it("says Leads to only for a check that ended on another page, never for the slash the browser adds to an empty path", async () => {
+    await open({ "url.check": () => answer({ url: "http://localhost:60311/" }) }, { url: "http://localhost:60311" });
+    expect(kv()).toHaveProperty("Status code", "200");
+    expect(kv()).not.toHaveProperty("Leads to");
+    for (const ended of ["http://localhost:60311/login", "http://localhost:60312/", "https://localhost:60311/", "http://localhost:60311/?next=1", "http://127.0.0.1:60311/"]) {
+      await open({ "url.check": () => answer({ url: ended }) }, { url: "http://localhost:60311" });
+      expect(kv()).toHaveProperty("Leads to", ended);
+    }
+  });
+
   it("is down from 400, says when there is no status, title or problem, and draws no picture it was not given", async () => {
     let next: Record<string, unknown> = answer({ status: 503, thumbnail: undefined });
     await open({ "url.check": () => next }, { url: URL }, { columns: 1 });

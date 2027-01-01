@@ -24,8 +24,9 @@ import { buildWindow, openShareDialog, type Window } from "./tabParts.ts";
 import { words, type Words } from "./strings.ts";
 import { addressRefusal } from "./typedAddress.ts";
 import { tabMenu, type TabAction } from "./tabMenu.ts";
+import { RecentStore } from "./recentStore.ts";
 import {
-  agentName, isNewTab, listFailure, readCandidates, readTabs, recentSites, remember, sameTabs,
+  agentName, isNewTab, listFailure, readCandidates, readTabs, recentSites, sameTabs,
   type Candidate, type Tab, type Tabs,
 } from "./tabsModel.ts";
 import { loadEnded, restored, tabStates } from "./tabStates.ts";
@@ -41,12 +42,10 @@ let tabs: Tabs | null = null;
 let viewing: string | null = null;
 /** The conversations' titles, by id, as `page.conversations` last listed them. */
 let known: Candidate[] = [];
-/** The addresses the tabs went to, newest last: the new-tab page's recent sites. */
-let seen: string[] = [];
-/** The hosts the person removed from the recent sites, for this view's life. */
-const removed = new Set<string>();
-/** Whether the note shows the tab list's failure, which the next good read clears. */
-let listFailing = false;
+/** The addresses the tabs went to and the hosts the person removed: the new-tab page's recent sites, kept per workspace. */
+const recent = new RecentStore(() => { draw(); });
+/** The tab list's failure the note shows, which the next good read clears and Retry reads again; `null`: none. */
+let listError: string | null = null;
 /** Counts the polls of `follow` (and navigations): an answer applies only while it is the latest. */
 let pollSeq = 0;
 /** The tabs not shown keep their state here, and each tab counts its calls: an answer touches only its own tab, and only while it is that tab's latest call. */
@@ -114,7 +113,7 @@ function build(): void {
     open: (address) => { void open(address); },
     // The engine's error page reloads; an address refused before the page moved is opened again.
     retry: (problem) => { void (problem.retry === "open" ? open(problem.url) : go("reload")); },
-    forget: (host) => { removed.add(host); draw(); },
+    forget: (host) => { recent.remove(host); draw(); },
     live: (live) => { s = { ...s, live }; draw(); if (live) void follow(); },
     failed: (message) => { s = failed(s, message); draw(); },
   });
@@ -138,9 +137,14 @@ function relabel(): void {
   draw();
 }
 
-/** The slim line under the toolbar: an error with Retry, or a link's ask (warning), else none. */
+/**
+ * The slim line under the toolbar: an error, or a link's ask (warning), else none. The tab list's
+ * failure has Retry, which reads it again; any other error has Dismiss, as nothing it could retry.
+ */
 function noteNow(): Note | null {
-  if (s.error) return { message: s.error, tone: "danger", retry: { label: w.t("retry"), press: () => { s = failed(s, null); listFailing = false; draw(); void refresh(); } } };
+  const clear = () => { s = failed(s, null); listError = null; draw(); };
+  if (s.error && s.error === listError) return { message: s.error, tone: "danger", retry: { label: w.t("retry"), press: () => { clear(); void refresh(); } } };
+  if (s.error) return { message: s.error, tone: "danger", retry: { label: w.t("dismiss"), press: clear } };
   return s.asked !== null ? { message: w.t("linkAsks"), tone: "warning", retry: null } : null;
 }
 
@@ -190,7 +194,7 @@ function draw(): void {
   else if (switched || !s.editing || s.asked !== null) out.push(setProp(field, "value", s.address));
   const problem = loadProblem(t, s);
   who.draw(out, { w, tab: t, problem, compact: environment()?.size === "compact", nameOf });
-  out.push(...body.draw({ w, tab: t, problem, opening: s.opening !== null, sites: recentSites(tabs?.tabs ?? [], seen, removed) }));
+  out.push(...body.draw({ w, tab: t, problem, opening: s.opening !== null, sites: recentSites(tabs?.tabs ?? [], recent.seen, recent.removed) }));
   send(...out);
 }
 
@@ -207,7 +211,7 @@ function setTabs(next: Tabs): void {
     }
   } else emptyHandled = false;
   others.only(new Set(next.tabs.map((t) => t.id))); // a closed tab's state and calls go with it
-  seen = remember(seen, next.tabs);
+  recent.tabs(next.tabs);
   if (changed || shownId !== (shown()?.id ?? null)) draw();
 }
 
@@ -228,15 +232,15 @@ async function refresh(): Promise<void> {
     const next = readTabs(await call("page.tabs"));
     if (next === null) throw new Error("not a tab list");
     setTabs(next);
-    if (listFailing) {
-      listFailing = false;
-      s = failed(s, null);
+    if (listError !== null) {
+      if (s.error === listError) s = failed(s, null);
+      listError = null;
       draw();
     }
   } catch (error) {
     const message = w.t("tabsFailed", { reason: messageOf(error) });
     if (s.error === message) return;
-    listFailing = true;
+    listError = message;
     s = failed(s, message);
     draw();
   }
@@ -308,6 +312,7 @@ function open(address: string): Promise<void> {
   const args = tabArg();
   const blank = barOf(url) === ""; // about:blank is the new-tab page: the bar empties, and holds nothing while it loads
   if (blank) s = { ...s, editing: false, address: "" };
+  else recent.opened(url); // a site the person removed and opens again is a recent site again
   return run(async () => {
     await call("page.open", { url, ...args });
     await refresh();
@@ -477,6 +482,7 @@ onInit(async (context, init) => {
   build();
   send(insert(ROOT_ID, 0, root));
   draw();
+  void recent.load();
   watcher.start();
   await refresh();
   void readNames().then(() => { stripDraw.again(); who.again(); draw(); });

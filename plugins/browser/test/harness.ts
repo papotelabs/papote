@@ -109,8 +109,13 @@ export async function settled(): Promise<void> {
   for (let i = 0; i < 10; i += 1) await vi.advanceTimersByTimeAsync(1);
 }
 
-export async function start(handlers: Record<string, Handler>, query: Record<string, unknown> = {}): Promise<void> {
-  shell = new FakeShell(handlers);
+/**
+ * Starts the tab against `handlers`; `state`: the views' store a tab before it kept (Papote's page
+ * reloaded); `before`: what to set on the shell before the tab starts (a store that fails).
+ */
+export async function start(handlers: Record<string, Handler>, query: Record<string, unknown> = {}, state?: Map<string, unknown>, before?: (s: FakeShell) => void): Promise<void> {
+  shell = new FakeShell(handlers, undefined, state);
+  before?.(shell);
   started.push(shell);
   shell.install();
   vi.resetModules();

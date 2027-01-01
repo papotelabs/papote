@@ -57,6 +57,8 @@ const EN = {
   pluginSettings: "Open its settings",
   frameLent: "{title}, lent by {plugin}",
   frameFrom: "{title}, from {plugin}",
+  // Panels of one plugin titled alike (two URL checks): each region's name says which it is, in reading order.
+  frameTwin: "{title} ({n} of {count})",
   contextTooLarge: "Not saved: with this setting the panel is given {size}, and a lent panel is given {max} at most.",
   announceWidth: "{title}: width {size}.",
   announceHeight: "{title}: height {size}.",

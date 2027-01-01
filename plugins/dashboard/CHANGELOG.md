@@ -14,6 +14,7 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 ### Fixed
 
 - At an address that names no dashboard ("No such dashboard"), **Add a panel** and the ⋯ menu's entries are disabled, and the ⋯ is named "Dashboard actions"; they were drawn enabled and did nothing.
+- Panels of one plugin titled alike (two **URL check** panels, even on the same address) are regions a screen reader tells apart: each is named with its place among them, in reading order ("URL check (1 of 2), lent by Browser"). They bore one name (axe `landmark-unique`). Renaming one names them again, without restarting the lent views.
 
 ## [0.2.5] - 2026-12-30
 

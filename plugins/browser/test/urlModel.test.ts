@@ -3,9 +3,26 @@
 
 import { describe, expect, it } from "vitest";
 import {
-  BUSY_RETRY_MS, DEFAULT_MINUTES, MAX_URL, Schedule, addressOf, asChecked, failureOf, healthOf, minutesOf, openHref, problemTotal, readConfig,
+  BUSY_RETRY_MS, DEFAULT_MINUTES, MAX_URL, Schedule, addressOf, asChecked, failureOf, healthOf, minutesOf, openHref, problemTotal, readConfig, samePage,
   type Clock, type Outcome,
 } from "../views/panel/urlModel.ts";
+
+describe("where a check ended", () => {
+  it("is the page set when only the browser's way of writing it differs", () => {
+    expect(samePage("http://localhost:60311", "http://localhost:60311/")).toBe(true);
+    expect(samePage("https://Docs.RS:443/a", "https://docs.rs/a")).toBe(true);
+    expect(samePage("http://localhost:60311/a", "http://localhost:60311/a")).toBe(true);
+  });
+
+  it("is another page for another path, host, scheme, port or query, or text that is no address", () => {
+    for (const ended of ["http://localhost:60311/a", "http://127.0.0.1:60311/", "https://localhost:60311/", "http://localhost:60312/", "http://localhost:60311/?q=1"]) {
+      expect(samePage("http://localhost:60311", ended)).toBe(false);
+    }
+    expect(samePage("http://localhost:60311/a", "http://localhost:60311/a/")).toBe(false);
+    expect(samePage("not a url", "not a url")).toBe(true);
+    expect(samePage("not a url", "http://x/")).toBe(false);
+  });
+});
 
 describe("the settings", () => {
   it("bound the interval to whole minutes from 1 to a day, 5 otherwise", () => {

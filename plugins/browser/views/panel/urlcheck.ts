@@ -26,7 +26,7 @@ import {
 import { allowedHostsHref } from "../netError.ts";
 import { said } from "./checkFailure.ts";
 import {
-  DEFAULT_MINUTES, MAX_MINUTES, MIN_MINUTES, MAX_URL, Schedule, addressOf, asChecked, failureOf, healthOf, minutesOf, openHref, problemTotal, readConfig,
+  DEFAULT_MINUTES, MAX_MINUTES, MIN_MINUTES, MAX_URL, Schedule, addressOf, asChecked, failureOf, healthOf, minutesOf, openHref, problemTotal, readConfig, samePage,
   type Checked, type Failure, type Health, type Outcome, type Problems, type UrlConfig,
 } from "./urlModel.ts";
 import { words, type Words } from "./urlWords.ts";
@@ -112,7 +112,7 @@ function facts(c: Checked, at: number): ElementNode {
     ...(c.status === null ? [] : [el("ui-kv-item", { label: w.t("status") }, [String(c.status)])]),
     el("ui-kv-item", { label: w.t("time") }, [w.t("ms", { ms: c.elapsedMs })]),
     el("ui-kv-item", { label: w.t("title") }, [el("ui-text", { truncate: true }, [c.title.trim() === "" ? w.t("untitled") : c.title])]),
-    ...(c.url === config.url ? [] : [el("ui-kv-item", { label: w.t("landed") }, [el("ui-text", { truncate: true }, [c.url])])]),
+    ...(samePage(config.url, c.url) ? [] : [el("ui-kv-item", { label: w.t("landed") }, [el("ui-text", { truncate: true }, [c.url])])]),
     el("ui-kv-item", { label: w.t("problems") }, [el("ui-text", problemTotal(c.problems) > 0 ? { tone: "warning" } : {}, [problemsText(c.problems)])]),
     el("ui-kv-item", { label: w.t("checked") }, [el("ui-time", { at })]),
   ];
