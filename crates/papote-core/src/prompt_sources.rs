@@ -7,7 +7,15 @@
 //! writes them: Papote's rules, the permissions text (in a workspace), the workspace's
 //! `.papote/instructions.md` (when it says something) and the agent's own file. The parts Papote
 //! writes from data (the workspace, its plugins, their notes, the MCP links, the unattended
-//! block) have no entry: the fingerprint of the whole prompt covers them.
+//! block, the approval level's sentence of the permissions text) have no entry: the fingerprint
+//! of the whole prompt covers them.
+//!
+//! **A file's fingerprint is the whole file's, even when only part of it was written.** The
+//! rules and the permissions text hold blocks written only where their conditions hold
+//! ([`crate::conditions`]) and notes never written, and the permissions text's `{level}` line
+//! becomes the level's sentence: the entry names the file and the version of it that was read,
+//! so git finds that blob, while the text the model was given is the whole prompt's, kept under
+//! [`PromptSources::fingerprint`].
 
 use crate::agent_file::AgentOrigin;
 use crate::instructions::Layers;
@@ -19,7 +27,8 @@ use ts_rs::TS;
 /// and what its fingerprint is taken from, so it is the blob git holds.
 pub const RULES_FILE: &str = include_str!("rules.md");
 
-/// The permissions text as shipped, untrimmed ([`crate::agents::PERMISSIONS`] trimmed).
+/// The permissions text as shipped, whole: what [`crate::permission_text::render`] writes
+/// from, and what its fingerprint is taken from.
 pub const PERMISSIONS_FILE: &str = include_str!("permissions.md");
 
 /// Where the permissions text is in Papote's repository, from its top, `/`-separated.
@@ -177,11 +186,13 @@ pub fn included(layers: &Layers, agent: Option<&PromptSource>) -> Vec<PromptSour
         out.push(rules_source(&layers.rules));
     }
     if let Some(ws) = &layers.workspace {
-        out.push(PromptSource::papote(
-            PromptSourceKind::Permissions,
-            PERMISSIONS_SOURCE,
-            PERMISSIONS_FILE,
-        ));
+        if !ws.permissions.trim().is_empty() {
+            out.push(PromptSource::papote(
+                PromptSourceKind::Permissions,
+                PERMISSIONS_SOURCE,
+                PERMISSIONS_FILE,
+            ));
+        }
         if let Some(text) = ws.instructions.as_deref().filter(|t| !t.trim().is_empty()) {
             out.push(PromptSource::workspace(
                 PromptSourceKind::WorkspaceInstructions,

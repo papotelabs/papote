@@ -94,18 +94,36 @@ fn outside_a_workspace_the_step_offers_core_tools_only_on_the_home_file_and_defa
     let core: Vec<String> = core_tools_for(false).into_iter().map(|t| t.name).collect();
     assert_eq!(names, core);
     assert!(!names.contains(&"papote__propose_plugin"));
-    // Papote's rules, then layer 4: the body of the Assistant's Home file, in place of the
-    // Assistant's own. No workspace, so no layers 2 and 3.
+    // Papote's rules written for what Home offers, then layer 4: the body of the Assistant's
+    // Home file, in place of the Assistant's own. No workspace, so no layers 2 and 3.
     let home = &crate::agents::home().body;
+    let offered = core_tools_for(false)
+        .into_iter()
+        .map(|t| crate::tools::dotted_name(&t.name));
+    let rules = crate::conditions::render(
+        DEFAULT_SYSTEM_PROMPT,
+        &crate::conditions::Setup::offering(offered),
+    );
     assert_eq!(
         req.system,
         format!(
-            "{DEFAULT_SYSTEM_PROMPT}
+            "{rules}
 
 ## Your own instructions
 {home}"
         )
     );
+    // Nothing Home's agent needs is lost: its settings tool reads what is set; there is no
+    // papote__request_tool there to be told of, and no Permissions section.
+    assert!(
+        rules.starts_with("You are working with one person."),
+        "{rules}"
+    );
+    assert!(rules.contains("their setup is at fault"), "{rules}");
+    assert!(rules.contains("pull or update a branch"), "{rules}");
+    assert!(!rules.contains("papote__request_tool"), "{rules}");
+    assert!(!rules.contains("<!--"), "{rules}");
+    assert!(!req.system.contains("## Permissions"));
     assert!(home.contains("papote__create_workspace"));
     // To the person it is the Assistant still: the stored agent, and the chip's one entry.
     assert_eq!(w.conversation().agent, "assistant");

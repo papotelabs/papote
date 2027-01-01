@@ -8,7 +8,7 @@ use super::{World, world};
 use crate::card::{CardAnswer, CardBody, CardOutcome, CardStatus};
 use crate::engine::{Engine, EngineError};
 use crate::fakes::block_on;
-use crate::instructions::{LINK_URL_RULE, LINKS_HEADING, LINKS_RULE};
+use crate::instructions::{LINKS_HEADING, LINKS_RULE};
 use crate::link::draft::{DraftClients, LinkDraft};
 use crate::link::fake::{FakeLinkPlugins, FakeLinkStore, FakeMcpClient};
 use crate::link::fake_secrets::FakeLinkSecrets;
@@ -248,7 +248,8 @@ fn link_makes_it_from_the_card_and_the_draft_and_offers_its_tools_next_step() {
         "{system}"
     );
     assert!(system.contains("Acme search (`acme-search`)"), "{system}");
-    assert!(system.contains(LINK_URL_RULE));
+    // The rule on the URL is the tool's description's, not the instructions'.
+    assert!(!system.contains(crate::link_mcp::NEVER_GUESS), "{system}");
     // The same address again: no card.
     l.w.provider
         .push_tool_call("toolu_2", "papote__link_mcp", propose(json!({})));

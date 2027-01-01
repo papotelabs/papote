@@ -76,6 +76,7 @@ mod housekeeping;
 mod images;
 mod instruction_watch;
 mod instructions;
+mod instructions_setup;
 mod last_reply;
 mod learn;
 mod learn_agent_writer;
@@ -351,6 +352,18 @@ fn engine_over(
     clock: &Arc<FakeClock>,
     plugins: &Arc<FakePlugins>,
 ) -> Engine {
+    engine_with(store, provider, sink, ids, clock, plugins, config())
+}
+
+fn engine_with(
+    store: &Arc<MemoryStore>,
+    provider: &Arc<ScriptedProvider>,
+    sink: &Arc<RecordingSink>,
+    ids: &Arc<CountingIds>,
+    clock: &Arc<FakeClock>,
+    plugins: &Arc<FakePlugins>,
+    config: EngineConfig,
+) -> Engine {
     Engine::new(
         Ports {
             store: store.clone(),
@@ -360,7 +373,7 @@ fn engine_over(
             ids: ids.clone(),
             sink: sink.clone(),
         },
-        config(),
+        config,
     )
     .with_levels(asking_default())
     // Its own ids, so the bell never shifts the ids the other tests expect.
@@ -372,6 +385,24 @@ fn engine_over(
     )))
 }
 
+impl World {
+    /// [`World::restarted`], its engine configured with `rules` for Papote's rules.
+    pub fn restarted_with_rules(&self, rules: &str) -> Engine {
+        let config = EngineConfig {
+            system_prompt: rules.into(),
+            ..config()
+        };
+        engine_with(
+            &self.store,
+            &self.provider,
+            &self.sink,
+            &self.ids,
+            &self.clock,
+            &self.plugins,
+            config,
+        )
+    }
+}
 impl World {
     /// A second engine over the same store and ids, as after a restart.
     pub fn restarted(&self) -> Engine {

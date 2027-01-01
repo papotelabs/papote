@@ -32,15 +32,42 @@ fn a_short_fingerprint_keeps_twelve_digits() {
 #[test]
 fn the_shipped_files_are_fingerprinted_whole_not_trimmed() {
     assert_eq!(RULES_FILE.trim_ascii(), crate::agents::RULES);
-    assert_eq!(PERMISSIONS_FILE.trim_ascii(), crate::agents::PERMISSIONS);
     // The file ends with its line end, which the trimmed text lacks: the whole is what git holds.
     assert_ne!(fingerprint(RULES_FILE), fingerprint(crate::agents::RULES));
     assert!(PERMISSIONS_SOURCE.ends_with("/permissions.md"));
+    let lf = PERMISSIONS_FILE.replace("\r\n", "\n");
+    assert!(lf.contains("\n## Permissions\n{level}\n"), "{lf}");
+}
+
+/// A file's entry is the whole file's, as git holds it, even when only some of its blocks were
+/// written: the record names the version read, the whole prompt says what was sent.
+#[test]
+fn a_file_partly_written_is_named_by_the_whole_files_fingerprint() {
+    let few = crate::conditions::Setup::default();
+    let many = crate::conditions::Setup::offering(["papote.request_tool", "papote.get_settings"]);
+    let rendered = |setup: &crate::conditions::Setup| {
+        Layers {
+            setup: setup.clone(),
+            ..layers(None, None)
+        }
+        .render()
+    };
+    assert_ne!(rendered(&few), rendered(&many), "other blocks written");
+    for setup in [few, many] {
+        let l = Layers {
+            setup,
+            ..layers(None, None)
+        };
+        let sources = included(&l, None);
+        assert_eq!(sources[0].fingerprint, fingerprint(RULES_FILE));
+        assert_eq!(sources[0].path, crate::agents::RULES_SOURCE);
+    }
 }
 
 fn layers(workspace: Option<WorkspaceLayer>, agent: Option<&str>) -> Layers {
     Layers {
         rules: crate::agents::RULES.to_owned(),
+        setup: Default::default(),
         workspace,
         agent: agent.map(str::to_owned),
     }
@@ -61,15 +88,24 @@ fn only_the_files_written_are_named_in_their_order() {
 
     // A workspace whose instructions are blank.
     let blank = WorkspaceLayer {
+        permissions: "## Permissions\nYour approval level is \"Mine\".".into(),
         instructions: Some(" \n".into()),
         ..Default::default()
     };
-    let sources = included(&layers(Some(blank), Some("Body")), Some(&agent));
+    let sources = included(&layers(Some(blank.clone()), Some("Body")), Some(&agent));
     assert_eq!(kinds(&sources), [Rules, Permissions, Agent]);
+
+    // No permissions section written: its file is not named.
+    let unwritten = WorkspaceLayer {
+        permissions: " \n".into(),
+        ..blank.clone()
+    };
+    let sources = included(&layers(Some(unwritten), Some("Body")), Some(&agent));
+    assert_eq!(kinds(&sources), [Rules, Agent]);
 
     let written = WorkspaceLayer {
         instructions: Some("Be kind.\n".into()),
-        ..Default::default()
+        ..blank
     };
     let sources = included(&layers(Some(written), Some("Body")), Some(&agent));
     assert_eq!(

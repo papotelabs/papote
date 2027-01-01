@@ -25,8 +25,8 @@ whenever the person asks where something is or how to get to it. Give `query`: a
 what they want to do or find (\"approval levels\", \"add a script\", \"theme\"); without it, \
 the first places are listed. Each result has `id`, `title`, `description`, `where` (the path \
 the person would follow) and `link`, a show: link made for this workspace. Answer with the \
-link written [Label](link), copied exactly: the person gets a button that opens the page and \
-highlights the element. Never write a show: link this tool did not give, nor build or change \
+link written [Label](link), copied exactly, rather than describe the path in words alone: the \
+person gets a button that opens the page and highlights the element. Never write a show: link this tool did not give, nor build or change \
 one; when nothing matches, say so. A plugin's words come marked as its note.";
 
 /// Longest `query`, in characters.

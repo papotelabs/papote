@@ -2,10 +2,10 @@
 //! its own agents beside this module (`assistant.md`, `home.md`, `agent-writer.md`,
 //! `settings.md`, `workspace-configurator.md`, `teacher.md`), each a complete agent file (wiki: Agent protocol › The agent
 //! file), its rules for every agent (`../rules.md`) and, for every agent of a workspace, how
-//! permissions work (`../permissions.md`).
+//! permissions work (`../permissions.md`, written by [`crate::permission_text`]).
 //!
 //! The files are compiled in ([`ASSISTANT_FILE`], [`HOME_FILE`], [`AGENT_WRITER_FILE`],
-//! [`SETTINGS_FILE`], [`WORKSPACE_CONFIGURATOR_FILE`], [`TEACHER_FILE`], [`RULES`], [`PERMISSIONS`]) and the agent files are read with the parser
+//! [`SETTINGS_FILE`], [`WORKSPACE_CONFIGURATOR_FILE`], [`TEACHER_FILE`], [`RULES`]) and the agent files are read with the parser
 //! every agent file goes through ([`crate::agent_file::parse`]). Nothing an agent is told is built in code: the description
 //! Settings › Agents shows, the instructions, the Teacher's tier and the text an override starts
 //! from are these files, verbatim.
@@ -58,16 +58,9 @@ pub const WORKSPACE_CONFIGURATOR_FILE: &str = include_str!("workspace-configurat
 pub const TEACHER_FILE: &str = include_str!("teacher.md");
 
 /// Papote's rules for every agent, layer 1 of the instructions
-/// ([`crate::instructions::Layers`]): the text of `rules.md`, trimmed.
+/// ([`crate::instructions::Layers`]): the text of `rules.md`, trimmed, its blocks and their
+/// conditions still in it; [`crate::conditions::render`] writes what applies to a step.
 pub const RULES: &str = include_str!("../rules.md").trim_ascii();
-
-/// How permissions, approval levels and grants fit together, for every agent of a workspace:
-/// the text of `permissions.md`, trimmed, written right after [`RULES`] in a workspace's
-/// conversations ([`crate::instructions::Layers::render`]). Not sent outside a workspace, where
-/// there is no plugin and none of the tools it names. Every claim in it is held by code
-/// ([`crate::permission_items`], [`crate::permission_outcome`]); the tests below keep the kinds,
-/// the levels and the tools it names true.
-pub const PERMISSIONS: &str = include_str!("../permissions.md").trim_ascii();
 
 /// The agent writer's name, the one a conversation stores and `papote.call_agent` takes: its
 /// file's `name` (`agent-writer`) under the core's own id
@@ -451,9 +444,12 @@ mod tests {
 
     #[test]
     fn the_rules_are_the_files_text_trimmed() {
-        assert!(RULES.starts_with("You are working with one person."));
         assert_eq!(RULES, RULES.trim());
         assert!(!RULES.starts_with("---"), "not an agent file");
+        // Its first line is a note for whoever edits it, never written.
+        let written = crate::conditions::render(RULES, &Default::default());
+        assert!(written.starts_with("You are working with one person."));
+        assert!(!written.contains("<!--"), "{written}");
     }
 
     /// A question card shows only its questions and options, so the rules and the tool's own

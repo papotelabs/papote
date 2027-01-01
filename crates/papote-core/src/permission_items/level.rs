@@ -162,7 +162,7 @@ pub fn locked_rules() -> Vec<Rule> {
 /// Whether `upper`, a row above `rule`, answers every act `rule` matches: its item covers
 /// `rule`'s and its size condition admits all `rule`'s sizes (for a rule on a value, only
 /// that value's size from `sizes`).
-fn hides(upper: &Rule, rule: &Rule, sizes: &RiskSizes) -> bool {
+pub(crate) fn hides(upper: &Rule, rule: &Rule, sizes: &RiskSizes) -> bool {
     upper.item.covers(&rule.item)
         && if rule.item.is_glob() {
             upper.size.contains(rule.size)

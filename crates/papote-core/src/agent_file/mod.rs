@@ -25,6 +25,7 @@ mod parse;
 mod upfront;
 
 pub use edit::{FileEdit, edit_tools};
+pub(crate) use filter::glob as tool_glob;
 pub use filter::{ALWAYS_PRESENT, ToolFilter};
 pub use list::{
     agent_writer_agent, assemble, assemble_with, assistant_agent, assistant_entry, settings_agent,
@@ -344,6 +345,15 @@ pub trait AgentFiles: Send + Sync {
     async fn read_text(&self, folder: &str, path: &str) -> Result<Option<String>, String> {
         let _ = (folder, path);
         Ok(None)
+    }
+
+    /// Whether `folder` (a workspace's) is a Git repository: it holds `.git`, a folder or, in a
+    /// worktree, a file. Read at each step for the conditions of the instructions
+    /// ([`crate::conditions::Condition::Git`]), so a look at the disk and no process. `false`
+    /// when it cannot tell.
+    async fn is_git_repository(&self, folder: &str) -> bool {
+        let _ = folder;
+        false
     }
 
     /// Writes `text` to `path` under `folder`: a lesson the person applied, or an override
