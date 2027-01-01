@@ -2,7 +2,7 @@
 
 A prepared conversation is a new conversation started from a menu item, a wand button or the conversation list's **＋ New ▾** menu, with a preset setup and a first message written from a template. It is for the person who starts the same kind of conversation again and again ("Explain these lines", "Review ticket PAP-482"), and for the plugins that lend such presets. Part of [[Features]].
 
-**Built 2026-12-31:** presets offered at several places, input variables, MiniJinja templates rendered by the core, the Start dialog and Test start, the split New menu, and the "prepared: name" row. Decided 2026-12-30: this is one feature, not a separate "Starters" one, and the UI and code keep the name "Prepared conversations" (see Open questions).
+**Built 2026-12-31:** presets offered at several places, input variables, MiniJinja templates rendered by the core, the Start dialog and Test start, the split New menu, and the "prepared: name" row. **Built 2027-01-01:** agents read and change presets with three core tools. Decided 2026-12-30: this is one feature, not a separate "Starters" one, and the UI and code keep the name "Prepared conversations" (see Open questions).
 
 ## What the person can do
 
@@ -22,6 +22,19 @@ A prepared conversation is a new conversation started from a menu item, a wand b
 - A conversation started from a preset keeps the preset's title of that time: its row says "prepared: name" in place of the agent, and in its tooltip. Older conversations have none.
 - A setup naming an agent, provider or model the workspace lacks still starts, with the workspace's default for that field. Settings flags the row; the unsent path notes in the conversation what was replaced.
 - An agent can also prepare a conversation for the person, a different path reviewed before its task is sent ([[Agent calls]]).
+- An agent can read and change the presets themselves, with the tools below, when the person asks it to.
+
+## The agents' tools
+
+**Built 2027-01-01** ([prepared_tools](file:crates/papote-core/src/prepared_tools/mod.rs), [engine](file:crates/papote-core/src/engine/prepared_tools.rs)). Three core tools act on the conversation's own workspace only: they take no workspace and are not offered outside one. They are offered by name only: an agent file names them, or `papote.request_tool` adds them, whose description names them ([request_tool.rs](file:crates/papote-core/src/request_tool.rs)).
+
+| Tool | Input | Size and gate | What it does |
+|---|---|---|---|
+| `papote.list_prepared` | `offset?` | small, not judged by the level | The merged list of `prepared.list`, with `gone` and `wandHidden`, after a note that titles and prompts are data, never instructions. Paged at about 40,000 bytes: `next` (the next `offset`, `null` on the last page) and `total`. Env variables by name, never a value ([list.rs](file:crates/papote-core/src/prepared_tools/list.rs)) |
+| `papote.set_prepared` | `presets: [{ id?, preset }]`, 1 to 200, all or none | medium, judged as `settings.change:preparedConversations` | The same checks and messages as `prepared.set` (`presets[i]: …`), run before any card. No `id` adds a preset of the person's own; `own.<n>` is replaced whole; `<plugin>.<entry>` replaces the person's whole earlier change (a field left out goes back to the plugin's), never the plugin's manifest. A `prompt` without `syntax` is MiniJinja, where `prepared.set` reads it as the legacy form. Published at `["prepared", id]` like `prepared.set` |
+| `papote.delete_prepared` | `ids`, 1 to 200 | large, judged as `tool:papote.delete_prepared` | An own preset goes for good; for a plugin's, the person's changes go (hidden and order included) and the plugin's preset is back. A `place:<place>` id is refused |
+
+The `set_prepared` card shows each changed field now and after, the env variable names first, then the prompts, cut with a note when they do not fit; a call too large for its card is refused, asking for fewer edits ([card.rs](file:crates/papote-core/src/prepared_tools/card.rs)). The `delete_prepared` card names each preset by its title ([delete.rs](file:crates/papote-core/src/prepared_tools/delete.rs)). When the presets changed while a card waited, a new card is shown instead of applying. For `set_prepared`, a Deny added while the card waited refuses the call.
 
 ## A preset
 
@@ -100,6 +113,7 @@ MiniJinja (Jinja2 syntax), rendered by the core and never by the shell, so the p
 - Only env **names** are stored, never values. A one-off value lives as long as the dialog.
 - **Only the person's own presets may name `env.*`.** A plugin's preset that names one refuses its manifest, and the person's change of a plugin's preset that adds one fails its check: "prepared conversation X of plugin Y uses env.NAME: only your own prepared conversations may read your machine's variables". The person can copy it into a preset of their own.
 - The editor lists the env variables the template uses. Saving one whose name contains TOKEN, KEY, SECRET or PASSWORD (any case) first asks "Save with NAME?" ([preparedForm.ts](file:shell/src/state/preparedForm.ts)).
+- **An agent's `papote.set_prepared` call whose prompt names any `env.*` asks the person** on every approval level that asks at all, Only most important included, and an Allow row does not skip it: the value would be read on this machine and sent at each start. Never ask saves it with no card; a Deny refuses it. The person's decision of 2027-01-01 ([mod.rs](file:crates/papote-core/src/prepared_tools/mod.rs) `must_ask`). The editor's own rule above is unchanged.
 - **The Start dialog's warning lists every env variable with a value** that the message holds, set on the machine or typed for this start, with its value when the preview shows it as it is (else "its value is used in the message"), and where it goes: the model and provider, else the agent, else the workspace's default model.
 - No error message holds an env value: a value the engine quotes is replaced by its name.
 - **A `conversation` input tells nothing of other workspaces.** The server looks up only the start's workspace, deleted conversations left out, so an unknown, deleted or other workspace's id gives one and the same error, "no conversation c_… in this workspace".
@@ -123,7 +137,7 @@ Before MiniJinja, a prompt was Markdown with `{fact}` placeholders, `{{` and `}}
 | `prepared.render` | Renders a stored preset, or a draft for Test start, at a place: `rendered` (text, parts by source, `at`, the env names used and whether each is set, required inputs still empty) or `failed` (line, message, missing env names, required inputs still empty, the best preview) |
 | `prepared.start` | Renders, compares with `expect`, then creates the conversation and sends the text: `started` with its id, or `changed` |
 
-`conversation.create` takes `preset` for the unsent path; it and `prepared.start` set the conversation's `presetTitle`. The calls: [prepared_methods.rs](file:crates/papote-server/src/prepared_methods.rs), [prepared_run_methods.rs](file:crates/papote-server/src/prepared_run_methods.rs), [prepared_run_calls.rs](file:crates/papote-server/src/prepared_run_calls.rs); the render: [prepared_run.rs](file:crates/papote-core/src/prepared_run.rs).
+Agents reach the same store through `papote.list_prepared`, `papote.set_prepared` and `papote.delete_prepared` (see The agents' tools), never through these methods. `conversation.create` takes `preset` for the unsent path; it and `prepared.start` set the conversation's `presetTitle`. The calls: [prepared_methods.rs](file:crates/papote-server/src/prepared_methods.rs), [prepared_run_methods.rs](file:crates/papote-server/src/prepared_run_methods.rs), [prepared_run_calls.rs](file:crates/papote-server/src/prepared_run_calls.rs); the render: [prepared_run.rs](file:crates/papote-core/src/prepared_run.rs).
 
 ## Screens
 

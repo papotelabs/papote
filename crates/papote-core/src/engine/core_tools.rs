@@ -35,6 +35,7 @@ use crate::permission_tools::{LIST_PERMISSIONS, REQUEST_PERMISSION};
 use crate::plugin::PluginError;
 use crate::plugin::added::PluginGrant;
 use crate::plugin::secrets::{SecretReadError, SecretSource};
+use crate::prepared_tools::{DELETE_PREPARED, LIST_PREPARED, SET_PREPARED};
 use crate::read_activity::READ_ACTIVITY;
 use crate::request_restart::{self, REQUEST_RESTART, parse_request_restart};
 use crate::request_tool::REQUEST_TOOL;
@@ -152,6 +153,9 @@ impl Engine {
             | WAIT_CONVERSATION
             | STOP_CONVERSATION
             | CLOSE_CONVERSATION
+            | LIST_PREPARED
+            | SET_PREPARED
+            | DELETE_PREPARED
             | SEND_MESSAGE => match &run.conv.workspace {
                 None => failed(format!("unknown tool: {name}")),
                 Some(ws) => match self.core_tool_gate(run, id, name, input).await {
@@ -236,6 +240,10 @@ impl Engine {
             WAIT_CONVERSATION => self.wait_conversation_tool(run, input).await,
             STOP_CONVERSATION => self.stop_conversation_tool(run, input).await,
             CLOSE_CONVERSATION => self.close_conversation_tool(run, input).await,
+            // Offered by name only; set is judged as a settings change, delete by the gate.
+            LIST_PREPARED | SET_PREPARED | DELETE_PREPARED => {
+                self.prepared_tool(run, ws, id, name, input).await
+            }
             _ => failed(format!("unknown tool: {name}")),
         }
     }

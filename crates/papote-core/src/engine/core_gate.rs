@@ -21,6 +21,7 @@ use crate::delete_conversation::{DELETE_CONVERSATION, parse_delete};
 use crate::ids::ToolCallId;
 use crate::permission_items::{Act, Matched, Size, State, Verdict};
 use crate::plugin::manifest::BackendKind;
+use crate::prepared_tools::DELETE_PREPARED;
 use crate::tool_gate::is_judged_core_tool;
 use serde_json::Value;
 
@@ -99,6 +100,10 @@ impl Engine {
             State::Deny => Some(failed(format!(
                 "refused by the agent's approval level: {name} is not allowed here"
             ))),
+            // Each preset by its title, the card bound to the rows it names.
+            State::Ask if name == DELETE_PREPARED => {
+                Some(self.delete_prepared_card(run, id, input).await)
+            }
             State::Ask => {
                 let why = if name == DELETE_CONVERSATION {
                     ConfirmWhy::HardToUndo

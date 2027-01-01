@@ -75,6 +75,7 @@ pub mod places;
 pub mod plugin;
 pub mod prepared_run;
 pub mod prepared_template;
+pub mod prepared_tools;
 pub(crate) mod present;
 pub mod presets;
 pub mod process_owners;

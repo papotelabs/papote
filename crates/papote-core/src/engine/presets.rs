@@ -93,6 +93,19 @@ impl Engine {
         edits: Vec<PresetEdit>,
     ) -> Result<(PresetList, Vec<PresetId>), EngineError> {
         let _edit = self.edit_workspace(slug).await;
+        let planned = self.plan_prepared(slug, edits).await?;
+        self.write(slug, planned.rows).await
+    }
+
+    /// The rows [`Engine::set_prepared`] would write for `edits`, with every check it makes
+    /// and the same errors, and the rows saved now; nothing is written. `papote.set_prepared`
+    /// plans a call before its card, so a refused one shows none. The caller holds the
+    /// workspace's edit lock ([`Engine::edit_workspace`]): the old rows may be rewritten.
+    pub(super) async fn plan_prepared(
+        &self,
+        slug: &WorkspaceSlug,
+        edits: Vec<PresetEdit>,
+    ) -> Result<PlannedPresets, EngineError> {
         self.workspace(slug).await?;
         check_count(edits.len())?;
         let saved = self.upgrade_stored(slug).await?;
@@ -115,7 +128,26 @@ impl Engine {
                 "at most {MAX_OWN} presets of your own in a workspace"
             )));
         }
+        Ok(PlannedPresets { rows, saved })
+    }
+
+    /// Writes rows [`Engine::plan_prepared`] planned; the caller holds the edit lock since it
+    /// planned them. Answers as [`Engine::set_prepared`] does.
+    pub(super) async fn write_prepared(
+        &self,
+        slug: &WorkspaceSlug,
+        rows: PresetRows,
+    ) -> Result<(PresetList, Vec<PresetId>), EngineError> {
         self.write(slug, rows).await
+    }
+
+    /// The merged list of `slug` over the rows `saved` (as stored, or as a plan leaves them).
+    pub(super) async fn prepared_over(
+        &self,
+        slug: &WorkspaceSlug,
+        saved: &BTreeMap<PresetId, PresetChange>,
+    ) -> Result<PresetList, EngineError> {
+        self.merged(slug, saved).await
     }
 
     /// Drops the person's title, icon, prompt and setup of plugin presets `ids` (**Reset**),
@@ -164,6 +196,18 @@ impl Engine {
         ids: Vec<PresetId>,
     ) -> Result<PresetList, EngineError> {
         let _edit = self.edit_workspace(slug).await;
+        let planned = self.plan_delete(slug, ids).await?;
+        Ok(self.write(slug, planned.rows).await?.0)
+    }
+
+    /// The rows [`Engine::delete_prepared`] would remove for `ids`, with its checks, and the
+    /// rows saved now; nothing is written. The caller holds the workspace's edit lock, as for
+    /// [`Engine::plan_prepared`].
+    pub(super) async fn plan_delete(
+        &self,
+        slug: &WorkspaceSlug,
+        ids: Vec<PresetId>,
+    ) -> Result<PlannedPresets, EngineError> {
         self.workspace(slug).await?;
         check_count(ids.len())?;
         let saved = self.upgrade_stored(slug).await?;
@@ -174,7 +218,7 @@ impl Engine {
                 .collect(),
             ..PresetRows::default()
         };
-        Ok(self.write(slug, rows).await?.0)
+        Ok(PlannedPresets { rows, saved })
     }
 
     /// Writes `rows`, publishes each row that changed, and answers the list after and the ids
@@ -249,6 +293,15 @@ fn check_count(n: usize) -> Result<(), EngineError> {
         )));
     }
     Ok(())
+}
+
+/// A batch of edits checked by [`Engine::plan_prepared`]: what it writes, over the rows saved
+/// when it was planned.
+pub(super) struct PlannedPresets {
+    /// What [`Engine::write_prepared`] writes.
+    pub(super) rows: PresetRows,
+    /// The workspace's rows as saved when planned.
+    pub(super) saved: BTreeMap<PresetId, PresetChange>,
 }
 
 /// The rows a batch of preset edits writes, built one edit at a time.
