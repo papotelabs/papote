@@ -40,6 +40,7 @@ mod command_gate;
 mod command_gate_once;
 mod command_limits;
 mod command_loopback;
+mod command_missing;
 mod command_output;
 mod compact;
 mod compact_outside;
