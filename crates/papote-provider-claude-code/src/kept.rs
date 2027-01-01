@@ -268,11 +268,10 @@ pub(crate) struct Offer {
 /// holds, and what its route holds of that plan.
 pub(crate) async fn planned(tmp: &Path, request: SegmentRequest) -> (SegmentRequest, Offer) {
     // A secret segment keeps no file: its system prompt and its id never reach the disk.
-    let file = if request.secret {
-        None
-    } else {
-        file(tmp, request.session.id())
-    };
+    let mut file = file(tmp, request.session.id());
+    if request.secret {
+        file = None;
+    }
     // A new session has nothing kept: its file, if any, is of no use.
     let kept = match (&file, &request.session) {
         (Some(file), SessionStart::Resume(_)) => read(file).await,
