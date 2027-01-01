@@ -63,7 +63,16 @@ export function looksAbsolute(text: string): boolean {
 
 /** A workflow id from its name: `Flux portrait` gives `flux-portrait`. */
 export function idFromName(name: string): string {
-  return name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+  return trimDashes(name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-")).slice(0, 40);
+}
+
+/** `text` without the dashes at its ends, in one pass (a `-+$` pattern backtracks on long runs). */
+function trimDashes(text: string): string {
+  let from = 0;
+  let to = text.length;
+  while (from < to && text[from] === "-") from += 1;
+  while (to > from && text[to - 1] === "-") to -= 1;
+  return text.slice(from, to);
 }
 
 /** The run and image a tab address names: `image/<run>/<n>`. */
@@ -74,13 +83,26 @@ export function imageRoute(path: readonly string[]): { run: string; n: number } 
   return /^r[0-9a-z]{6,12}$/.test(run) && Number.isInteger(n) && n >= 1 && n <= 8 ? { run, n } : null;
 }
 
-/** The value a default field holds, typed for its input. */
+/** Plain decimal notation only: `Number` also reads `0x10`, `1e3` as an integer, or `Infinity`. */
+const WHOLE = /^-?[0-9]+$/;
+const DECIMAL = /^-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][-+]?[0-9]+)?$/;
+
+/** The value a default field holds, typed for its input; `null` when empty or not of its kind. */
 export function parseDefault(kind: string, text: string): string | number | boolean | null {
   const t = text.trim();
   if (kind === "text") return text;
   if (kind === "boolean") return t === "true" ? true : t === "false" ? false : null;
-  if (t === "") return null;
+  if (kind === "integer") {
+    const n = Number(t);
+    return WHOLE.test(t) && Number.isSafeInteger(n) ? n : null;
+  }
   const n = Number(t);
-  if (!Number.isFinite(n)) return null;
-  return kind === "integer" ? (Number.isInteger(n) ? n : null) : n;
+  return DECIMAL.test(t) && Number.isFinite(n) ? n : null;
+}
+
+/** Why a default field's text cannot be saved: typed, yet not of its input's kind. Empty is no
+ * problem (for the seed, it means random). */
+export function defaultProblem(kind: string, text: string): "notWhole" | "notNumber" | "notBoolean" | null {
+  if (kind === "text" || text.trim() === "" || parseDefault(kind, text) !== null) return null;
+  return kind === "integer" ? "notWhole" : kind === "boolean" ? "notBoolean" : "notNumber";
 }

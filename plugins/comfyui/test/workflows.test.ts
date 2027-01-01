@@ -182,6 +182,40 @@ describe("the Agent workflows screen", () => {
     expect(shell.one("ui-switch").props.checked).toBe(false);
   });
 
+  it("says in the dialog a default that is not of its kind, and keeps an empty seed random", async () => {
+    await start({ "workflows.list": () => list(), "workflows.update": () => list() });
+    await pressKey(toolbarOf("SDXL"), "edit");
+    typeIn("Default: seed", "42x");
+    shell.event(dialog(), "submit");
+    await shell.settle();
+    expect(dialog().props.error).toBe("The seed must be a whole number, not “42x”. Leave it empty for a random seed.");
+    typeIn("Default: seed", "1.5");
+    typeIn("Default: width", "832.5");
+    shell.event(dialog(), "submit");
+    await shell.settle();
+    expect(dialog().props.error).toBe("The default of width must be a whole number, not “832.5”.");
+    expect(calls("workflows.update")).toHaveLength(0);
+    typeIn("Default: width", "832");
+    typeIn("Default: seed", " ");
+    shell.event(dialog(), "submit");
+    await shell.settle();
+    expect(calls("workflows.update")[0]?.args).toMatchObject({ defaults: { width: 832, seed: null } });
+  });
+
+  it("shows a Test's outcome when it ends, though this screen did not start it", async () => {
+    let tested = false;
+    await start({ "workflows.list": () => list([workflow({ lastTest: tested ? { at: 9, ok: true, seconds: 3.2 } : null })]) });
+    // Started before the screen was opened again, or from another window.
+    tested = true;
+    shell.viewEvent("jobs", { jobs: [job({ id: "rtest999", test: true, final: true })] });
+    await shell.settle();
+    expect(shell.text()).toContain("Worked in 3.2 s");
+    // A run of an agent that ends is no Test: the list is not read again for it.
+    shell.viewEvent("jobs", { jobs: [job({ id: "rgen0001", final: true })] });
+    await shell.settle();
+    expect(calls("workflows.list")).toHaveLength(2);
+  });
+
   it("tells in the dialog why a workflow could not be removed", async () => {
     await start({ "workflows.list": () => list(), "workflows.remove": () => { throw new Error("the disk is full"); } });
     await pressKey(toolbarOf("SDXL"), "remove");
