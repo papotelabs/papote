@@ -21,7 +21,7 @@ describe("fail", () => {
   it("shows a danger toast with a fresh id, and raises nothing in the bell", () => {
     const { v, posted, notified } = running();
     const id = v.fail("Could not list the pull requests");
-    expect(posted).toEqual([{ t: "toast", id, text: "Could not list the pull requests", tone: "danger" }]);
+    expect(posted).toEqual([{ t: "toast", id, text: "Could not list the pull requests", tone: "danger", cause: "Could not list the pull requests" }]);
     expect(v.fail("Could not save")).not.toBe(id);
     expect(notified()).toEqual([]);
   });
@@ -39,8 +39,8 @@ describe("fail", () => {
     expect(v.fail("Could not list the pull requests", { id: "pulls" })).toBe("pulls");
     expect(v.fail("Could not list the pull requests", { id: "pulls" })).toBe("pulls");
     expect(posted).toEqual([
-      { t: "toast", id: "pulls", text: "Could not list the pull requests", tone: "danger" },
-      { t: "toast", id: "pulls", text: "Could not list the pull requests", tone: "danger" },
+      { t: "toast", id: "pulls", text: "Could not list the pull requests", tone: "danger", cause: "Could not list the pull requests" },
+      { t: "toast", id: "pulls", text: "Could not list the pull requests", tone: "danger", cause: "Could not list the pull requests" },
     ]);
   });
 
@@ -48,13 +48,13 @@ describe("fail", () => {
     const { v, posted, shell } = running();
     const retry = vi.fn();
     const id = v.fail("Could not fetch origin", { action: { label: "Retry", run: retry } });
-    expect(posted.at(-1)).toEqual({ t: "toast", id, text: "Could not fetch origin", tone: "danger", action: { label: "Retry" } });
+    expect(posted.at(-1)).toEqual({ t: "toast", id, text: "Could not fetch origin", tone: "danger", cause: "Could not fetch origin", action: { label: "Retry" } });
     shell({ t: "toast-action", id });
     shell({ t: "toast-action", id });
     expect(retry).toHaveBeenCalledTimes(1);
   });
 
-  it("carries the cause it was given, as text and cut; a lasting failure's is its own text", () => {
+  it("carries the cause it was given, as text and cut, none for null; else its own text, whole", () => {
     const { v, posted } = running();
     const causes = () => posted.map((m) => (m as { cause?: string }).cause);
     v.fail("Could not fetch origin", { cause: new Error("exit 128") });
@@ -63,8 +63,10 @@ describe("fail", () => {
     v.fail("Name is required", { cause: null });
     v.toast("Saved");
     expect(causes()).toEqual(["exit 128", "x".repeat(TOAST_CAUSE_MAX), "Could not fetch origin", undefined, undefined]);
+    const long = `Could not pull: ${"x".repeat(1000)}`;
+    v.fail(long);
     v.fail("The scan failed", { lasting: true });
-    expect(posted.filter((m) => m.t === "toast").at(-1)).toMatchObject({ cause: "The scan failed" });
+    expect(posted.filter((m) => m.t === "toast").slice(-2)).toMatchObject([{ cause: long }, { cause: "The scan failed" }]);
   });
 
   it("raises a lasting failure in the bell once for its id and text, however often it repeats", () => {
@@ -148,21 +150,21 @@ describe("the cause of a failure told without one", () => {
     expect(causeOf(posted)).toBe("fatal: not a git repository");
   });
 
-  it("else the call that failed within a second; none after that", async () => {
+  it("else the call that failed within a second; its own text after that", async () => {
     const { v, posted } = await failedCall("exit status 2");
     vi.advanceTimersByTime(500);
     v.fail("Could not read the branches");
     expect(causeOf(posted)).toBe("exit status 2");
     vi.advanceTimersByTime(1000);
     v.fail("Could not read the branches");
-    expect(causeOf(posted)).toBeUndefined();
+    expect(causeOf(posted)).toBe("Could not read the branches");
   });
 
   it("never an old one, even quoted", async () => {
     const { v, posted } = await failedCall("fatal: not a git repository");
     vi.advanceTimersByTime(60_000);
     v.fail("Could not read: fatal: not a git repository");
-    expect(causeOf(posted)).toBeUndefined();
+    expect(causeOf(posted)).toBe("Could not read: fatal: not a git repository");
   });
 
   it("an explicit cause wins, and a lasting failure carries the call's words over its own text", async () => {
@@ -184,14 +186,14 @@ describe("the cause of a failure told without one", () => {
   it("never a call the person declined, nor one the closing view ended", async () => {
     const declined = await failedCall("The person cancelled.", "declined");
     declined.v.fail("Could not start the conversations");
-    expect(causeOf(declined.posted)).toBeUndefined();
+    expect(causeOf(declined.posted)).toBe("Could not start the conversations");
     vi.useRealTimers();
     const { v, posted, shell } = running();
     const sent = v.call("load").catch(() => undefined);
     shell({ t: "dispose" });
     await sent;
     v.fail("Could not read the branches");
-    expect(causeOf(posted)).toBeUndefined();
+    expect(causeOf(posted)).toBe("Could not read the branches");
   });
 });
 
@@ -209,7 +211,7 @@ describe("started", () => {
     expect(v.fail("Could not fetch origin", { id: "fetch" })).toBe("fetch");
     expect(posted).toEqual([
       { t: "toast", id: "fetch", text: "Fetching origin", tone: "neutral" },
-      { t: "toast", id: "fetch", text: "Could not fetch origin", tone: "danger" },
+      { t: "toast", id: "fetch", text: "Could not fetch origin", tone: "danger", cause: "Could not fetch origin" },
     ]);
   });
 });

@@ -46,7 +46,9 @@ export function tellWrite(w: Words, action: Action): Telling {
     refused(refusal) {
       stop();
       const open = { label: w.t("br.busy.open"), run: () => { navigate(CHANGES_ROUTE); } };
-      fail(refusalWords(w, action, refusal), refusalBox(w, action, refusal).changes ? { id, action: open } : { id });
+      // Git answers a refusal rather than failing the call: its sentence is the cause Investigate hands over.
+      const cause = refusal.message === "" ? undefined : refusal.message;
+      fail(refusalWords(w, action, refusal), refusalBox(w, action, refusal).changes ? { id, cause, action: open } : { id, cause });
     },
   };
 }

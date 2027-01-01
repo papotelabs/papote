@@ -147,6 +147,7 @@ describe("the chip's right-click menu", () => {
       ["git-branch-push", "neutral", "Push of main started"],
       ["git-branch-push", "danger", "Can't push main. no remote to push to"],
     ]);
+    expect(shell.toasts().at(-1)).toMatchObject({ cause: "no remote to push to" });
   });
 
   it("says a pull stopped by conflicts in a toast, with the way to Changes to resolve them", async () => {

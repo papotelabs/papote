@@ -131,8 +131,8 @@ function parseAnnounce(data: Record<string, unknown>): AnnounceMessage | null {
   return data.assertive === true ? { t: "announce", text, assertive: true } : { t: "announce", text };
 }
 
-/** A toast's text, id and action label are cut to these lengths (wiki: Remote rendering, As built). */
-export const TOAST_TEXT_MAX = 200;
+/** A toast's text (with an ellipsis), id and action label are cut to these lengths (wiki: Remote rendering, As built). */
+export const TOAST_TEXT_MAX = 600;
 export const TOAST_ID_MAX = 64;
 export const TOAST_LABEL_MAX = 40;
 
@@ -143,7 +143,7 @@ export const TOAST_LABEL_MAX = 40;
  */
 export function parseToast(data: Record<string, unknown>): ToastMessage | null {
   if (typeof data.text !== "string" || data.text.trim() === "") return null;
-  const toast: ToastMessage = { t: "toast", text: data.text.trim().slice(0, TOAST_TEXT_MAX) };
+  const toast: ToastMessage = { t: "toast", text: cutToast(data.text.trim()) };
   if (typeof data.id === "string" && data.id !== "" && data.id.length <= TOAST_ID_MAX) toast.id = data.id;
   if (typeof data.tone === "string" && (TONES as readonly string[]).includes(data.tone)) toast.tone = data.tone as Tone;
   if (typeof data.timeoutMs === "number" && Number.isFinite(data.timeoutMs)) toast.timeoutMs = data.timeoutMs;
@@ -160,6 +160,12 @@ export function parseToast(data: Record<string, unknown>): ToastMessage | null {
   if (open === null) console.warn("Papote: a toast action's open must be an https: address; the action was dropped.");
   else toast.action = { label, open };
   return toast;
+}
+
+/** A toast's text, ending with `…` when it had to be cut, its line breaks kept; never half of a surrogate pair. */
+function cutToast(text: string): string {
+  if (text.length <= TOAST_TEXT_MAX) return text;
+  return `${text.slice(0, TOAST_TEXT_MAX - 1).replace(/[\uD800-\uDBFF]$/, "").trimEnd()}…`;
 }
 
 /** Reads one mutation record; `null` when it does not have the contract's shape. */
