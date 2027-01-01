@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { cardDataOf, jobOf, jobsEventOf, literalsOf, stateOf, workflowListOf } from "../shared/types.ts";
-import { activeImage, firstLine, idFromName, imageRoute, imageStateText, looksAbsolute, parseDefault, phaseOf, shortPrompt, sizeText, startFolder, vramText } from "../views/model.ts";
+import { activeImage, defaultProblem, firstLine, idFromName, imageRoute, imageStateText, looksAbsolute, parseDefault, phaseOf, shortPrompt, sizeText, startFolder, vramText } from "../views/model.ts";
 import { strings } from "../views/strings.ts";
 import { DOWN, UP, image, job, list } from "./fixtures.ts";
 
@@ -78,6 +78,17 @@ describe("the model", () => {
     expect(imageRoute(["workflows"])).toBeNull();
     expect([parseDefault("text", " a "), parseDefault("boolean", "true"), parseDefault("boolean", "x"), parseDefault("integer", "3"), parseDefault("integer", "3.5"), parseDefault("number", "1.5"), parseDefault("number", ""), parseDefault("number", "x")])
       .toEqual([" a ", true, null, 3, null, 1.5, null, null]);
+    // Plain decimal notation only: nothing else is read as some other number.
+    expect(["-3", "0x10", "1e3", "99999999999999999999", " 7 "].map((t) => parseDefault("integer", t))).toEqual([-3, null, null, null, 7]);
+    expect(["1e3", ".5", "5.", "Infinity", "0x1", "-2.5e-1"].map((t) => parseDefault("number", t))).toEqual([1000, 0.5, 5, null, null, -0.25]);
+    expect([defaultProblem("integer", "42x"), defaultProblem("integer", ""), defaultProblem("integer", "42"), defaultProblem("number", "1,5"), defaultProblem("boolean", "yes"), defaultProblem("text", "anything")])
+      .toEqual(["notWhole", null, null, "notNumber", "notBoolean", null]);
+  });
+
+  it("makes an id from a name, the dashes at its ends left out", () => {
+    expect([idFromName("--Flux--"), idFromName("!!"), idFromName("a"), idFromName(" Flux 2 ")]).toEqual(["flux", "", "a", "flux-2"]);
+    expect(idFromName(`${"!".repeat(10_000)}x-y${"?".repeat(10_000)}`)).toBe("x-y");
+    expect(idFromName("a".repeat(60))).toHaveLength(40);
     expect(s.seconds(2.5)).toBe("2.5 s");
   });
 });

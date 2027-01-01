@@ -165,13 +165,21 @@ fn going_len<'a>(jobs: impl Iterator<Item = &'a Job>) -> usize {
     jobs.filter(|j| !j.is_final()).map(|j| stored_len(j) + j.images.iter().filter(|i| !i.state.is_final()).count() * IMAGE_BYTES).sum()
 }
 
-/// Makes room for run `job` before anything of it reaches ComfyUI: past [`MAX_JOBS`], the oldest
-/// runs that ended go. Refused ([`FULL`]) when it could not be kept with every run not over: a
-/// run not over is never dropped, from here or from the file.
-pub fn admit(jobs: &mut Vec<Job>, job: &Job) -> Result<(), String> {
-    if FRAME + going_len(jobs.iter().chain([job])) > MAX_STORED {
+/// Whether run `job` may be kept beside `jobs`, changing nothing: checked before anything of it
+/// reaches ComfyUI. Refused ([`FULL`]) when it could not be kept with every run not over, or
+/// when [`MAX_JOBS`] are kept and none has ended: a run not over is never dropped.
+pub fn room_for(jobs: &[Job], job: &Job) -> Result<(), String> {
+    let full = jobs.len() >= MAX_JOBS && !jobs.iter().any(Job::is_final);
+    if full || FRAME + going_len(jobs.iter().chain([job])) > MAX_STORED {
         return Err(FULL.into());
     }
+    Ok(())
+}
+
+/// Makes room for run `job` as it is added ([`room_for`]): past [`MAX_JOBS`], the oldest runs
+/// that ended go.
+pub fn admit(jobs: &mut Vec<Job>, job: &Job) -> Result<(), String> {
+    room_for(jobs, job)?;
     while jobs.len() >= MAX_JOBS {
         let Some(oldest) = jobs.iter().position(Job::is_final) else { return Err(FULL.into()) };
         jobs.remove(oldest);

@@ -6,6 +6,10 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Fixed
+
+- A run or Test refused because ComfyUI cannot start no longer drops a finished run from the ones kept; a cancel keeps to one time (10 s, several runs included), tells the images it could not reach as not confirmed and stops them once ComfyUI shows them; an image gets the output folder only when it is made, never one read later; the Agent workflows screen shows a Test's outcome though it was opened again meanwhile, and refuses a default that is not of its kind (`42x` for the seed) instead of saving it as random.
+
 ## [0.1.0] - 2026-12-31
 
 ### Added

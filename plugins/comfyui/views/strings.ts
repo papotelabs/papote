@@ -139,6 +139,10 @@ const EN = {
   wfDefault: "Default",
   wfRandom: "random",
   wfNone: "none",
+  wfSeedNotWhole: "The seed must be a whole number, not “{text}”. Leave it empty for a random seed.",
+  wfNotWhole: "The default of {name} must be a whole number, not “{text}”.",
+  wfNotNumber: "The default of {name} must be a number, not “{text}”.",
+  wfNotBoolean: "The default of {name} must be true or false, not “{text}”.",
 
   justNow: "just now",
 } as const;
