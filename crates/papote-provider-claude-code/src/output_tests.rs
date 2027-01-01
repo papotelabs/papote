@@ -59,6 +59,11 @@ async fn file_after(lines: &[&str], file_of: &std::path::Path, keeper: Keeper) -
 
 /// What the route of a segment with a tool, of the session, in `tmp`, would hold to keep it.
 async fn keeper_in(tmp: &std::path::Path, session: SessionStart) -> Keeper {
+    keeper_for(tmp, session, false).await
+}
+
+/// [`keeper_in`] for a segment that is `secret` or not.
+async fn keeper_for(tmp: &std::path::Path, session: SessionStart, secret: bool) -> Keeper {
     let ids = papote_core::fakes::CountingIds::default();
     let request = SegmentRequest {
         run: RunId::generate(&ids),
@@ -79,9 +84,19 @@ async fn keeper_in(tmp: &std::path::Path, session: SessionStart) -> Keeper {
         budget_micros: None,
         limits: Default::default(),
         slot_wait: Default::default(),
-        secret: false,
+        secret,
     };
     planned(tmp, request).await.1.keeper
+}
+
+#[tokio::test]
+async fn a_secret_segment_writes_no_session_file() {
+    let tmp = tempfile::tempdir().expect("a folder");
+    let path = crate::kept::file(tmp.path(), SESSION).expect("a plain id");
+    let keeper = keeper_for(tmp.path(), SessionStart::New(SESSION.into()), true).await;
+    assert!(!file_after(&[INIT, STEP], &path, keeper).await);
+    let left = std::fs::read_dir(tmp.path()).expect("the folder").count();
+    assert_eq!(left, 0, "nothing at all was written");
 }
 
 #[tokio::test]

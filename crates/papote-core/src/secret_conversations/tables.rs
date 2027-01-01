@@ -7,7 +7,7 @@ use crate::feedback::{Feedback, feedback_key};
 use crate::ids::{CardId, ConversationId, RunId};
 use crate::message::Message;
 use crate::store::ChangeSet;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Everything kept of the secret conversations. Nothing here is ever written anywhere.
 #[derive(Debug, Default)]
@@ -19,9 +19,17 @@ pub(super) struct Tables {
     pub cards: BTreeMap<CardId, Card>,
     /// Ratings, by conversation and target key.
     pub feedback: BTreeMap<(ConversationId, String), Feedback>,
+    /// Secret conversations that were wiped: a late write for one is dropped, never routed to
+    /// the database. Ids only.
+    pub wiped: BTreeSet<ConversationId>,
 }
 
 impl Tables {
+    /// Whether `id` was a secret conversation that is now wiped.
+    pub fn is_wiped(&self, id: &ConversationId) -> bool {
+        self.wiped.contains(id)
+    }
+
     /// Whether `id` is a secret conversation held here.
     pub fn holds(&self, id: &ConversationId) -> bool {
         self.conversations.contains_key(id)
@@ -85,7 +93,9 @@ impl Tables {
 
     /// Forgets conversation `id` and everything kept for it.
     pub fn remove(&mut self, id: &ConversationId) {
-        self.conversations.remove(id);
+        if self.conversations.remove(id).is_some() {
+            self.wiped.insert(id.clone());
+        }
         self.messages.retain(|_, m| &m.conversation_id != id);
         self.turns.retain(|_, r| &r.conversation_id != id);
         self.cards.retain(|_, k| &k.conversation_id != id);

@@ -9,7 +9,7 @@
 import { RpcFailure, codes } from "../api/rpc";
 import { draftFiles, draftImages } from "./attach";
 import { deleteConversation, knownConversation, messageOf, rejectConversation, restoreConversation, topics } from "./client";
-import { closeSecret } from "./secretClose";
+import { closeSecret, wipeSecret, wiped } from "./secretClose";
 import { isSecretId } from "./secretConversation";
 import { dropDraft } from "./drafts";
 import { conversationParam, navigate, withConversation } from "./router";
@@ -113,17 +113,24 @@ export async function deleteManyWithUndo(selected: readonly string[]): Promise<B
   // Secret ones are closed and wiped one by one, each asked when it holds something; none has an Undo.
   const ids = selected.filter((id) => !isSecretId(id));
   const failed: BulkResult<number>["failed"] = [];
+  const wipedIds: string[] = [];
   for (const id of selected.filter((s) => isSecretId(s))) {
     try {
-      await closeSecret(id, knownConversation(id)?.title ?? "");
+      if (await wipeSecret(id, knownConversation(id)?.title ?? "")) wipedIds.push(id);
     } catch (error) {
       failed.push({ id, error });
     }
   }
+  wiped(wipedIds);
   const result = await runEach(ids, deleteConversation);
   result.failed.push(...failed);
   const gone = result.done.map((d) => d.id);
-  if (gone.length === 0) return result;
+  // The wiped ones are done too (the caller restores focus from `done`), but have no Undo: added after the toast's window is set.
+  const secretDone = wipedIds.map((id) => ({ id, value: 0 }));
+  if (gone.length === 0) {
+    result.done.push(...secretDone);
+    return result;
+  }
   const open = conversationParam();
   if (open !== null && gone.includes(open)) navigate(withConversation(null));
   const undoMs = Math.min(...result.done.map((d) => d.value));
@@ -146,5 +153,6 @@ export async function deleteManyWithUndo(selected: readonly string[]): Promise<B
     },
     { fixed: true },
   );
+  result.done.push(...secretDone);
   return result;
 }
