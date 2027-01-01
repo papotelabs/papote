@@ -85,8 +85,9 @@ impl Engine {
         // In the caller's folder it makes none of its own, whatever the workspace's default.
         let reuse = plan.working_folder == Some(WorkingFolderOf::Caller);
         let own = reuse.then_some(false);
+        // Started from a secret conversation, it is secret too.
         let mut conv = self
-            .create_conversation_with(Some(&slug), &patch, own)
+            .create_conversation_with_secret(Some(&slug), &patch, own, run.conv.secret)
             .await?;
         if reuse {
             conv.working_folder = callers_folder(&run.conv);

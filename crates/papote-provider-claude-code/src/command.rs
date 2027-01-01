@@ -157,8 +157,14 @@ pub(crate) fn segment_spec(request: &SegmentRequest, setup: &Setup<'_>) -> Spec 
     }
     spec = match &request.session {
         SessionStart::New(id) => spec.arg("--session-id").arg(id),
-        SessionStart::Resume(id) => spec.arg("--resume").arg(id),
+        // Never for a secret conversation: Papote resends its whole history each segment.
+        SessionStart::Resume(id) if !request.secret => spec.arg("--resume").arg(id),
+        SessionStart::Resume(id) => spec.arg("--session-id").arg(id),
     };
+    // A secret conversation leaves no session file of Claude Code's behind.
+    if request.secret {
+        spec = spec.arg("--no-session-persistence");
+    }
     spec = spec.env_clear();
     for (k, v) in env.iter() {
         spec = spec.env(k, v);
@@ -228,6 +234,7 @@ mod tests {
             budget_micros: Some(2_500_000),
             limits: Default::default(),
             slot_wait: Default::default(),
+            secret: false,
         }
     }
 
@@ -403,6 +410,25 @@ mod tests {
         assert_eq!(at("--resume").as_deref(), Some("u-1"));
         assert_eq!(at("--model").as_deref(), Some("haiku"));
         assert_eq!(at("--session-id"), None);
+    }
+
+    #[test]
+    fn a_secret_segment_keeps_no_session_and_never_resumes() {
+        for session in [
+            SessionStart::New("u-1".into()),
+            SessionStart::Resume("u-1".into()),
+        ] {
+            let mut secret = request(session, "haiku");
+            secret.secret = true;
+            let a = args(&spec_without_env_or_system_file(&secret));
+            assert!(a.iter().any(|x| x == "--no-session-persistence"));
+            assert!(!a.iter().any(|x| x == "--resume"), "never resumed: {a:?}");
+        }
+        let plain = args(&spec_without_env_or_system_file(&request(
+            SessionStart::New("u-1".into()),
+            "haiku",
+        )));
+        assert!(!plain.iter().any(|x| x == "--no-session-persistence"));
     }
 
     #[test]

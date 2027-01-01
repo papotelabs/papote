@@ -103,6 +103,8 @@ pub(super) struct FakeAgent {
     pub inbox: Arc<FakeInbox>,
     /// Its segments take no message while they run: they wait for the next segment.
     pub no_inbox: std::sync::atomic::AtomicBool,
+    /// Whether the agent can run a secret conversation (keeps no session).
+    pub no_session: std::sync::atomic::AtomicBool,
     /// When set, a start and a compaction wait for a process slot until it is raised, saying
     /// so on their request.
     pub slot: Mutex<Option<Arc<Flag>>>,
@@ -300,6 +302,9 @@ impl SegmentStream for Stream {
 impl OutsideAgent for FakeAgent {
     fn new_session_id(&self) -> String {
         "s-1".into()
+    }
+    fn keeps_no_session(&self) -> bool {
+        self.no_session.load(Ordering::SeqCst)
     }
     async fn start(
         &self,

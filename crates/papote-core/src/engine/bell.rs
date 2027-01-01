@@ -113,7 +113,8 @@ impl Engine {
 /// A notification of `kind` about `conv`, titled with it. None about an automation's hidden
 /// run: the bell tells the person of nothing they cannot see in a list.
 fn about(conv: &Conversation, kind: NotificationKind) -> Option<NewNotification> {
-    if conv.automation.is_some() {
+    // Nor about a secret conversation: the bell is a record on disk.
+    if conv.automation.is_some() || conv.secret {
         return None;
     }
     let title = clip(&conv.title, TITLE_MAX, true).unwrap_or_else(|| UNTITLED.to_owned());

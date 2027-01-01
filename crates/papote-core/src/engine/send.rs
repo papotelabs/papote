@@ -300,7 +300,10 @@ impl Engine {
         // save leaves them to the turn that reads them later, and a dropped one to the store.
         let marks = self.waits.reading(queued, &read);
         marks.saved(self.commit(changes).await)?;
-        if let Some(text) = titled_from {
+        // No model writes a secret conversation's title: the first message gives it.
+        if let Some(text) = titled_from
+            && !conv.secret
+        {
             self.note_title_job(&turn.id, conv, &text);
         }
         self.publish_unqueued(queued);

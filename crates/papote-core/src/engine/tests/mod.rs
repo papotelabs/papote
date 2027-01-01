@@ -156,6 +156,7 @@ mod run_gate;
 mod run_gate_program;
 mod run_gate_terminal;
 mod search_plugins;
+mod secret;
 mod secret_reveal;
 mod security_settings_hold;
 mod security_settings_secrets;

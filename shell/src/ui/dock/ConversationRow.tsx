@@ -27,7 +27,8 @@ import { presetTitleOf } from "../../state/prepared";
 import { prt } from "../../state/preparedStrings";
 import { sharesFolder } from "../../state/sharedFolder";
 import { AgentAvatar } from "../brand/Avatar";
-import { Chip } from "../lib";
+import { scv } from "../../state/secretConvStrings";
+import { Badge, Chip } from "../lib";
 import { MIRROR_RTL } from "../lib/look";
 import { CostEstimate } from "./ProviderNotes";
 import { MetaPills } from "./MetaPills";
@@ -91,6 +92,7 @@ export function ConversationRow(props: {
       class={L.CROW}
       data-conversation={c().id}
       data-state={c().state}
+      data-secret={c().secret === true ? "" : undefined}
       data-depth={depth() > 0 ? depth() : undefined}
       title={tooltip()}
       style={depth() > 0 ? { "margin-inline-start": `${String(depth() * L.CROW_STEP_REM)}rem` } : undefined}
@@ -104,6 +106,12 @@ export function ConversationRow(props: {
       <AgentAvatar name={c().agent} workspace={c().workspace} size={24} class="mbs-[1px]" />
       <span class={L.CROW_MAIN}>
         <span class={L.CROW_TOP}>
+          <Show when={c().secret === true}>
+            {/* The lock and the warning tone: kept in memory only (state/secretConversation.ts). A child of a listed parent says so. */}
+            <span class="flex-none" data-part="secret-badge">
+              <Badge icon="lock" tone="warning" title={scv("note")}>{scv(props.parent === undefined ? "badge" : "badge.child")}</Badge>
+            </span>
+          </Show>
           <span class={c().state === "ended" ? L.CROW_TITLE_ENDED : L.CROW_TITLE}>{titleOrUntitled(c().title)}</span>
           <span class={L.CROW_WHEN}>{formatWhen(c().updatedAt)}</span>
         </span>

@@ -49,6 +49,7 @@ fn request(conversation: &str, run: &str, max_processes: u32) -> SegmentRequest 
         budget_micros: Some(1_000_000),
         limits: SegmentLimits::new(60, 10, max_processes, 4096),
         slot_wait: Default::default(),
+        secret: false,
     }
 }
 

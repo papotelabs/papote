@@ -68,7 +68,7 @@ describe("the magnifying glass", () => {
     const head = button()?.parentElement;
     // The sort with its words after the title, its icon form (shown under 22rem) after the spacer.
     expect([...(head?.querySelectorAll("button") ?? [])].map((b) => b.dataset.action ?? (b.dataset.sort === undefined ? "" : "sort"))).toEqual([
-      "sort", "sort", "toggle-conversation-search", "new-conversation",
+      "sort", "sort", "toggle-conversation-search", "new-conversation", "new-from-prepared",
     ]);
     expect([button()?.getAttribute("aria-label"), button()?.title, button()?.getAttribute("aria-expanded")]).toEqual(["Search conversations", "Search conversations", "false"]);
     expect(button()?.querySelector('[data-icon="search"]')).not.toBeNull();

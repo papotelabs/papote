@@ -120,6 +120,7 @@ mod risk_sizes;
 mod run;
 mod run_gate;
 mod search_plugins;
+mod secret;
 mod secret_reveal;
 mod security_hold;
 mod security_settings_tool;

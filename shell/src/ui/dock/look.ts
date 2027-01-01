@@ -199,6 +199,9 @@ const MARKED_PLACE = cx(MSG_SKIPPED, "max-inline-[94%] self-end @max-[26rem]/doc
 export const MSG_INCOMING = cx(MARKED_PLACE, MARKED_SHAPE, INCOMING_TONE);
 /** A notice Papote wrote (NoticeBubble.tsx): the same place and shape, neutral, not the person's accent nor the warning tint. */
 export const MSG_NOTICE = cx(MARKED_PLACE, MARKED_SHAPE, NOTICE_TONE);
+/** The notice a secret conversation starts with (SecretNotice.tsx): the whole width, in the warning tint. */
+export const MSG_SECRET = cx(MSG_SKIPPED, MARKED_SHAPE, INCOMING_TONE, "self-stretch");
+export const MSG_SECRET_HEAD = cx("flex min-inline-0 items-center gap-1 text-sm font-semibold", "[&_.ui-icon]:inline-[1rem] [&_.ui-icon]:block-[1rem]");
 export const MSG_INCOMING_HEAD = "flex min-inline-0 items-center gap-1 text-xs font-medium";
 export const MSG_NOTICE_HEAD = cx(MSG_INCOMING_HEAD, "text-text-2");
 const SOURCE_LINK = "min-inline-0 truncate underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent";

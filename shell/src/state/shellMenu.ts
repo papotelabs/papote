@@ -41,6 +41,10 @@ export interface MenuRequest {
   only?: "prepared";
   /** Called once a preset picked in it has opened its conversation (the New-conversation form closes). */
   onStarted?: () => void;
+  /** With `only: "prepared"`: the shell's own items drawn first, above the presets (the New menu's New conversation and New secret conversation). */
+  newItems?: readonly ShellMenuItem[];
+  /** With `only: "prepared"`: no presets, only `newItems` (the place's button is switched off in Settings). */
+  noPrepared?: boolean;
 }
 
 /** An item the shell puts in a `shell.menu` itself. */
@@ -52,6 +56,10 @@ export interface ShellMenuItem {
   /** Shown only (`Alt+Shift+←`). */
   keys?: string;
   disabled?: boolean;
+  /** A second line under the label. */
+  detail?: string;
+  /** `warning`: drawn in the warning tone (the New menu's secret conversation). */
+  tone?: "warning";
   run: () => void;
 }
 

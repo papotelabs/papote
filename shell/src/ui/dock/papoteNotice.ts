@@ -52,6 +52,17 @@ function bodyFits(body: string, state: PapoteNotice["state"]): boolean {
   return (state === "needs-you" || state === "interrupted") && (body.endsWith(`\n\n${NO_REPLY}`) || REPLY_AFTER_CARD.test(body));
 }
 
+const SECRET_HEAD = "[message from another conversation: this conversation is secret";
+
+/**
+ * `text` read as the notice the core saves at the start of a secret conversation (engine/secret.rs
+ * `add_secret_notice`: the same markers, a fixed open line); its body, or null for any other text.
+ */
+export function parseSecretNotice(text: string): string | null {
+  const marked = unwrapMarked(text, SECRET_HEAD, "]");
+  return marked === null || marked.line !== "" ? null : marked.body;
+}
+
 /**
  * `text` read as a notice the core stored; null unless it has the exact open and close lines, a
  * valid conversation id, a known state with a reason that goes with it, and a body as the core

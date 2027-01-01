@@ -78,6 +78,11 @@ pub struct SegmentRequest {
     /// Where the adapter says that this start waits for a process slot, so the conversation
     /// shows it; an adapter with no slots ignores it.
     pub slot_wait: crate::slot_wait::SlotWait,
+    /// The conversation is secret ([`crate::conversation::Conversation::secret`]): the agent
+    /// keeps no session file of the segment (it is never resumed, so `session` is
+    /// [`SessionStart::New`] and `prompt` holds the whole history), and an adapter that cannot
+    /// run so refuses it ([`OutsideAgent::keeps_no_session`]).
+    pub secret: bool,
 }
 
 /// An image handed to an outside agent with the prompt.
@@ -385,6 +390,12 @@ pub trait SegmentStream: Send {
 pub trait OutsideAgent: Send + Sync {
     /// A fresh session id for a conversation's first segment.
     fn new_session_id(&self) -> String;
+    /// Whether the agent can run a segment without keeping a session file on disk
+    /// ([`SegmentRequest::secret`]). A secret conversation never runs on an agent that cannot:
+    /// the engine refuses it rather than leave the conversation in the agent's own files.
+    fn keeps_no_session(&self) -> bool {
+        false
+    }
     /// Starts a segment. May wait for a free slot (a cap on conversations running at once),
     /// saying so on the request's [`SegmentRequest::slot_wait`]; a segment of a conversation
     /// that already holds one (a nested run) shares it.

@@ -196,6 +196,15 @@ toolBound?: Array<BoundAgent>,
  */
 automation?: AutomationTag, 
 /**
+ * A **secret** conversation: it lives in memory only ([`crate::secret_conversations`]).
+ * Neither it, its messages, tool calls, results, title and tags, nor anything about it
+ * reaches the database, a file, Activity, the logs, the usage records, the Teacher or a
+ * model's auto title, and it is gone when the server stops. Every conversation started
+ * from it is secret too. Set once, when it is created; absent (`false`) for every other
+ * conversation and in every row written before it existed.
+ */
+secret?: boolean, 
+/**
  * When its start began to wait for a process slot (`claudeMaxProcesses`), while it waits:
  * its `state` stays `working`, and the shell says it waits for a place rather than
  * thinks. Absent when it does not wait. Set by the engine on the copies it publishes and

@@ -93,6 +93,7 @@ pub mod request_restart;
 pub mod request_tool;
 pub mod restart_plugin;
 pub mod search_plugins;
+pub mod secret_conversations;
 pub mod secret_store;
 pub mod secret_text;
 pub mod security_settings;

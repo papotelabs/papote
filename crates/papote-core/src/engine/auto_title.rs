@@ -127,7 +127,8 @@ impl Engine {
         let Some(conv) = self.ports.store.conversation(&job.conversation).await? else {
             return Ok(None);
         };
-        if conv.title != job.placeholder {
+        // No model call about a secret conversation, whatever noted the job.
+        if conv.title != job.placeholder || conv.secret {
             return Ok(None);
         }
         let Some((provider, model)) = self.title_model(&conv, &settings.title_model())? else {

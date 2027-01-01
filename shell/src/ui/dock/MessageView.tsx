@@ -19,8 +19,9 @@ import { linksOf } from "../../state/linkText";
 import { LinkedText, useLinkResolution } from "../links/LinkedText";
 import { BlockView } from "./Blocks";
 import { IncomingBubble } from "./IncomingBubble";
-import { incomingIn, markedOf, noticeIn } from "./markedMessage";
+import { incomingIn, markedOf, noticeIn, secretNoticeIn } from "./markedMessage";
 import { NoticeBubble } from "./NoticeBubble";
+import { SecretNotice } from "./SecretNotice";
 import { MessageFiles } from "./MessageFiles";
 import { MessageImages } from "./MessageImages";
 import { ToolGroup, type ToolsView } from "./ToolGroup";
@@ -91,6 +92,7 @@ export function MessageView(props: {
   const marked = createMemo(() => (props.task === undefined ? markedOf(props.message) : null));
   const incoming = () => incomingIn(marked());
   const notice = () => noticeIn(marked());
+  const secretNotice = () => secretNoticeIn(marked());
   /** The instructions its model call was given (on the turn's name line), drawn alone on a later reply when they changed. */
   const prompt = () => props.prompt?.(props.message.id);
   const changedPrompt = () => { const v = prompt(); return v?.changes ? v : undefined; };
@@ -101,6 +103,9 @@ export function MessageView(props: {
       </Match>
       <Match when={notice()}>
         {(n) => <NoticeBubble notice={n()} id={props.message.id} ref={(el) => { messageMenu(el, () => props.message, () => props.lends); }} />}
+      </Match>
+      <Match when={secretNotice()}>
+        {(body) => <SecretNotice body={body()} id={props.message.id} ref={(el) => { messageMenu(el, () => props.message, () => props.lends); }} />}
       </Match>
       <Match when={props.message.role === "user"}>
         <div
