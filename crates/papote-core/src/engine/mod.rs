@@ -24,6 +24,7 @@ mod call_card;
 mod call_nested;
 mod call_new;
 mod call_start;
+mod child_deleted;
 mod child_gate;
 mod child_notes;
 mod child_notice;

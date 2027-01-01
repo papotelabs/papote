@@ -34,6 +34,7 @@ sequenceDiagram
 | `nested` | Inside this conversation, in a turn of its own; the caller waits and gets the last message after `Outcome: completed` or `Outcome: stopped` | Only the task |
 | `handoff` | The conversation's agent becomes the called one, in the same turn; the caller stops | Everything so far |
 | `new` | A new conversation holding the task unsent; nothing runs. `workingFolder: "caller"` shares the caller's folder and cannot end it | Nothing until the person sends |
+| `start` | A new conversation (the child) that runs the task at once, in the background; the call returns its id and link. Its turns draw on the caller's budget pool, and the caller controls it ([start_tools.rs](file:crates/papote-core/src/start_tools.rs)). Judged as `conversation.child:start`; `workingFolder: "caller"` as with `new` | Only the task |
 
 Checked, in [engine/call_agent.rs](file:crates/papote-core/src/engine/call_agent.rs):
 
@@ -49,3 +50,20 @@ Checked, in [engine/call_agent.rs](file:crates/papote-core/src/engine/call_agent
 - **A reused call id** naming another agent or mode is refused.
 
 An agent a plugin lends (`agents` in its manifest, named `<plugin id>.<name>`) is bounded further: its tools are its plugin's own (`<plugin>.*`) plus the ones its file names, and a name with `*` in its plugin part or a `papote.*` glob is dropped, so a lent agent cannot reach every tool by omitting its list ([lent_allowlist](file:crates/papote-core/src/agent_file/mod.rs)). It is called like any other agent and gets no extra level.
+
+## How a started conversation tells its parent
+
+**Checked against the code on 2027-01-01**, in [child_notice.rs](file:crates/papote-core/src/engine/child_notice.rs) (its module comment is the rule), [child_notes.rs](file:crates/papote-core/src/engine/child_notes.rs), [child_deleted.rs](file:crates/papote-core/src/engine/child_deleted.rs), [lifecycle.rs](file:crates/papote-core/src/engine/lifecycle.rs) and [queue.rs](file:crates/papote-core/src/engine/queue.rs).
+
+A child of mode `start` tells its parent of its state changes as a message from Papote, with its new state and its last message cut short, so the parent's agent need not poll. A turn that starts is never told.
+
+| Change of the child | The parent |
+|---|---|
+| Its turn ends, also when the child closes itself (`papote.close`); its turn is stopped by someone other than the parent; it needs the person's answer (a card, a question, a failed turn or a reached cap) | Told; an idle parent starts a turn on it, on the child's budget pool. At most 25 wakes per child and 100 per pool (`WAKES_PER_CHILD`, `WAKES_PER_POOL`), none on a spent pool: past that the notice is queued |
+| The parent's own close (from rest only: a running child is refused), stop, `papote.set_conversation_state` or `papote.delete_conversation` of its direct child | Told nothing, no turn. It covers that one change: a stop only when the turn is saved `stopped`, and the child's later turns are told as usual |
+| Closed at rest by someone else (the person's **End**, another conversation, a grandparent) | Queued, quiet: no turn. Read with the parent's next message, by a running parent at its next step; a quiet notice alone gives a turn at its last step no extra step |
+| Deleted by someone else | Queued the same quiet way, at the purge, once the undo window has passed, so an Undo tells nothing |
+
+The parent's own deletion is remembered in memory until the purge: after a Papote restart it is told, quietly. A parent waiting on the child (`papote.wait_conversation`, `papote.send_message` with `wait`) hears of the change from the wait's answer; a change the answer did not report is told after it. A closed or deleted parent is told nothing.
+
+Why: a parent woken by its own close buried its final report under a new turn, and cleanups woke long-finished parents.

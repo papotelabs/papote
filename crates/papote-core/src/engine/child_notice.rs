@@ -9,10 +9,27 @@
 //! no news. The change is read against the saved state and against the state last told
 //! ([`ChildNotes::tell`]), so a save that leaves the state as it was, and two saves of one
 //! change, tell once; marking a child done or reopening it tells nothing; recovery at startup
-//! ([`Engine::commit_quiet`]) tells nothing. The parent's own `papote.stop_conversation` or
-//! `papote.close_conversation` is told once, as any other. A notice makes its parent's turn
-//! start (`working`), which is never told, and that turn's end is told to the parent's own
-//! parent, never back down. Mode `new` and nested runs are no started conversations.
+//! ([`Engine::commit_quiet`]) tells nothing. A notice makes its parent's turn start
+//! (`working`), which is never told, and that turn's end is told to the parent's own parent,
+//! never back down. Mode `new` and nested runs are no started conversations.
+//!
+//! **The parent's own acts.** A close or a stop the direct parent makes itself
+//! (`papote.close_conversation`, `papote.stop_conversation`, and its `papote.set_conversation_state`
+//! or `papote.delete_conversation` of its own child) is told to nobody: noted in
+//! [`super::child_notes`] just before it is saved, it covers that one change only. A close is
+//! covered by the save that moves the child from `your-turn` or `done` to `ended`; a stop by the
+//! save of the turn it stopped, whenever the child's loop saves it (after the parent's turn ended
+//! too), and only when that turn is saved `stopped` (one that completed before it saw the stop
+//! is told as usual). A stop the person raised first is theirs: it is told. A close or stop that
+//! fails or changes nothing leaves no note behind, and the child's next turn is told as usual.
+//!
+//! **Closed by someone else.** The person (**End**, `conversation.setState`), another
+//! conversation (`papote.set_conversation_state`) or a grandparent (`papote.close_conversation`)
+//! closing a child at rest wakes no parent: the notice is queued in it, **quiet**, and read with
+//! its next message, or at the next step of its turn in progress. A quiet notice alone gives a
+//! turn at its last step no extra step nor turn ([`Engine::continue_with_queued`]). A child whose
+//! own turn ends it (`papote.close`, an end action through a card) is a turn end: it wakes. A
+//! child purged after a deletion is told the same quiet way ([`super::child_deleted`]).
 //!
 //! **How it reaches the parent.** As a message from Papote, between the markers of a message
 //! from another conversation ([`crate::send_message::notice_text`]), through the path of
@@ -30,10 +47,11 @@
 //! **Waits.** A parent that waits on the child (`papote.wait_conversation`, or
 //! `papote.send_message` with `wait`) hears of a change from the wait's answer: the notice is
 //! held back ([`ChildNotes::hold_if_waiting`]) and told when the wait ends, if the answer did
-//! not report that state. Nothing is told without a turn starter: a turn saved and never driven
+//! not report that state, quiet if it was; the parent's own act saved meanwhile drops what was
+//! held. Nothing is told without a turn starter: a turn saved and never driven
 //! would stay `working`.
 
-use super::child_notes::WaitGuard;
+use super::child_notes::{ChildChange, SettledStop, WaitGuard};
 use super::last_reply::last_reply_text;
 use super::queue::Sent;
 use super::start::{PoolDraw, spent_cap};
@@ -41,7 +59,7 @@ use super::{Engine, EngineError};
 use crate::card::CardStatus;
 use crate::card_text::{cut, visible};
 use crate::conversation::{Conversation, ConversationState, Turn, TurnStatus};
-use crate::ids::{ConversationId, MessageId, RunId};
+use crate::ids::{ConversationId, MessageId, RunId, WorkspaceSlug};
 use crate::send_message::{TurnStarter, named, notice_text};
 use std::future::Future;
 use std::pin::Pin;
@@ -67,14 +85,52 @@ fn is_news(before: ConversationState, now: ConversationState) -> bool {
     }
 }
 
+/// The conversation that started `conv` (`papote.call_agent` mode `start`), its direct parent;
+/// `None` for one no conversation started.
+pub(super) fn started_parent(conv: &Conversation) -> Option<&ConversationId> {
+    conv.prepared_by
+        .as_ref()
+        .filter(|by| by.started)
+        .map(|by| &by.conversation)
+}
+
+/// What a save tells the parents of started conversations: decided before the save
+/// ([`Engine::state_changes`]), settled once it succeeded ([`Engine::told_saved`]).
+#[derive(Default)]
+pub(super) struct StateChanges {
+    /// The changes to tell, each with whether it may wake its parent.
+    pub(super) tell: Vec<ChildChange>,
+    /// The changes that are their direct parent's own act: noted told, told to nobody.
+    pub(super) own: Vec<Conversation>,
+    /// The parents' stops whose turn the save settles.
+    stops: Vec<SettledStop>,
+}
+
+impl StateChanges {
+    /// Every conversation the save noted told, to take back when it fails.
+    pub(super) fn noted(&self) -> Vec<Conversation> {
+        let told = self.tell.iter().map(|c| c.conv.clone());
+        told.chain(self.own.iter().cloned()).collect()
+    }
+}
+
 impl Engine {
-    /// The conversations of `saved` that a save is about to move to a state worth telling their
-    /// parent: started ones whose saved state is another, not told yet. They are noted told.
-    pub(super) async fn state_changes(&self, saved: &[Conversation]) -> Vec<Conversation> {
-        let mut changing: Vec<Conversation> = Vec::new();
+    /// The conversations of `saved` that a save (with `turns`) is about to move to a state
+    /// worth telling their parent: started ones whose saved state is another, not told yet.
+    /// They are noted told. A change that is the direct parent's own act (its close from rest,
+    /// or the save of the turn it stopped: [`super::child_notes`]) is kept apart, told to
+    /// nobody; a close from rest by anyone else is quiet: it wakes nobody.
+    pub(super) async fn state_changes(
+        &self,
+        saved: &[Conversation],
+        turns: &[Turn],
+    ) -> StateChanges {
+        let mut out = StateChanges {
+            stops: self.child_notes.settled_stops(turns),
+            ..Default::default()
+        };
         for (i, conv) in saved.iter().enumerate() {
-            let started = conv.prepared_by.as_ref().is_some_and(|by| by.started);
-            if !started
+            if started_parent(conv).is_none()
                 || conv.automation.is_some()
                 || saved[i + 1..].iter().any(|later| later.id == conv.id)
             {
@@ -84,56 +140,98 @@ impl Engine {
                 self.child_notes.saw_working(&conv.id);
                 continue;
             }
+            if conv.state != ConversationState::Ended {
+                self.child_notes.left_ended(&conv.id);
+            }
             // A failed read is no change known: the parent hears of the next one.
-            if let Ok(Some(before)) = self.ports.store.conversation(&conv.id).await
-                && is_news(before.state, conv.state)
-                && self.child_notes.tell(conv)
-            {
-                changing.push(conv.clone());
+            let Ok(Some(before)) = self.ports.store.conversation(&conv.id).await else {
+                continue;
+            };
+            if !is_news(before.state, conv.state) || !self.child_notes.tell(conv) {
+                continue;
+            }
+            // Closed while at rest: no turn of the child ended, someone closed it.
+            let closed_at_rest = conv.state == ConversationState::Ended
+                && matches!(
+                    before.state,
+                    ConversationState::YourTurn | ConversationState::Done
+                );
+            let own = (closed_at_rest && self.child_notes.is_own_close(&conv.id))
+                || out.stops.iter().any(|s| s.stopped && s.child == conv.id);
+            if own {
+                out.own.push(conv.clone());
+            } else {
+                out.tell.push(ChildChange {
+                    conv: conv.clone(),
+                    quiet: closed_at_rest,
+                });
             }
         }
-        changing
+        out
     }
 
-    /// Tells the parent of `child`, whose state was just saved, that it changed (module doc).
+    /// The save [`Engine::state_changes`] was read for succeeded, removing the queued
+    /// messages `removed`: the stops it settled are forgotten, the parents' own acts supersede
+    /// what their waits held, and `removed` are no quiet notices any more.
+    pub(super) fn told_saved(&self, changes: &StateChanges, removed: &[MessageId]) {
+        let own: Vec<(ConversationId, ConversationId)> = changes
+            .own
+            .iter()
+            .filter_map(|c| started_parent(c).map(|p| (p.clone(), c.id.clone())))
+            .collect();
+        self.child_notes.saved(&changes.stops, &own, removed);
+    }
+
+    /// Tells the parent of a child, whose state was just saved, that it changed (module doc).
     /// Best effort: a notice that cannot be delivered is saved queued, and failing that logged.
-    pub(super) fn notify_parent<'a>(&'a self, child: &'a Conversation) -> Delivery<'a> {
-        Box::pin(self.deliver_notice(child))
+    pub(super) fn notify_parent<'a>(&'a self, change: &'a ChildChange) -> Delivery<'a> {
+        Box::pin(self.deliver_notice(change))
     }
 
     /// Ends a wait ([`WaitGuard::finish`]): tells the parent of the change its answer did not
     /// report, as the child stands now.
     pub(super) async fn finish_wait(&self, guard: WaitGuard<'_>) {
         let Some(held) = guard.finish() else { return };
-        match self.ports.store.conversation(&held.id).await {
+        match self.ports.store.conversation(&held.conv.id).await {
             // Working again: its next end will be told.
             Ok(Some(now)) if now.state != ConversationState::Working => {
-                self.notify_parent(&now).await;
+                let change = ChildChange {
+                    conv: now,
+                    quiet: held.quiet,
+                };
+                self.notify_parent(&change).await;
             }
             Ok(_) => {}
             Err(_) => self.notify_parent(&held).await,
         }
     }
 
-    async fn deliver_notice(&self, child: &Conversation) {
-        let Some(parent) = child
-            .prepared_by
-            .as_ref()
-            .filter(|by| by.started)
-            .map(|by| by.conversation.clone())
-        else {
+    /// Whether `parent` may be told of its child of `workspace`: it is there, of that
+    /// workspace, not closed.
+    pub(super) async fn parent_listens(
+        &self,
+        parent: &ConversationId,
+        workspace: Option<&WorkspaceSlug>,
+    ) -> bool {
+        matches!(
+            self.ports.store.conversation(parent).await,
+            Ok(Some(p)) if p.state != ConversationState::Ended && p.workspace.as_ref() == workspace
+        )
+    }
+
+    async fn deliver_notice(&self, change: &ChildChange) {
+        let child = &change.conv;
+        let Some(parent) = started_parent(child).cloned() else {
             return;
         };
         let Some(starter) = self.turn_starter.clone() else {
             return;
         };
-        if self.child_notes.hold_if_waiting(&parent, child) {
+        if self.child_notes.hold_if_waiting(&parent, change) {
             return;
         }
-        match self.ports.store.conversation(&parent).await {
-            Ok(Some(p))
-                if p.state != ConversationState::Ended && p.workspace == child.workspace => {}
-            _ => return,
+        if !self.parent_listens(&parent, child.workspace.as_ref()).await {
+            return;
         }
         let Some((text, pool)) = self.notice_of(child).await else {
             eprintln!(
@@ -142,11 +240,15 @@ impl Engine {
             );
             return;
         };
+        // Closed by someone else: read with the parent's next message, never a wake.
+        if change.quiet {
+            return self.park_notice(&parent, &text, true).await;
+        }
         let root = pool.as_ref().map(|p| p.root.clone());
         let may_wake = !self.child_notes.wakes_spent(&child.id, root.as_ref())
             && !self.pool_spent(pool.as_ref()).await;
         if !may_wake {
-            return self.park_notice(&parent, &text).await;
+            return self.park_notice(&parent, &text, false).await;
         }
         let by = crate::tool_bound::SentBy::Papote;
         let sent = self.send_from(&parent, &text, by, pool.as_ref()).await;
@@ -168,7 +270,7 @@ impl Engine {
             // Closed or deleted since the check: nobody to tell.
             Err(EngineError::Ended | EngineError::NotFound { .. }) => {}
             // Busy, or another conflict: the notice is kept for the parent's next turn.
-            Err(_) => self.park_notice(&parent, &text).await,
+            Err(_) => self.park_notice(&parent, &text, false).await,
         }
     }
 
@@ -215,8 +317,10 @@ impl Engine {
     }
 
     /// Saves `text` queued in `parent`, with no turn started: it is read with the parent's next
-    /// message. A notice that cannot even be saved is logged.
-    async fn park_notice(&self, parent: &ConversationId, text: &str) {
+    /// message, or at the next step of its turn in progress. A `quiet` one alone starts no turn
+    /// nor step when that turn ends ([`Engine::continue_with_queued`]). A notice that cannot
+    /// even be saved is logged.
+    pub(super) async fn park_notice(&self, parent: &ConversationId, text: &str, quiet: bool) {
         let saved: Result<(), EngineError> = async {
             let conv = self.conversation(parent).await?;
             if conv.state == ConversationState::Ended {
@@ -226,7 +330,7 @@ impl Engine {
             let Some(turn) = turns.iter().rev().find(|t| !t.is_nested()) else {
                 return Err(EngineError::Conflict(format!("{parent} has no turn")));
             };
-            self.queue_message(&conv, &turn.id, text, &[]).await?;
+            self.queue_noted(&conv, &turn.id, text, &[], quiet).await?;
             Ok(())
         }
         .await;
@@ -283,14 +387,19 @@ impl Engine {
                 cut(&visible(card), NOTICE_CARD_MAX)
             ));
         }
-        match reply.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
-            Some(text) => body.push_str(&format!(
-                "Its last message (cut at {NOTICE_LAST_MAX} characters):\n\n{}",
-                cut(&visible(text), NOTICE_LAST_MAX)
-            )),
-            None => body.push_str("It has no assistant message yet."),
-        }
+        body.push_str(&last_message(reply.as_deref()));
         Some((notice_text(&head, &body), pool_of_turn(last_turn)))
+    }
+}
+
+/// The part of a notice that quotes the child's last assistant message, `reply`, cut short.
+pub(super) fn last_message(reply: Option<&str>) -> String {
+    match reply.map(str::trim).filter(|t| !t.is_empty()) {
+        Some(text) => format!(
+            "Its last message (cut at {NOTICE_LAST_MAX} characters):\n\n{}",
+            cut(&visible(text), NOTICE_LAST_MAX)
+        ),
+        None => "It has no assistant message yet.".to_owned(),
     }
 }
 

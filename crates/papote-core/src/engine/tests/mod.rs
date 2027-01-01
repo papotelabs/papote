@@ -24,6 +24,8 @@ mod call_folder;
 mod call_level;
 mod call_notice;
 mod call_notice_limits;
+mod call_notice_own;
+mod call_notice_quiet;
 mod call_start;
 mod call_start_chain;
 mod call_start_nested;

@@ -51,8 +51,9 @@ one budget, and when it is spent the turns drawing on it pause. You control a co
 started, and only those, usually without the person being asked (their approval level may ask \
 first: `conversation.child:` start, send, stop, close, wait). You are told when one changes state: a message from Papote in \
 this conversation names it, gives its new state (its turn ended or was stopped, it needs the \
-person's answer, or it was closed) and its last message cut short, and starts a turn of yours \
-when you are idle; so do not poll, and wait only when you cannot go on without it. \
+person's answer, or it was closed or deleted) and its last message cut short, and starts a turn \
+of yours when you are idle, unless someone else closed or deleted it (then it waits for your next \
+turn); your own stop or close is not told. So do not poll, and wait only when you cannot go on without it. \
 papote__wait_conversation waits for its turn to end or to need the person's answer and gives its \
 last message, papote__send_message sends \
 it a request (its turn draws on the same budget), papote__read_conversation and \

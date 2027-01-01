@@ -161,7 +161,7 @@ impl Engine {
             match self.step(run, stop).await? {
                 StepEnd::ToolCalls => {}
                 // A message queued while the model answered: the turn goes on with it.
-                StepEnd::Done if self.read_queued(run).await? => {}
+                StepEnd::Done if self.read_queued_at_end(run).await? => {}
                 StepEnd::Done => {
                     self.complete(run).await?;
                     return Ok(Driven::Ended);
