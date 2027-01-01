@@ -59,6 +59,15 @@ impl Engine {
         let Some(ports) = self.commands.clone() else {
             return Ok(error(format!("unknown tool: {RUN_TRIMMED}")));
         };
+        // A command's output is saved on disk and its run is an Activity entry: neither is
+        // allowed for a secret conversation, which keeps nothing but in memory.
+        if run.conv.secret {
+            return Ok(error(
+                "commands are not available in a secret conversation: their output would be \
+                 saved on disk and their run recorded in Activity"
+                    .to_owned(),
+            ));
+        }
         let CommandPlan {
             request,
             argv,

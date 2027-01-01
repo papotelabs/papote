@@ -180,6 +180,10 @@ impl Engine {
     /// The outside agent's own compaction of the conversation's session, when it runs on one
     /// that has it; `None` to fall back on Papote's. A failure is logged, never raised.
     async fn compact_natively(&self, conv: &Conversation, up_to: &MessageId) -> Option<Compaction> {
+        // A secret conversation's agent keeps no session to compact: Papote summarises.
+        if conv.secret {
+            return None;
+        }
         let provider = self.ports.providers.get(&conv.provider)?;
         let agent = provider.outside()?;
         let session = conv

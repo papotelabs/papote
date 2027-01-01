@@ -176,6 +176,16 @@ impl Engine {
             self.fail(run, error).await?;
             return Ok(SegmentEnd::Waiting);
         };
+        // Refused before anything is sent: a CLI that cannot keep no session would keep this one.
+        if run.conv.secret && !agent.keeps_no_session() {
+            let error = match self.ensure_secret_provider(provider.name()) {
+                Err(e) => e.to_string(),
+                Ok(()) => "this provider cannot run a secret conversation".to_owned(),
+            };
+            self.fail(run, ProviderError::new(ProviderErrorKind::Other, error))
+                .await?;
+            return Ok(SegmentEnd::Waiting);
+        }
         let Some(tools) = self.tools_for(run, stop).await else {
             return Ok(SegmentEnd::Stopped);
         };
@@ -233,6 +243,7 @@ impl Engine {
                 }),
             limits: self.segment_limits(&run.conv).await?,
             slot_wait,
+            secret: run.conv.secret,
         };
         // A start waiting for a process slot shows the conversation waiting for a place.
         let starting = self.watch_place(&run.conv, &wait, stop, agent.start(request));

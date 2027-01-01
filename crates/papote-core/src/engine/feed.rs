@@ -79,6 +79,13 @@ fn agent_call_of(input: &Value) -> Option<(&'static str, String)> {
 impl Engine {
     /// Writes `entry` through the gateway's activity sink, which takes every entry.
     pub(super) fn log_activity(&self, entry: Activity) {
+        // Nothing about a secret conversation is written, whoever asks.
+        let secret = entry.conversation.as_deref().is_some_and(|id| {
+            ConversationId::parse(id).is_ok_and(|id| self.ports.store.is_secret(&id))
+        });
+        if secret {
+            return;
+        }
         self.gateway.log_grant(&[entry]);
     }
 

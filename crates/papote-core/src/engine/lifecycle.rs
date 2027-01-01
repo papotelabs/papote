@@ -105,6 +105,12 @@ impl Engine {
         if conv.state == target {
             return Ok(conv);
         }
+        // Closing a secret conversation drops it, with the ones started from it.
+        if conv.secret && target == ConversationState::Ended {
+            self.drop_secret_held(&conv).await?;
+            conv.state = target;
+            return Ok(conv);
+        }
         conv.state = target;
         conv.updated_at = self.ports.clock.now();
         self.commit(ChangeSet {
@@ -233,6 +239,10 @@ impl Engine {
             return Err(EngineError::Conflict(
                 "a turn is running; stop it before deleting the conversation".into(),
             ));
+        }
+        // A secret conversation is dropped for good, with the ones started from it.
+        if conv.secret {
+            return self.drop_secret_held(conv).await;
         }
         // A plugin's change of its items, in flight, publishes them before the `null` below.
         let quiet = self.meta_quiet().await;
@@ -379,7 +389,7 @@ impl Engine {
 
     /// Publishes `null` at `conv`'s key on `conversations` and its workspace's topic: it
     /// leaves the lists (the snapshots' entries are `Conversation | null` for this).
-    fn publish_removed(&self, conv: &Conversation) {
+    pub(super) fn publish_removed(&self, conv: &Conversation) {
         let gone: Option<&Conversation> = None;
         let op = || PatchOp::set(path!["conversations", conv.id.to_string()], &gone);
         self.ports.sink.publish(&Topic::Conversations, vec![op()]);

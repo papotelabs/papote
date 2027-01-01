@@ -82,7 +82,8 @@ impl Engine {
         // As the agent's other tool calls: the kind and the conversation it was made in.
         entry.kind = Some(crate::plugin::activity_kinds::TOOL_CALL.to_owned());
         entry.conversation = Some(run.conv.id.to_string());
-        // The gateway's activity sink takes every entry, not only grant changes.
-        self.gateway.log_grant(&[entry]);
+        // The gateway's activity sink takes every entry, not only grant changes; nothing of a
+        // secret conversation reaches it ([`Engine::log_activity`]).
+        self.log_activity(entry);
     }
 }

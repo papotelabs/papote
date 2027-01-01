@@ -52,6 +52,13 @@ impl Engine {
                 None => block,
             });
         }
+        // A secret conversation's agent is told so, in the same words on every step.
+        if conv.secret {
+            layers.agent = Some(match layers.agent.take() {
+                Some(own) => format!("{own}\n\n{}", super::secret::CONTEXT_LINE),
+                None => super::secret::CONTEXT_LINE.to_owned(),
+            });
+        }
         Ok((layers.render(), files))
     }
 

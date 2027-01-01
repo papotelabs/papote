@@ -218,6 +218,13 @@ impl Engine {
             ConversationState::Ended => return done(closed_text(&id, &title)),
             ConversationState::YourTurn | ConversationState::Done => {}
         }
+        // A secret child closed is dropped, with the ones it started.
+        if conv.secret {
+            return match self.drop_secret_held(&conv).await {
+                Ok(()) => done(closed_text(&id, &title)),
+                Err(e) => failed(e.to_string()),
+            };
+        }
         conv.state = ConversationState::Ended;
         conv.updated_at = self.ports.clock.now();
         let saved = self

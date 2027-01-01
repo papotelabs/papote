@@ -12,6 +12,7 @@ use papote_core::plugin::browser::screencast::{NoScreencasts, Screencasts};
 use papote_core::plugin::settings::{LocalSettingStore, SettingApprovalStore};
 use papote_core::plugin::view_state::ViewStateStore;
 use papote_core::process_owners::ProcessOwners;
+use papote_core::secret_conversations::SecretConversations;
 use papote_core::secret_store::SecretStore;
 use papote_core::store::Store;
 use std::sync::Arc;
@@ -91,10 +92,12 @@ pub struct Stores {
 }
 
 impl Stores {
-    /// All over one SQLite store (its clones share one connection).
+    /// All over one SQLite store (its clones share one connection). The core's records go
+    /// through [`SecretConversations`], which keeps the secret conversations in memory beside
+    /// the database's: none of them is ever given to SQLite.
     pub fn sqlite(store: Arc<papote_store_sqlite::SqliteStore>) -> Self {
         Self {
-            store: store.clone(),
+            store: Arc::new(SecretConversations::new(store.clone())),
             activity: store.clone(),
             keys: store.clone(),
             approvals: store.clone(),

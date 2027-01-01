@@ -39,6 +39,16 @@ pub struct ConversationCreateParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub preset: Option<PresetId>,
+    /// Whether it is a **secret** conversation: kept in memory only, never written to the
+    /// database, a file, Activity, the logs, the usage records or the Teacher, and gone when
+    /// the server stops; every conversation started from it is secret too. Absent: `false`.
+    /// The answer's `conversation.secret` says so (`true`; absent otherwise). A secret
+    /// conversation works in no folder of its own (`ownWorkingFolder` is ignored), cannot be
+    /// made from a `preset`, and is `-32602` on a provider that cannot turn its session saving
+    /// off (Gemini CLI, Codex).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub secret: bool,
 }
 
 /// `conversation.choose` params: a change of any of a conversation's agent, provider, model,

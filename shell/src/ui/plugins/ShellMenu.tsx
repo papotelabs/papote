@@ -18,6 +18,7 @@ import { NEW_MENU, menuSections, needsOf, newMenuDetail, presetsAt, wandDetail, 
 import { usePresets } from "../../state/preparedPresets";
 import { runPreset, selectionInTab } from "../../state/preparedStart";
 import { prt } from "../../state/preparedStrings";
+import { scv } from "../../state/secretConvStrings";
 import { pst } from "../../state/preparedSettingsStrings";
 import { navigate, settingsHref } from "../../state/router";
 import { closeShellMenu, handlerSubmenu, menuRequest, runMenuItem, viewerSubmenu, type MenuRequest, type ShellMenuItem, type SubItem } from "../../state/shellMenu";
@@ -58,12 +59,16 @@ function ShellMenu(props: { request: MenuRequest }) {
   });
   const pos = usePosition(open, panel, () => ({ left: props.request.at.x, top: props.request.at.y, width: 0, height: 0 }), () => "bottom-start", 2);
   const shell = () => (wandOnly() ? [] : (props.request.shellItems ?? []));
-  const loading = () => plugins().status === "loading" || presetList() === undefined;
+  /** The shell's own items of a wand's list, above its presets (the New menu's New conversation and New secret conversation). */
+  const own = () => (wandOnly() ? (props.request.newItems ?? []) : []);
+  /** Whether the wand's list holds the place's presets: not when its button is switched off. */
+  const withPresets = () => wandOnly() && props.request.noPrepared !== true;
+  const loading = () => (wandOnly() && !withPresets() ? false : plugins().status === "loading" || presetList() === undefined);
   /** The New menu's list, read and empty: it stays open to say so and offer Configure…. */
-  const emptyNew = () => wandOnly() && props.request.place === NEW_MENU && !loading() && presets().length === 0;
+  const emptyNew = () => withPresets() && props.request.place === NEW_MENU && !loading() && presets().length === 0;
   // Any other menu with nothing to show once the plugins and presets are read closes.
   createEffect(() => {
-    if (!loading() && sections().length === 0 && shell().length === 0 && !emptyNew()) closeShellMenu();
+    if (!loading() && sections().length === 0 && shell().length === 0 && own().length === 0 && !emptyNew()) closeShellMenu();
   });
   // Read after the menu took the focus, the empty New menu hands it to Configure….
   createEffect(() => {
@@ -118,7 +123,7 @@ function ShellMenu(props: { request: MenuRequest }) {
         ref={setPanel}
         class={`${MENU} shell-menu`}
         role="menu"
-        aria-label={wandOnly() ? prt("wand.head") : "Actions"}
+        aria-label={wandOnly() ? (own().length > 0 ? scv("menu.label") : prt("wand.head")) : "Actions"}
         aria-describedby={emptyNew() ? noneId : undefined}
         tabindex="-1"
         data-overlay="menu"
@@ -144,10 +149,26 @@ function ShellMenu(props: { request: MenuRequest }) {
           </fieldset>
         </Show>
         {/* Read and still empty, the menu closes (the effects above), but the New menu's list. */}
+        <Show when={own().length > 0}>
+          <For each={own()}>
+            {(item) => (
+              <Item
+                label={item.label}
+                icon={item.icon}
+                detail={item.detail}
+                class={item.tone === "warning" ? "text-pending-text" : undefined}
+                disabled={item.disabled === true}
+                data-menu-item={`shell.${item.id}`}
+                onSelect={() => { runShell(item); }}
+              />
+            )}
+          </For>
+          <Show when={withPresets()}><MenuDivider /></Show>
+        </Show>
         <Show when={loading() && sections().length === 0 && shell().length === 0}>
           <output class={cx(POP_LABEL, "block")}>Loading…</output>
         </Show>
-        <Show when={wandOnly() && (presets().length > 0 || emptyNew())}>
+        <Show when={withPresets() && (presets().length > 0 || emptyNew())}>
           <p class={POP_LABEL} aria-hidden="true">{prt("wand.head")}</p>
           <For each={presets()}>
             {(item) => <PresetEntry item={item} detail={listDetail(item)} onPick={pickPreset} />}

@@ -19,6 +19,7 @@ vi.mock("../src/state/client", () => ({
   exportConversation: (id: string) =>
     (id === "c_bad" ? Promise.reject(new Error("broken")) : Promise.resolve({ document: {}, suggestedFileName: "weekly-report.json" })),
 }));
+vi.mock("../src/state/secretClose", () => ({ confirmWipe: () => Promise.resolve(true), forgetSecret: () => undefined }));
 vi.mock("../src/state/conversationExport", async (importOriginal) => ({
   ...await importOriginal<typeof import("../src/state/conversationExport")>(),
   saveAsDownload: () => undefined,

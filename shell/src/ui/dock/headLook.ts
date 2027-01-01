@@ -10,6 +10,10 @@ export const HEAD = cx(
   "@container/cvhead flex flex-none flex-col gap-[5px] border-be border-border px-2 pbs-[6px] pbe-[7px]",
   "[&_.back-btn]:text-[1.05rem] [&_.back-btn]:text-muted [&_.back-btn:hover]:text-accent-text",
 );
+/** A secret conversation's header: the warning tint, so it reads as one at a glance. */
+export const HEAD_SECRET = "border-pending-border bg-pending-bg";
+/** Its badge, level with the title's first line. */
+export const HEAD_SECRET_BADGE = "flex-none pbs-[0.35rem]";
 /** Row 1: Back, the title, Stop while a turn runs or a card waits, ⋯. */
 export const HEAD_TOP = "flex min-inline-0 items-start gap-1";
 /** Two lines at most under 28rem, one above; whole in its tooltip. */

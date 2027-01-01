@@ -33,6 +33,7 @@ pub(crate) fn request() -> SegmentRequest {
         budget_micros: None,
         limits: Default::default(),
         slot_wait: Default::default(),
+        secret: false,
     }
 }
 

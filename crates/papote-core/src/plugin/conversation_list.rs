@@ -107,9 +107,11 @@ impl ConversationQuery {
     pub fn keeps(&self, conv: &Conversation, state: ConversationState) -> bool {
         // An interrupted conversation needs the person too: `needs-you` keeps it.
         let wanted = |s: ConversationState| self.states.contains(&s);
-        (self.states.is_empty()
-            || wanted(state)
-            || (state == ConversationState::Interrupted && wanted(ConversationState::NeedsYou)))
+        // A secret conversation is in no plugin's list: a plugin keeps what it is shown.
+        !conv.secret
+            && (self.states.is_empty()
+                || wanted(state)
+                || (state == ConversationState::Interrupted && wanted(ConversationState::NeedsYou)))
             && self.tag.as_ref().is_none_or(|t| conv.tags.contains(t))
             && self.since.is_none_or(|since| conv.updated_at >= since)
     }

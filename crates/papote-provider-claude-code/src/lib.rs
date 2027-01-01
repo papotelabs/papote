@@ -251,6 +251,11 @@ impl OutsideAgent for ClaudeCodeProvider {
         uuid_v4()
     }
 
+    /// `--no-session-persistence` ([`command::segment_spec`]).
+    fn keeps_no_session(&self) -> bool {
+        true
+    }
+
     async fn start(
         &self,
         request: SegmentRequest,

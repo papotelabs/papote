@@ -133,6 +133,7 @@ impl Engine {
             limits: self.segment_limits(conv).await?,
             // A call beside the turn: its wait for a slot is not the conversation's.
             slot_wait: Default::default(),
+            secret: conv.secret,
         };
         let mut stream = agent.start(request).await?;
         let mut text = String::new();

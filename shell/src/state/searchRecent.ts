@@ -10,6 +10,7 @@ import { RANK_ELSEWHERE } from "../keys/searchRank";
 import { readResult } from "../keys/searchResults";
 import { isRecord } from "../api/json";
 import { readStoredJson, writeStored } from "./browserStorage";
+import { isSecretId } from "./secretConversation";
 import { serverKeyPrefix } from "./serverStorage";
 
 /** How many entries are kept per workspace. */
@@ -90,6 +91,8 @@ export function withRecent(list: readonly RecentEntry[], entry: RecentEntry): Re
 /** The entry a row opened makes; none for "Ask in a new conversation", Recent's Clear nor Retry. */
 export function entryOf(hit: Hit, at: number): RecentEntry | null {
   if (hit.ref.type === "ask" || hit.ref.type === "clear-recent" || hit.ref.type === "retry") return null;
+  // A secret conversation is never noted: no title or id of it reaches storage.
+  if (hit.ref.type === "conversation" && isSecretId(hit.ref.id)) return null;
   return { kind: hit.kind, key: hit.key, title: hit.title, detail: hit.detail, icon: hit.icon, at, ref: hit.ref };
 }
 

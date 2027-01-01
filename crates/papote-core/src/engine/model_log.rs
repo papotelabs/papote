@@ -46,6 +46,10 @@ impl Engine {
     /// Writes the entry of `used`, made for `conv`: `failure` is the provider's error text,
     /// when the request failed. Never the prompt or the answer.
     pub(super) fn log_model(&self, conv: &Conversation, used: ModelUse, failure: Option<String>) {
+        // A secret conversation leaves no record of its calls.
+        if conv.secret {
+            return;
+        }
         let Some(workspace) = &conv.workspace else {
             return;
         };
