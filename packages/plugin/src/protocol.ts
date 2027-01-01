@@ -327,7 +327,8 @@ export type ShellMessage =
   | ViewEventMessage
   /**
    * The slot's context changed (a tab's address moved: a link, Back, Forward, the view's own
-   * `navigate`): the whole new context, as `init` would carry it. Never before `init`.
+   * `navigate`; or the person clicked a web link into the tab, `TabContext.clickedLink`, at the
+   * address already shown): the whole new context, as `init` would carry it. Never before `init`.
    */
   | { t: "context"; context: Record<string, unknown> }
   /**
@@ -367,6 +368,15 @@ export interface TabContext {
   path: string[];
   /** The address's parameters but the shell's own: `?line=15` gives `{ line: "15" }`. */
   query: Record<string, string>;
+  /**
+   * The address the person just clicked, as `query.open` holds it: a web link (a message's, a
+   * document's, a log's, a pill's...) the shell routed to this tab, the Browser plugin's
+   * (`shell.link` scheme `browser`). Set by the shell alone, in the one `init` or `context` of the
+   * navigation its click made (sent even when the address was already shown), and never again for
+   * it: absent when the address came any other way (typed, a query, a message's route link, a
+   * view's `navigate`, a reload, Back or Forward), so such an address is not loaded unasked.
+   */
+  clickedLink?: string;
 }
 
 /** Where the work area stands: the shown tab and its part of the address. */

@@ -27,6 +27,10 @@ The grants and links are in SQLite on purpose: a cloned repository cannot add a 
 - **Read-only connection.** With a database file, searches read on a second connection opened read only, which waits at most 200 ms on a lock (the next keystroke asks again), so in WAL mode a search waits on no write and holds none up. If it cannot be opened, searches share the store's connection; in memory there is none.
 - **Short words.** A query whose words are all under three characters cannot use the trigrams: each conversation's rows are read, newest first, until a match, at most 24 MiB of text for the whole search, the excerpts' reads included; past that, conversations are matched by title only, and a hit already found shows the message its scan found ([search/find.rs](file:crates/papote-store-sqlite/src/search/find.rs)).
 
+## Plugin files of a workspace
+
+A sandboxed plugin keeps files per workspace, in `<app data>/plugin-data/<slug>/` and `<app data>/plugin-cache/<slug>/` ([workspace_files.rs](file:crates/papote-plugin-host/src/workspace_files.rs)). Deleting a workspace removes both for good once its plugins are stopped; a failure is only logged. Creating a workspace removes what a deletion left under the same slug first, and is refused, the workspace not kept, when that fails ([workspaces.rs](file:crates/papote-core/src/engine/workspaces.rs)). Neither touches the conversations nor the workspace's own folder.
+
 ## Conversations outside a workspace
 
 `Conversation.workspace` is an `Option`; the column is nullable. `conversation.create` without a workspace makes one; `conversation.move` puts it in a workspace, and deleting a workspace moves its conversations out, kept whole ([workspaces.rs](file:crates/papote-core/src/engine/workspaces.rs)). All headers travel on the `conversations` topic. Such a conversation is offered only the core tools that need no workspace (`WORKSPACE_ONLY_TOOLS` in [tools.rs](file:crates/papote-core/src/tools.rs)); see [home.rs](file:crates/papote-core/src/engine/home.rs).

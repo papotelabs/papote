@@ -2,7 +2,7 @@
 // for Tools…). Mark done, Reopen and End conversation show as its state allows
 // (state/conversationMenu.ts); a conversation whose working folder's filler declares end actions
 // shows those in place of End conversation, each opening the end dialog (state/conversationEnd.ts,
-// EndDialog.tsx). Delete… has no dialog, its toast offers Undo
+// EndDialog.tsx), or ending at once when the action is `immediate` (state/endNow.ts). Delete… has no dialog, its toast offers Undo
 // (state/conversationDelete.ts). Rename… opens a small dialog (RenameDialog.tsx; `conversation.rename`),
 // Edit tags… another (TagsDialog.tsx; `conversation.setTags`), and Tools… the tools it has
 // (ToolsDialog.tsx), where its agent chip shows (not on an automated run). Move to a workspace… and
@@ -13,14 +13,15 @@
 // workspace lend it (state/conversationPluginItems.ts).
 
 import type { Conversation } from "@bindings/Conversation";
-import { For, Show, createEffect, createSignal, on, untrack } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal, on, untrack } from "solid-js";
 import { messageOf, resumeConversation } from "../../state/client";
 import { deleteWithUndo } from "../../state/conversationDelete";
 import { setStateWithUndo } from "../../state/conversationStateUndo";
 import { compacting, runCompaction } from "../../state/conversationCompact";
 import { exportWithToast } from "../../state/conversationExportToast";
 import { conversationOffers, leadsSomewhere } from "../../state/conversationMenu";
-import { openEnd, useEndActions } from "../../state/conversationEnd";
+import { useEndActions } from "../../state/conversationEnd";
+import { chooseEnd, drawnAsSafe, endsAtOnce } from "../../state/endNow";
 import { changedCount } from "../../state/conversationTools";
 import { probeEndSafety, shownEnd } from "../../state/endSafety";
 import { openLearn } from "../../state/learn";
@@ -92,8 +93,11 @@ export function ConversationMenu(props: {
           learn: () => { openLearn([c]); },
           exportFile: () => { void exportWithToast(c.id); },
           setState: (offer) => { runAction(props.onError, setStateWithUndo(c, offer.to).then(() => undefined)); },
-          // The item's action is the shown one: the dialog gets the declared one.
-          end: (action) => { openEnd({ conversation: c.id, action: offers.ends.find((a) => a.id === action.id) ?? action, card: null }); },
+          // The item's action is the shown one, as drawn when the menu opened: the dialog gets the declared one.
+          end: (action) => {
+            const declared = offers.ends.find((a) => a.id === action.id) ?? action;
+            chooseEnd({ conversation: c.id, action: declared, card: null }, drawnAsSafe(declared, action));
+          },
           rename: () => { setView("rename"); },
           editTags: () => { setView("tags"); },
           tools: offersTools(c) ? { changed: changedCount(c.toolChanges), open: () => { setView("tools"); } } : undefined,
@@ -258,16 +262,17 @@ export function SharedItems(props: {
       </For>
       <For each={offers().ends}>
         {(declared) => {
-          const action = () => shownEnd(id(), declared);
+          // A memo: the click reads the title as drawn, not as the clock would give it then.
+          const action = createMemo(() => shownEnd(id(), declared));
           return (
             <MenuItem
               icon={endItem(action()).icon}
               label={endItem(action()).label}
               danger={endItem(action()).danger}
               data-action={`end-${declared.id}`}
-              aria-haspopup="dialog"
+              aria-haspopup={endsAtOnce(declared) ? undefined : "dialog"}
               // The dialog gets the declared action and shows it by its own plan.
-              onSelect={() => { openEnd({ conversation: id(), action: declared, card: null }); }}
+              onSelect={() => { chooseEnd({ conversation: id(), action: declared, card: null }, drawnAsSafe(declared, action())); }}
             />
           );
         }}

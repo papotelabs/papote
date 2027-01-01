@@ -2,10 +2,11 @@
 //! `read`, the name checks and the tree say at their limits.
 
 use super::Ws;
+use crate::actions::check_name;
 use crate::bases::Bases;
 use crate::limits::Limits;
 use crate::save::{Parts, save};
-use crate::workspace::{Unit, clip, normalize};
+use crate::workspace::{Unit, clip, io_error, normalize};
 use serde_json::{Value, json};
 
 const MIB: usize = 1024 * 1024;
@@ -166,6 +167,37 @@ fn windows_device_names_are_refused_with_or_without_an_extension() {
     for name in ["console.txt", "com10", "com0", "lpt", "nully", "a.nul"] {
         assert!(ws.handler("file.create", json!({ "path": name })).is_ok(), "{name}");
     }
+}
+
+#[test]
+fn a_name_no_disk_takes_is_refused_as_too_long_before_anything_is_made() {
+    let mut ws = Ws::new("fix-long-name", &[]);
+    for long in [format!("qa-tmp/{}.txt", "a".repeat(280)), format!("qa-tmp/{}", "a".repeat(256))] {
+        for handler in ["file.create", "folder.create"] {
+            let err = ws.handler(handler, json!({ "path": long })).unwrap_err();
+            assert!(err.contains("too long") && err.contains("255"), "{err}");
+            // The message quotes the name's start, not the whole of it.
+            assert!(err.len() < 250, "{err}");
+        }
+    }
+    assert!(!ws.path("qa-tmp").exists());
+    assert!(ws.handler("file.create", json!({ "path": format!("{}.txt", "b".repeat(251)) })).is_ok());
+}
+
+#[test]
+fn a_long_name_in_accents_or_other_scripts_is_left_to_the_disk_and_its_refusal_is_plain() {
+    let mut ws = Ws::new("fix-long-wide", &[]);
+    // 256 and 270 bytes of UTF-8, 128 and 90 UTF-16 units: NTFS takes them, ext4 and APFS do not.
+    for name in ["é".repeat(128), "漢".repeat(90)] {
+        assert!(check_name(&name).is_ok());
+        if let Err(err) = ws.handler("file.create", json!({ "path": name })) {
+            assert!(err.contains("too long") && !err.contains("os error"), "{err}");
+        }
+    }
+    // The disk's own refusal of a name reads as the same sentence; another stays as it was.
+    let refused = std::io::Error::from(std::io::ErrorKind::InvalidFilename);
+    assert!(io_error(&format!("d/{}", "é".repeat(128)), &refused).starts_with("this name is too long"));
+    assert!(io_error("d/a?b", &refused).starts_with("d/a?b: "));
 }
 
 #[test]

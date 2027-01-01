@@ -12,7 +12,7 @@
 import type { EndAction } from "@bindings/EndAction";
 import type { EndOption } from "@bindings/EndOption";
 import type { EndPlan } from "@bindings/EndPlan";
-import { For, Match, Show, Switch, createEffect, createSignal, onCleanup } from "solid-js";
+import { For, Match, Show, Switch, createEffect, createSignal, onCleanup, onMount } from "solid-js";
 import { InvestigateError } from "../InvestigateButton";
 import {
   cancelEnd,
@@ -23,6 +23,7 @@ import {
   endStillOpen,
   setEndBusy,
   endRefusalText,
+  isEndRefusal,
   endRequest,
   endValues,
   endedToast,
@@ -55,6 +56,13 @@ const BLOCKERS = cx(
   "[&_li]:flex [&_li]:items-start [&_li]:gap-[0.4rem] [&_li>span]:[overflow-wrap:anywhere] [&_.ui-glyph]:mbs-[0.15rem] [&_.ui-glyph]:flex-none",
 );
 
+/**
+ * The plan and its fields, scrolling on their own in a dialog taller than the window, so the
+ * reason for a refusal and the buttons under them stay in view (QA: a refusal said at the very
+ * bottom, out of sight). Its focus rings keep their room inside the box that scrolls.
+ */
+const FIELDS = "flex min-block-0 flex-[0_1_auto] flex-col gap-3 overflow-auto -m-1 p-1";
+
 /** At most this many choices draw as a segmented row; more as a select. */
 const SEGMENTS_MAX = 4;
 
@@ -66,16 +74,20 @@ const endDrafts = keptStore<Record<string, string> | null>(
   { scope: "conversation", draft: true },
 );
 
-/** A cancel (Escape, the close button): the typed text goes, and the card, if any, is declined. */
-function forgetEndDraft(r: EndRequest): Promise<unknown> {
-  endDrafts.forget(`${r.conversation}/${r.action.id}`);
-  return cancelEnd(r);
-}
+/**
+ * The kinds of option the dialog draws. A kind newer than this shell draws nothing, title
+ * included, rather than a field it cannot fill in; its value is still sent as the plan gave it
+ * (`endValues`).
+ */
+const DRAWN_KINDS: ReadonlySet<string> = new Set(["choice", "text", "multiline", "check"]);
+const drawn = (o: EndOption): boolean => DRAWN_KINDS.has(o.kind);
 
 /** The end dialog, for a request opened from a menu, a pending card or an address. */
 export function EndDialog() {
   const modal = () => endRequest();
   const [shown, setShown] = createSignal<EndAction | null>(null);
+  /** The open form's Cancel: Escape and ✕ go through it, so a press waiting for a plan is dropped too. */
+  let cancelForm: (() => void) | undefined;
   return (
     <Dialog
       open={modal() !== null}
@@ -83,15 +95,23 @@ export function EndDialog() {
       data-dialog="end"
       data-action={modal()?.action.id}
       data-card={modal()?.card ?? undefined}
-      onClose={() => { const r = modal(); if (r !== null && !endBusy()) void forgetEndDraft(r).finally(() => { if (endRequest() === r) closeEnd(); }); }}
+      // Through the form's Cancel, which drops the typed text too (EndForm).
+      onClose={() => { cancelForm?.(); }}
     >
-      <Show when={modal()} keyed>{(r) => <EndForm request={r} onShown={setShown} />}</Show>
+      <Show when={modal()} keyed>{(r) => <EndForm request={r} onShown={setShown} cancelRef={(f) => { cancelForm = f; }} />}</Show>
     </Dialog>
   );
 }
 
+/**
+ * What a press acts on: the plan as drawn and the values it would send. A press that waited for
+ * a plan asked again runs only when this is unchanged, so it never ends on a plan nobody saw.
+ */
+const drawnKey = (p: EndPlan | null, values: EndValues): string =>
+  JSON.stringify(p === null ? null : { summary: p.summary, warnings: p.warnings, blockers: p.blockers, loses: p.loses, options: p.options, values });
+
 /** The plan of one request, its fields and its buttons; mounted anew for each request. */
-function EndForm(props: { request: EndRequest; onShown?: (action: EndAction) => void }) {
+function EndForm(props: { request: EndRequest; onShown?: (action: EndAction) => void; cancelRef?: (cancel: () => void) => void }) {
   const r = props.request;
   const [plan, setPlan] = createSignal<EndPlan | null>(null);
   const [planError, setPlanError] = createSignal<string | null>(null);
@@ -114,18 +134,25 @@ function EndForm(props: { request: EndRequest; onShown?: (action: EndAction) => 
     if (Object.keys(kept).length === 0) endDrafts.forget(draftKey);
     else endDrafts.set(draftKey, kept);
   };
+  /** A press waits for the plan asked again; Cancel, Escape and ✕ stay live, and drop it. */
+  const [waiting, setWaiting] = createSignal(false);
+  /** Bumped by each press and each cancel: a waiting press that is no longer the latest does nothing. */
+  let presses = 0;
   const busy = endBusy;
   const setBusy = setEndBusy;
   const snapshot = useConversation(() => r.conversation);
-  const [error, setError] = createSignal<string | null>(null);
+  /** What went wrong under the buttons; `refusal`: the plugin's own reason for not ending, an expected outcome. */
+  const [error, setError] = createSignal<{ text: string; refusal: boolean } | null>(null);
   /** The latest ask: an answer to an earlier one, landing after it, is dropped. */
   let asked = 0;
 
+  /** Settles when the latest ask has: a press meanwhile waits for it (`confirm`). */
+  let latest: Promise<void> = Promise.resolve();
   const ask = (values?: EndValues) => {
     const n = ++asked;
     setAsking(true);
     setPlanError(null);
-    fetchEndPlan(r, values).then(
+    latest = fetchEndPlan(r, values).then(
       (p) => { if (n === asked && endRequest() === r) { setEdits((e) => validEdits(p.options, e), p.options); setPlan(p); } },
       (err: unknown) => { if (n === asked && endRequest() === r) setPlanError(messageOf(err)); },
     ).finally(() => { if (n === asked) setAsking(false); });
@@ -153,7 +180,14 @@ function EndForm(props: { request: EndRequest; onShown?: (action: EndAction) => 
     const c = snapshot().data?.conversation;
     return c === undefined ? null : sharedFolderNote(c);
   };
-  const ready = () => plan() !== null && !asking() && !busy() && blocked() === null && shared() === null;
+  /** A plan asked again that failed leaves the old one drawn but not to be trusted: off until Retry answers. */
+  const endable = () => plan() !== null && planError() === null && blocked() === null && shared() === null;
+  /**
+   * Whether the button may be pressed. Not off while a changed choice asks the plan again (QA: the
+   * button turned off under the focus as a choice changed, and Enter on it did nothing): a press
+   * then waits for the new plan (`confirm`).
+   */
+  const ready = () => endable() && !busy();
 
   /** A changed field; a choice or a tick may change the plan, so it is asked again. */
   const edit = (option: EndOption, value: string | boolean) => {
@@ -161,25 +195,56 @@ function EndForm(props: { request: EndRequest; onShown?: (action: EndAction) => 
     // A card's plan is static: only a form opened from a menu or the address asks again.
     if (r.card === null && (option.kind === "choice" || option.kind === "check")) ask(values());
   };
+  /** Retry after a failed ask: with the values so far, once a plan of a menu's form was drawn. */
+  const retry = () => { ask(r.card === null && plan() !== null ? values() : undefined); };
 
-  const confirm = () => {
-    if (endRequest() !== r || !ready()) return;
+  const run = async () => {
     setBusy(true);
     setError(null);
-    runEnd(r, values()).then(
-      (result) => { endDrafts.forget(draftKey); if (endRequest() === r) closeEnd(); endedToast(result); },
-      (err: unknown) => { if (endRequest() !== r) return; setError(endRefusalText(err)); setBusy(false); },
-    );
+    try {
+      const result = await runEnd(r, values());
+      endDrafts.forget(draftKey);
+      if (endRequest() === r) closeEnd();
+      endedToast(result);
+    } catch (err) {
+      if (endRequest() !== r) return;
+      setError({ text: endRefusalText(err), refusal: isEndRefusal(err) });
+      setBusy(false);
+    }
+  };
+  /**
+   * The button. While the plan is asked again for a changed choice, the press waits for it, and
+   * then runs only if the plan and values are what was drawn when pressed; otherwise the new plan
+   * is drawn, the focus stays on the button, and a second press runs it.
+   */
+  const confirm = () => {
+    if (endRequest() !== r || !ready() || waiting()) return;
+    if (!asking()) { void run(); return; }
+    const n = ++presses;
+    const pressed = drawnKey(plan(), values());
+    setWaiting(true);
+    setError(null);
+    void (async () => {
+      while (asking()) await latest;
+      // Cancelled, closed or pressed again meanwhile: nothing runs.
+      if (n !== presses || endRequest() !== r) return;
+      setWaiting(false);
+      if (endable() && drawnKey(plan(), values()) === pressed) await run();
+    })();
   };
   const cancel = () => {
     if (endRequest() !== r || busy()) return;
+    // A press still waiting for the plan never ends once cancelled.
+    presses++;
+    setWaiting(false);
     setBusy(true);
     endDrafts.forget(draftKey);
     cancelEnd(r).then(
       () => { if (endRequest() === r) closeEnd(); },
-      (err: unknown) => { if (endRequest() !== r) return; setError(et("cancelFailed", { message: messageOf(err) })); setBusy(false); },
+      (err: unknown) => { if (endRequest() !== r) return; setError({ text: et("cancelFailed", { message: messageOf(err) }), refusal: false }); setBusy(false); },
     );
   };
+  onMount(() => { props.cancelRef?.(cancel); });
 
   /**
    * The action as shown: its safe title, not red, when its plan says it loses nothing; before the
@@ -195,6 +260,16 @@ function EndForm(props: { request: EndRequest; onShown?: (action: EndAction) => 
   createEffect(() => { props.onShown?.(action()); });
   return (
     <>
+      {/* Above the fields: a failed ask again leaves the old plan drawn, and says so before it. */}
+      <Show when={shared() === null ? planError() : null}>
+        {(m) => (
+          <div class="flex flex-col items-start gap-2" data-end-plan-error="">
+            <p class={FORM_ERROR} role="alert">{et("planFailed", { message: m() })}</p>
+            <Button emphasis="low" data-action="retry" onPress={retry}>{et("retry")}</Button>
+          </div>
+        )}
+      </Show>
+      <div class={FIELDS} data-end-fields="">
       <Switch>
         <Match when={shared()}>
           {(note) => <p class="m-0 text-sm" role="note" data-end-shared="">{note()}</p>}
@@ -216,34 +291,42 @@ function EndForm(props: { request: EndRequest; onShown?: (action: EndAction) => 
                   <For each={p().blockers}>{(b) => <li data-reason={b.reason}><Glyph name="circle-x" /><span>{b.message}</span></li>}</For>
                 </ul>
               </Show>
-              <For each={p().options}>
-                {(o) => <EndField option={o} value={values()[o.id] ?? o.value} disabled={busy()} onChange={(v) => { edit(o, v); }} />}
+              {/* By id: a plan asked again keeps each field, and the focus on the one used (QA:
+                  choosing "Merge commit" left the focus on the page's body). */}
+              <For each={p().options.filter(drawn).map((o) => o.id)}>
+                {(id) => (
+                  <Show when={p().options.find((o) => o.id === id)}>
+                    {(o) => <EndField option={o()} value={values()[id] ?? o().value} disabled={busy()} onChange={(v) => { edit(o(), v); }} />}
+                  </Show>
+                )}
               </For>
             </>
           )}
         </Match>
-        <Match when={planError()}>
-          {(m) => (
-            <div class="flex flex-col items-start gap-2">
-              <p class={FORM_ERROR} role="alert">{et("planFailed", { message: m() })}</p>
-              <Button emphasis="low" data-action="retry" onPress={() => { ask(); }}>{et("retry")}</Button>
-            </div>
-          )}
-        </Match>
-        <Match when={true}>
+        <Match when={planError() === null}>
           <output class="block text-sm text-muted" data-end-loading="">{et("loading")}</output>
         </Match>
       </Switch>
+      </div>
       <Show when={r.card}>
         <p class="m-0 text-xs text-muted" data-end-card="">{et("fromCard")}</p>
       </Show>
-      <Show when={error()}>{(m) => <><p class={FORM_ERROR} role="alert" data-end-error="">{m()}</p><InvestigateError surface="conversation-panel" area="End conversation dialog" message={m()} /></>}</Show>
+      <Show when={error()}>
+        {(m) => (
+          <>
+            <p class={FORM_ERROR} role="alert" data-end-error="" data-refusal={m().refusal ? "" : undefined}>{m().text}</p>
+            {/* A refusal the plugin explains (conflicts, a branch moved) is an outcome, nothing to investigate. */}
+            <Show when={!m().refusal}><InvestigateError surface="conversation-panel" area="End conversation dialog" message={m().text} /></Show>
+          </>
+        )}
+      </Show>
       <DialogFooter>
         <Button disabled={busy()} data-action="cancel" onPress={cancel}>{et("cancel")}</Button>
         <Button
           tone={action().danger === true ? "danger" : "primary"}
           icon={action().icon}
           disabled={!ready()}
+          aria-busy={waiting() ? "true" : undefined}
           title={shared() ?? blocked() ?? undefined}
           data-action="end"
           onPress={confirm}
@@ -316,6 +399,8 @@ export function EndKey() {
     if (found !== undefined && card === null && c.state === "working") return;
     // Waiting on a card of another kind: nothing here ends it.
     if (found !== undefined && (card !== null || endsNow(c.state))) {
+      // Always the dialog, never state/endNow.ts: a link alone must not end an `immediate` action
+      // (discard) with no click on End.
       openEnd({ conversation: c.id, action: found, card });
     }
     dropKey();

@@ -1,7 +1,9 @@
 // `ui-commit-list`: commits newest first, each a row of short hash, subject, refs, author and
 // time, with an optional graph column (lanes drawn in SVG from the commits' parents). One option is
 // selected (`aria-selected`); a press selects it (`via` click), the arrow keys move it, Home and
-// End go to the ends (`via` key), Enter or a double-click activates.
+// End go to the ends (`via` key), Enter or a double-click activates. A row's name is its visible
+// text, a space between each part (the flex row shows none of them), so the refs and the time a
+// sighted person reads are in it too (WCAG 2.5.3, axe's label-content-name-mismatch).
 
 import { For, Show, createEffect, createMemo, createSignal, on, splitProps } from "solid-js";
 import type { CommitRow, CommitSelectVia } from "@papote/plugin";
@@ -110,7 +112,6 @@ export function CommitList(props: CommitListProps) {
                 style={{ "block-size": `${ROW_H}px` }}
                 data-hash={c.hash}
                 aria-selected={current() === c.hash}
-                aria-label={GIT_WORDS.commit(shortHash(c.hash), c.subject)}
                 tabindex={stop() === c.hash ? 0 : -1}
                 onClick={(e) => { press(e, c.hash); }}
                 onDblClick={() => { own.onActivate?.(c.hash); }}
@@ -119,15 +120,17 @@ export function CommitList(props: CommitListProps) {
                 <Show when={own.graph && layout()[i()]}>
                   {(row) => <Lanes row={row()} width={width()} merge={(c.parents?.length ?? 0) > 1} />}
                 </Show>
-                <span class={COMMITS.hash}>{shortHash(c.hash)}</span>
+                <span class={COMMITS.hash}>{shortHash(c.hash)}</span>{" "}
                 <span class={COMMITS.subject} data-tone={c.tone}>{c.subject}</span>
                 <Show when={(c.refs?.length ?? 0) > 0}>
+                  {" "}
                   <span class={COMMITS.refs}>
-                    <For each={c.refs}>{(r) => <span class={REF_LOOK[r.kind ?? "branch"]}>{r.name}</span>}</For>
+                    <For each={c.refs}>{(r, n) => <>{n() > 0 ? " " : ""}<span class={REF_LOOK[r.kind ?? "branch"]}>{r.name}</span></>}</For>
                   </span>
                 </Show>
-                <Show when={c.author}><span class={COMMITS.author}>{c.author}</span></Show>
+                <Show when={c.author}>{" "}<span class={COMMITS.author}>{c.author}</span></Show>
                 <Show when={c.at !== undefined}>
+                  {" "}
                   <span class={COMMITS.time}><Time spec={{ at: c.at ?? 0, mode: "relative", until: null, done: "", precision: "minute" }} /></span>
                 </Show>
               </button>

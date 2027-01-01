@@ -177,6 +177,15 @@ pub fn changes(git: &mut Git, repo: &Repo, limits: &Limits, filter: &str) -> Res
     let unstaged = unstaged_raw.as_deref().map(parse_numstat);
     let groups = group(&parsed, staged.as_deref(), unstaged.as_deref(), filter, limits.max_status_files);
     let rows = |rows: &[Row]| rows.iter().map(Row::to_json).collect::<Vec<_>>();
+    let operation = status::operation(git, repo);
+    // Whether there is a remote to push to; left out when git could not list them.
+    let has_remote = crate::branches::remote_names(git).ok().map(|names| !names.is_empty());
+    // What the pane shows that git's status does not print (an operation begun, a remote added)
+    // moves the fingerprint too: the other views then read again.
+    let shown = format!("{}|{}", operation.unwrap_or_default(), has_remote.map_or("?", |has| if has { "remote" } else { "none" }));
+    // The refs and where they point: the History's labels and commits follow a branch moved,
+    // made or deleted (an End and merge), which git's status of this folder does not print.
+    let refs = git.ok(&["for-each-ref", "--format=%(objectname) %(refname)"]).unwrap_or_default();
     let mut answer = json!({
         "state": "ok",
         "top": repo.top,
@@ -187,7 +196,7 @@ pub fn changes(git: &mut Git, repo: &Repo, limits: &Limits, filter: &str) -> Res
         "upstream": parsed.upstream,
         "ahead": parsed.ahead,
         "behind": parsed.behind,
-        "operation": status::operation(git, repo),
+        "operation": operation,
         "conflicts": rows(&groups.conflicts),
         "staged": rows(&groups.staged),
         "unstaged": rows(&groups.unstaged),
@@ -198,15 +207,14 @@ pub fn changes(git: &mut Git, repo: &Repo, limits: &Limits, filter: &str) -> Res
         "max": limits.max_status_files,
         "truncated": groups.listed < groups.matched,
         "counts": staged.is_some() && unstaged.is_some(),
-        "fingerprint": fingerprint(&[&raw, staged_raw.as_deref().unwrap_or_default(), unstaged_raw.as_deref().unwrap_or_default()]),
+        "fingerprint": fingerprint(&[&raw, staged_raw.as_deref().unwrap_or_default(), unstaged_raw.as_deref().unwrap_or_default(), shown.as_bytes(), &refs]),
     });
     if cut {
         // git's status was over the runner's 4 MiB: the files past it are not counted.
         answer["more"] = json!(true);
     }
-    // Whether there is a remote to push to; left out when git could not list them.
-    if let Ok(names) = crate::branches::remote_names(git) {
-        answer["hasRemote"] = json!(!names.is_empty());
+    if let Some(has) = has_remote {
+        answer["hasRemote"] = json!(has);
     }
     Ok(answer)
 }

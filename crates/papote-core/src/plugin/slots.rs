@@ -452,6 +452,11 @@ pub struct EndAction {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub safe_icon: Option<String>,
+    /// The shell runs it at once when chosen: no dialog, no plan shown, no options sent (Git's
+    /// discard). A boolean; absent: false, and a dialog first.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub immediate: bool,
 }
 
 /// `keys` of a command: one binding or a list in the manifest, always a list when served.

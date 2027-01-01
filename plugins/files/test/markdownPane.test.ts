@@ -147,7 +147,12 @@ describe("a Markdown file in the Files tab", () => {
     await pick("rendered");
     await open(["src", "main.rs"]);
     await open(["docs", "new.md"]);
-    expect([has("ui-code-editor"), markdown().props.text, switcher().props.value]).toEqual([false, "", "rendered"]);
+    // Rendered, it says it is empty rather than show a blank pane, and offers Text.
+    expect([has("ui-code-editor"), has("ui-markdown"), switcher().props.value]).toEqual([false, false, "rendered"]);
+    expect(shell.find("ui-empty").props.title).toBe(s.t("emptyDoc"));
+    shell.event(shell.find("ui-button", (n) => shell.text(n) === s.t("emptyDocEdit")), "press", {});
+    await shell.settle();
+    expect([editor().props.doc, has("ui-empty"), switcher().props.value]).toEqual(["docs/new.md", false, "text"]);
   });
 
   it("opened to edit (`view=text`, what another plugin's Edit link asks) shows Text, the switch still there to go to Rendered and back", async () => {
@@ -195,6 +200,27 @@ describe("a Markdown file in the Files tab", () => {
     // Leaving the file keeps the buffer; nothing was closed.
     await open(["src", "main.rs"]);
     expect(closed()).toEqual([]);
+  });
+
+  it("Rendered with unsaved edits offers Save and hears Ctrl S: saved in Text, then Rendered again", async () => {
+    const saves = () => sent<{ name: string }>("command").filter((c) => c.name === "save.run").length;
+    for (const how of ["button", "key"] as const) {
+      await open(["README.md"], { view: "text" });
+      await editorSays("dirty", { dirty: true, rev: 1 });
+      await pick("rendered");
+      expect(button(s.t("save"))?.props.disabled).toBe(false);
+      const before = saves();
+      if (how === "button") shell.event(button(s.t("save")) ?? editor(), "press", {});
+      else shell.event(shell.find("ui-stack", (n) => Array.isArray(n.props.keys) && n.props.keys.includes("Mod+S")), "key", { name: "Mod+S" });
+      await shell.settle();
+      // The editor is back to save the buffer it takes from the shell's store.
+      expect([saves(), switcher().props.value]).toEqual([before + 1, "text"]);
+      await editorSays("dirty", { dirty: true, rev: 1 });
+      await editorSays("saved", { version: "v2", rev: 1 });
+      expect([has("ui-code-editor"), has("ui-markdown"), switcher().props.value]).toEqual([false, true, "rendered"]);
+      expect(button(s.t("save"))).toBeUndefined();
+      await open(["src", "main.rs"]);
+    }
   });
 
   it("remembers each file's mode for the session", async () => {

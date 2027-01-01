@@ -32,7 +32,7 @@ export function restoreKept(p: KeptParts): void {
     p.history.restore(trail);
     if (now !== null) p.history.visit(now);
   }
-  send(...p.sides.start(p.sides.shown));
+  send(...p.sides.start(p.sides.current));
   void reopenDraft(p.explorer);
 }
 

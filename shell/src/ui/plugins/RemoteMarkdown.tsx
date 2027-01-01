@@ -5,7 +5,7 @@
 // With `wikiLinks`, `[[target]]` links and Markdown links to a plugin's scheme (`[words](file:x)`)
 // are chips resolved through `shell.link`, a target with no scheme through the first scheme the
 // view's plugin owns; one followed is reported as `link { href }`, after the shell opened it.
-// With `httpLinks`, `http:` links open outside Papote as `https:` ones do (never images).
+// With `httpLinks`, `http:` links open as `https:` ones do (never images).
 // The text is the plugin's, so a code block's copy button is a write of the plugin's, as a
 // `ui-code-block`'s (RemoteCopy.tsx): drawn only while its grant holds `clipboard.write`, and
 // written through that grant.

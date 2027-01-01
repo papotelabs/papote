@@ -106,6 +106,7 @@ impl Host {
                 st.client.take()
             };
             if let Some(client) = client {
+                self.inner.stopping.add(ws, client.gone());
                 client.kill();
             }
             // It and its programs lose the proxy with it.

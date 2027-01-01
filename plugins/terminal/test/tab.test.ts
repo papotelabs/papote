@@ -117,6 +117,23 @@ describe("the + menu", () => {
     await pressText("ui-button", "New terminal");
     expect(shell.text()).toContain("The terminal could not be started: the limit of 16 sessions is reached");
   });
+
+  it("says plainly that the workspace has no folder, with a link to set it, and drops the link once another start works", async () => {
+    await start();
+    shell.handlers.create = () => {
+      throw new Error("terminal.create: this workspace has no folder: give an absolute cwd (the person only)");
+    };
+    await pressText("ui-button", "New terminal");
+    expect(shell.text()).toContain("this workspace has no folder to start it in");
+    expect(shell.text()).not.toContain("terminal.create");
+    expect(shell.all("ui-link").map((n) => [shell.textOf(n), n.props.href])).toEqual([["Set the folder", "papote:settings/this-workspace#workspace-folder"]]);
+    shell.handlers.create = () => {
+      throw new Error("the limit of 16 sessions is reached");
+    };
+    await pressText("ui-button", "New terminal");
+    expect(shell.text()).toContain("The terminal could not be started: the limit of 16 sessions is reached");
+    expect(shell.all("ui-link")).toEqual([]);
+  });
 });
 
 describe("close", () => {

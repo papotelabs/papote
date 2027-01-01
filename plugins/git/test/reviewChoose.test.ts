@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import type { BranchesOk } from "../shared/branches.ts";
 import type { Pull, ReviewOk, ReviewSource, StartedReview } from "../shared/review.ts";
 import type { Worktrees } from "../shared/worktrees.ts";
-import { chooseList, filledOf, keyOfSource, type ChooseData, type Filled } from "../views/reviewChoose.ts";
+import { chooseList, fillKeys, filledOf, keyOfSource, type ChooseData, type Filled } from "../views/reviewChoose.ts";
 import { words } from "../views/strings.ts";
 import { FakeBackend, ok } from "./fakeBackend.ts";
 import { review } from "./reviewPaneFixtures.ts";
@@ -83,7 +83,7 @@ describe("the list for choosing what to review", () => {
     const d = data({ started: { ok: true, value: { reviews: [pull, conversation, byFolder] } } });
     expect(titles(d).started).toEqual(["#12 Fix the cache", "Fix the runner", "Slow one"]);
     expect([titles(d).pulls, titles(d).conversations]).toEqual([undefined, undefined]);
-    expect(chooseList(w, d, ALL).counts).toEqual({ conversations: 2, pulls: 1 });
+    expect(chooseList(w, d, ALL).counts).toEqual({ conversations: 2, pulls: 1, branches: 2 });
   });
 
   it("lists a review begun under Started, with what its review says, and not again in its own group", () => {
@@ -93,10 +93,30 @@ describe("the list for choosing what to review", () => {
     expect(titles(d).conversations).toEqual(["Slow one"]);
     const row = chooseList(w, d, ALL).groups[0]!.choices[0]!;
     expect(row).toMatchObject({ detail: "main ← papote/fix-runner", facts: ["6 of 14 files viewed"], badge: { label: "1 edited since", tone: "warning" }, at: 1_700_000_000, family: "conversations" });
-    // Before its review is read, the marks alone: how many were viewed, no "of".
-    const bare = chooseList(w, data({ started: { ok: true, value: { reviews: [started(CONV_SOURCE, undefined, null)] } } }), ALL).groups[0]!.choices[0]!;
-    expect(bare.facts).toEqual(["2 files viewed"]);
+    // While its review is read, that it is counted: the marks count a file edited since as viewed.
+    const reviews = { ok: true as const, value: { reviews: [started(CONV_SOURCE, undefined, null)] } };
+    const counting = chooseList(w, data({ started: reviews, counting: new Set([keyOfSource(CONV_SOURCE)]) }), ALL).groups[0]!.choices[0]!;
+    expect(counting.facts).toEqual(["Counting the files viewed…"]);
+    // Not counted (past the ones read, or a read that failed): the marks, said as marks.
+    const bare = chooseList(w, data({ started: reviews }), ALL).groups[0]!.choices[0]!;
+    expect(bare.facts).toEqual(["2 files marked viewed"]);
     expect([bare.at, bare.badge]).toEqual([undefined, undefined]);
+  });
+
+  it("counts the newest started reviews, at most three, never a pull request's", () => {
+    const folder = (n: number): StartedReview => started({ kind: "folder", base: "main", folder: `f${n}` });
+    expect(fillKeys([started({ kind: "pr", number: 1 }), folder(1), folder(2), folder(3), folder(4)])).toEqual(["folder:f1:main", "folder:f2:main", "folder:f3:main"]);
+  });
+
+  it("leaves out of Branches a branch with no commit the base lacks, and counts it nowhere", () => {
+    const ahead = (counts: Record<string, number>): ChooseData["ahead"] => ({ ok: true, value: { state: "ok", base: "main", ahead: new Map(Object.entries(counts)) } });
+    const list = chooseList(w, data({ ahead: ahead({ "feature/x": 0, "origin/dev": 3 }) }), { ...ALL, chip: "branches" });
+    expect(list.groups.find((g) => g.group === "branches")!.choices.map((c) => c.title)).toEqual(["origin/dev"]);
+    expect([list.counts.branches, list.branchesEmpty]).toEqual([1, 1]);
+    const none = chooseList(w, data({ ahead: ahead({ "feature/x": 0, "origin/dev": 0 }) }), ALL);
+    expect([none.counts.branches, none.branchesUnlisted, none.branchesEmpty]).toEqual([0, 0, 2]);
+    // Before they are counted, every branch is listed.
+    expect(chooseList(w, data(), ALL).counts.branches).toBe(2);
   });
 
   it("leaves out a review with no file left, and a pull request no longer open, but keeps one the list may have cut", () => {
@@ -133,6 +153,25 @@ describe("the list for choosing what to review", () => {
     expect(Object.keys(titles(data(), { chip: "conversations", text: "", showHidden: true }))).toEqual(["conversations", "hidden"]);
   });
 
+  it("says under All how many branches it leaves out, and none while a filter or another chip shows them", () => {
+    expect(chooseList(w, data(), ALL).branchesUnlisted).toBe(2);
+    expect(chooseList(w, data(), { ...ALL, text: "dev" }).branchesUnlisted).toBe(0);
+    expect(chooseList(w, data(), { ...ALL, chip: "branches" }).branchesUnlisted).toBe(0);
+  });
+
+  it("keeps under Branches a branch review started, and Compare two branches", () => {
+    const d = data({ started: { ok: true, value: { reviews: [started({ kind: "branches", base: "main", head: "feature/x" })] } } });
+    expect(titles(d, { ...ALL, chip: "branches" })).toEqual({ started: ["main ← feature/x"], branches: ["origin/dev"], else: ["Compare two branches…"] });
+    // The compare row is a way, not a branch to review: not counted.
+    expect(chooseList(w, d, ALL).counts.branches).toBe(2);
+  });
+
+  it("finds a row by the name of its group: 'uncommitted' keeps the Main checkout", () => {
+    // The Main checkout's row says "not committed": only its group's name holds the word.
+    expect(titles(data(), { ...ALL, text: "uncommitted" }).uncommitted).toEqual(["Main checkout", "Uncommitted changes · topic"]);
+    expect(titles(data(), { ...ALL, text: "pull requests" })).toEqual({ pulls: ["#12 Fix the cache"] });
+  });
+
   it("says once that neither the commits nor the files of a conversation were counted", () => {
     const row = { slug: "late", path: "C:/w/late", conversation: "c9", title: "Late", branch: "papote/late", base: { branch: "main", commit: "d".repeat(40) }, ahead: null, changed: null, gone: false };
     const trees = { ok: true, value: { state: "ok", worktrees: [row], total: 1 } } as unknown as ChooseData["trees"];
@@ -140,9 +179,23 @@ describe("the list for choosing what to review", () => {
     expect(rows.find((c) => c.key === "conv:late")?.facts).toEqual(["not counted in time"]);
   });
 
-  it("counts the conversations and the pull requests for the chips, unknown while unread", () => {
-    expect(chooseList(w, data(), ALL).counts).toEqual({ conversations: 2, pulls: 1 });
-    expect(chooseList(w, data({ trees: null, pulls: null }), ALL).counts).toEqual({ conversations: null, pulls: null });
+  it("says each branch's commits the base has not, once counted, and nothing per row when they could not be", () => {
+    const facts = (ahead: ChooseData["ahead"]): string[][] =>
+      chooseList(w, data({ ahead }), { ...ALL, chip: "branches" }).groups.find((g) => g.group === "branches")!.choices.map((c) => c.facts);
+    const counted = (base: string): ChooseData["ahead"] => ({ ok: true, value: { state: "ok", base, ahead: new Map([["feature/x", 1], ["origin/dev", 3]]) } });
+    expect(facts(counted("main"))).toEqual([["1 commit"], ["3 commits"]]);
+    // Not read yet, or read for another base: nothing said until it is read again.
+    expect(facts(null)).toEqual([[], []]);
+    expect(facts(counted("dev"))).toEqual([[], []]);
+    // A branch the count missed (made since) says nothing; git that could not count (an older git, a timeout) is said once, above the rows (reviewChooser.ts).
+    expect(facts({ ok: true, value: { state: "ok", base: "main", ahead: new Map() } })).toEqual([[], []]);
+    expect(facts({ ok: true, value: { state: "failed", message: "update Git" } })).toEqual([[], []]);
+    expect(facts({ ok: false, reason: "timed out" })).toEqual([[], []]);
+  });
+
+  it("counts the conversations, the pull requests and the branches for the chips, unknown while unread", () => {
+    expect(chooseList(w, data(), ALL).counts).toEqual({ conversations: 2, pulls: 1, branches: 2 });
+    expect(chooseList(w, data({ trees: null, pulls: null, branches: null }), ALL).counts).toEqual({ conversations: null, pulls: null, branches: null });
     // A failed read lists nothing of its own, and the rest stays.
     expect(titles(data({ trees: { ok: false, reason: "timed out" }, main: { ok: false, reason: "boom" }, started: { ok: false, reason: "x" } }))).toEqual({ pulls: ["#12 Fix the cache"], else: ["Compare two branches…"] });
   });

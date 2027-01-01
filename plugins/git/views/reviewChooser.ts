@@ -1,7 +1,8 @@
 // The Review pane's list for choosing what to review, while no review is open and behind Review
 // something else (review.ts shows it): the filter and Refresh, the chips All / Conversations / Pull
 // requests / Branches, then one list per group (reviewChoose.ts), a click, Space or Enter on a row
-// opening it at once, and the line that counts the worktrees left out, with Show them. It reads the
+// opening it at once, the line that counts the worktrees left out, with Show them, and under All the
+// one that counts the branches listed under Branches, with Show branches. It reads the
 // started reviews and the main checkout's changes itself, again each time it is shown; the pane
 // gives the worktrees, the branches and the pull requests it reads for the two-sided picker. Each
 // part loads and fails on its own, said in its group with Retry; a read that failed after one that
@@ -12,14 +13,16 @@
 // the list moves with ↑ ↓, as it takes no keys of a view's (j and k stay the screen's). The chip,
 // the filter and Show them are kept (kept.ts).
 
-import { el, refill, send, setProp, setText, text, type ElementNode, type MutationRecord, type Outcome, type WireText } from "@papote/plugin/view";
-import type { StartedOk } from "../shared/review.ts";
+import { el, refill, send, setProp, type ElementNode, type MutationRecord, type Outcome } from "@papote/plugin/view";
+import type { Ahead, StartedOk } from "../shared/review.ts";
 import type { Changes } from "../shared/types.ts";
 import type { Backend } from "./data.ts";
 import { failureOf, notLoaded } from "./failures.ts";
 import { kept } from "./kept.ts";
-import { CHOOSE_CHIPS, FILL_MAX, GROUPS, chooseList, filledOf, type ChooseChip, type ChooseData, type ChooseList, type Choice, type Filled, type Group, type Opening } from "./reviewChoose.ts";
-import { staleNote } from "./reviewPaneParts.ts";
+import { CHOOSE_CHIPS, GROUPS, chooseList, filledOf, fillKeys, type ChooseChip, type ChooseData, type ChooseList, type Choice, type Filled, type Group, type Opening } from "./reviewChoose.ts";
+import { footLine, paintFoot, type FootLine } from "./reviewFoot.ts";
+import { fallbackBase } from "./reviewPair.ts";
+import { pullsRefusal, staleNote, unlistedNode } from "./reviewPaneParts.ts";
 import { share } from "./reviewShare.ts";
 import type { PaneSources } from "./reviewSources.ts";
 import type { Words } from "./strings.ts";
@@ -48,13 +51,6 @@ interface Slot {
   rowCount: number;
 }
 
-/** A line under the list kept while it shows: its place, and its texts to set. */
-interface FootLine {
-  box: ElementNode<"ui-stack">;
-  shown: boolean;
-  texts: { node: WireText; said: string }[];
-}
-
 export class Chooser {
   private readonly host: ChooserHost;
   private started: Outcome<StartedOk> | null = null;
@@ -63,6 +59,10 @@ export class Chooser {
   private startedStale = false;
   private mainStale = false;
   private readonly filled = new Map<string, Filled>();
+  /** The started reviews whose counts are read and not in yet: their rows say they are being counted. */
+  private readonly counting = new Set<string>();
+  /** The Branches rows' commits, read after the started reviews' counts; null: not read. */
+  private ahead: Outcome<Ahead> | null = null;
   /** Counts the folders read: an answer of an earlier one is dropped. */
   private seq = 0;
   /** Counts the reads of the counts: an older one still under way stops. */
@@ -74,6 +74,7 @@ export class Chooser {
   private readonly slots = new Map<Group, Slot>();
   private noMatch: FootLine | null = null;
   private hiddenLine: FootLine | null = null;
+  private branchLine: FootLine | null = null;
 
   constructor(host: ChooserHost) {
     this.host = host;
@@ -84,8 +85,16 @@ export class Chooser {
     return kept().chooser.get().chip;
   }
 
+  private set chip(chip: ChooseChip) {
+    kept().chooser.set({ ...kept().chooser.get(), chip });
+  }
+
   private get showHidden(): boolean {
     return kept().chooser.get().showHidden;
+  }
+
+  private set showHidden(showHidden: boolean) {
+    kept().chooser.set({ ...kept().chooser.get(), showHidden });
   }
 
   private get text(): string {
@@ -100,6 +109,8 @@ export class Chooser {
     this.startedStale = false;
     this.mainStale = false;
     this.filled.clear();
+    this.counting.clear();
+    this.ahead = null;
   }
 
   /** Its parts in the order of their cost: the started reviews, the main checkout, the counts. */
@@ -116,6 +127,8 @@ export class Chooser {
     if (seq !== this.seq) return;
     this.startedStale = this.failed(read) && this.started !== null && !this.failed(this.started);
     if (!this.startedStale) this.started = read;
+    // The rows to be counted say so from the first frame: their marks count a file edited since as viewed.
+    for (const key of fillKeys(this.started?.ok === true ? this.started.value.reviews : [])) if (!this.filled.has(key)) this.counting.add(key);
     this.paint();
   }
 
@@ -142,11 +155,22 @@ export class Chooser {
     const seq = this.seq;
     const pass = ++this.pass;
     const started = this.started?.ok === true ? this.started.value.reviews : [];
-    for (const s of started.filter((r) => r.source.kind !== "pr").slice(0, FILL_MAX)) {
+    const keys = new Set(fillKeys(started));
+    for (const s of started.filter((r) => keys.has(r.key))) {
       const read = await this.host.backend().reviewOpen(s.source, null);
       if (seq !== this.seq || pass !== this.pass) return;
+      // Not counted: the row says its marks, as one past FILL_MAX does.
       if (read.ok && read.value.state === "ok") this.filled.set(s.key, filledOf(read.value));
       else this.filled.delete(s.key);
+      this.counting.delete(s.key);
+      this.paint();
+    }
+    // Then the Branches rows' commits: one git call counts them all, against the base their rows name.
+    const branches = this.host.sources.branches;
+    if (branches !== null) {
+      const read = await this.host.backend().reviewAhead(fallbackBase(branches));
+      if (seq !== this.seq || pass !== this.pass) return;
+      this.ahead = read;
       this.paint();
     }
     this.tell();
@@ -161,7 +185,7 @@ export class Chooser {
     const src = this.host.sources;
     const pulls = src.pulls;
     const listed = pulls !== null && pulls !== "loading" && pulls.ok && pulls.value.state === "ok" ? pulls.value : null;
-    return { started: this.started, filled: this.filled, trees: src.treesRead, branches: src.branches, pulls: listed?.pulls ?? null, pullsWhole: listed !== null && !listed.more, main: this.main };
+    return { started: this.started, filled: this.filled, trees: src.treesRead, branches: src.branches, pulls: listed?.pulls ?? null, pullsWhole: listed !== null && !listed.more, main: this.main, ahead: this.ahead, counting: this.counting };
   }
 
   // Drawing ------------------------------------------------------------------------------------
@@ -173,6 +197,7 @@ export class Chooser {
     this.slots.clear();
     this.noMatch = null;
     this.hiddenLine = null;
+    this.branchLine = null;
   }
 
   /** The filter row, the chips, a place per group and the foot. */
@@ -196,21 +221,26 @@ export class Chooser {
       return node;
     });
     this.noMatch = this.footLine(this.noMatchTexts(list));
-    this.hiddenLine = this.footLine(this.hiddenTexts(list));
-    const foot = el("ui-stack", { gap: 1 }, [this.noMatch.box, this.hiddenLine.box]);
+    this.hiddenLine = this.footLine(this.hiddenTexts(list), () => (this.showHidden = !this.showHidden));
+    // Show branches leaves the line (Branches lists them now): the focus goes to the filter rather than to the page.
+    this.branchLine = this.footLine(this.branchTexts(list), () => {
+      this.chip = "branches";
+      this.focusFilter();
+    });
+    const foot = el("ui-stack", { gap: 1 }, [this.noMatch.box, this.hiddenLine.box, this.branchLine.box]);
     return [el("ui-row", { gap: 1, align: "center" }, [this.field, refresh]), chips, el("ui-stack", { gap: 0 }, body), foot];
   }
 
   /** What changed is drawn again in its place: the chips' props, the groups whose notes or rows changed, the foot's lines. */
   paint(): void {
-    if (this.noMatch === null || this.hiddenLine === null) return;
+    if (this.noMatch === null || this.hiddenLine === null || this.branchLine === null) return;
     const list = this.build();
     const out: MutationRecord[] = this.paintChips(list.counts);
     for (const group of GROUPS) {
       const slot = this.slots.get(group);
       if (slot !== undefined) out.push(...this.paintGroup(group, slot, list));
     }
-    out.push(...this.paintFoot(this.noMatch, this.noMatchTexts(list)), ...this.paintFoot(this.hiddenLine, this.hiddenTexts(list)));
+    out.push(...paintFoot(this.noMatch, this.noMatchTexts(list)), ...paintFoot(this.hiddenLine, this.hiddenTexts(list)), ...paintFoot(this.branchLine, this.branchTexts(list)));
     if (out.length > 0) send(...out);
   }
 
@@ -229,7 +259,7 @@ export class Chooser {
   private chipLabel(c: ChooseChip, counts: ChooseList["counts"]): string {
     const w = this.host.words();
     const name = w.t(`rv.ch.chip.${c}`);
-    const n = c === "conversations" ? counts.conversations : c === "pulls" ? counts.pulls : null;
+    const n = c === "conversations" ? counts.conversations : c === "pulls" ? counts.pulls : c === "branches" ? counts.branches : null;
     return n === null ? name : w.t("rv.ch.chipCount", { label: name, count: n });
   }
 
@@ -261,12 +291,14 @@ export class Chooser {
   /** Whether a group's notes show under the chip picked. */
   private noted(group: Group): boolean {
     if (this.chip === "all") return group !== "branches" && group !== "hidden";
-    return (group === "conversations" && this.chip === "conversations") || (group === "pulls" && this.chip === "pulls");
+    return (group === "conversations" && this.chip === "conversations") || (group === "pulls" && this.chip === "pulls") || (group === "branches" && this.chip === "branches");
   }
 
   private parts(group: Group, list: ChooseList): { choices: Choice[]; notes: Note[]; shape: string; rows: string } {
     const choices = list.groups.find((g) => g.group === group)?.choices ?? [];
-    const notes = this.noted(group) ? this.notes(group) : [];
+    // A filter that finds nothing in a group leaves out its notes too: they are not what was looked for.
+    const filtered = this.text.trim() !== "" && choices.length === 0;
+    const notes = this.noted(group) && !filtered ? this.notes(group, list) : [];
     return { choices, notes, shape: JSON.stringify([notes.map((n) => n.key), choices.length > 0]), rows: JSON.stringify(choices) };
   }
 
@@ -314,13 +346,16 @@ export class Chooser {
   }
 
   /** What a group says besides its rows: still reading, not loaded (Retry), not refreshed (Retry), refused, cut. */
-  private notes(group: Group): Note[] {
+  private notes(group: Group, list: ChooseList): Note[] {
     const w = this.host.words();
     const stale = (retry: () => void): Note => ({ key: "stale", node: staleNote(w, retry) });
+    if (group === "branches") return this.branchNotes(list);
     if (group === "started") {
       const s = this.started;
-      if (s !== null && this.failed(s)) return [{ key: "failed", node: notLoaded(w, "missing.started", () => void this.readStarted()) }];
-      const out = this.startedStale ? [stale(() => void this.readStarted())] : [];
+      // Read again, then counted: a row left "Counting…" would never change.
+      const again = () => void this.readStarted().then(() => this.fill());
+      if (s !== null && this.failed(s)) return [{ key: "failed", node: notLoaded(w, "missing.started", again) }];
+      const out = this.startedStale ? [stale(again)] : [];
       if (s?.ok === true && s.value.more) out.push(low(`cut:${s.value.reviews.length}`, w.t("rv.ch.startedCut", { count: s.value.reviews.length })));
       return out;
     }
@@ -329,6 +364,33 @@ export class Chooser {
     if (group !== "uncommitted" || this.main === null) return [];
     if (this.failed(this.main)) return [{ key: "failed", node: notLoaded(w, "missing.main", () => void this.readMain()) }];
     return this.mainStale ? [stale(() => void this.readMain())] : [];
+  }
+
+  /** Under Branches, with no branch row: why (still reading, not loaded with Retry, what the folder is, all started, only the base). */
+  private branchNotes(list: ChooseList): Note[] {
+    const w = this.host.words();
+    if (list.groups.some((g) => g.group === "branches")) return this.aheadNote();
+    const src = this.host.sources;
+    if (src.branches === null) {
+      const read = src.branchesRead;
+      if (read === null) return [{ key: "loading", node: el("ui-spinner", { label: w.t("rv.ch.branchesLoading") }) }];
+      // A failed read says so with Retry, a folder Git cannot read here says what it is: never "Reading…" for ever.
+      const state = read.ok && failureOf(w, read) === null && read.value.state !== "ok" ? read.value.state : null;
+      return [{ key: state === null ? "failed" : `state:${state}`, node: unlistedNode(w, read, () => void src.readLists().then(() => this.paint())) }];
+    }
+    const started = list.groups.some((g) => g.group === "started");
+    if (started) return [low("started", w.t("rv.ch.branchesStarted"))];
+    // Branches there are, with no commit the base lacks: nothing new to review on them.
+    if (list.branchesEmpty > 0) return [low("empty", w.plural("rv.ch.branchesNoCommits", list.branchesEmpty))];
+    return [low("none", w.t("rv.ch.branchesNone"))];
+  }
+
+  /** Over the branch rows: why their commits were not counted, once (an older git, a base it lacks, out of time). */
+  private aheadNote(): Note[] {
+    const read = this.ahead;
+    if (read === null || (read.ok && read.value.state === "ok")) return [];
+    const reason = read.ok && read.value.state === "failed" && read.value.message !== "" ? read.value.message : this.host.words().t("rv.ch.notCounted");
+    return [low(`ahead:${reason}`, this.host.words().t("rv.ch.aheadFailed", { reason }))];
   }
 
   private treeNotes(): Note[] {
@@ -353,7 +415,7 @@ export class Chooser {
     if (this.failed(pulls) || !pulls.ok) return [{ key: "failed", node: notLoaded(w, "missing.pulls", retry) }];
     const out: Note[] = this.host.sources.pullsStale ? [{ key: "stale", node: staleNote(w, retry) }] : [];
     const answer = pulls.value;
-    if (answer.state !== "ok") out.push(low(`refused:${answer.reason ?? answer.message}`, answer.reason === "not-github" ? w.t("rv.ch.pulls.not-github") : answer.message));
+    if (answer.state !== "ok") out.push(low(`refused:${answer.reason ?? answer.message}`, pullsRefusal(w, answer)));
     else if (answer.more) out.push(low("more", w.t("rv.pulls.more")));
     return out;
   }
@@ -368,6 +430,13 @@ export class Chooser {
     return none ? [this.host.words().t("rv.ch.noMatch")] : null;
   }
 
+  /** Under All with no filter: the branches it leaves out, and Show branches; null when there are none. */
+  private branchTexts(list: ChooseList): string[] | null {
+    if (list.branchesUnlisted === 0) return null;
+    const w = this.host.words();
+    return [w.plural("rv.ch.branchesUnder", list.branchesUnlisted), w.t("rv.ch.showBranches")];
+  }
+
   /** The worktrees left out, and Show them or Hide them; null while none is, or the chip shows no conversation. */
   private hiddenTexts(list: ChooseList): string[] | null {
     if (list.hidden === 0 || (this.chip !== "all" && this.chip !== "conversations")) return null;
@@ -375,44 +444,11 @@ export class Chooser {
     return [w.plural("rv.ch.hidden", list.hidden), w.t(this.showHidden ? "rv.ch.hide" : "rv.ch.show")];
   }
 
-  private footLine(texts: string[] | null): FootLine {
-    const line: FootLine = { box: el("ui-stack", { gap: 0 }, []), shown: false, texts: [] };
-    if (texts !== null) {
-      line.box = el("ui-stack", { gap: 0 }, [this.footNode(line, texts)]);
-      line.shown = true;
-    }
-    return line;
-  }
-
-  /** A foot line's node, its texts kept in `line` to be set later. */
-  private footNode(line: FootLine, texts: string[]): ElementNode {
-    line.texts = texts.map((said) => ({ node: text(said), said }));
-    const [first, toggle] = line.texts;
-    const lead = el("ui-text", { size: "small", emphasis: "low" }, first === undefined ? [] : [first.node]);
-    if (toggle === undefined) return lead;
-    const button = el("ui-button", { size: "small", emphasis: "low" }, [toggle.node], {
-      press: () => {
-        kept().chooser.set({ chip: this.chip, showHidden: !this.showHidden });
-        this.paint();
-      },
-    });
-    return el("ui-row", { gap: 1, align: "center", wrap: true }, [lead, button]);
-  }
-
-  /** A foot line shown or gone, or its texts set: its button stays the node the person pressed. */
-  private paintFoot(line: FootLine, texts: string[] | null): MutationRecord[] {
-    const shown = texts !== null;
-    if (shown !== line.shown) {
-      const out = refill(line.box, line.shown ? 1 : 0, texts === null ? [] : [this.footNode(line, texts)]);
-      line.shown = shown;
-      return out;
-    }
-    if (texts === null) return [];
-    return line.texts.flatMap((t, i) => {
-      const said = texts[i] ?? "";
-      if (said === t.said) return [];
-      t.said = said;
-      return [setText(t.node, said)];
+  /** A line under the list; `press`: what its button does, when it has one, before the list is painted again. */
+  private footLine(texts: string[] | null, press: () => void = () => undefined): FootLine {
+    return footLine(texts, () => {
+      press();
+      this.paint();
     });
   }
 }

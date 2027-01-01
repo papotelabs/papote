@@ -165,6 +165,7 @@ export function PluginSettingsPage(props: { plugin: string; snapshot: WorkspaceS
               onType={(text) => { saves.note(key, text); }}
               onReset={() => { saves.reset(key); }}
               onApprove={(value) => { saves.approve(key, value); }}
+              saved={saves.statusOf(key)}
             />
           </Show>
         )}

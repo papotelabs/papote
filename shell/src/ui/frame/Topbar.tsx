@@ -5,7 +5,8 @@
 // workspace (`shell.status` with `area: "workspace"`, the Git branch and checkout chips) drawn as its
 // next parts, each cut before it reaches the search (on a Settings page, from 110rem where it fits,
 // a "Settings" pill after them; the violet gear says it at every width); the search field centred
-// on the window (SearchField.tsx: it opens the palette and shows its key); at the end the items plugins lend the header (`shell.status` with `area: "header"`, the
+// on the window while the start fits in its half, else after it, narrowing to its icon before a
+// name is cut (SearchField.tsx: it opens the palette and shows its key); at the end the items plugins lend the header (`shell.status` with `area: "header"`, the
 // Screenshot plugin's camera), the robot (Agents.tsx: the conversations that need the person and
 // those working), the bell (Bell.tsx) and the Settings gear, at an even pitch. The workspace's tabs
 // are not in the bar there: they stand in the tabs rail beside the page.
@@ -46,13 +47,14 @@ import { pathEnds } from "../../state/workspaceMenu";
 import { wt } from "../../state/workspaceStrings";
 import { Agents } from "./Agents";
 import { createBarLayout } from "./barLayout";
+import { createEndWidth } from "./barEndWidth";
 import { Bell } from "./Bell";
 import { DevPill } from "./DevPill";
 import { HeaderTabs } from "./HeaderTabs";
 import { HistoryNav } from "./HistoryNav";
 import { SignOutButton } from "./SignOutButton";
 import { toastsBelow } from "./toastAnchor";
-import { BAR, BAR_BREAK, BAR_END, BAR_MIDDLE, BAR_RULE, BAR_START, BRAND, HEADER_ITEMS, SWITCHER_BOX, TB_ICON, TOUCH, WORKSPACE_ITEMS } from "./topbarLook";
+import { BAR, BAR_BREAK, BAR_END, BAR_MIDDLE, BAR_ROOM, BAR_RULE, BAR_START, BRAND, HEADER_ITEMS, SWITCHER_BOX, TB_ICON, TOUCH, WORKSPACE_ITEMS } from "./topbarLook";
 import { createRailNarrow, railForm } from "./railForm";
 import { SearchField } from "../keys/SearchField";
 import { POP_ITEM, POP_ITEM_TEXT, POP_SEP } from "../dock/look";
@@ -89,19 +91,27 @@ const GEAR = cx(
 const UPDATE_DOT = "absolute inset-bs-[4px] end-[4px] block-[8px] inline-[8px] rounded-[50%] border-2 border-surface bg-accent";
 /**
  * The switcher's button: the compact button, less tall (the bar's 32px from regular width), its name at the tabs' size.
- * From regular width a grid of auto columns, the name's at least 4ch: its narrowest is then the
- * icon, four characters and the ▾ (a flex row's narrowest counts the whole name), and it never
- * shrinks below that, so nothing of it is drawn over the items after it.
+ * From regular width a grid of auto columns, the name's at least 4ch (6ch from wide width, four
+ * characters and the ellipsis), or the name's own length when shorter (`--name-ch`, so a short
+ * name leaves no empty room before the ▾): its narrowest is then the icon, those characters and
+ * the ▾ (a flex row's narrowest counts the whole name), and it never shrinks below that, so
+ * nothing of it is drawn over the items after it. topbarLook.ts's BAR_ROOM keeps that room.
  */
 const SWITCH_BUTTON = cx(
   "min-inline-0 py-[0.125rem]! regular:block-[2rem] text-sm! font-semibold max-[44rem]:gap-1! max-[44rem]:px-[0.4rem]!",
-  "regular:min-inline-auto regular:inline-grid regular:grid-flow-col regular:grid-cols-[auto_minmax(4ch,auto)]",
+  "regular:min-inline-auto regular:inline-grid regular:grid-flow-col regular:grid-cols-[auto_minmax(min(4ch,var(--name-ch,4ch)),auto)]",
+  "wide:grid-cols-[auto_minmax(min(6ch,var(--name-ch,6ch)),auto)]",
 );
 /**
- * Its name, cut with an ellipsis; it keeps about four characters from regular width (the breadcrumb's
- * other parts give way first) and under 44rem, the bar's tools on row 1 leaving that much.
+ * Its name, cut with an ellipsis; it keeps four characters at 1280px (the breadcrumb's other parts
+ * give way first, and the search leaves the room), about three under wide width and under 44rem,
+ * the bar's tools on row 1 leaving that much.
  */
-const SWITCH_NAME = "min-inline-0 truncate regular:min-inline-[4ch] max-[44rem]:min-inline-[4ch]";
+const SWITCH_NAME = cx(
+  // At most 24 characters from regular width: a longer name is cut rather than take the search's room.
+  "min-inline-0 truncate regular:min-inline-[min(4ch,var(--name-ch,4ch))] wide:min-inline-[min(6ch,var(--name-ch,6ch))] regular:max-inline-[24ch]",
+  "max-[44rem]:min-inline-[min(4ch,var(--name-ch,4ch))]",
+);
 /** The ▾ beside it, which alone opens the workspace list. */
 const SWITCH_ARROW = "py-[0.125rem]! px-[0.35rem]! regular:block-[2rem] text-sm!";
 /** The switcher's popover, under the chip; at compact width the bar's width. */
@@ -165,6 +175,7 @@ export function Topbar(props: { workspace: Workspace | null; settings: boolean }
       <span class={HERE} data-part="bar-here"><GearIcon class={cx(SICO_STROKE, "inline-[1rem] block-[1rem] flex-none")} /><span class="min-inline-0 truncate">Settings</span></span>
     </Show>
   );
+  const endWidth = createEndWidth();
   const layout = createBarLayout();
   const narrow = () => layout() === "narrow";
   const regular = () => layout() === "regular";
@@ -198,7 +209,7 @@ export function Topbar(props: { workspace: Workspace | null; settings: boolean }
   // row with the tabs last on a row of their own; narrow, the first row ending with Search…the gear,
   // the second holding Back and Forward, the plugins' items, Sign out and `header.end`, then the tabs' row.
   return (
-    <header class={BAR} data-topbar="" data-form={form()} ref={toastsBelow}>
+    <header class={cx(BAR, BAR_ROOM)} style={endWidth.style()} data-topbar="" data-form={form()} ref={toastsBelow}>
       <span class={BAR_START} data-part="bar-start">
         <InjectPlace place="header.start" />
         <span class={BRAND} data-part="bar-brand">
@@ -219,7 +230,7 @@ export function Topbar(props: { workspace: Workspace | null; settings: boolean }
         <span class="contents">{regular() ? here : null}</span>
       </span>
       <span class="contents">{regular() ? <span class={BAR_MIDDLE}><SearchField /></span> : null}</span>
-      <span class={BAR_END} data-part="bar-end">
+      <span class={BAR_END} data-part="bar-end" ref={endWidth.ref}>
         <Show when={props.workspace?.slug}>{(slug) => <HeaderItems slug={slug()} />}</Show>
         <span class="contents">{narrow() ? signOut : null}</span>
         <span class="contents">{narrow() ? null : tools}</span>
@@ -283,6 +294,8 @@ export function WorkspaceSwitcher(props: { current: Workspace | null }) {
   const onHome = () => route().name === "home" || route().name === "conversations";
 
   const label = () => props.current?.name ?? wt("switcher.home");
+  /** The name's length as the switcher's floor reads it (SWITCH_NAME): a short name keeps no empty room. */
+  const nameCh = createMemo(() => `${String(Array.from(new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(label())).length)}ch`);
   /** The button's workspace menu, while it shows a workspace (on Home it has none). */
   const openButtonMenu = (at: { x: number; y: number }, from: HTMLElement): boolean => {
     const slug = props.current?.slug;
@@ -303,7 +316,7 @@ export function WorkspaceSwitcher(props: { current: Workspace | null }) {
     <>
       {/* A low-emphasis button: no outline at rest, a fill on hover; keyboard focus shows the
           global focus-visible ring (styles/base.css). The compact size keeps the bar about 40px. */}
-      <span class={SWITCHER_BOX}>
+      <span class={SWITCHER_BOX} style={{ "--name-ch": nameCh() }}>
         <Button
           ref={setButton}
           emphasis="low"

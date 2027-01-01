@@ -13,7 +13,7 @@
       { "tone": "ink", "points": [[16, 3], [16, 16], [0, 16]] }
     ]
   },
-  "version": "0.15.9",
+  "version": "0.15.10",
   "api": 1,
   "publisher": {
     "name": "Papote",
@@ -57,11 +57,13 @@
     "respectGitignore": {
       "type": "boolean",
       "title": "Respect .gitignore",
+      "description": "What the repository’s `.gitignore` files ignore is skipped by search and Quick open, for the person and the agent, and dimmed in the tree; still readable when named.",
       "default": true
     },
     "maxOpenMB": {
       "type": "integer",
       "title": "Largest file the editor opens",
+      "description": "A larger file opens read-only, a part at a time, and the agent cannot edit it.",
       "unit": "MB",
       "minimum": 1,
       "maximum": 32,
@@ -70,6 +72,7 @@
     "maxReadKB": {
       "type": "integer",
       "title": "Max read size for the agent",
+      "description": "A larger file is not read whole: the agent is told to read a line range or search in it. A search’s answer is cut to this size too.",
       "unit": "KB",
       "minimum": 1,
       "maximum": 3072,
@@ -78,6 +81,7 @@
     "searchMaxMatches": {
       "type": "integer",
       "title": "Max matches of a one-file search",
+      "description": "How many matching lines the agent’s search in one file answers, unless it asks for another number.",
       "minimum": 1,
       "maximum": 1000,
       "default": 50
@@ -85,6 +89,7 @@
     "searchContext": {
       "type": "integer",
       "title": "Context lines of a one-file search",
+      "description": "Lines shown before and after each match of the agent’s search in one file, unless it asks for another number.",
       "minimum": 0,
       "maximum": 50,
       "default": 0

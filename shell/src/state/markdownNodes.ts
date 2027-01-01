@@ -14,7 +14,7 @@ export type MdInline =
   | { t: "code"; value: string }
   /** `sub`, `sup` and `kbd`: a document's `<sub>`, `<sup>` and `<kbd>`. */
   | { t: "strong" | "em" | "del" | "sub" | "sup" | "kbd"; children: MdInline[] }
-  /** `external`: an `https:` address (`http:` too with `httpLinks`), opened outside Papote; `local`: relative or `#anchor`, for the view. */
+  /** `external`: an `https:` address (`http:` too with `httpLinks`), opened as a web link (state/external.ts); `local`: relative or `#anchor`, for the view. */
   | { t: "link"; kind: "external" | "local"; href: string; title: string | null; children: MdInline[] }
   /** A store page's image: `path` as the manifest lists it in `aboutImages`. */
   | { t: "image"; path: string; alt: string }

@@ -4,7 +4,8 @@
 // restart finds every tab where it was left, not only the one on screen.
 //
 // Never kept: a place whose path or query names a secret conversation, or one whose status no list
-// tells yet (it stays in memory for the session), nor a place too long to be worth an address. A kept pane that the tab no longer has is
+// tells yet, or whose query holds a web address (`?open=<url>`: it stays in memory for the
+// session), nor a place too long to be worth an address. A kept pane that the tab no longer has is
 // corrected when the tab is next shown (WorkArea.tsx); a kept path the tab does not know is the
 // view's to fall back from, as any address it is given.
 
@@ -14,6 +15,7 @@ import { CONVERSATION_ID, parsePane, queryString } from "./routes";
 import { checkPath, checkQuery, tabHref, type PluginQuery } from "./pluginAddress";
 import { secretStatus } from "./secretConversation";
 import { serverKeyPrefix } from "./serverStorage";
+import { isWebAddress } from "./webAddressParams";
 
 export interface TabPlace {
   path: string[];
@@ -48,12 +50,14 @@ const idOf = (slug: string, segment: string) => `${slug}/${segment}`;
 const memoryKey = (id: string) => `${serverKeyPrefix("ui")}${id}`;
 
 /**
- * What the conversation ids in `texts` say of a place: `secret` when one is known secret,
- * `unknown` when one's status no list tells yet (a reload, before the lists came), else `clear`.
+ * What a place's texts say of it: `secret` when a conversation id in them is known secret;
+ * `unknown` when one's status no list tells yet (a reload, before the lists came), or a query value
+ * holds a web address (`?open=<url>`, a clicked link, until its view clears it); else `clear`.
  */
-function secrecyOf(texts: readonly string[]): "secret" | "unknown" | "clear" {
-  let unknown = false;
-  for (const text of texts) {
+function secrecyOf(path: readonly string[], query: PluginQuery): "secret" | "unknown" | "clear" {
+  const values = Object.values(query);
+  let unknown = values.some(isWebAddress);
+  for (const text of [...path, ...values]) {
     for (const token of text.match(/\bc_[0-9A-Za-z]+\b/g) ?? []) {
       if (!CONVERSATION_ID.test(token)) continue;
       const status = secretStatus(token);
@@ -65,11 +69,11 @@ function secrecyOf(texts: readonly string[]): "secret" | "unknown" | "clear" {
 }
 
 /**
- * Whether a plugin's part of the address may name a secret conversation (known secret, or not
- * known yet): nothing of it is stored.
+ * Whether a plugin's part of the address may not be stored: it may name a secret conversation
+ * (known secret, or not known yet), or its query holds a web address.
  */
 export function placeNamesSecret(path: readonly string[], query: PluginQuery): boolean {
-  return secrecyOf([...path, ...Object.values(query)]) !== "clear";
+  return secrecyOf(path, query) !== "clear";
 }
 
 /** Keeps where tab `segment` of `slug` stands now, and its open pane (`?pane`, null when absent). */
@@ -77,16 +81,16 @@ export function rememberTabPlace(slug: string, segment: string, path: readonly s
   const checkedPane = pane === null ? null : parsePane(pane);
   const place: TabPlace = { path: [...path], query: { ...query }, ...(checkedPane === null ? {} : { pane: checkedPane }) };
   const id = idOf(slug, segment);
-  const secrecy = secrecyOf([...place.path, ...Object.values(place.query)]);
+  const secrecy = secrecyOf(place.path, place.query);
   if (secrecy === "clear" && tabHref(slug, segment, place.path, place.query).length <= MAX_TAB_PLACE_CHARS) {
     setSecretPlaces(memoryKey(id), undefined);
     kept.set(id, place);
     return;
   }
   setSecretPlaces(memoryKey(id), place);
-  // A status not known yet leaves the stored place as it is (it names no secret by this same rule,
-  // and after a reload it is nearly always this very place); a secret or too long one must not
-  // let an older place come back after a restart.
+  // A status not known yet, or a web address the view clears a moment later, leaves the stored
+  // place as it is (after a reload it is nearly always this very place); a secret or too long
+  // one must not let an older place come back after a restart.
   if (secrecy !== "unknown") kept.forget(id);
 }
 

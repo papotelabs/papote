@@ -1,7 +1,8 @@
-// The Changes pane and the branch selector come back as the person left them (views/kept.ts): the
-// commit message and Amend being typed, the filter and the groups closed, each per folder, and the
-// branch selector's sections unfolded. Each test sets something as the person would, stops the view,
-// starts a new one on what was kept and looks at what it draws.
+// The Changes pane and the branch selector come back as the person left them (views/kept.ts): Amend
+// ticked, the filter and the groups closed, each per folder, and the branch selector's sections
+// unfolded (the commit message is commitDraft.ts's, tested in commitBox.test.ts). Each test sets
+// something as the person would, stops the view, starts a new one on what was kept and looks at
+// what it draws.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeBackend, ok } from "./fakeBackend.ts";
@@ -44,7 +45,7 @@ afterEach(() => {
 
 function backend(more: Parameters<typeof ok>[1] = {}): FakeBackend {
   const b = new FakeBackend();
-  b.changes = ok({ staged: [{ path: "a/x.ts", letter: "M" }], unstaged: [{ path: "a/y.ts", letter: "M" }] }, more);
+  b.changes = ok({ staged: [{ path: "a/x.ts", letter: "M" }], unstaged: [{ path: "a/y.ts", letter: "M" }] }, { head: "aaaaaaa", ...more });
   return b;
 }
 
@@ -52,42 +53,50 @@ const area = (): Node => shell.one("ui-text-area");
 const amend = (): Node => shell.one("ui-checkbox");
 
 describe("the commit box", () => {
-  it("comes back with the message and Amend typed, in that folder only, and empties once committed", async () => {
+  it("comes back with Amend ticked, in that folder only, and unticked once committed", async () => {
     const b = backend();
     await start(b);
+    // The field's dragged height is the shell's to keep.
     expect(area().props.keep).toBe("commit-message");
     await act(area(), "input", { value: "Fix the runner" });
     await act(amend(), "change", { checked: true });
-    // Typed text is written once the typing pauses.
-    await vi.waitFor(() => expect(shell.state.get("changes.draft")).toEqual([[".", { message: "Fix the runner", amend: true }]]));
+    expect(shell.state.get("changes.amend")).toEqual([[".", expect.stringContaining("aaaaaaa")]]);
     const kept = await leave();
     await start(b, kept);
-    expect(area().props.value).toBe("Fix the runner");
     expect(amend().props.checked).toBe(true);
-    expect(shell.one("ui-button", { tone: "primary" }).props.disabled).toBe(false);
+    // Brought back, Amend acts on nothing: no commit runs before the press.
+    expect(b.writes("commit")).toEqual([]);
     await leave();
-    // A conversation's worktree has its own box: empty.
+    // A conversation's worktree has its own box: Amend is not ticked there.
     await start(b, kept, "fix-runner");
-    expect(area().props.value).toBe("");
     expect(amend().props.checked).toBe(false);
     await leave();
     await start(b, kept);
     await act(shell.one("ui-button", { tone: "primary" }), "press");
     expect(b.writes("commit").at(-1)).toMatchObject({ message: "Fix the runner", amend: true });
-    expect(shell.state.has("changes.draft")).toBe(false);
-    expect(area().props.value).toBe("");
+    expect(shell.state.has("changes.amend")).toBe(false);
+    expect(amend().props.checked).toBe(false);
   });
 
-  it("writes what is still being typed when the view is stopped", async () => {
-    await start(backend());
-    await act(area(), "input", { value: "Half" });
+  it("forgets Amend once HEAD is another commit, and when the person unticks it", async () => {
+    const b = backend();
+    await start(b);
+    await act(amend(), "change", { checked: true });
     const kept = await leave();
-    expect(kept.get("changes.draft")).toEqual([[".", { message: "Half", amend: false }]]);
+    // A commit made elsewhere: Amend would now rewrite another commit.
+    b.changes = ok({ staged: [{ path: "a/x.ts", letter: "M" }] }, { head: "bbbbbbb" });
+    await start(b, kept);
+    expect(amend().props.checked).toBe(false);
+    expect(shell.state.has("changes.amend")).toBe(false);
+    await act(amend(), "change", { checked: true });
+    expect(shell.state.has("changes.amend")).toBe(true);
+    await act(amend(), "change", { checked: false });
+    expect(shell.state.has("changes.amend")).toBe(false);
   });
 
-  it("ignores a kept draft it cannot read", async () => {
-    await start(backend(), new Map<string, unknown>([["changes.draft", [[".", { message: 3 }]]]]));
-    expect(area().props.value).toBe("");
+  it("ignores a kept Amend it cannot read", async () => {
+    await start(backend(), new Map<string, unknown>([["changes.amend", [[".", 3]]]]));
+    expect(amend().props.checked).toBe(false);
   });
 });
 

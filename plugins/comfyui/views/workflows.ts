@@ -8,7 +8,7 @@ import { Region, call, el, isObject, onViewEvent, reason, send, type ElementNode
 import { jobOf, jobsEventOf, literalsOf, workflowListOf, type WorkflowItem, type WorkflowList } from "../shared/types.ts";
 import { act, tell } from "./act.ts";
 import { dialogDraft, keepDialog, type KeptDialog } from "./kept.ts";
-import { idFromName, parseDefault } from "./model.ts";
+import { defaultProblem, idFromName, parseDefault } from "./model.ts";
 import type { Strings } from "./strings.ts";
 import { dialogNode, type Dialog } from "./workflowDialogs.ts";
 
@@ -142,7 +142,10 @@ export function workflowsScreen(strings: () => Strings, back: () => void): Scree
       testing.delete(tests.get(j.id) ?? "");
       tests.delete(j.id);
     }
-    if (ended.length) void load();
+    // A Test started elsewhere, or from this screen before it was opened again, leaves its outcome
+    // on a workflow shown here all the same (or soon shown: a first read may predate it).
+    const shownTest = finals.some((j) => j.test && (list === null || list.workflows.some((w) => w.id === j.workflow)));
+    if (ended.length || shownTest) void load();
   });
 
   function comfyUp(up: boolean): void {
@@ -185,6 +188,15 @@ export function workflowsScreen(strings: () => Strings, back: () => void): Scree
         const defaults: Record<string, unknown> = {};
         for (const i of d.wf.inputs.filter((x) => x.name !== "prompt")) {
           const typed = d.defaults[i.name] ?? "";
+          // Typed and not of its kind: said here, never saved as empty (a seed would turn random).
+          const problem = defaultProblem(i.kind, typed);
+          if (problem) {
+            const text = typed.trim().slice(0, 40);
+            error = problem === "notWhole" && i.name === "seed" ? s.t("wfSeedNotWhole", { text })
+              : s.t(problem === "notWhole" ? "wfNotWhole" : problem === "notBoolean" ? "wfNotBoolean" : "wfNotNumber", { name: i.name, text });
+            drawDialog();
+            return;
+          }
           defaults[i.name] = parseDefault(i.kind, typed);
         }
         method = "workflows.update";

@@ -9,6 +9,7 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 ### Changed
 
 - A live mockup's box keeps its minimum height (17rem, the page scrolling below that) in Safari and Firefox too, not only in engines with `calc-size`.
+- The Mockups tab and pane come back as you left them after a tab switch, a reload or a restart: New mockup or Rename or move open with what was typed (a Rename of a mockup deleted meanwhile does not come back), Live, Picture or Source for each mockup, the scroll of the live view, the picture and the source, the pane's filter and its open folders. A delete question is not kept.
 
 ## [0.1.20] - 2026-12-30
 

@@ -99,6 +99,15 @@ export function isNewTab(tab: Tab | undefined): boolean {
   return tab === undefined || (tab.agent === null && (tab.url === "" || tab.url === "about:blank"));
 }
 
+/**
+ * The person's active tab a clicked link may load in rather than open a new one: still the new-tab
+ * page, not loading, shared with no agent, and `busy` (a call or an open runs in it) false.
+ */
+export function blankActive(list: Tabs | null, busy: (id: string) => boolean): Tab | undefined {
+  const t = activeOf(list);
+  return t !== undefined && isNewTab(t) && !t.loading && t.loadError === null && t.shares.length === 0 && !busy(t.id) ? t : undefined;
+}
+
 /** What `ui-browser`'s `page` prop gets for a tab: the tab, or the person's active one when none. */
 export function pageProp(tab: Tab | undefined): "person" | PageRef {
   return tab === undefined ? "person" : tab.page;

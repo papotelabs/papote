@@ -21,17 +21,16 @@ const KEEP_MAX = 200;
 /** The most groups and folders kept closed, per folder of the Changes pane or per review. */
 export const COLLAPSED_MAX = 100;
 
-/** The commit box being typed: its message and Amend. */
-export interface Draft {
-  message: string;
-  amend: boolean;
-}
-
-/** A file diff's choices; null: the default (the view's width, the `whitespace` setting). */
+/** A file diff's choices; null: the default (the view's width, the `whitespace` setting; `compact`: Unified, at compact size). */
 export interface DiffPick {
   layout: DiffLayout | null;
   whitespace: WhitespaceName | null;
+  /** The layout picked in the ⋯ menu at compact size. */
+  compact: DiffLayout | null;
 }
+
+/** A diff's choices before the person made any. */
+export const NO_PICK: DiffPick = { layout: null, whitespace: null, compact: null };
 
 /** The History's commit selected ("" for none), and how many commits were listed then (the pages to load again). */
 export interface HistoryPlace {
@@ -58,16 +57,12 @@ export function readStrings(v: unknown, max = COLLAPSED_MAX): string[] | undefin
   return [...new Set(v.filter((s): s is string => typeof s === "string"))].slice(0, max);
 }
 
-function readDraft(v: unknown): Draft | undefined {
-  if (!isRec(v) || typeof v.message !== "string" || typeof v.amend !== "boolean") return undefined;
-  return { message: v.message, amend: v.amend };
-}
-
 const readWhitespace = oneOf<WhitespaceName>(WHITESPACE);
+const readLayout = (v: unknown): DiffLayout | null => (v === "inline" || v === "split" ? v : null);
 
 function readDiffPick(v: unknown): DiffPick | undefined {
   if (!isRec(v)) return undefined;
-  return { layout: v.layout === "inline" || v.layout === "split" ? v.layout : null, whitespace: readWhitespace(v.whitespace) ?? null };
+  return { layout: readLayout(v.layout), whitespace: readWhitespace(v.whitespace) ?? null, compact: readLayout(v.compact) };
 }
 
 function readHistory(v: unknown): HistoryPlace | undefined {
@@ -109,16 +104,16 @@ function declare() {
   const store = keptState();
   return {
     store,
-    /** The Changes pane's commit box, per folder: typed, cleared once committed. */
-    draft: store.map<Draft>("changes.draft", readDraft, { max: 20, typed: true }),
+    /** Amend ticked in the Changes pane, per folder: the HEAD it was ticked for (commitRules.ts `headKey`). The message is commitDraft.ts's. */
+    amend: store.map<string>("changes.amend", str, { max: 20 }),
     /** The Changes pane's filter, per folder. */
     filter: store.map<string>("changes.filter", str, { max: 20, typed: true }),
     /** The Changes pane's groups and folders closed, per folder. */
     collapsed: store.map<string[]>("changes.collapsed", (v) => readStrings(v), { max: 10 }),
-    /** The Git tab's file diff: Unified | Split and the whitespace option. */
-    tabDiff: store.field<DiffPick>("tab.diff", { layout: null, whitespace: null }, readDiffPick),
-    /** The same on a file of a comparison. */
-    compareDiff: store.field<DiffPick>("compare.diff", { layout: null, whitespace: null }, readDiffPick),
+    /** The Git tab's file diff: Unified | Split and the whitespace option, which a comparison's file shares. */
+    tabDiff: store.field<DiffPick>("tab.diff", NO_PICK, readDiffPick),
+    /** Unified | Split on a file of a comparison (its whitespace option is `tab.diff`'s). */
+    compareDiff: store.field<DiffPick>("compare.diff", NO_PICK, readDiffPick),
     /** The diffs too large that the person loaded anyway, by page, folder and path (`diffLoadedId`). */
     diffLoaded: store.map<true>("diff.loaded", (v) => (v === true ? true : undefined), { max: 50 }),
     /** The History's commit selected, per folder. */

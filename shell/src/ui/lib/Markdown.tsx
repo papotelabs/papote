@@ -1,7 +1,7 @@
 // `ui-markdown`: a Markdown document (a README, a wiki page) drawn from the safe tree of
 // state/markdown.ts, never from an HTML string: the HTML a README uses (`<div align>`, `<img
 // width>`, `<details>`…) is read into that same tree (state/markdownHtml.ts), any other tag shown
-// as text. An `https:` link opens outside Papote (an `http:` one too
+// as text. An `https:` link opens as a web link (state/external.ts; an `http:` one too
 // with `httpLinks`, its tooltip saying it is not encrypted); a `#anchor` of a
 // heading of this document is scrolled to here; any other local link (a relative path, an
 // anchor of no heading here) goes to `onLink`, resolved against `path`. An image that is a file

@@ -12,5 +12,5 @@ A link lets Papote use the tools of an MCP server run by someone else (a hosted 
 ## What to expect
 
 - With the flag off, saved links stay, but none is connected to, none lends a tool and none can be made or changed. The person can still remove a link or turn it off in a workspace.
-- OAuth opens the sign-in address at once and the link's status settles within five minutes.
+- OAuth opens the sign-in address at once, always in the system browser (never the Browser tab, whose profile agents share), and the link's status settles within five minutes.
 - Papote talks to the server over https; it never runs a program for a link.

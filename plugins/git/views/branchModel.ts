@@ -273,13 +273,14 @@ export function refusalBox(w: Words, action: Action, r: Refusal): RefusalBox {
     const total = Math.max(r.filesTotal ?? files.length, files.length);
     return { title, text: w.t("br.overwrite"), files: files.slice(0, FILES_SHOWN), more: total - Math.min(files.length, FILES_SHOWN), end: w.t("br.overwriteEnd"), detail: null, changes: true };
   }
-  let text = w.maybe(`br.why.${r.reason}`, "");
+  let text = w.maybe(`br.why.${r.reason}`, "", { remote: r.remote ?? action.target });
   if (r.reason === "exists" && r.tracks === true) text = w.t("br.why.existsTracking");
   if (action.kind === "pull" && r.reason === "conflicts") text = w.t("br.why.pullConflicts");
   // Fetch's own words for no-remote; a pull or a push says why in the backend's sentence.
   if (action.kind !== "fetch" && r.reason === "no-remote") text = "";
   if (r.reason === "elsewhere" && r.worktree) text = `${text} (${worktreeWords(w, r.worktree)})`;
   // Plain words say it all for these; the others keep git's sentence under them.
-  const plain = ["operation", "elsewhere", "exists", "invalid-name", "credentials", "ssh", "host-not-granted", "no-remote", "locked", "worktree"].includes(r.reason);
+  // A refused push to a remote that is not https: the why (its hooks would run outside the sandbox) is the cause Investigate hands over.
+  const plain = ["operation", "elsewhere", "exists", "invalid-name", "credentials", "ssh", "host-not-granted", "no-remote", "locked", "worktree", "not-https"].includes(r.reason);
   return { title, text: text === "" ? r.message : text, files: [], more: 0, end: null, detail: plain || text === "" ? null : r.message, changes: r.reason === "conflicts" };
 }

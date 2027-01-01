@@ -6,6 +6,7 @@
 import { VIEW_STATE_KEYS_MAX } from "@papote/plugin";
 import { createSignal, type Accessor } from "solid-js";
 import { Announcer } from "./announce";
+import { CommandTargets, type CommandTarget } from "./commandTargets";
 import { ViewLimits } from "./limits";
 import { resolveNavigate } from "./navigate";
 import { callError, reasonOf } from "./runtimeErrors";
@@ -23,16 +24,7 @@ import { PONG_TIMEOUT_MS, Watchdog } from "./watchdog";
 
 export type { RuntimeDeps, WorkerLike } from "./runtimeTypes";
 
-/**
- * A rich widget drawn for a node (`ui-code-editor`, `ui-diff`, `ui-log`, `ui-terminal`): it takes the view's `command` messages.
- * Answers false for a name it does not know (refused with `bad-command`).
- */
-export type CommandTarget = (name: string, args: Record<string, unknown>) => boolean;
-
-/** The tags whose node takes commands; a command for one not drawn yet waits for it. */
-const COMMAND_TAGS: ReadonlySet<string> = new Set(["ui-code-editor", "ui-diff", "ui-log", "ui-terminal", "ui-slot"]);
-/** Commands kept per node while its widget is not drawn yet. */
-const MAX_WAITING_COMMANDS = 32;
+export type { CommandTarget } from "./commandTargets";
 
 export type { ViewEnvironment, ViewSetup, ViewState } from "./runtimeTypes";
 
@@ -60,11 +52,12 @@ export class ViewRuntime {
   /** The slot's context as last told (`setContext` changes it), and its JSON to compare. */
   private context: Record<string, unknown>;
   private contextJson: string;
+  /** Facts for the next `context` or `init` only (`setContext`'s `once`); null: none. */
+  private once: Record<string, unknown> | null = null;
   /** When the last `navigate` messages came, oldest first. */
   private navigations: number[] = [];
-  /** The widgets drawn, by node id, and the commands that came before theirs was. */
-  private readonly targets = new Map<string, CommandTarget>();
-  private readonly waitingCommands = new Map<string, { name: string; args: Record<string, unknown> }[]>();
+  /** The widgets drawn that take the view's commands, and the commands waiting for theirs. */
+  private readonly commands = new CommandTargets(this.tree, (node, code, message) => { this.refuse(node, code, message); });
   /** What the view says to a screen reader (`announce`), paced; RemoteView reads it into its live regions. */
   readonly announcer: Announcer;
   /** The view's `open-external` and `copy-text`, allowed by the person's presses it was told. */
@@ -89,7 +82,7 @@ export class ViewRuntime {
       automation: null,
       ...deps,
     };
-    this.acts = new ViewActs(this.deps.acts);
+    this.acts = new ViewActs(setup.plugin === undefined ? this.deps.acts : { plugin: setup.plugin, ...this.deps.acts });
     this.asks = new ViewAsks(this.deps.asks, this.acts, this.deps.workspace, (m) => { this.post(m); });
     this.announcer = new Announcer({ now: this.deps.now, later: this.deps.later });
     const { setTimer, clearTimer, now } = this.deps;
@@ -105,14 +98,29 @@ export class ViewRuntime {
 
   /**
    * The slot's context changed (a tab's address moved): sent as `context` while the view runs,
-   * kept for its first `init` before. Nothing is sent when it is the same.
+   * kept for its first `init` before. Nothing is sent when it is the same. `once`: facts of this one
+   * delivery (a `clickedLink` the shell handled), added to the next `context` or first `init` only,
+   * and sent even when the context is the same; never kept for a later one. A new context that
+   * comes without them before they are told drops them, as they were the old address's.
    */
-  setContext(context: Record<string, unknown>): void {
+  setContext(context: Record<string, unknown>, once?: Readonly<Record<string, unknown>>): void {
     const json = JSON.stringify(context);
-    if (json === this.contextJson) return;
-    this.context = plainCopy(context);
-    this.contextJson = json;
-    if (this.state().kind === "running") this.post({ t: "context", context: this.context });
+    const changed = json !== this.contextJson;
+    if (!changed && once === undefined) return;
+    if (changed) {
+      this.context = plainCopy(context);
+      this.contextJson = json;
+    }
+    this.once = once === undefined ? null : plainCopy(once);
+    if (this.state().kind === "running") this.post({ t: "context", context: this.toldContext() });
+  }
+
+  /** The context to tell now: with the one-delivery facts, which go once told. */
+  private toldContext(): Record<string, unknown> {
+    const once = this.once;
+    if (once === null) return this.context;
+    this.once = null;
+    return { ...this.context, ...once };
   }
 
   /** Fetches the module, starts the worker, sends `init`, starts the watchdog. */
@@ -199,11 +207,7 @@ export class ViewRuntime {
    * as it comes. Call the answer when the widget goes.
    */
   registerTarget(node: string, target: CommandTarget): () => void {
-    this.targets.set(node, target);
-    const waiting = this.waitingCommands.get(node) ?? [];
-    this.waitingCommands.delete(node);
-    for (const c of waiting) this.runCommand(node, c.name, c.args);
-    return () => { if (this.targets.get(node) === target) this.targets.delete(node); };
+    return this.commands.register(node, target);
   }
 
   /**
@@ -379,10 +383,7 @@ export class ViewRuntime {
     for (const r of this.tree.apply(records)) {
       this.post({ t: "error", code: r.code, node: r.node, message: r.message });
     }
-    // A node removed before it was drawn never takes its commands: they go with it.
-    for (const node of this.waitingCommands.keys()) {
-      if (this.tree.nodes[node] === undefined) this.waitingCommands.delete(node);
-    }
+    this.commands.prune();
     const s = this.state();
     if (s.kind === "running" && !s.drawn) this.setState({ kind: "running", drawn: true });
   }
@@ -406,23 +407,7 @@ export class ViewRuntime {
   }
 
   private command(node: string, name: string, args: Record<string, unknown>): void {
-    const el = this.tree.nodes[node];
-    if (el?.kind !== "element" || !COMMAND_TAGS.has(el.tag)) {
-      this.refuse(node, "bad-command", `Node ${node} takes no commands.`);
-      return;
-    }
-    if (this.targets.has(node)) {
-      this.runCommand(node, name, args);
-      return;
-    }
-    const waiting = this.waitingCommands.get(node) ?? [];
-    if (waiting.length < MAX_WAITING_COMMANDS) waiting.push({ name, args });
-    this.waitingCommands.set(node, waiting);
-  }
-
-  private runCommand(node: string, name: string, args: Record<string, unknown>): void {
-    const target = this.targets.get(node);
-    if (target && !target(name, args)) this.refuse(node, "bad-command", `Unknown command ${name}.`);
+    this.commands.command(node, name, args);
   }
 
   /** Tells the view the shell refused what `node` asked for: a command, or a part's check as it drew it (`bad-frame`). */
@@ -458,7 +443,7 @@ export class ViewRuntime {
       t: "init",
       api: VIEW_API,
       slot: this.setup.slot,
-      context: this.context,
+      context: this.toldContext(),
       theme: this.env.theme,
       locale: this.env.locale,
       size: this.env.size,

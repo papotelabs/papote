@@ -165,6 +165,13 @@ describe("a click on a pill", () => {
     expect(selected).toBe(0);
   });
 
+  it("asks for the system browser on a Ctrl or Shift click", () => {
+    draw([PR]);
+    pills()[0]?.dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
+    pills()[0]?.dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true }));
+    expect(calls.opened).toEqual([[PR.url, { http: true, system: true }], [PR.url, { http: true, system: true }]]);
+  });
+
   it("opens with Enter, a link the keyboard reaches; another key does nothing", () => {
     draw([PR]);
     const pill = pills()[0];

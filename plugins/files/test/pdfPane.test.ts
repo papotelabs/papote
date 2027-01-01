@@ -110,6 +110,9 @@ describe("a PDF in the Files tab", () => {
     expect(facts()).toBe(`PDF document · 12 pages · ${s.size(PDF_SIZE)}`);
     await on("error", { code: "decode", message: "pdf.js could not read it." });
     expect(texts()).toContain(s.t("pdfFailed"));
+    // The shell's document already says it could not be shown and why: this line says what to do.
+    expect(s.t("pdfFailed")).not.toMatch(/could not be shown|retry/);
+    expect(s.t("pdfFailed")).toContain("replace it");
     expect(facts()).toBe(plain);
     await on("load", { pages: 1 });
     expect(facts()).toBe(`PDF document · 1 page · ${s.size(PDF_SIZE)}`);

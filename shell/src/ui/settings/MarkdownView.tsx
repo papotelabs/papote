@@ -1,5 +1,5 @@
 // A plugin's Markdown (`about`, `releaseNotes`), from the safe tree of state/markdown.ts, drawn by
-// the library's MarkdownTree: no HTML string is ever parsed. Links open in the system browser
+// the library's MarkdownTree: no HTML string is ever parsed. Links open as web links (the Browser tab or the system browser)
 // (`target=_blank`, no opener, no referrer; in the desktop app through openExternal); images load
 // through `plugin.asset`. A store page keeps no local link (renderableMarkdown drops them). The
 // folds the person set are kept on this machine (ui/lib/markdownKept.ts).

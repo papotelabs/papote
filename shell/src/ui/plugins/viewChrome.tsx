@@ -71,7 +71,8 @@ interface RunningView extends ViewEventTarget {
   dispose(): void;
   setEnvironment(next: Partial<ViewEnvironment>): void;
   setVisible(visible: boolean): void;
-  setContext(context: Record<string, unknown>): void;
+  /** `once`: facts for this one delivery (RemoteViewProps' `once`); a page view's runtime takes none. */
+  setContext(context: Record<string, unknown>, once?: Readonly<Record<string, unknown>>): void;
   /** The window is being hidden: write what waits (a worker view's `flush`). */
   flush?(): void;
 }
@@ -81,10 +82,11 @@ interface RunningView extends ViewEventTarget {
  * (`onEnd` then runs too, once the runtime is disposed), and tells it what changes meanwhile: the
  * plugin's events (`notice`), a new size class, theme or locale (an `init` again, nothing when
  * nothing changed; before it starts, its first `init` has them), `hidden` / `visible` (a new
- * runtime is told too) and a new context (the address moved).
+ * runtime is told too) and a new context (the address moved), with the facts of `once` when it has
+ * some, handed over once: `taken` then drops them, so a later runtime (a reload) never hears them.
  */
 export function useRuntimeSession(
-  props: Pick<RemoteViewProps, "workspace" | "plugin" | "context">,
+  props: Pick<RemoteViewProps, "workspace" | "plugin" | "context" | "once">,
   runtime: Accessor<RunningView>,
   surroundings: Pick<ReturnType<typeof useViewSurroundings>, "shown" | "environment">,
   onEnd?: () => void,
@@ -107,7 +109,11 @@ export function useRuntimeSession(
   });
   createEffect(() => { runtime().setEnvironment(surroundings.environment()); });
   createEffect(() => { runtime().setVisible(surroundings.shown()); });
-  createEffect(() => { runtime().setContext(props.context); });
+  createEffect(() => {
+    const once = props.once?.facts() ?? null;
+    runtime().setContext(props.context, once ?? undefined);
+    if (once !== null) untrack(() => { props.once?.taken(); });
+  });
 }
 
 type ProgressProps = Pick<RemoteViewProps, "plugin" | "pluginName" | "path" | "slot" | "viewId" | "compact" | "inBar" | "pending" | "failed"> & {

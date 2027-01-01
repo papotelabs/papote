@@ -14,14 +14,14 @@ await preload(() => import("../views/tab.ts"));
 
 let shell: FakeShell;
 
-/** The tab started at `path` with `query`, on what `kept` holds, looking at `worktree` (null: the main checkout). */
-async function start(b: FakeBackend, path: string[] = [], query: Record<string, string> = {}, kept = new Map<string, unknown>(), worktree: string | null = null): Promise<void> {
+/** The tab started at `path` with `query`, on what `kept` holds, looking at `worktree` (null: the main checkout), at `size`. */
+async function start(b: FakeBackend, path: string[] = [], query: Record<string, string> = {}, kept = new Map<string, unknown>(), worktree: string | null = null, size: "compact" | "wide" = "wide"): Promise<void> {
   shell = new FakeShell(b.handlers());
   for (const [k, v] of kept) shell.state.set(k, v);
   shell.install();
   vi.resetModules();
   await import("../views/tab.ts");
-  initView(shell, "shell.tab", { tab: "git", path, query }, worktree, "wide");
+  initView(shell, "shell.tab", { tab: "git", path, query }, worktree, size);
   await shell.settle();
   expect(shell.refused).toEqual([]);
 }
@@ -59,7 +59,7 @@ describe("a file's diff in the Git tab", () => {
     expect(shell.one("ui-diff").props.layout).toBe("split");
     await act(shell.one("ui-segmented", { label: "Layout" }), "change", { value: "inline" });
     await act(shell.one("ui-select", { label: "Whitespace" }), "change", { value: "ignore-all" });
-    expect(shell.state.get("tab.diff")).toEqual({ layout: "inline", whitespace: "ignore-all" });
+    expect(shell.state.get("tab.diff")).toEqual({ layout: "inline", whitespace: "ignore-all", compact: null });
     const kept = await leave();
     await start(backend(), ["b.txt"], { side: "unstaged" }, kept);
     expect(shell.one("ui-diff").props.layout).toBe("inline");
@@ -177,9 +177,25 @@ describe("a comparison's file", () => {
     await start(b, ["x.ts"], query);
     await act(shell.one("ui-segmented", { label: "Layout" }), "change", { value: "inline" });
     const kept = await leave();
-    expect(kept.get("compare.diff")).toEqual({ layout: "inline", whitespace: null });
+    expect(kept.get("compare.diff")).toEqual({ layout: "inline", whitespace: null, compact: null });
     expect(kept.has("tab.diff")).toBe(false);
     await start(b, ["x.ts"], query, kept);
     expect(shell.one("ui-diff").props).toMatchObject({ layout: "inline", keep: "compare-diff:.:x.ts" });
+    // Its whitespace option is the Git tab's: chosen here, the tab's diffs have it too.
+    await act(shell.one("ui-select", { label: "Whitespace" }), "change", { value: "ignore-all" });
+    expect(shell.state.get("tab.diff")).toMatchObject({ whitespace: "ignore-all" });
+    expect(shell.state.get("compare.diff")).toMatchObject({ whitespace: null });
+  });
+});
+
+describe("a file's diff at compact size", () => {
+  it("keeps the layout picked in the ⋯ menu", async () => {
+    await start(backend(), ["b.txt"], { side: "unstaged" }, new Map(), null, "compact");
+    expect(shell.one("ui-diff").props.layout).toBe("inline");
+    await act(shell.one("ui-page-toolbar", { label: "File actions" }), "press", { key: "layout:split" });
+    expect(shell.state.get("tab.diff")).toMatchObject({ compact: "split" });
+    const kept = await leave();
+    await start(backend(), ["b.txt"], { side: "unstaged" }, kept, null, "compact");
+    expect(shell.one("ui-diff").props.layout).toBe("split");
   });
 });

@@ -111,10 +111,16 @@ describe("unsaved edits the shell held when the view started", () => {
     expect(tab("b.txt")).toMatchObject({ dot: false });
   });
 
-  it("a file gone since keeps a tab whose Don't save drops the mark and the shell's kept copy", async () => {
+  // A file gone from disk opens in its editor, which loads the kept text (diskSync.ts's `openGone`).
+  // When it cannot, no editor holds the edits: Don't save drops the shell's kept copy itself.
+  const editorFails = () => on(shell.find("ui-code-editor"), "error", { code: "not-found", message: "file not found" });
+
+  it("a file gone since, whose editor cannot load the kept text: Don't save drops the mark and the shell's kept copy", async () => {
     await start([{ doc: "gone.txt", loaded: false }]);
     expect(tab("gone.txt")).toMatchObject({ dot: true });
     await on(strip()!, "close", { key: "gone.txt" });
+    await editorFails();
+    expect(shell.all("ui-code-editor")).toEqual([]);
     await on(button("gone.txt", s.t("closeDiscard")), "press");
     expect(tab("gone.txt")).toBeUndefined();
     expect(shell.unsavedForgotten).toEqual(["gone.txt"]);
@@ -128,9 +134,20 @@ describe("unsaved edits the shell held when the view started", () => {
     expect(tab("gone.txt")).toBeUndefined();
   });
 
+  it("a file gone since, whose editor loaded the kept text: Don't save drops it through the editor", async () => {
+    await start([{ doc: "gone.txt", loaded: false }]);
+    await on(strip()!, "close", { key: "gone.txt" });
+    const editor = shell.find("ui-code-editor");
+    await on(button("gone.txt", s.t("closeDiscard")), "press");
+    expect(shell.messages.some((m) => (m as { name?: string; node?: string }).name === "doc.close" && (m as { node?: string }).node === editor.id)).toBe(true);
+    expect(shell.unsavedForgotten).toEqual([]);
+    expect(tab("gone.txt")).toBeUndefined();
+  });
+
   it("deleting a gone unsaved file from the tree, with Don't save, drops the worktree's kept copy", async () => {
     await start([{ doc: "wt:fix-x:gone.txt", loaded: false }], "fix-x");
     await action("delete", "gone.txt");
+    await editorFails();
     await on(button("gone.txt", s.t("closeDiscard")), "press");
     expect(shell.unsavedForgotten).toEqual(["wt:fix-x:gone.txt"]);
     expect(tab("gone.txt")).toBeUndefined();

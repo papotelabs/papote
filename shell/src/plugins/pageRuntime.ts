@@ -146,7 +146,7 @@ export class PageRuntime {
     if (setup.hostClass) host.className = setup.hostClass;
     if (this.deps.original) host.append(this.deps.original);
     this.host = host;
-    this.acts = new ViewActs(this.deps.acts);
+    this.acts = new ViewActs({ plugin: this.deps.plugin, ...this.deps.acts });
     this.asks = new ViewAsks(this.deps.asks, this.acts, this.deps.workspace, () => undefined);
     this.listenPresses(host);
   }

@@ -23,7 +23,7 @@ vi.mock("../src/state/client", async (importOriginal) => {
     get ownWorkingFolder() { return fakes.owns; },
     get preparedBy() { return fakes.owns ? undefined : { conversation: "c_caller", agent: "rust.writer", sharedFolder: true }; },
   };
-  const plugins = { plugins: { git: { id: "git", added: {}, workingFolder: [{ handler: "worktree", end: [{ id: "push", title: "End and push to a branch" }, { id: "discard", title: "End and discard", danger: true }] }] } } };
+  const plugins = { plugins: { git: { id: "git", added: {}, workingFolder: [{ handler: "worktree", end: [{ id: "push", title: "End and push to a branch" }, { id: "discard", title: "End and discard", danger: true, immediate: true }] }] } } };
   return {
     ...real,
     answerCard: fakes.answerCard,
@@ -82,6 +82,21 @@ describe("a card with choices", () => {
     choice(host, "push")?.click();
     expect(fakes.answerCard).not.toHaveBeenCalled();
     expect(endRequest()).toEqual({ conversation: "c", action: { id: "push", title: "End and push to a branch" }, card: "k1" });
+  });
+
+  it("answers the card at once through the end for an action that ends at once, its choices off meanwhile", async () => {
+    const { connection } = await import("../src/state/client");
+    let answer: (v: unknown) => void = () => undefined;
+    const request = vi.spyOn(connection, "request").mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+    const host = mount(choiceCard());
+    choice(host, "discard")?.click();
+    expect(request.mock.calls).toEqual([["conversation.end", { conversation: "c", action: "discard", card: "k1" }]]);
+    expect(endRequest()).toBeNull();
+    expect(fakes.answerCard).not.toHaveBeenCalled();
+    expect(choice(host, "push")?.hasAttribute("disabled")).toBe(true);
+    answer({ conversation: { id: "c" } });
+    await vi.waitFor(() => { expect(choice(host, "push")?.hasAttribute("disabled")).toBe(false); });
+    request.mockRestore();
   });
 
   it("turns off the end actions of a folder the conversation does not own, saying whose it is", async () => {

@@ -10,7 +10,7 @@
 import { For, Show, createContext, createEffect, createMemo, createSignal, on, onCleanup, onMount, untrack, type JSX } from "solid-js";
 import type { Density, Mods, RowRef, ScrollTo, SelectVia, Tone } from "@papote/plugin";
 import { Icon } from "./Icon";
-import { FOCUS_INSET, TONE_TEXT } from "./look";
+import { TONE_TEXT } from "./look";
 import { cx, inControl, inOwnMenu } from "./native";
 import { isMenuKey } from "./menuKey";
 import { Typeahead } from "./roving";
@@ -21,6 +21,7 @@ import { MarkedText } from "./MarkedText";
 import { MOVE_KEYS, RowGrip } from "./RowGrip";
 import { MoveAnnouncer } from "./SelectListBar";
 import { useKeptScroll } from "./keptScroll";
+import { CHEVRON, GRIP, LIST, LIST_MIN, ROW, ROW_NAME, ROW_TRAILING, SKELETON } from "./virtualListLook";
 import { ROW_HEIGHT, alignOf, drawnIndexes, listKeyAction, parentIndex, type ListKeyAction, scrollTopFor, selectionAfter, typeaheadAmong, windowOf } from "./virtual";
 
 /** What the list draws of a row the caller holds. */
@@ -95,31 +96,7 @@ export interface VirtualListProps {
   keep?: string;
 }
 
-/**
- * How tall the list is at least: all its rows up to this. In a parent of definite height (a pane) it
- * fills it; in a page that scrolls, `100%` resolves to nothing and this is its height. A parent
- * that hands it the room left (a plugin tab, TAB_PAGE in ui/plugins/viewLook.ts) lowers it with
- * `--list-min`, so the list shrinks with the window instead of overflowing.
- */
-const LIST_MIN = "var(--list-min, 24rem)";
-
-const LIST = cx(
-  "ui-virtual-list group/list relative flex-1 block-full overflow-auto overscroll-contain rounded-sm",
-  "[contain:strict] focus-visible:outline-none",
-);
-const ROW = cx(
-  "ui-virtual-row group/row absolute inset-x-0 flex items-center gap-1 pe-2 text-sm whitespace-nowrap cursor-default select-none",
-  "hover:bg-surface-2 aria-selected:bg-accent-soft aria-selected:text-accent-text",
-  "group-focus-visible/list:data-focused:outline-2 group-focus-visible/list:data-focused:outline-accent group-focus-visible/list:data-focused:outline-offset-[-2px]",
-  "data-dim:opacity-55 [&_.ui-icon]:inline-4 [&_.ui-icon]:block-4",
-  // A trailing button fits the row: 2 px short of its height.
-  "[&_.ui-icon-button]:inline-[calc(var(--row-h)_-_2px)] [&_.ui-icon-button]:block-[calc(var(--row-h)_-_2px)]",
-  FOCUS_INSET,
-);
-const CHEVRON = "flex-none inline-4 block-4 grid place-items-center text-muted rtl:-scale-x-100 data-open:rotate-90 rtl:data-open:-rotate-90";
-const SKELETON = "absolute inset-x-0 flex items-center px-2";
-const GRIP = "flex-none text-muted cursor-grab";
-
+export { ROW_NAME, ROW_TRAILING } from "./virtualListLook";
 /** The `aria-expanded` of a row: only a tree's rows that can open have one. */
 function expandedAttr(tree: boolean, expanded: boolean | null): "true" | "false" | undefined {
   if (!tree || expanded === null) return undefined;
@@ -141,7 +118,14 @@ export function VirtualList(props: VirtualListProps) {
 
   const win = createMemo(() => windowOf(scrollTop(), viewport(), rowHeight(), props.count));
   const drawn = createMemo(() => drawnIndexes(win(), props.count));
-  const selectedSet = createMemo(() => new Set(props.selected));
+  // `selected` and `multiselect` are read in the key and click handlers through memos made here, in
+  // the list's owner: a prop written as a condition (`selected={a() === null ? [] : [a()]}`) would
+  // make a memo with no owner at each press (Solid: "computations created outside a `createRoot`").
+  const selectedNow = createMemo(() => props.selected);
+  const multiselectNow = createMemo(() => props.multiselect);
+  const treeNow = createMemo(() => props.tree);
+  const typeaheadNow = createMemo(() => props.typeahead);
+  const selectedSet = createMemo(() => new Set(selectedNow()));
   const page = () => Math.max(1, Math.floor(viewport() / rowHeight()));
 
   // Ask for rows: on mount and when the range moves, at most once per frame (scroll is read per frame).
@@ -214,13 +198,13 @@ export function VirtualList(props: VirtualListProps) {
     // A held row is chosen now: a row asked for earlier and not come yet is no longer wanted.
     setPending(null);
     const next = selectionAfter({
-      selected: props.selected,
+      selected: selectedNow(),
       anchor: anchor(),
       index,
       key: r.key,
       ctrl: mods.ctrl,
       shift: extend,
-      multiselect: props.multiselect,
+      multiselect: multiselectNow(),
       keyAt: (i) => props.row(i)?.key,
     });
     setAnchor(next.anchor);
@@ -303,8 +287,8 @@ export function VirtualList(props: VirtualListProps) {
     if (reorder.byKey(e, current)) { take(); return; }
     const action = listKeyAction({
       key: e.key, ctrl: e.ctrlKey, meta: e.metaKey, shift: e.shiftKey, alt: e.altKey,
-      at, count: props.count, page: page(), tree: props.tree, multiselect: props.multiselect,
-      typeahead: props.typeahead, held: current !== null, typing: search.typing(),
+      at, count: props.count, page: page(), tree: treeNow(), multiselect: multiselectNow(),
+      typeahead: typeaheadNow(), held: current !== null, typing: search.typing(),
     });
     if (action === null) return;
     take();
@@ -342,7 +326,7 @@ export function VirtualList(props: VirtualListProps) {
     setFocusIndex(index);
     const r = props.row(index);
     if (r) props.onFocusKey(r.key);
-    select(index, mods, props.multiselect && e.shiftKey, "click");
+    select(index, mods, multiselectNow() && e.shiftKey, "click");
   };
   const onRowMenu = (index: number, e: MouseEvent) => {
     if (inControl(e) || inOwnMenu(e)) return;
@@ -454,8 +438,8 @@ export function VirtualList(props: VirtualListProps) {
                     </span>
                   </Show>
                   <Show when={r().icon}>{(name) => <Icon name={name()} />}</Show>
-                  <span class={cx("min-inline-0 truncate", r().tone && TONE_TEXT[r().tone as Tone])} data-tone={r().tone}><MarkedText text={r().label} marks={r().marks} /></span>
-                  <span class="ms-auto flex flex-none items-center gap-1 ps-2">
+                  <span class={cx(ROW_NAME, r().tone && TONE_TEXT[r().tone as Tone])} data-tone={r().tone} data-row-part="name"><MarkedText text={r().label} marks={r().marks} /></span>
+                  <span class={ROW_TRAILING} data-row-part="trailing">
                     <RowContext.Provider value={{ focused: () => focusIndex() === index }}>{props.content?.(index)}</RowContext.Provider>
                     <Show when={r().decoration}>
                       {(d) => (

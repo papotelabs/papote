@@ -2,7 +2,7 @@
 // Files search redesign): the query searches as it is typed (300 ms after the last key, Enter at
 // once), with Match case and Regular expression beside it; a summary row with the count, Collapse
 // all and Search again; then counts per file first, as the agent's search answers. Opening a file's
-// row lists its matching lines, their matches highlighted (searchLabel.ts), and a line opens the
+// row (a click, Enter, → or its chevron) lists its matching lines, their matches highlighted (searchLabel.ts), and a line opens the
 // file there. The same search as the agent's `files.search`, so the same skips (decision 12):
 // excluded, .gitignored and binary files are not searched. Replace is not built.
 
@@ -105,11 +105,11 @@ export class SearchSide {
     const list = el("ui-tree", { count: this.rowCount(), label: s.t(this.refsMode ? "referencesResults" : "searchResults"), density: "compact" }, [], {
       range: ({ from, to }) => send(...this.marked(rows.range(from, to))),
       toggle: ({ key, expanded }) => void this.setFileOpen(key, expanded),
-      // As in the Explorer: a plain click on a line opens the file there; the keys, a right-click,
-      // a Ctrl or Shift click and a click on a file's row only select. Enter (`activate`) opens a
-      // line or opens and closes a file; a file's chevron does on one click (`toggle`).
+      // A plain click does what Enter (`activate`) does: on a line it opens the file there, on a
+      // file's row it shows or hides its lines (its chevron too, through `toggle`). The keys, a
+      // right-click and a Ctrl or Shift click only select.
       select: ({ key, via, mods }) => {
-        if (via === "click" && !mods.ctrl && !mods.shift) this.openLine(key);
+        if (via === "click" && !mods.ctrl && !mods.shift) this.activate(key);
       },
       activate: ({ key }) => this.activate(key),
     });
@@ -467,10 +467,29 @@ export class SearchSide {
         else this.results.setLines(path, []);
       } catch (error) {
         if (ran !== this.ran) return;
+        if (reason(error).includes("file not found")) return this.gone(path);
         this.results.setOpen(path, false);
-        this.note = this.strings().t("searchFailed", { reason: reason(error) });
+        this.note = this.strings().t("searchFileFailed", { path, reason: reason(error) });
       }
     }
+    this.paint();
+    this.draw();
+  }
+
+  /**
+   * `path`, a file or a folder, was deleted or moved (the Explorer, or a result found gone): its
+   * results go, the count follows, and a note says so with Search again, until the next search.
+   */
+  gone(path: string): void {
+    const { files, lines } = this.results.drop(path);
+    if (files === 0) return;
+    const o = this.outcome;
+    if (o.kind === "results") {
+      const listed = o.listed - files;
+      const { query, caseSensitive } = this.ran;
+      this.outcome = listed + o.moreFiles > 0 ? { ...o, matches: o.matches - lines, listed } : { kind: "none", query, caseSensitive };
+    }
+    this.note = this.strings().t("searchGone", { path });
     this.paint();
     this.draw();
   }

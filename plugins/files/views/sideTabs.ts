@@ -74,6 +74,11 @@ export class SideTabs {
     ];
   }
 
+  /** The side shown (or drawn first, before `start`). */
+  get current(): Side {
+    return this.side;
+  }
+
   /** The records for new words: the strip's label and each tab's. */
   relabelRecords(): MutationRecord[] {
     return [setProp(this.tabs, "label", this.words().t("sideLabel")), ...this.tabProps()];
@@ -105,10 +110,5 @@ export class SideTabs {
     gone.unmount();
     send(out, insert(this.box, 0, shown.mount()), ...this.tabProps());
     this.changed(next);
-  }
-
-  /** The side shown (or drawn first, before `start`). */
-  get shown(): Side {
-    return this.side;
   }
 }

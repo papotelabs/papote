@@ -15,21 +15,24 @@ import { Button } from "../lib";
 import { cx } from "../lib/native";
 
 /**
- * The field: 32px high on the page's ground, the strong border; 15rem, 18.75rem from wide and
- * 27.5rem from 110rem (the mockups' 300px and 440px: the 1900px window's; under 110rem the wide
- * field would leave the breadcrumb no room); the accent's line on hover and while open. Drawn on
+ * The field: 32px high on the page's ground, the strong border; as wide as its column (topbarLook.ts's
+ * BAR_MIDDLE: 15rem, 18.75rem from wide and 27.5rem from 110rem, the mockups' 300px and 440px,
+ * narrower when the breadcrumb needs the room); the accent's line on hover and while open. Drawn on
  * the library's low button, whose own fill, border, padding, size and weight it replaces (`!`, for
  * the two lists meet on the same properties); its icon by a selector that outranks the button's.
+ * Narrow, its key, then its words, are kept for assistive software alone (its name stays what it
+ * says), down to its icon, centred.
  */
 const FIELD = cx(
-  "block-[2rem] inline-[15rem] wide:inline-[18.75rem] min-[110rem]:inline-[27.5rem] max-inline-full min-inline-0",
+  "block-[2rem] inline-full min-inline-0",
   "gap-2! border-border-strong! bg-bg! ps-[11px]! pe-[6px]! text-sm! font-normal! text-muted",
   "hover:border-accent-line! hover:bg-bg! hover:text-text aria-expanded:border-accent-line!",
   "[&_svg.ui-icon]:inline-[0.875rem] [&_svg.ui-icon]:block-[0.875rem]",
+  "@max-[5rem]/search:justify-center @max-[5rem]/search:gap-0! @max-[5rem]/search:px-0!",
 );
-const WORDS = "min-inline-0 flex-1 truncate text-start";
+const WORDS = "min-inline-0 flex-1 truncate text-start @max-[5rem]/search:sr-only";
 /** The key, as a keycap at the field's end. */
-const KBD = "ms-auto flex-none rounded-[4px] border border-border bg-surface px-[5px] py-[3px] font-sans text-[10.5px] leading-none font-semibold text-muted";
+const KBD = "ms-auto flex-none rounded-[4px] border border-border bg-surface px-[5px] py-[3px] font-sans text-[10.5px] leading-none font-semibold text-muted @max-[9rem]/search:sr-only";
 
 export function SearchField() {
   const key = () => {

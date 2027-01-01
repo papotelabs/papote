@@ -6,6 +6,10 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Changed
+
+- The Wiki tab and the Pages pane come back as you left them after a tab switch, a reload or a restart: New page, a page's Settings or Add source open with what was typed (a page's Settings only while the page is still there, Add source only on its own page), the Sources fold of each page, a page's scroll and its sources', the Pages pane's search and its open folders. A delete question is not kept.
+
 ## [0.3.20] - 2026-12-30
 
 ### Changed

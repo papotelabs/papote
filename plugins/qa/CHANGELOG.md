@@ -4,10 +4,6 @@ All notable changes to the QA plugin are listed here. The format follows [Keep a
 
 ## [Unreleased]
 
-### Changed
-
-- The QA tab comes back as you left it when you switch tabs, reload or restart Papote: the scenario or finding shown, or All findings, is in the tab's address (`?scenario=<id>`, `?view=findings&finding=<id>`); the ticked scenarios, the list's filter and tag chips, the folders collapsed, the findings' filters, the split between the list and the centre, and the scrolls and zooms of the evidence are kept. The New or Edit scenario form, the Ignore dialog and the folder prompts left open come back with what was typed; each is dropped when the scenario or finding it is about is gone.
-
 ### Added
 
 - A finding's screenshot can be zoomed, panned, fitted and maximised (`ui-image` with `zoom`), as a diagram can. A click on the picture no longer opens the Files tab; its "Open image" link still does.
@@ -20,6 +16,7 @@ All notable changes to the QA plugin are listed here. The format follows [Keep a
 
 ### Changed
 
+- The QA tab comes back as you left it when you switch tabs, reload or restart Papote: the scenario or finding shown, or All findings, is in the tab's address (`?scenario=<id>`, `?view=findings&finding=<id>`); the ticked scenarios, the list's filter and tag chips, the folders collapsed, the findings' filters, the split between the list and the centre, and the scrolls and zooms of the evidence are kept. The New or Edit scenario form, the Ignore dialog and the folder prompts left open come back with what was typed; each is dropped when the scenario or finding it is about is gone.
 - Tool `list_scenarios` is compact (id, name, dir, tags, script, proposed, last run; no goal, steps or expected), so hundreds of scenarios fit an answer; the tab's `scenarios` handler still answers everything.
 - `qa.tester` reads each scenario with `qa.read_scenario` before playing it, never with `files.read`, never improvises steps from the goal, and ends a run `failed` when it cannot read its scenario.
 

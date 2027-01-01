@@ -225,14 +225,18 @@ describe("a reviewed file's diff in the Git tab", () => {
     expect(shell.refused).toEqual([]);
   });
 
-  it("keeps the remembered layout whatever the view's width, and says a change of whitespace alone with Show all", async () => {
+  it("keeps the remembered layout for every width but compact, and says a change of whitespace alone with Show all", async () => {
     const b = backend();
     const query = { view: "review", kind: "branches", base: "main", head: "feature/x" };
     b.reviewFiles.set("src/a.rs", sides);
     await startTab(b, query);
     expect(shell.one("ui-diff").props.layout).toBe("inline");
     await act(shell.one("ui-segmented", { label: "Layout" }), "change", { value: "split" });
+    // At compact size the diff is Unified until Split is picked in ⋯; the Split kept comes back wider.
     shell.init(["src", "a.rs"], "compact", query);
+    await shell.settle();
+    expect([shell.one("ui-diff").props.layout, shell.all("ui-segmented", { label: "Layout" })]).toEqual(["inline", []]);
+    shell.init(["src", "a.rs"], "wide", query);
     await shell.settle();
     expect(shell.one("ui-diff").props.layout).toBe("split");
     await act(shell.one("ui-segmented", { label: "Layout" }), "change", { value: "inline" });

@@ -38,7 +38,7 @@ pub struct ComfyUi {
     pub stats: Option<api::Stats>,
     /// When the call in progress must be done asking ComfyUI (a tool's wait, a pump): each
     /// request gets the time left, and none starts after it.
-    deadline: Option<u64>,
+    pub(crate) deadline: Option<u64>,
 }
 
 /// How long a pump may ask ComfyUI, the timer's or a tool's wait: within a handler's 15 s.
@@ -224,11 +224,20 @@ impl ComfyUi {
             }
         }
         let busy = self.jobs.iter().any(|j| j.images.iter().any(|i| matches!(i.state, State::Queued | State::Running)));
+        // The images made in this turn: only they are given the folder ComfyUI says now.
+        let mut made: Vec<(usize, usize)> = Vec::new();
         // A queue not asked (the turn's time is out) says nothing: the runs are looked at next turn.
         if busy && let Some(queue) = self.queue_look() {
+            // A cancel that did not reach ComfyUI in its time is carried out first, once ComfyUI
+            // shows the image: before its history reads, so they cannot use the time it needs.
+            if let Some(q) = &queue {
+                self.carry_out_cancels(q, now, &mut made, &mut changed);
+            }
+            // An image just cancelled is over: `advance` leaves it, whatever the queue read before said.
             let deadline = self.deadline;
             let host = &mut self.host;
             for (j, job) in self.jobs.iter_mut().enumerate() {
+                let was: Vec<State> = job.images.iter().map(|i| i.state).collect();
                 let mut history = |id: &str| match ask_in(host.as_mut(), deadline, |h, t| h.get(&format!("{BASE}/api/history/{id}"), api::MAX_BODY, t)) {
                     None => Look::Later,
                     Some(Ok((200, body))) => match api::parse_history(&body, id) {
@@ -241,18 +250,47 @@ impl ComfyUi {
                 if job.advance(queue.as_ref(), now, &mut history) {
                     changed.push(j);
                 }
+                made.extend(job.images.iter().enumerate().filter(|(n, i)| i.state == State::Done && was[*n] != State::Done).map(|(n, _)| (j, n)));
             }
         }
         changed.sort_unstable();
         changed.dedup();
+        self.stamp_dirs(&made);
         for &j in &changed {
-            self.stamp_dir(j);
             self.record_test(j, now);
         }
         if !changed.is_empty() {
             self.save_jobs();
         }
         changed.iter().map(|&j| self.summary(j, now)).collect()
+    }
+
+    /// Sends the cancels still owed (images marked to stop that queue `q` shows), within half the
+    /// turn's time left: cancels that hang cannot starve the history reads, which keep the other
+    /// half, and a cancel not sent in it is sent next turn. An image a cancel finds made goes in
+    /// `made` (the history loop after, seeing it done already, does not add it again).
+    fn carry_out_cancels(&mut self, q: &Queue, now: u64, made: &mut Vec<(usize, usize)>, changed: &mut Vec<usize>) {
+        let shown = |id: &String| q.running.contains(id) || q.pending.contains(id);
+        let stopping: Vec<(usize, usize)> = self
+            .jobs
+            .iter()
+            .enumerate()
+            .flat_map(|(j, job)| job.images.iter().enumerate().filter(|(_, i)| i.stop && !i.state.is_final() && shown(&i.prompt_id)).map(move |(n, _)| (j, n)))
+            .collect();
+        if stopping.is_empty() {
+            return;
+        }
+        let at = self.host.now_ms();
+        let half = self.deadline.map(|d| at + d.saturating_sub(at) / 2);
+        let outer = std::mem::replace(&mut self.deadline, half);
+        for (j, n) in stopping {
+            let before = self.jobs[j].images[n].clone();
+            self.cancel_image(j, n, now, made);
+            if self.jobs[j].images[n] != before {
+                changed.push(j);
+            }
+        }
+        self.deadline = outer;
     }
 
     /// The pump's turn, and the views told.
@@ -279,23 +317,22 @@ impl ComfyUi {
         })
     }
 
-    /// Keeps on each image of run `j` just made the output folder it was saved in, once ComfyUI
-    /// said it: never a guess. One left without reads as the folder ComfyUI says when it is shown.
-    pub fn stamp_dir(&mut self, j: usize) {
-        if !self.jobs[j].images.iter().any(|i| i.state == State::Done && i.dir.is_none()) {
+    /// Keeps on each image `made` names (run, image), made just now, the output folder ComfyUI
+    /// says now, read now: never a guess, nor a folder read before. One left without (the time
+    /// was out) reads as the folder ComfyUI says when it is shown; an image made earlier is never
+    /// given a folder read later, which another ComfyUI may have.
+    pub fn stamp_dirs(&mut self, made: &[(usize, usize)]) {
+        if made.is_empty() {
             return;
         }
-        if self.stats.is_none()
-            && let Some(Ok(stats)) = ask_in(self.host.as_mut(), self.deadline, crate::comfy::stats_in)
-        {
-            self.stats = Some(stats);
-        }
-        if self.stats.is_none() {
-            return;
-        }
+        let Some(Ok(stats)) = ask_in(self.host.as_mut(), self.deadline, crate::comfy::stats_in) else { return };
+        self.stats = Some(stats);
         let dir = self.output_dir();
-        for image in self.jobs[j].images.iter_mut().filter(|i| i.state == State::Done && i.dir.is_none()) {
-            image.dir.clone_from(&dir);
+        for &(j, n) in made {
+            let image = &mut self.jobs[j].images[n];
+            if image.state == State::Done && image.dir.is_none() {
+                image.dir.clone_from(&dir);
+            }
         }
     }
 

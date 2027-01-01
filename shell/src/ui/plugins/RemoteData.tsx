@@ -17,13 +17,68 @@ import { SelectList } from "../lib/SelectList";
 import type { SortOption, SortState } from "../lib/listOrder";
 import { cx } from "../lib/native";
 import { flag, keepOf, type Ctx, type Part } from "./remoteCtx";
-import { RemoteChildren } from "./RemoteNodes";
+import { RemoteChildren, drawnTags } from "./RemoteNodes";
 
 const elementsOf = (ctx: Ctx, ids: readonly string[], tag: string): ElementNode[] =>
   ids.flatMap((id) => {
     const n = ctx.rt.tree.nodes[id];
     return n?.kind === "element" && n.tag === tag ? [n] : [];
   });
+
+/**
+ * The components that draw a control of their own, or may (a chip pressed, Markdown's links, a
+ * frame's page): a row holding one is no listbox option. Each tag RemoteNodes.tsx draws is here or
+ * in PLAIN_TAGS (test/itemListRows.test.ts), so a new one is placed on purpose; until then it
+ * counts as a control, the safe side.
+ */
+export const CONTROL_TAGS: ReadonlySet<string> = new Set([
+  "ui-button", "ui-icon-button", "ui-copy-button", "ui-split-button", "ui-link", "ui-chip", "ui-agent-chip",
+  "ui-checkbox", "ui-switch", "ui-select", "ui-segmented", "ui-radio-group", "ui-listbox", "ui-picker", "ui-multi-picker",
+  "ui-combobox", "ui-text-field", "ui-text-area", "ui-path-field", "ui-number-field", "ui-slider", "ui-range-slider",
+  "ui-tag-input", "ui-kv-editor", "ui-date-field", "ui-time-field", "ui-icon-picker", "ui-file-dialog",
+  "ui-menu", "ui-popover", "ui-dialog", "ui-confirm", "ui-form-dialog", "ui-disclosure", "ui-tabs", "ui-rail",
+  "ui-breadcrumb", "ui-toolbar", "ui-page-toolbar", "ui-splitter", "ui-grid", "ui-grid-handle", "ui-scroll", "ui-table",
+  "ui-list", "ui-tree", "ui-item-list", "ui-findings", "ui-commit-list", "ui-blame", "ui-conflict",
+  "ui-code-editor", "ui-diff", "ui-log", "ui-terminal", "ui-markdown", "ui-code-block", "ui-pdf", "ui-video", "ui-graph",
+  "ui-chart", "ui-legend", "ui-browser", "ui-frame", "ui-capture", "ui-slot",
+]);
+
+/** The components that draw no control themselves (their children are looked at all the same). */
+export const PLAIN_TAGS: ReadonlySet<string> = new Set([
+  "ui-stack", "ui-row", "ui-divider", "ui-text", "ui-heading", "ui-code", "ui-badge", "ui-spinner", "ui-svg", "ui-image",
+  "ui-panel", "ui-kv", "ui-stat", "ui-card", "ui-file-icon", "ui-progress", "ui-meter", "ui-gauge", "ui-status-dot",
+  "ui-status", "ui-time", "ui-empty", "ui-avatar", "ui-callout", "ui-page-header", "ui-tooltip",
+]);
+
+let registry: ReadonlySet<string> | null = null;
+/**
+ * Whether a node of `tag` draws a control: a control tag, or one the registry draws but neither list
+ * places. A part its parent draws (a card's header, a kv item) is neither, and its children tell.
+ */
+function drawsControl(tag: string): boolean {
+  if (CONTROL_TAGS.has(tag)) return true;
+  if (PLAIN_TAGS.has(tag)) return false;
+  registry ??= new Set(drawnTags());
+  return registry.has(tag);
+}
+
+/** Whether the nodes `ids`, or any node under them, draw a control. */
+function holdsControl(ctx: Ctx, ids: readonly string[]): boolean {
+  const todo = [...ids];
+  const seen = new Set<string>();
+  for (let id = todo.pop(); id !== undefined; id = todo.pop()) {
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const n = ctx.rt.tree.nodes[id];
+    if (n?.kind !== "element") continue;
+    if (drawsControl(n.tag)) return true;
+    todo.push(...n.children);
+  }
+  return false;
+}
+
+/** An item list's rows as a treegrid's, all at the top level. */
+const FLAT_GRID = { level: () => 1, expanded: () => undefined };
 
 export const Kv: Part = (props) => {
   const layout = () => (props.node.props.layout === "stacked" ? "stacked" : "inline");
@@ -143,6 +198,8 @@ export const ItemList: Part = (props) => {
   const page = () => (typeof props.node.props.page === "number" ? props.node.props.page : undefined);
   const reorderable = () => flag(props.node.props.reorderable);
   const selected = () => (Array.isArray(props.node.props.selected) ? keysOf(props.node.props.selected) : undefined);
+  // Rows holding a link or a button are a treegrid's rows: a listbox's option may hold no control.
+  const controls = createMemo(() => rows().some((r) => holdsControl(props.ctx, r.node.children)));
   return (
     <div class={ITEM_LIST.frame} data-node={id()}>
       <Show when={rows().length > 0} fallback={<Show when={textOf(props.node.props.empty)}>{(e) => <p class={ITEM_LIST.empty}>{e()}</p>}</Show>}>
@@ -162,6 +219,7 @@ export const ItemList: Part = (props) => {
           page={page()}
           onPageChange={(p) => { rt().event(id(), "page", { page: p }); }}
           onReorder={reorderable() ? (keys, to) => { rt().event(id(), "reorder", { keys, index: to.index, before: to.before }); } : undefined}
+          treegrid={controls() ? FLAT_GRID : undefined}
         >
           {(r) => <ItemContent row={r.node} ctx={props.ctx} />}
         </SelectList>

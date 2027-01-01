@@ -10,7 +10,7 @@
 // the shell keeps the conflict's partial choices (`keep`), and a restore of them never writes the file.
 
 import { el, navigate, send, setProp, setText, text, type ElementNode } from "@papote/plugin/view";
-import type { BlameOk, ConflictOk, HistoryCommit, NoText } from "../shared/types.ts";
+import type { BlameOk, ConflictDeleted, ConflictOk, EditRefusal, HistoryCommit, NoText } from "../shared/types.ts";
 import type { Backend, Outcome } from "./data.ts";
 import { failureOf, notLoaded, tell } from "./failures.ts";
 import { keepName, kept, ofRoot, rootId } from "./kept.ts";
@@ -261,7 +261,7 @@ export class BlameSection {
 /** One file in conflict: ours or theirs or both for each conflict; the file is written once all are chosen. */
 export class ConflictSection {
   private readonly host: SectionHost;
-  private data: Outcome<ConflictOk | NoText> | null = null;
+  private data: Outcome<ConflictOk | ConflictDeleted | NoText> | null = null;
   /** Counts the loads: only the last one's answer is kept, so one file's text never sits under another's path. */
   private loads = 0;
   private saves = 0;
@@ -274,6 +274,8 @@ export class ConflictSection {
   private status: ElementNode<"ui-text"> | null = null;
   private statusText: Text = text("");
   private mark: ElementNode<"ui-button"> | null = null;
+  /** Delete the file, on the page of a file one side deleted. */
+  private remove: ElementNode<"ui-button"> | null = null;
 
   constructor(host: SectionHost) {
     this.host = host;
@@ -304,6 +306,7 @@ export class ConflictSection {
     const records = [setText(this.statusText, message)];
     if (this.status) records.push(setProp(this.status, "tone", tone));
     if (this.mark) records.push(setProp(this.mark, "disabled", !markable));
+    if (this.remove) records.push(setProp(this.remove, "disabled", !markable));
     send(...records);
   }
 
@@ -326,25 +329,52 @@ export class ConflictSection {
     else this.say(w.t("conflictSaved", { path }), "success", true);
   }
 
-  private async stage(path: string): Promise<void> {
+  /** Marks the file resolved: staged as the working folder holds it. */
+  private stage(path: string): Promise<void> {
+    return this.settle(path, () => this.host.backend().stage({ paths: [path] }), "resolvedStaged", "git-conflict-stage");
+  }
+
+  /** Resolves a file one side deleted by deleting it. */
+  private drop(path: string): Promise<void> {
+    return this.settle(path, () => this.host.backend().resolveDeleted(path), "conflictDeletedDone", "git-conflict-delete");
+  }
+
+  /** Runs a write that resolves the file, and says how it ended; `done` is said when it worked. */
+  private async settle(path: string, write: () => Promise<Outcome<{ ok: true } | EditRefusal>>, done: "resolvedStaged" | "conflictDeletedDone", toast: string): Promise<void> {
     const w = this.host.words();
     const context = this.context;
     this.say("", null, false);
-    const staged = await this.host.backend().stage({ paths: [path] });
+    const written = await write();
     let why: string | null = null;
-    if (!staged.ok) why = staged.reason;
-    else if (!staged.value.ok) why = staged.value.message;
-    // The person moved meanwhile: the page shown is another's, and a Retry would stage there.
+    if (!written.ok) why = written.reason;
+    else if (!written.value.ok) why = written.value.message;
+    // The person moved meanwhile: the page shown is another's, and a Retry would write there.
     const here = context === this.context;
     if (why === null) {
       if (!here) return;
-      this.say(w.t("resolvedStaged", { path }), "success", false);
+      this.say(w.t(done, { path }), "success", false);
       this.host.reload();
       return;
     }
-    // Not staged: told in a toast, and Mark as resolved is on again. Its Retry does nothing once the person moved.
-    tell(w, "git-conflict-stage", w.t("editFailed", { reason: why }), here ? () => { if (context === this.context) void this.stage(path); } : undefined);
+    // Not written: told in a toast, and the buttons are on again. Its Retry does nothing once the person moved.
+    tell(w, toast, w.t("editFailed", { reason: why }), here ? () => { if (context === this.context) void this.settle(path, write, done, toast); } : undefined);
     if (here) this.say("", null, true);
+  }
+
+  /** A file a side has no file for (deleted there, on both sides, or only added or renamed on one): how, and Keep (when the working folder has a file) or Delete instead of choices. */
+  private drawDeleted(path: string, deleted: ConflictDeleted): ElementNode[] {
+    const w = this.host.words();
+    this.statusText = text("");
+    this.status = el("ui-text", { size: "small" }, [this.statusText]);
+    this.remove = el("ui-button", { size: "small", tone: "danger", icon: "trash-2" }, [w.t("conflictDelete")], { press: () => void this.drop(path) });
+    // Gone from the working folder too: there is nothing to keep.
+    this.mark = deleted.exists ? el("ui-button", { size: "small", tone: "primary", icon: "check" }, [w.t("conflictKeep")], { press: () => void this.stage(path) }) : null;
+    const buttons = this.mark === null ? [this.remove] : [this.mark, this.remove];
+    return [
+      el("ui-text", {}, [w.t(`conflict.how.${deleted.how}`, { path })]),
+      el("ui-text", { size: "small", emphasis: "low" }, [w.t(deleted.exists ? "conflictDeletedHelp" : "conflictDeletedGone", { path })]),
+      el("ui-row", { gap: 2, align: "center", wrap: true }, [...buttons, this.status]),
+    ];
   }
 
   draw(path: string): ElementNode[] {
@@ -352,6 +382,8 @@ export class ConflictSection {
     if (this.data === null) return [el("ui-spinner", { label: w.t("loading") })];
     if (!this.data.ok || failureOf(w, this.data) !== null) return [notLoaded(w, "missing.conflict", () => this.host.reload())];
     const conflict = this.data.value;
+    this.remove = null;
+    if (conflict.state === "deleted") return this.drawDeleted(path, conflict);
     if (conflict.state !== "ok") return [el("ui-text", { emphasis: "low" }, [w.maybe(`conflict.${conflict.state}`, conflict.message, { path })])];
     this.progress = text("");
     this.statusText = text("");

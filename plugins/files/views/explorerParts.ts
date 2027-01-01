@@ -4,6 +4,7 @@
 
 import type { ElementNode, VirtualRows } from "@papote/plugin/view";
 import type { PathDialog } from "./dialogs.ts";
+import type { EmptyTree } from "./explorerEmpty.ts";
 import type { HeaderButtons, SettingsMenu } from "./explorerHeader.ts";
 import type { Strings } from "./strings.ts";
 
@@ -77,6 +78,37 @@ export function keepKept(store: TreeStore, root: string, open: readonly string[]
   return json;
 }
 
+/**
+ * What the Explorer keeps of each root's tree in `store` (none: nothing kept): the kept folders
+ * are opened again once per tree, and only a tree reopened is written (one not read yet would
+ * write over what is kept); a draw that changed nothing writes nothing.
+ */
+export class TreeKeeper<T extends ReopenTree> {
+  private readonly reopened = new WeakSet<T>();
+  private json = "";
+  private readonly store: TreeStore | undefined;
+
+  constructor(store: TreeStore | undefined) {
+    this.store = store;
+  }
+
+  /** Opens again the folders kept for `root` in `tree` (see `reopenKept`); answers the row kept as selected, still there. */
+  async reopen(tree: T, root: string, list: (dir: string) => Promise<void>, left: () => boolean): Promise<string | null> {
+    const kept = this.reopened.has(tree) ? undefined : this.store?.get(root);
+    try {
+      return await reopenKept(tree, kept, list, left);
+    } finally {
+      this.reopened.add(tree);
+    }
+  }
+
+  /** The open folders and the selected row of `tree`, the root `root`'s, go to the store when they changed. */
+  keep(tree: T, root: string, open: () => readonly string[], selected: string | null): void {
+    if (this.store === undefined || !this.reopened.has(tree)) return;
+    this.json = keepKept(this.store, root, open(), selected, this.json);
+  }
+}
+
 /** What the Explorer needs from the tab. */
 export interface ExplorerHooks {
   strings(): Strings;
@@ -106,4 +138,6 @@ export interface ExplorerUi {
   toolbar: ElementNode<"ui-page-toolbar">;
   buttons: HeaderButtons;
   menu: SettingsMenu;
+  /** "Nothing here yet." with New file and New folder, over the tree while it has no row. */
+  empty: EmptyTree;
 }

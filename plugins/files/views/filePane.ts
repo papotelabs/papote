@@ -10,39 +10,27 @@
 // the shell's store (the tree and its tab mark it); a clean one is dropped, so its tab shows the
 // file as on disk when picked again, back at its place (viewState.ts), as a rendered document is.
 //
-// Auto save (autoSave.ts): after a delay or on focus leaving the body, the `save.run` of Ctrl S.
-// Before the editor goes, the save that waits or runs is carried out first (paneSave.ts).
-// Other plugins in the editor (editorExtensions.ts): the node asks Files' editor slots, takes the
-// live options from Files' settings, opens a definition's file at its line (`navigate`), and an
-// error that is not a save's is noted quietly, once per file.
+// Auto save (autoSave.ts): after a delay or on focus leaving the body, the `save.run` of Ctrl S;
+// before the editor goes, the save that waits or runs is carried out first (paneSave.ts). Other
+// plugins in the editor: editorExtensions.ts (slots, live options, `navigate`, quiet errors).
 //
-// Markdown (markdown.ts): a `.md` file has a Text | Rendered switch after Save. Rendered draws
-// `ui-markdown` with the file as saved (the editor's buffer does not reach the view); going to
-// Rendered closes a clean document and keeps an unsaved one in the shell's store, as leaving the
-// file does, and Text builds a new editor on it. Save is the editor's, so it is in Text only.
+// Markdown (markdown.ts) and SVG: a Text | Rendered (Code | Preview) switch after Save. Rendered
+// draws the file as saved; leaving Text keeps an unsaved document in the shell's store, and Save
+// or Ctrl S there saves in Text, then shows Rendered again (paneSave.ts). A raster image or a PDF
+// opens as `ui-image` or `ui-pdf` (panePreview.ts); a change on disk asks `file.info` again.
+// A file over `maxOpenMB` opens read-only in the editor's window mode, its header saying why.
 //
-// Images (imagePreview.ts): `file.info` says a file is an image within `MAX_IMAGE_BYTES`. A
-// raster image opens as `ui-image`, which the shell feeds from `file.image`; an SVG, which is
-// text, opens in the editor with a Code | Preview switch that works as Markdown's. A change on
-// disk (the disk watch) asks `file.info` again: the image's `rev` and facts follow it.
-//
-// PDFs (pdfPreview.ts): `file.info` says a file is a PDF within `MAX_PDF_BYTES`; it opens straight
-// as `ui-pdf`, which the shell feeds from `file.pdf` a slice at a time. No editor, switch or Save;
-// a change on disk moves its `rev`, as an image's. What is previewed is panePreview.ts's.
-//
-// The pane is its header (paneHead.ts: the path and its mark; Copy path, Save, the switch;
-// Refresh), then three boxes each refilled alone: the notice line, the compare, the body. The
-// editor node stays in the body while its file is shown, so focus stays on it.
+// The pane is its header (paneHead.ts), then three boxes each refilled alone: the notice line,
+// the compare, the body. The editor node stays in the body while its file is shown, so focus stays.
 
 import { Region, command, el, send, toast, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import { AutoSave } from "./autoSave.ts";
-import { isFileInfo, isFolderInfo } from "../shared/types.ts";
+import { isFileInfo, isFolderInfo, type FileInfo } from "../shared/types.ts";
 import { DiskSync } from "./diskSync.ts";
 import type { EditorHost } from "./editorEvents.ts";
 import { EditorExtensions } from "./editorExtensions.ts";
-import { previewOf } from "./imagePreview.ts";
+import { openingOf } from "./paneOpen.ts";
 import { PanePreview } from "./panePreview.ts";
-import { pdfOf } from "./pdfPreview.ts";
 import { fallbackMode, isMarkdown, modeFor } from "./markdown.ts";
 import type { Mode } from "./mode.ts";
 import { EDGE } from "./inset.ts";
@@ -52,7 +40,7 @@ import type { Hints, PaneHooks } from "./paneHooks.ts";
 import { renderedNode } from "./paneRendered.ts";
 import { PaneMarks } from "./paneMarks.ts";
 import { SaveRun } from "./paneSave.ts";
-import { bodyOf, messageNode, switchable, unsavedNote, type Body } from "./paneNodes.ts";
+import { bodyOf, emptyDocNode, messageNode, overLimit, switchable, unsavedNote, type Body } from "./paneNodes.ts";
 import { call } from "./root.ts";
 import { renderedText } from "./savedText.ts";
 import { infoOf, isAbsent, isSent } from "./sent.ts";
@@ -85,13 +73,21 @@ export class FilePane {
   /** The image or PDF shown, and its preview drawn (panePreview.ts). */
   private readonly previews = new PanePreview(() => this.s);
   private readOnly = false;
+  /** The file last opened, as `file.info` gave it, and why the file shown is read-only once said (its header's meta line). */
+  private opened: { info: FileInfo | null; why: string | null } = { info: null, why: null };
   /** The save running, and who waits on it. */
   private readonly saves = new SaveRun({
     path: () => this.path,
     editor: () => this.editor,
     textEditor: () => this.textEditor(),
-    canAutoSave: () => this.shown.kind === "editor" && !this.readOnly && !this.sync.clashing(),
+    // A file gone from disk is written back only by a save the person asks for.
+    canAutoSave: () => this.shown.kind === "editor" && !this.readOnly && !this.sync.clashing() && !this.sync.deleted(),
     dirty: (path) => this.dirty.has(path),
+    before: (path) => (this.sync.deleted(path) ? this.sync.recreate(path) : null),
+    asSaved: () => {
+      const mode = this.mode;
+      return mode !== null && this.shown.kind !== "editor" && switchable(this.shown) ? () => this.setMode(mode) : null;
+    },
   });
   /** Rises with each file, and each rendered text, asked for, so a slow answer for an older one is dropped. */
   private ticket = 0;
@@ -118,13 +114,17 @@ export class FilePane {
     this.hooks = hooks;
     this.marks = new PaneMarks(hooks.modes);
     this.head = new PaneHead(hooks.strings(), { save: () => this.saves.save(), refresh: () => void this.refresh(), mode: (mode) => this.setMode(mode), wrap: () => this.extensions.toggleWrap() });
-    this.node = el("ui-stack", { gap: 2 }, [this.head.row, this.notice.node, this.compareBox.node, this.body.node]);
+    // Ctrl S where the editor is not (Rendered, an SVG's Preview): the editor's own keymap takes it in Text.
+    this.node = el("ui-stack", { gap: 2, keys: ["Mod+S"] }, [this.head.row, this.notice.node, this.compareBox.node, this.body.node], { key: () => { if (this.shown.kind !== "editor") this.saves.save(); } });
     this.sync = new DiskSync({
       strings: () => this.s,
       current: () => (this.shown.kind === "editor" ? this.path : null),
       editor: () => this.editor,
       redraw: () => send(...this.noticeRecords(), ...this.compareBox.fill(this.compareNode())),
       changed: (path) => void this.previewChanged(path),
+      unsaved: (path) => this.dirty.has(path),
+      save: () => this.saves.save(),
+      discard: (path) => { this.discard(path); this.hooks.close?.(path); },
     });
     // The remembered Wrap lines choice is read by the tab (`extensions.restoreWrap`) once its page is in the shell.
     this.extensions = new EditorExtensions({ editor: () => this.editor, strings: () => this.s, wrapChanged: () => this.redrawHead() });
@@ -136,6 +136,7 @@ export class FilePane {
       setDirty: (path, dirty) => this.setDirty(path, dirty),
       lock: (path, locked, why) => this.lock(path, locked, why),
       refuse: (path, kind) => void this.refuse(path, kind),
+      missing: (path, failed) => this.sync.openedGone(path, failed, (why) => { this.draw({ kind: "failed", reason: why, gone: true }); this.hooks.gone?.(path); }),
     };
   }
 
@@ -171,10 +172,7 @@ export class FilePane {
     this.marks.modes.set(path, this.mode);
   }
 
-  /**
-   * Shows `path` (`null`: nothing) in the mode the hints ask, then applies `line` and `find` once
-   * the editor is there (both need Text, which they choose for a Markdown file).
-   */
+  /** Shows `path` (`null`: nothing) in the mode the hints ask, then `line` and `find` once the editor is there (in Text). */
   async show(path: string | null, hints: Hints = {}, again = false): Promise<void> {
     const refused = again || ["failed", "binary", "too-large", "absent"].includes(this.shown.kind); // opened again, not just hinted
     if (path !== null && path === this.path && !refused) {
@@ -192,6 +190,7 @@ export class FilePane {
     this.path = path;
     this.mode = null;
     this.previews.reset();
+    this.opened = { info: null, why: null };
     this.sync.shown(path);
     if (path === null) return this.draw({ kind: "none" });
     const ticket = ++this.ticket;
@@ -207,28 +206,25 @@ export class FilePane {
         return;
       }
       if (!isFileInfo(info)) throw new Error("the backend answered something else");
-      // A file over `maxOpenMB` opens in the editor's window mode, read-only, a page at a time.
-      // A raster image or a PDF opens straight as its preview; only an SVG, which is text, has the
-      // switch. A PDF too large to show says so under the binary line, whatever its bytes.
-      const pdf = pdfOf(info);
-      if (pdf) {
-        this.previews.pdf = pdf;
+      this.opened = { info, why: null };
+      // A preview, a binary file's line, or the editor (paneOpen.ts).
+      const opening = openingOf(path, info);
+      if (opening.kind === "binary") return this.draw({ kind: "binary", info });
+      if (opening.kind === "pdf") {
+        this.previews.pdf = opening.pdf;
         return this.draw({ kind: "pdf" });
       }
-      const image = previewOf(path, info);
-      if (image && image.mime !== "image/svg+xml") {
-        this.previews.image = image;
-        return this.draw({ kind: "image" });
-      }
-      if (info.binary || info.pdf === true) return this.draw({ kind: "binary", info });
-      this.previews.image = image;
+      this.previews.image = opening.image;
+      if (opening.kind === "image") return this.draw({ kind: "image" });
       // A Markdown file opens Rendered (Text while empty), an SVG as its code, unless the address or the session says otherwise.
       this.chooseMode(path, hints, info.size === 0);
-      this.draw(bodyOf(this.mode, image !== null));
+      this.draw(bodyOf(this.mode, opening.image !== null));
       if (this.shown.kind === "rendered") void this.render(path);
       this.apply(hints);
     } catch (error) {
-      if (ticket === this.ticket) this.draw({ kind: "failed", reason: reason(error) });
+      if (ticket !== this.ticket) return;
+      // Gone from disk, its unsaved edits may be in the shell's store: its editor is tried (diskSync.ts's `openGone`).
+      this.draw(this.sync.openGone(path, error) ? { kind: "editor" } : { kind: "failed", reason: reason(error) });
     }
   }
 
@@ -260,18 +256,15 @@ export class FilePane {
     return editor !== null && editor !== undefined;
   }
 
-  /** Puts the cursor of the file shown at `line` (1-based) and `col` (0-based), in the middle of the screen. False when no editor shows it. */
+  /** Puts the cursor of the file shown at `line` (1-based) and `col` (0-based), in the middle of the screen; a place asked for wins over the one remembered. False when no editor shows it. */
   revealAt(line: number, col: number): boolean {
-    if (this.shown.kind !== "editor" || !this.editor) return false;
-    // A place asked for wins over the one remembered.
-    this.restorer.cancel();
-    command(this.editor, "reveal", { line, col, align: "center" });
-    return true;
+    return this.editorCommand("reveal", { line, col, align: "center" }, () => this.restorer.cancel());
   }
 
-  /** Sends the editor shown a command that acts on its text (`format.run`, `rename.run`, `actions.run`). False when no editor shows a file. */
-  editorCommand(name: "format.run" | "rename.run" | "actions.run", args: Record<string, unknown>): boolean {
+  /** Sends the editor shown a command that acts on its text (`format.run`, `rename.run`, `actions.run`), `first` done before. False when no editor shows a file. */
+  editorCommand(name: "format.run" | "rename.run" | "actions.run" | "reveal", args: Record<string, unknown>, first?: () => void): boolean {
     if (this.shown.kind !== "editor" || !this.editor) return false;
+    first?.();
     command(this.editor, name, args);
     return true;
   }
@@ -327,7 +320,7 @@ export class FilePane {
     send(...this.fillHead(true), ...this.head.relabelSwitch(this.previews.image !== null, this.s), ...this.noticeRecords(), ...this.compareBox.fill(this.compareNode()));
     const b = this.shown;
     if (b.kind === "image" || b.kind === "pdf") send(...this.previews.relabel());
-    else if (b.kind !== "editor" && !(b.kind === "rendered" && b.text !== null)) send(...this.body.fill(this.bodyNode()));
+    else if (b.kind !== "editor" && !(b.kind === "rendered" && b.text?.trim())) send(...this.body.fill(this.bodyNode()));
   }
 
   /**
@@ -349,14 +342,17 @@ export class FilePane {
   /** Loads the saved text of the Markdown file and draws it, unless the pane moved on meanwhile. */
   private async render(path: string): Promise<void> {
     const ticket = ++this.ticket;
+    let body: Body;
     try {
-      const text = await renderedText(path);
-      if (ticket !== this.ticket || this.path !== path || this.shown.kind !== "rendered") return;
-      this.shown = { kind: "rendered", text };
-      send(...this.body.fill(this.bodyNode()));
+      body = { kind: "rendered", text: await renderedText(path) };
     } catch (error) {
-      if (ticket === this.ticket && this.path === path && this.shown.kind === "rendered") this.draw({ kind: "failed", reason: reason(error) });
+      // A file gone from disk keeps its switch: its text is still in Text.
+      body = reason(error).includes("file not found") ? { kind: "rendered", text: null, gone: true } : { kind: "failed", reason: reason(error) };
     }
+    if (ticket !== this.ticket || this.path !== path || this.shown.kind !== "rendered") return;
+    if (body.kind === "failed") return this.draw(body);
+    this.shown = body;
+    send(...this.body.fill(this.bodyNode()));
   }
 
   private apply(hints: Hints): void {
@@ -368,10 +364,9 @@ export class FilePane {
   }
 
   /**
-   * The editor goes: a clean document is dropped from the store, an unsaved one is kept. Runs while
-   * the editor is still in the tree: once the body is redrawn, the node is removed and the SDK
-   * throws for any command sent to it. Its save was waited for before (`leaving`): one still
-   * running goes on unheard, and no delayed one waits any more.
+   * The editor goes: a clean document is dropped from the store, an unsaved one kept. Runs while the
+   * node is in the tree (the SDK throws for a command to a removed one). Its save was waited for
+   * (`leaving`): one still running goes on unheard, and no delayed one waits.
    */
   private leave(): void {
     this.saves.done(false);
@@ -403,7 +398,8 @@ export class FilePane {
   /** Updates the header (paneHead.ts): Save is shown while the file is edited in Text. `rebuild`: for new words. */
   private fillHead(rebuild = false): MutationRecord[] {
     const path = this.path;
-    const state = { path, readOnly: this.readOnly, dirty: path !== null && this.dirty.has(path), editing: this.shown.kind === "editor", wrap: this.extensions.wrapped };
+    const dirty = path !== null && this.dirty.has(path);
+    const state = { path, readOnly: this.readOnly, dirty, editing: this.shown.kind === "editor", asSaved: dirty && this.shown.kind !== "editor" && switchable(this.shown), wrap: this.extensions.wrapped, why: this.opened.why };
     return this.head.records(state, this.s, rebuild);
   }
 
@@ -440,14 +436,16 @@ export class FilePane {
     const path = this.path;
     const b = this.shown;
     if (path !== null && b.kind === "editor") return this.editorNode(path);
-    if (path !== null && b.kind === "rendered" && b.text !== null) return this.renderedNode(path, b.text);
+    // A document with no text to draw says it is empty rather than show a blank pane.
+    if (path !== null && b.kind === "rendered" && b.gone) return emptyDocNode(this.s, () => this.setMode("text"), true);
+    if (path !== null && b.kind === "rendered" && b.text !== null) return b.text.trim() === "" ? emptyDocNode(this.s, () => this.setMode("text")) : this.renderedNode(path, b.text);
     // The image or PDF previewed; its version is the one the disk watch compares with.
     const preview = path !== null && (b.kind === "image" || b.kind === "pdf") ? this.previews.node(path, b.kind) : null;
     if (path !== null && preview) {
       this.sync.watch.seen(path, preview.version);
       return preview.node;
     }
-    return messageNode(this.s, path, b) as ElementNode;
+    return messageNode(this.s, path, b, () => { if (path !== null) this.hooks.close?.(path); }) as ElementNode;
   }
 
   /** The rendered document, sent back to where it was last shown Rendered (viewState.ts). */
@@ -468,8 +466,10 @@ export class FilePane {
     if (this.marks.setReadOnly(path, locked)) this.hooks.marksChanged();
     if (locked && this.path === path && !this.readOnly) {
       this.readOnly = true;
+      // No reason given: the window mode, of a file over `maxOpenMB`.
+      this.opened.why = why ?? overLimit(this.s, this.opened.info);
       this.redrawHead();
-      if (why !== undefined) toast(why, { id: "files-read-only" });
+      toast(this.opened.why, { id: "files-read-only" });
     }
   }
 

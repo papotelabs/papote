@@ -1,6 +1,6 @@
 // What a view's `ui-menu-item` does by itself when the person chooses it, beside its `select`
 // (wiki: Remote rendering, "Leaving the view: an address, the clipboard"): `open`, an `https:`
-// address opened in the system's browser, or `copyText`, put on the clipboard. The shell acts in
+// address opened as a web link (state/external.ts: the Browser tab or the system's browser), or `copyText`, put on the clipboard. The shell acts in
 // the person's own press of the item, so no gesture window applies. The item shows where it goes
 // (the host, "github.com ↗") and the whole address on hover, as a link does (`externalTitle`). An
 // item that cannot act (another scheme, both props, a copy without `clipboard.write`) is drawn

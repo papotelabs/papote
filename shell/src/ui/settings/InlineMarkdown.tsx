@@ -1,5 +1,5 @@
 // Draws a short text with its inline Markdown (state/inlineMarkdown.ts): code spans, emphasis and
-// `https:` links, which open outside Papote through MarkdownTree's own link handling. A text with
+// `https:` links, which open as web links through MarkdownTree's own link handling. A text with
 // nothing to draw stays its words.
 
 import { Show, createMemo } from "solid-js";

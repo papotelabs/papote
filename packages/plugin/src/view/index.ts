@@ -281,7 +281,8 @@ export function started(text: string, options?: StartedOptions): string {
 }
 
 /**
- * Opens `url`, an `https:` address, in the system's browser, from an event handler: honoured only
+ * Opens `url`, an `https:` address, in the Browser tab when the workspace on screen has the Browser
+ * plugin (a view of that plugin: the system's browser), else in the system's browser, from an event handler: honoured only
  * within about a second of the person's press that reached this view, one address per press.
  * Rejects with a `CallError`: `not-https`, `no-gesture`, `open-failed`, `disposed`. See
  * {@link View.openExternal}.

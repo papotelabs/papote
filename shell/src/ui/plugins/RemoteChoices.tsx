@@ -3,7 +3,8 @@
 // `toggle`, the view sets `pressed` back), `ui-rail` with its
 // `ui-rail-item`s (a press is sent as `select`; the view sets `pressed`), and `ui-splitter` (its
 // first two children are the regions; the share is shown at once and sent as `change` when a drag
-// ends or a key moves it).
+// ends or a key moves it; with `narrow`, the regions take turns under 40rem, `narrow` sent at
+// each crossing).
 
 import { choiceOptionsOf, listboxGroupsOf, splitShareOf, textOf, toneOf } from "../../plugins/components";
 import type { ElementNode } from "../../plugins/tree";
@@ -101,6 +102,11 @@ export const Rail: Part = (props) => (
   />
 );
 
+/** A `ui-splitter`'s `narrow`: the region shown alone under 40rem, or none (both always). */
+function narrowOf(value: unknown): "first" | "second" | undefined {
+  return value === "first" || value === "second" ? value : undefined;
+}
+
 export const Splitter: Part = (props) => {
   const region = (i: number) => {
     const id = props.node.children[i];
@@ -115,6 +121,8 @@ export const Splitter: Part = (props) => {
       keep={keepOf(props.node)}
       first={region(0)}
       second={region(1)}
+      narrow={narrowOf(props.node.props.narrow)}
+      onNarrow={(narrow) => { props.ctx.rt.event(props.node.id, "narrow", { narrow }); }}
       onChange={(value) => {
         props.ctx.rt.tree.local(props.node.id, "value", value);
         props.ctx.rt.event(props.node.id, "change", { value });

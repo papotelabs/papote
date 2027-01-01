@@ -293,7 +293,9 @@ export interface View {
    */
   command<T extends CommandTag, N extends keyof WidgetCommands[T] & string>(node: ElementNode<T>, name: N, args?: WidgetCommands[T][N]): void;
   /**
-   * Opens `url`, an `https:` address, in the system's browser. Call it from an event handler: the
+   * Opens `url`, an `https:` address: in the Browser plugin's tab when the workspace on screen has
+   * it added, as any web link the person clicks, else in the system's browser (always, from a view
+   * of the Browser plugin itself). Call it from an event handler: the
    * shell honours it only within about a second (`ACT_GESTURE_MS`) of the person's press or key
    * that reached this view as an event or a toast action, and opens one address per press.
    * Rejects with a {@link CallError}: `not-https` (checked before anything is sent), `no-gesture`,

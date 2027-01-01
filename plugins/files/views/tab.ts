@@ -13,7 +13,7 @@
 // (sent.ts): a read-only tab of its own, whose address keeps it. The row menu's items, and the commands (Ctrl P, Ctrl ⇧ F,
 // New file, New folder) run while the tab is shown, reach the view as the backend's `action`
 // notice; a command run from another tab comes as the hint `do`. In a `compact` slot the
-// sides stack. With `wt` in the address the tab shows that worktree (root.ts): a banner says so,
+// sides stack; under 40rem they take turns (turns.ts): opening a file shows its page. With `wt` in the address the tab shows that worktree (root.ts): a banner says so,
 // and each root keeps its own tabs and buffers. Bundled into dist/views/tab.js by `pnpm build`.
 
 import { ROOT_ID, command, el, insert, keptState, navigate, onContext, onEnvironmentChange, onInit, onViewEvent, send, setProp, toast, unsavedDocuments, type MutationRecord, type ViewSize } from "@papote/plugin/view";
@@ -36,6 +36,7 @@ import { isSent, noteSent } from "./sent.ts";
 import { SideTabs, type Side } from "./sideTabs.ts";
 import { strings, type Strings } from "./strings.ts";
 import { Trash } from "./trash.ts";
+import { Turns } from "./turns.ts";
 import { reason } from "./util.ts";
 import { ViewMemory } from "./viewState.ts";
 import { RootSwitch } from "./rootSwitch.ts";
@@ -83,6 +84,8 @@ const pane = new FilePane({
   },
   cursor: (path, line, col) => history.cursor(path, line, col),
   history: (direction) => { void step(direction); },
+  close: (path) => void open.close([path]),
+  gone: (path) => searchSide.gone(path),
   edits: (found) => {
     const event = readEdits(found);
     if (event !== null) void editsRun.handle(event).catch((error: unknown) => { console.error("files: edits:", error); });
@@ -114,6 +117,8 @@ async function display(path: string | null, hints: Hints = {}): Promise<void> {
   for (let swap = roots.swapped(); swap; swap = roots.swapped()) await swap;
   open.shown(path);
   if (path === null) {
+    // No file shown (the last tab closed): the list shows, in a narrow window.
+    send(...turns.toList());
     if (pane.current() !== null) await pane.show(null);
     explorer.shownChanged();
     return;
@@ -133,8 +138,9 @@ function fileShown(): string | null {
   return path !== null && isSent(path) ? null : path;
 }
 
-/** Opens `path` (at `line`, or in `view`): into the address, a push, which the tab then follows (`follow`). */
+/** Opens `path` (at `line`, or in `view`): into the address, a push, which the tab then follows (`follow`); the page shows (turns.ts). */
 function openFile(path: string, line?: number, view?: Mode): void {
+  send(...turns.toPage());
   const query: Record<string, string> = {};
   if (line !== undefined) query.line = String(line);
   if (view !== undefined) query.view = view;
@@ -156,6 +162,7 @@ function visit(path: string, line?: number, col?: number): void {
 async function step(direction: "back" | "forward"): Promise<void> {
   const place = history.move(direction);
   if (place === null) return;
+  send(...turns.toPage());
   if (place.path !== pane.current()) await showTab(place.path, false);
   pane.revealAt(place.line, place.col);
 }
@@ -193,8 +200,12 @@ const explorer = new Explorer({
     pane.marks.renamed(from, to);
     open.renamed(from, to);
     history.renamed((p) => (within(p, from) ? moved(p, from, to) : null));
+    searchSide.gone(from);
     const now = pane.current();
-    if (now !== null && within(now, from)) navigate({ path: segmentsOf(moved(now, from, to)), query: {}, replace: true });
+    if (now === null || !within(now, from)) return;
+    // The address follows the file shown, renamed from the list: the list stays in its turn.
+    quiet.add(moved(now, from, to));
+    navigate({ path: segmentsOf(moved(now, from, to)), query: {}, replace: true });
   },
   renamedAt: (key, from, to) => {
     pane.marks.renamedAt(key, from, to);
@@ -204,7 +215,7 @@ const explorer = new Explorer({
   delete: (path) => void trashEntry(path),
 });
 
-const trash = new Trash({ strings: words, open, explorer, dirty: (path) => pane.dirty.has(path), showExplorer: () => showSide("explorer") });
+const trash = new Trash({ strings: words, open, explorer, dirty: (path) => pane.dirty.has(path), showExplorer: () => showSide("explorer"), gone: (path) => searchSide.gone(path) });
 const trashEntry = (path: string): Promise<void> => trash.trashEntry(path);
 
 onViewEvent("trashed", (data) => trash.notice(data));
@@ -213,7 +224,15 @@ const searchSide = new SearchSide(words, (path, line) => visit(path, line), kept
 const quickOpen = new QuickOpen(words, (pick: Pick) => visit(pick.path, pick.line, pick.col));
 /** The left side: the tabs and the side shown, kept. */
 const sides = new SideTabs(words, { explorer, search: searchSide }, (side) => { kept.side.set(side); });
-const showSide = (side: Side): void => sides.show(side);
+/** The list side and the file page taking turns while narrow (turns.ts); the button back names the side. */
+const turns = new Turns(() => s.t("backToPane", { pane: s.t(sides.current) }));
+/** Addresses this tab set for the file shown, renamed from the list: following them keeps the list's turn. */
+const quiet = new Set<string>();
+/** Shows `side` (`focus`: its search field), and the list in a narrow window. */
+const showSide = (side: Side, focus = false): void => {
+  sides.show(side, focus);
+  send(...turns.toList());
+};
 
 // --- The root: the workspace folder, or the worktree the address names (`wt`, root.ts) ------------
 
@@ -239,12 +258,16 @@ async function follow(context: Record<string, unknown>): Promise<void> {
   const keep = shown === null && hasHint(a) ? pane.current() : null;
   if (hasHint(a)) navigate({ ...(keep !== null || sent !== null ? placeOf(keep ?? sent) : { query: {} }), replace: true });
   if (a.search !== undefined) {
-    sides.show("search", true);
+    showSide("search", true);
     void searchSide.search(a.search);
   }
   if (a.command !== undefined) act({ action: a.command });
   if (keep !== null) return;
   const hints = { ...(a.line ? { line: a.line } : {}), ...(a.find !== undefined ? { find: a.find } : {}), ...(a.view ? { view: a.view } : {}) };
+  // An address that names another file, or a place in this one (a `file:` link, Back), shows the
+  // page; this tab's own (the file it shows, renamed from the list) does not.
+  const elsewhere = shown !== null && (shown !== pane.current() || hints.line !== undefined || hints.find !== undefined);
+  if (shown !== null && !quiet.delete(shown) && elsewhere) send(...turns.toPage());
   await display(shown, hints);
 }
 
@@ -275,7 +298,7 @@ function act(a: Action): void {
       quickOpen.open();
       return;
     case "search-files":
-      sides.show("search", true);
+      showSide("search", true);
       return;
     case "go-to-symbol":
       quickOpen.open(SYMBOL_PREFIX);
@@ -385,9 +408,13 @@ onViewEvent("contributors", () => pane.extensions.refresh());
 // The tabs run flush to the side's top, left and right edges; each side pads its own top block.
 const left = el("ui-stack", { gap: 0 }, [banner.node, sides.tabs, sides.box]);
 // The tabs run across the file side only, over the file's head row.
-const right = el("ui-stack", { keys: FILE_KEYS }, [open.strip.node, pane.node], { key: ({ name }) => fileKey(name) });
+// Above them, while narrow and the page's turn (turns.ts), the button back to the list.
+const right = el("ui-stack", { keys: FILE_KEYS }, [turns.back.node, open.strip.node, pane.node], { key: ({ name }) => fileKey(name) });
 // `keep`: the share the person dragged comes back; 30 is where it starts.
-const split = el("ui-splitter", { label: s.t("splitLabel"), value: 30, min: 15, max: 70, keep: "split" }, [left, right]);
+const split = el("ui-splitter", { label: s.t("splitLabel"), value: 30, min: 15, max: 70, keep: "split", narrow: turns.current }, [left, right], {
+  narrow: ({ narrow }) => send(...turns.setNarrow(narrow)),
+});
+turns.attach(split);
 let compact = false;
 
 /** The splitter for the size class: side by side, or stacked when `compact`. */
@@ -400,7 +427,7 @@ function layout(size: ViewSize): MutationRecord[] {
 
 /** The words of the page (its own, then each part's). */
 function relabel(): void {
-  send(setProp(split, "label", s.t("splitLabel")), ...sides.relabelRecords());
+  send(setProp(split, "label", s.t("splitLabel")), ...sides.relabelRecords(), ...turns.relabel());
   pathDialog.relabel(s.t("cancel"));
   explorer.relabel();
   searchSide.relabel();
@@ -460,5 +487,8 @@ onInit(async (context, init) => {
   const last = await open.restore();
   // `pane.show(null)` above may have cleared a file an address of meanwhile opened: show the newest.
   await follow(latest);
-  if (last !== null && pane.current() === null && open.tabs.has(last)) await showTab(last, true);
+  if (last !== null && pane.current() === null && open.tabs.has(last)) {
+    send(...turns.toPage());
+    await showTab(last, true);
+  }
 });

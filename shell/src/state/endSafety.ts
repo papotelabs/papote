@@ -20,7 +20,9 @@ interface Known {
 }
 
 const [known, setKnown] = createSignal<Readonly<Record<string, Known>>>({});
-const asking = new Set<string>();
+/** The asks under way: when each began, and its number (a later ask's answer wins). */
+const asking = new Map<string, { at: number; n: number }>();
+let asks = 0;
 
 // Bumped when an answer's lifetime ends, so what read it (an open menu, a card) reads again.
 const [expiries, setExpiries] = createSignal(0);
@@ -46,38 +48,60 @@ export function endLoses(
 }
 
 /**
- * Asks the plan of each action of `conversation` that has a `safeTitle`, unless it was asked less
- * than [`SAFETY_TTL_MS`] ago or is being asked. A failure keeps it unknown until then.
- * `plan` is the call, for tests.
+ * Asks the plan of each action of `conversation` that has a `safeTitle`, unless it was answered
+ * less than [`SAFETY_TTL_MS`] ago or an ask began less than that ago. A failure keeps it unknown
+ * until then. An ask that never answers (asked while the conversation's worktree was still being
+ * made: QA saw "End and discard…" stay red 90 s later, though its dialog said nothing was lost)
+ * no longer holds the next one back (a menu opened later asks again), and an answer counts from
+ * when it came. `plan` is the call, for tests.
  */
 export function probeEndSafety(
   conversation: string,
   actions: readonly EndAction[],
   /** A pending card whose choices these are: its plugin waits on it, so the core answers from the card's plans. */
   card: CardId | null = null,
-  now: number = Date.now(),
+  /** Read at the ask and again at its answer, for tests. */
+  clock: () => number = Date.now,
   plan: typeof fetchEndPlan = fetchEndPlan,
 ): void {
+  const now = clock();
   for (const action of actions) {
     if (action.safeTitle === undefined) continue;
     const key = keyOf(conversation, action.id, card);
     const was = known()[key];
-    if (asking.has(key) || (was !== undefined && now - was.at < SAFETY_TTL_MS)) continue;
-    asking.add(key);
+    const pending = asking.get(key);
+    if ((pending !== undefined && now - pending.at < SAFETY_TTL_MS) || (was !== undefined && now - was.at < SAFETY_TTL_MS)) continue;
+    const n = ++asks;
+    asking.set(key, { at: now, n });
     const settle = (loses: boolean | undefined) => {
-      asking.delete(key);
-      setKnown((all) => ({ ...all, [key]: { loses, at: now } }));
-      const timer = setTimeout(() => {
-        timers.delete(timer);
-        setExpiries((n) => n + 1);
-      }, SAFETY_TTL_MS);
-      timers.add(timer);
+      // A later ask is under way or answered: this late answer is older than it.
+      if (asking.get(key)?.n !== n) return;
+      record(key, loses, clock());
     };
     plan({ conversation, action, card }).then(
       (p) => { settle(p.loses); },
       () => { settle(undefined); },
     );
   }
+}
+
+/** Keeps `loses` as the answer for `key` from `at`, any ask under way now older than it. */
+function record(key: string, loses: boolean | undefined, at: number): void {
+  asking.delete(key);
+  setKnown((all) => ({ ...all, [key]: { loses, at } }));
+  const timer = setTimeout(() => {
+    timers.delete(timer);
+    setExpiries((n) => n + 1);
+  }, SAFETY_TTL_MS);
+  timers.add(timer);
+}
+
+/**
+ * What a fresh plan said of `action` (state/endNow.ts asks it before an action shown safe ends
+ * at once): the menus and cards show it at once, and an answer still on its way is dropped.
+ */
+export function noteEndLoses(conversation: string, action: string, card: CardId | null, loses: boolean | undefined, at: number = Date.now()): void {
+  record(keyOf(conversation, action, card), loses, at);
 }
 
 /**
@@ -100,5 +124,6 @@ export function resetEndSafety(): void {
   for (const timer of timers) clearTimeout(timer);
   timers.clear();
   asking.clear();
+  asks = 0;
   setKnown({});
 }

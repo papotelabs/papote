@@ -13,8 +13,9 @@ import { announce, el, insert, remove, send, setProp, virtualRows, watchPaths, t
 import { isListing, isMade, isRenamed } from "../shared/types.ts";
 import { dirOf, nameOf, within } from "./address.ts";
 import { Decorations } from "./decorations.ts";
+import { EmptyTree } from "./explorerEmpty.ts";
 import { HeaderButtons, SettingsMenu } from "./explorerHeader.ts";
-import { ROW_MENU, keepKept, reopenKept, type ExplorerHooks, type ExplorerUi } from "./explorerParts.ts";
+import { ROW_MENU, TreeKeeper, type ExplorerHooks, type ExplorerUi } from "./explorerParts.ts";
 import { rowNode } from "./explorerRows.ts";
 import { keepName } from "./keptFiles.ts";
 import type { Strings } from "./strings.ts";
@@ -50,9 +51,12 @@ export class Explorer {
   /** The file a click or Enter asked the tab to open, until the tab shows a file. */
   private asked: string | null = null;
   private readonly hooks: ExplorerHooks;
+  /** The open folders and selected row kept of each root's tree (explorerParts.ts). */
+  private readonly keeper: TreeKeeper<FileTree>;
 
   constructor(hooks: ExplorerHooks) {
     this.hooks = hooks;
+    this.keeper = new TreeKeeper(hooks.trees);
     this.tree = new FileTree(hooks.strings().compare, this.options.filter);
     this.decorations = new Decorations({ changed: () => { this.draw(); } });
     this.watch = new TreeWatch({
@@ -143,10 +147,16 @@ export class Explorer {
     const toolbar = el("ui-page-toolbar", { label: s.t("explorerActions"), overflowLabel: s.t("moreActions"), items: [] }, buttons.nodes);
     const menu = new SettingsMenu(s, buttons.settings, this.options.filter, { toggle: (key) => { this.options.set(key, !this.options.filter[key]); } });
     const header = el("ui-page-header", { title: s.t("explorerTitle"), icon: "folder", ...(this.noteText ? { meta: this.noteText } : {}) }, [toolbar]);
-    this.ui = { list, rows, header, toolbar, buttons, menu };
+    const empty = new EmptyTree(s, (folder) => { this.create(folder, null); }, this.isEmpty());
+    this.ui = { list, rows, header, toolbar, buttons, menu, empty };
     this.decorations.start();
     if (this.loaded) this.decorations.refresh();
-    return el("ui-stack", { gap: 0 }, [header, list, menu.node]);
+    return el("ui-stack", { gap: 0 }, [header, empty.node, list, menu.node]);
+  }
+
+  /** The workspace folder is listed and the tree has no row to show. */
+  private isEmpty(): boolean {
+    return this.tree.listed("") && this.tree.rows().length === 0;
   }
 
   /** Opens the file `key`, once: a double-click is two clicks then `activate`, and asks for it one time. */
@@ -194,7 +204,7 @@ export class Explorer {
     this.keepTree();
     const ui = this.ui;
     if (!ui) return;
-    send(setProp(ui.list, "count", this.tree.rows().length), ...ui.rows.refresh(), ...(note !== undefined ? [setProp(ui.header, "meta", note || null)] : []), ...more(ui));
+    send(setProp(ui.list, "count", this.tree.rows().length), ...ui.rows.refresh(), ...ui.empty.records(this.isEmpty(), this.s), ...(note !== undefined ? [setProp(ui.header, "meta", note || null)] : []), ...more(ui));
   }
 
   relabel(): void {
@@ -207,6 +217,7 @@ export class Explorer {
       setProp(ui.toolbar, "overflowLabel", s.t("moreActions")),
       ...ui.buttons.records(s, this.hooks.shown() !== null),
       ...ui.menu.records(s, this.options.filter),
+      ...ui.empty.records(this.isEmpty(), s, true),
     ]);
   }
 
@@ -249,7 +260,8 @@ export class Explorer {
       this.selected = selected;
       const index = selected === null ? -1 : tree.indexOf(selected);
       const shown = selected === null || index < 0 ? [] : [selected];
-      this.draw(tree.rows().length === 0 ? this.s.t("empty") : "", (ui) => (shown.length === 0 ? [] : [
+      // An empty folder says so over the tree (explorerEmpty.ts), not in the note line.
+      this.draw("", (ui) => (shown.length === 0 ? [] : [
         setProp(ui.list, "selected", shown), setProp(ui.list, "scrollTo", { index, align: "nearest" as const, seq: ++this.scrolls }),
       ]));
     } catch (error) {
@@ -257,25 +269,14 @@ export class Explorer {
     }
   }
 
-  /** The trees whose kept folders were opened again: only theirs are written (a tree not read yet would write over what is kept). */
-  private readonly reopened = new WeakSet<FileTree>();
-  /** What was last written of the tree shown, as JSON: a draw that changed nothing writes nothing. */
-  private keptJson = "";
-
   /** Opens again the folders kept for the root of `tree` (explorerParts.ts); answers the row kept as selected, still there. */
-  private async reopen(tree: FileTree): Promise<string | null> {
-    const kept = this.reopened.has(tree) ? undefined : this.hooks.trees?.get(rootKey());
-    try {
-      return await reopenKept(tree, kept, (dir) => this.listFolder(dir, tree), () => this.left(tree));
-    } finally {
-      this.reopened.add(tree);
-    }
+  private reopen(tree: FileTree): Promise<string | null> {
+    return this.keeper.reopen(tree, rootKey(), (dir) => this.listFolder(dir, tree), () => this.left(tree));
   }
 
   /** The open folders and the selected row of the tree shown go to the kept state when they changed. */
   private keepTree(): void {
-    if (this.hooks.trees === undefined || !this.reopened.has(this.tree)) return;
-    this.keptJson = keepKept(this.hooks.trees, rootKey(), this.openFolders(), this.selected, this.keptJson);
+    this.keeper.keep(this.tree, rootKey(), () => this.openFolders(), this.selected);
   }
 
   /**
@@ -317,7 +318,7 @@ export class Explorer {
       await this.listFolder(dir, tree).catch((error: unknown) => { console.warn(`files: could not list ${dir || "."} again: ${reason(error)}`); });
       if (this.left(tree)) return;
     }
-    this.draw(tree.rows().length === 0 ? this.s.t("empty") : "");
+    this.draw("");
     this.decorations.refresh();
   }
 
@@ -355,7 +356,7 @@ export class Explorer {
         if (this.left(tree)) return;
       }
       if (this.selected !== null && !tree.rows().some((r) => r.key === this.selected)) this.selected = null;
-      this.draw(tree.rows().length === 0 ? s.t("empty") : "");
+      this.draw("");
       announce(s.t("treeRefreshed"));
     } finally {
       this.refreshing = false;

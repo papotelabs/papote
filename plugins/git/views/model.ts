@@ -158,6 +158,15 @@ export function defaultLayout(size: ViewSize): DiffLayout {
   return size === "compact" ? "inline" : "split";
 }
 
+/**
+ * The layout drawn: at compact size the one picked there (the ⋯ menu), else Unified, as a Split
+ * picked wider gives columns too narrow to read (QA: Split kept at 400 px, columns of 180 px);
+ * wider, the pick, else the width's.
+ */
+export function shownLayout(picked: DiffLayout | null, size: ViewSize, compactPicked: DiffLayout | null = null): DiffLayout {
+  return size === "compact" ? (compactPicked ?? "inline") : (picked ?? defaultLayout(size));
+}
+
 export function isWhitespace(v: string): v is WhitespaceName {
   return (WHITESPACE as readonly string[]).includes(v);
 }

@@ -68,7 +68,8 @@ describe("the component list", () => {
     expect(COMPONENTS["ui-listbox"]).toMatchObject({ events: ["change", "toggle"], children: false });
     expect(COMPONENTS["ui-rail"]).toMatchObject({ events: ["select"], only: ["ui-rail-item", "ui-divider"] });
     expect(COMPONENTS["ui-rail-item"]).toMatchObject({ children: false, within: ["ui-rail"] });
-    expect(COMPONENTS["ui-splitter"]).toMatchObject({ events: ["change"], children: true });
+    expect(COMPONENTS["ui-splitter"]).toMatchObject({ events: ["change", "narrow"], children: true });
+    expect(COMPONENTS["ui-splitter"].props).toContain("narrow");
     expect(COMPONENTS["ui-chip"].props).toEqual(expect.arrayContaining(["caret", "size"]));
     expect(COMPONENTS["ui-checkbox"].props).toEqual(expect.arrayContaining(["detail", "badge"]));
   });
@@ -102,5 +103,15 @@ describe("the component list", () => {
     const split = v.el("ui-splitter", { label: "Resize", value: 30 }, [], { change: (p) => { expectTypeOf(p).toEqualTypeOf<{ value: number }>(); } });
     expect([pick.tag, rail.tag, split.tag]).toEqual(["ui-listbox", "ui-rail", "ui-splitter"]);
     expect(rail.events).toEqual(["select"]);
+  });
+
+  it("lets a splitter's regions take turns when narrow, and tells the view when it crosses 40rem", () => {
+    expectTypeOf<ComponentProps["ui-splitter"]["narrow"]>().toEqualTypeOf<"first" | "second" | undefined>();
+    const v = createView(fakePort().port);
+    const split = v.el("ui-splitter", { label: "Resize", narrow: "second" }, [v.el("ui-stack"), v.el("ui-stack")], {
+      narrow: (p) => { expectTypeOf(p).toEqualTypeOf<{ narrow: boolean }>(); },
+    });
+    expect(split.props).toMatchObject({ narrow: "second" });
+    expect(split.events).toEqual(["narrow"]);
   });
 });

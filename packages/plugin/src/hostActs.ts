@@ -61,7 +61,7 @@ export const HREF_MAX = 2048;
 
 /**
  * `url` as the address it opens, when it is a well-formed `https:` address without user or
- * password; else null. What a `ui-link` opens outside Papote, and nothing else.
+ * password; else null. What a `ui-link` opens as a web link, and nothing else.
  */
 export function httpsHref(url: unknown): string | null {
   if (typeof url !== "string" || url.length > HREF_MAX) return null;

@@ -27,7 +27,7 @@
 
 mod apply;
 mod package;
-mod tree;
+pub(crate) mod tree;
 mod unzip;
 
 pub use apply::{Applied, Candidate, InstallError};

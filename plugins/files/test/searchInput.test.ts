@@ -1,5 +1,6 @@
 // The Search side's input in the tab view (views/searchSide.ts, sideTabs.ts, tab.ts): a click on a
-// line opens the file there as a click on a file does in the Explorer, Ctrl ⇧ F and an address's
+// line opens the file there as a click on a file does in the Explorer, a click on a file's row shows
+// or hides its lines, Ctrl ⇧ F and an address's
 // `search` put the focus in the field (a tab picked does not), the start page goes as soon as a
 // search runs, and the field's buttons stay level with the input while it shows an error.
 
@@ -43,10 +44,25 @@ describe("a click in the results", () => {
     expect(navigations().at(-1)).toMatchObject({ path: ["src", "main.rs"], query: { line: "3" } });
   });
 
-  it("only selects on a file row, with the arrows, or with Ctrl or Shift held", async () => {
+  it("shows and hides a file's lines on a plain click on its row, which opens nothing", async () => {
+    await enter("main");
+    const before = navigations().length;
+    select("README.md", "click");
+    await shell.settle();
+    expect(rows()).toEqual(["main.rs", "README.md", "3: let main = 1;"]);
+    expect(shell.find("ui-list-item", (n) => n.props.key === "README.md").props.expanded).toBe(true);
+    expect(button(s.t("collapseAll")).props.disabled).toBe(false);
+    select("README.md", "click");
+    await shell.settle();
+    expect(rows()).toEqual(["main.rs", "README.md"]);
+    expect(navigations()).toHaveLength(before);
+  });
+
+  it("only selects with the arrows, or with Ctrl or Shift held", async () => {
     await openMain();
     const before = navigations().length;
-    select("src/main.rs", "click");
+    select("src/main.rs", "key");
+    select("src/main.rs", "click", { ctrl: true });
     select(LINE, "key");
     select(LINE, "click", { ctrl: true });
     select(LINE, "click", { shift: true });
