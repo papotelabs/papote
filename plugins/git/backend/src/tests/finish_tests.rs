@@ -44,13 +44,6 @@ pub fn end(p: &mut Rig, action: &str, options: Value) -> Value {
             options["target"] = target["value"].clone();
         }
     }
-    // A discard sends back the state its plan named, as the dialog does.
-    if action == "discard" && options.get("state").is_none() {
-        let named = plan(p, "discard", options.clone());
-        if let Some(state) = option(&named, "state") {
-            options["state"] = state["value"].clone();
-        }
-    }
     end_raw(p, action, options)
 }
 
@@ -108,7 +101,7 @@ fn bad_params_are_errors() {
 }
 
 #[test]
-fn discard_counts_what_is_lost_asks_to_understand_and_says_how_to_restore() {
+fn discard_counts_what_is_lost_ends_at_once_and_says_how_to_restore() {
     let lab = lab();
     let ws = lab.ws();
     let mut p = plugin(&lab);
@@ -124,17 +117,16 @@ fn discard_counts_what_is_lost_asks_to_understand_and_says_how_to_restore() {
     assert!(summary.contains("**1 commit**") && summary.contains("Add b"), "{summary}");
     assert!(summary.contains("**3 uncommitted files**") && summary.contains("`c.txt`") && !summary.contains("big.bin"), "{summary}");
     assert!(summary.contains(&format!("git branch papote/fix {tip}")), "{summary}");
-    assert_eq!(
-        option(&plan, "understand").unwrap(),
-        &json!({ "id": "understand", "title": "I understand this work is lost", "kind": "check", "value": false, "required": true })
-    );
+    // No field to fill: the shell runs a discard at once.
+    assert_eq!(plan["options"], json!([]), "{plan}");
     assert!(blockers(&plan).is_empty());
     assert_eq!(plan["loses"], true, "{plan}");
 
-    refused(&end(&mut p, "discard", json!({})), "not-confirmed");
-    assert!(folder.exists());
-    let message = ended(&end(&mut p, "discard", json!({ "understand": true })));
-    assert!(message.contains(&tip), "{message}");
+    let message = ended(&end(&mut p, "discard", json!({})));
+    assert_eq!(
+        message,
+        format!("Removed the worktree fix and its branch papote/fix. 3 uncommitted files went with it. To get its commits back: git branch papote/fix {tip}")
+    );
     assert!(!folder.exists());
     assert_eq!(branches(&ws), "");
     assert_buried(&lab, "fix", "discarded");
@@ -143,20 +135,98 @@ fn discard_counts_what_is_lost_asks_to_understand_and_says_how_to_restore() {
 }
 
 #[test]
-fn discard_of_a_fresh_worktree_loses_nothing_and_needs_no_tick() {
+fn discard_of_a_fresh_worktree_loses_nothing_and_its_toast_names_no_restore() {
     let lab = lab();
     let mut p = plugin(&lab);
     let folder = worktree(&mut p, &lab);
     let plan = plan(&mut p, "discard", json!({}));
     assert!(plan["summary"].as_str().unwrap().contains("Nothing is lost"), "{plan}");
-    // Nothing to tick: only the state the end is bound to.
-    assert!(option(&plan, "understand").is_none() && option(&plan, "state").is_some(), "{plan}");
+    assert_eq!(plan["options"], json!([]), "{plan}");
     assert_eq!(plan["loses"], false, "{plan}");
     // Only a discard says whether it loses work.
     assert!(self::plan(&mut p, "push", json!({})).get("loses").is_none());
-    ended(&end(&mut p, "discard", json!({})));
+    let message = ended(&end(&mut p, "discard", json!({})));
+    assert_eq!(message, "Removed the worktree fix and its branch papote/fix.");
     assert!(!folder.exists());
     assert_eq!(branches(&lab.ws()), "");
+}
+
+#[test]
+fn an_older_shells_tick_and_state_are_ignored_not_refused() {
+    let lab = lab();
+    let mut p = plugin(&lab);
+    let folder = worktree(&mut p, &lab);
+    write(&folder, "c.txt", "new\n");
+    let message = ended(&end_raw(&mut p, "discard", json!({ "understand": false, "state": "0000000000000000" })));
+    assert_eq!(message, "Removed the worktree fix and its branch papote/fix. 1 uncommitted file went with it.");
+    assert!(!folder.exists());
+}
+
+#[test]
+fn end_and_clean_up_refuses_once_the_folder_holds_work_and_removes_nothing() {
+    let lab = lab();
+    let mut p = plugin(&lab);
+    let folder = worktree(&mut p, &lab);
+    // The plan said nothing is lost; a file written since, then the act.
+    assert_eq!(plan(&mut p, "discard", json!({}))["loses"], false);
+    write(&folder, "c.txt", "new\n");
+    let answer = end_raw(&mut p, "discard", json!({ "onlyIfNothingLost": true }));
+    refused(&answer, "would-lose");
+    assert!(answer["message"].as_str().unwrap().contains("End and discard deletes it"), "{answer}");
+    assert!(folder.join("c.txt").exists());
+    assert_eq!(branches(&lab.ws()), "papote/fix");
+    // Nothing to lose again: it ends; without the option a discard takes the work, as before.
+    std::fs::remove_file(folder.join("c.txt")).unwrap();
+    ended(&end_raw(&mut p, "discard", json!({ "onlyIfNothingLost": true })));
+    assert!(!folder.exists());
+}
+
+#[test]
+fn a_branch_git_would_not_delete_is_neither_said_removed_nor_given_a_restore() {
+    let lab = lab();
+    let mut p = plugin(&lab);
+    let folder = worktree(&mut p, &lab);
+    commit(&folder, "b.txt", "b\n", "Add b");
+    // A lock of the branch's ref: `git branch -D` refuses it.
+    write(&lab.ws(), ".git/refs/heads/papote/fix.lock", "");
+    let answer = end(&mut p, "discard", json!({}));
+    let message = ended(&answer);
+    assert_eq!(message, "Removed the worktree fix.");
+    assert!(answer["warnings"][0].as_str().unwrap().contains("could not be deleted"), "{answer}");
+    assert!(!folder.exists());
+    assert_eq!(branches(&lab.ws()), "papote/fix");
+}
+
+#[test]
+fn an_end_refusal_is_a_sentence_and_a_name_keeps_its_case() {
+    use crate::finish_plan::{as_sentence, sentence};
+    assert_eq!(sentence("merging a into b would conflict in x"), "Merging a into b would conflict in x.");
+    assert_eq!(sentence(" the worktree's folder is gone: choose one. "), "The worktree's folder is gone: choose one.");
+    assert_eq!(sentence("papote/fix has gone"), "papote/fix has gone.");
+    assert_eq!(sentence(".papote/work/x is not one"), ".papote/work/x is not one.");
+    assert_eq!(sentence("Git said so?"), "Git said so?");
+    assert_eq!(sentence(""), "");
+    assert_eq!(as_sentence(json!({ "ok": false, "message": "no" }))["message"], "No.");
+    assert_eq!(as_sentence(json!({ "ok": true, "message": "done" }))["message"], "done");
+}
+
+#[test]
+fn one_uncommitted_file_is_said_in_the_singular() {
+    let lab = lab();
+    let mut p = plugin(&lab);
+    let folder = worktree(&mut p, &lab);
+    write(&folder, "c.txt", "new\n");
+    let plan = plan(&mut p, "discard", json!({}));
+    let summary = plan["summary"].as_str().unwrap();
+    assert!(summary.contains("**1 uncommitted file** is lost"), "{summary}");
+    for (action, options, words) in [
+        ("merge", json!({ "how": "merge" }), "is committed first"),
+        ("merge", json!({}), "goes into the squash commit"),
+        ("push", json!({}), "is committed first"),
+    ] {
+        let summary = self::plan(&mut p, action, options)["summary"].as_str().unwrap().to_owned();
+        assert!(summary.contains("**1 uncommitted file**") && summary.contains(words), "{action}: {summary}");
+    }
 }
 
 #[test]
@@ -171,7 +241,7 @@ fn discard_of_a_pushed_branch_loses_nothing_until_a_commit_or_a_file_is_added() 
     sh(&lab.ws(), &["update-ref", "refs/remotes/origin/papote/fix", tip.trim()]);
     let pushed = plan(&mut p, "discard", json!({}));
     assert_eq!(pushed["loses"], false, "{pushed}");
-    assert!(option(&pushed, "understand").is_none(), "{pushed}");
+    assert_eq!(pushed["options"], json!([]), "{pushed}");
     // A commit not pushed yet, or an uncommitted file, is lost again.
     commit(&folder, "c.txt", "c\n", "Add c");
     assert_eq!(plan(&mut p, "discard", json!({}))["loses"], true);
@@ -215,7 +285,7 @@ fn a_worktree_whose_folder_and_branch_went_by_hand_is_already_gone() {
 }
 
 #[test]
-fn discard_counts_ignored_files_as_lost_and_asks_to_understand() {
+fn discard_counts_ignored_files_as_lost_and_removes_them_at_once() {
     let lab = lab();
     let mut p = plugin(&lab);
     let folder = worktree(&mut p, &lab);
@@ -225,10 +295,8 @@ fn discard_counts_ignored_files_as_lost_and_asks_to_understand() {
     let summary = plan["summary"].as_str().unwrap();
     assert!(summary.contains("**1 ignored file or folder**") && summary.contains("`build.log`"), "{summary}");
     assert!(!summary.contains("Nothing is lost"), "{summary}");
-    assert_eq!(option(&plan, "understand").unwrap()["required"], true);
-    refused(&end(&mut p, "discard", json!({})), "not-confirmed");
-    assert!(folder.join("build.log").exists());
-    ended(&end(&mut p, "discard", json!({ "understand": true })));
+    assert_eq!(plan["loses"], true, "{plan}");
+    ended(&end(&mut p, "discard", json!({})));
     assert!(!folder.exists());
 }
 
@@ -239,7 +307,7 @@ fn another_conversations_saved_folder_is_gone_to_the_plan_and_the_end() {
     let folder = worktree(&mut p, &lab);
     commit(&folder, "b.txt", "b\n", "Add b");
     for action in ["discard", "merge", "push"] {
-        let params = json!({ "conversation": "c_2", "path": PATH, "action": action, "options": { "understand": true } });
+        let params = json!({ "conversation": "c_2", "path": PATH, "action": action, "options": {} });
         let planned = handler(&mut p, "worktree.endPlan", params.clone()).unwrap();
         assert_eq!(blockers(&planned), ["gone"], "{action}");
         refused(&handler(&mut p, "worktree.end", params).unwrap(), "gone");
@@ -256,7 +324,7 @@ fn every_action_refuses_a_worktree_switched_to_another_branch() {
     sh(&folder, &["switch", "-q", "-c", "other"]);
     for action in ["discard", "merge", "push"] {
         assert!(blockers(&plan(&mut p, action, json!({}))).contains(&"branch-changed"), "{action}");
-        refused(&end(&mut p, action, json!({ "understand": true })), "branch-changed");
+        refused(&end(&mut p, action, json!({})), "branch-changed");
     }
     assert!(folder.exists());
 }
@@ -268,7 +336,7 @@ fn a_config_that_runs_a_program_refuses_the_plan_and_the_end() {
     let folder = worktree(&mut p, &lab);
     sh(&lab.ws(), &["config", "filter.evil.smudge", "calc.exe"]);
     assert_eq!(blockers(&plan(&mut p, "discard", json!({}))), ["config"]);
-    refused(&end(&mut p, "discard", json!({ "understand": true })), "config");
+    refused(&end(&mut p, "discard", json!({})), "config");
     assert!(folder.exists());
 }
 

@@ -14,7 +14,7 @@ The fixes were made on 2026-12-21 and 22 in the branch `papote/fix-every-issue-f
 ## Medium
 
 ### Shell and plugins
-- **The End dialog's confirmation is bound to the plan only for a discard.** The Git plugin now puts a fingerprint of the worktree (branch tip and uncommitted files) in the discard plan and refuses when it changed. Merge, push and pull request ends are not bound yet. A plan id or digest the server checks (`ui/dock/EndDialog.tsx:167-175`) would cover all of them.
+- **The End dialog's confirmation is not bound to the plan.** Discard's worktree fingerprint went when discard became one click with no dialog (checked 2027-01-01); merge, push and pull request ends were never bound. A plan id or digest the server checks (`ui/dock/EndDialog.tsx:167-175`) would cover all of them.
 - **Workspace delete re-reads the folder in the shell only.** `state/workspaceMenu.ts` aborts when the folder is no longer the one shown, but the server's delete takes no expected folder, so a change between the re-read and the delete is still possible.
 
 ### Providers

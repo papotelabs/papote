@@ -43,7 +43,7 @@ pub fn plan(git: &mut Git, facts: &Facts, inputs: &Inputs, warnings: &mut Vec<St
             bullets(&mut out, &commits, total, false);
         }
     }
-    uncommitted(&mut out, facts, "are committed first, with the commit message below");
+    uncommitted(&mut out, facts, "is committed first, with the commit message below", "are committed first, with the commit message below");
     deleted_ignored(git, facts, &mut out)?;
     out.push_str(&format!(
         "\nIf a pull request from {} into {base} is open already, it is used and the conversation ends. If GitHub refuses the pull request, nothing ends: the branch stays pushed, and pressing the action again does not push it again.\n",

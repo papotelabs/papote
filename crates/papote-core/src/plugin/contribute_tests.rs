@@ -406,3 +406,25 @@ fn working_folder_end_actions_are_read_strictly() {
         json!([{ "handler": "wt", "end": [{ "id": id, "title": "x".repeat(40) }] }]);
     assert!(read(v).is_ok());
 }
+
+#[test]
+fn an_end_action_may_run_at_once_and_says_so_only_when_it_does() {
+    let mut v = files_like();
+    let now = json!({ "id": "discard", "title": "End and discard", "immediate": true });
+    let asked = json!({ "id": "merge", "title": "End and merge", "immediate": false });
+    v["conversation.workingFolder"] = json!([{ "handler": "wt", "end": [now.clone(), asked] }]);
+    let (c, _) = read(v).unwrap();
+    let end = &c.working_folder[0].end;
+    assert!(end[0].immediate && !end[1].immediate);
+    assert_eq!(serde_json::to_value(&end[0]).unwrap(), now);
+    // False is the default, left off the wire.
+    let merge = serde_json::to_value(&end[1]).unwrap();
+    assert_eq!(merge, json!({ "id": "merge", "title": "End and merge" }));
+    let not_bool = refused(|v| {
+        v["conversation.workingFolder"] = json!([{ "handler": "wt", "end": [{ "id": "a", "title": "End", "immediate": "yes" }] }]);
+    });
+    assert!(
+        not_bool.contains("immediate") || not_bool.contains("boolean"),
+        "{not_bool}"
+    );
+}

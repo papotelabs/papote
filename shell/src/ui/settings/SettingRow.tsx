@@ -26,6 +26,8 @@ import { PathList, SettingFolder, SettingPath, StringList, type ListBrowse } fro
 import { InlineMarkdown } from "./InlineMarkdown";
 import { SettingChoices } from "./SettingChoices";
 import { defaultWords } from "./settingDefault";
+import type { SaveStatus } from "../../state/fieldSaves";
+import { sst } from "./saveStatusStrings";
 
 export interface SettingRowProps {
   setting: string;
@@ -54,6 +56,8 @@ export interface SettingRowProps {
   onType: (draft: Draft) => void;
   onReset: () => void;
   onApprove: (value: unknown) => void;
+  /** "Saving…" or "Saved." while the last save was this field's: drawn by its Reset to default (read out by the form's own status). */
+  saved?: SaveStatus;
 }
 
 /**
@@ -128,19 +132,22 @@ export function SettingRow(props: SettingRowProps) {
           </p>
         )}
       </Show>
-      <Show when={props.overridden}>
-        <span>
-          <Button
-            ref={setResetButton}
-            emphasis="low"
-            disabled={props.disabled}
-            aria-label={st("field.resetLabel", { title: title() })}
-            data-action="reset-setting"
-            onPress={() => { props.onReset(); }}
-          >
-            {st("field.reset")}
-          </Button>
-          <Show when={resetTip()}>{(tip) => <Tooltip target={resetButton()} text={tip()} />}</Show>
+      <Show when={props.overridden || props.saved}>
+        <span class="flex flex-wrap items-center gap-2">
+          <Show when={props.overridden}>
+            <Button
+              ref={setResetButton}
+              emphasis="low"
+              disabled={props.disabled}
+              aria-label={st("field.resetLabel", { title: title() })}
+              data-action="reset-setting"
+              onPress={() => { props.onReset(); }}
+            >
+              {st("field.reset")}
+            </Button>
+            <Show when={resetTip()}>{(tip) => <Tooltip target={resetButton()} text={tip()} />}</Show>
+          </Show>
+          <Show when={props.saved}>{(s) => <span class="text-xs text-muted" aria-hidden="true" data-row-save={s()}>{sst(s())}</span>}</Show>
         </span>
       </Show>
     </div>

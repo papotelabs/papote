@@ -50,7 +50,8 @@ const EN = {
   "diff.region": "Changes in {path}: {a} and {b}",
   "diff.loading": "Comparing {path}…",
   "diff.failed": "{path} could not be compared: {message}",
-  "diff.tooLarge": "{path} is too large to compare here.",
+  // `reason`: which limit it passed, and by how much (diffSides.ts's tooLarge and overEditor).
+  "diff.tooLarge": "{path} is too large to compare here. {reason}",
   "diff.use": "Use {label}",
   "diff.legendA": "− {label}",
   "diff.legendB": "+ {label}",

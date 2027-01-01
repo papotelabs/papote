@@ -4,7 +4,8 @@
 // typed letters move it across the groups, Enter, Space or a click choose it. Disabled items stay
 // reachable, so they are read, but cannot be chosen. The caller owns the value: a choice calls back
 // and the caller sets `value` back (and closes its popover). An option may carry a toggle (a star)
-// at its row's end, a button apart from the choice (`onOptionToggle`). Its looks: listboxLook.ts.
+// at its row's end, apart from the choice (`onOptionToggle`): a click on it, or Shift+Enter on the
+// option, which its description names. Its looks: listboxLook.ts.
 
 import { Index, Show, createMemo, createSignal, createUniqueId, splitProps, type JSX } from "solid-js";
 import { Icon } from "./Icon";
@@ -16,6 +17,10 @@ import {
 import { classes, cx, type Native } from "./native";
 import type { FullChoice } from "./RadioGroup";
 import { Typeahead, moveIndex, typeaheadIndex } from "./roving";
+import { lib as lt } from "./libStrings";
+
+/** The key that presses the focused option's toggle (ARIA's `aria-keyshortcuts` form). */
+const TOGGLE_KEY = "Shift+Enter";
 
 export interface ListboxProps extends Native<HTMLDivElement> {
   value?: string;
@@ -72,6 +77,11 @@ export function Listbox(props: ListboxProps) {
     if (typeof own.onKeyDown === "function") own.onKeyDown(e);
     if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
     const at = active();
+    if (e.key === "Enter" && e.shiftKey && toggleOf(at) !== undefined) {
+      e.preventDefault();
+      flip(at);
+      return;
+    }
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       choose(at);
@@ -124,29 +134,37 @@ export function Listbox(props: ListboxProps) {
       </span>
     </Show>
   );
+  /** The toggle of the option at `i`, when the list draws toggles and it has one. */
+  const toggleOf = (i: number) => (own.onOptionToggle === undefined ? undefined : own.options[i]?.toggle);
+  const flip = (i: number) => {
+    const o = own.options[i];
+    const t = toggleOf(i);
+    if (!o || !t || own.disabled === true) return;
+    own.onOptionToggle?.(o.value, !t.pressed);
+  };
   /**
-   * An option's toggle: a button of its own in the row, reached by Tab from the focused row. Its
-   * press and its Enter or Space are not the row's choice; the arrows still move along the list.
+   * An option's toggle: a mark at the row's end that a click presses, and no control of its own (an
+   * option holds none: axe's nested-interactive). From the keyboard, Shift+Enter on the option
+   * presses it; the option's description names it and the key. A click on it is not the choice.
    */
   const toggle = (o: Opt, index: number) => (
-    <Show when={own.onOptionToggle !== undefined && o().toggle}>
+    <Show when={toggleOf(index)}>
       {(t) => (
-        <button
-          type="button"
-          class={ITEM_TOGGLE}
-          tabindex={index === active() ? 0 : -1}
-          aria-label={t().label}
-          aria-pressed={t().pressed}
-          disabled={own.disabled === true}
-          onClick={(e) => {
-            e.stopPropagation();
-            own.onOptionToggle?.(o().value, !t().pressed);
-          }}
-          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") e.stopPropagation(); }}
-          onFocus={() => { setMoved(index); }}
-        >
-          <Icon name={t().icon} />
-        </button>
+        <>
+          <span
+            class={ITEM_TOGGLE}
+            aria-hidden="true"
+            data-pressed={t().pressed ? "" : undefined}
+            data-toggle={o().value}
+            onClick={(e) => {
+              e.stopPropagation();
+              flip(index);
+            }}
+          >
+            <Icon name={t().icon} />
+          </span>
+          <span id={`${headingId}-t${String(index)}`} hidden>{lt("listbox.toggle", { label: t().label, key: TOGGLE_KEY })}</span>
+        </>
       )}
     </Show>
   );
@@ -159,6 +177,8 @@ export function Listbox(props: ListboxProps) {
         tabindex={p.index === active() ? 0 : -1}
         aria-selected={o().value === own.value}
         aria-disabled={off(o()) ? "true" : undefined}
+        aria-describedby={toggleOf(p.index) ? `${headingId}-t${String(p.index)}` : undefined}
+        aria-keyshortcuts={toggleOf(p.index) ? TOGGLE_KEY : undefined}
         data-value={o().value}
         onClick={() => { choose(p.index); }}
         onFocus={() => { setMoved(p.index); }}

@@ -118,9 +118,8 @@ function Frame(props: { snapshot: WorkspaceSnapshot; page: FramePage | undefined
             when={props.page}
             fallback={
               <PageColumn fixed>
-                <div class="flex flex-1 min-block-0 @max-regular:flex-col">
-                  <WorkArea slug={props.snapshot.workspace.slug} name={props.snapshot.workspace.name} />
-                </div>
+                {/* The tab's pane and its page take turns under 40rem (WorkArea.tsx, Panes.tsx's PANE_TURNS_BELOW). */}
+                <WorkArea slug={props.snapshot.workspace.slug} name={props.snapshot.workspace.name} />
               </PageColumn>
             }
           >

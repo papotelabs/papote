@@ -79,6 +79,42 @@ fn badge_counts_changed_files() {
 }
 
 #[test]
+fn a_folder_made_a_repository_is_read_as_one_by_the_same_plugin() {
+    let lab = TempDir::new();
+    let mut p = plugin(&lab);
+    assert_eq!(handler(&mut p, "changes", json!({})).unwrap()["state"], "not-repository");
+    sh(&lab.ws(), &["init", "-q", "-b", "main"]);
+    let answer = handler(&mut p, "changes", json!({})).unwrap();
+    assert_eq!((answer["state"].as_str(), answer["branch"].as_str(), answer["unborn"].as_bool()), (Some("ok"), Some("main"), Some(true)), "{answer}");
+}
+
+#[test]
+fn the_fingerprint_moves_with_what_status_does_not_print() {
+    let lab = repo();
+    let mut p = plugin(&lab);
+    let before = handler(&mut p, "changes", json!({})).unwrap();
+    assert_eq!(before["hasRemote"], false);
+    // A remote added in a terminal: git's status prints the same, the pane's Push does not.
+    sh(&lab.ws(), &["remote", "add", "origin", "../elsewhere.git"]);
+    let after = handler(&mut p, "changes", json!({})).unwrap();
+    assert_eq!(after["hasRemote"], true);
+    assert_ne!(before["fingerprint"], after["fingerprint"]);
+    // A merge begun: its state file alone says so.
+    write(&lab.ws(), ".git/MERGE_HEAD", &format!("{}\n", after["head"].as_str().unwrap()));
+    let merging = handler(&mut p, "changes", json!({})).unwrap();
+    assert_eq!(merging["operation"], "merge");
+    assert_ne!(after["fingerprint"], merging["fingerprint"]);
+    // A branch made, then deleted (an End and merge removes the worktree's): the History's labels move.
+    sh(&lab.ws(), &["branch", "papote/second-try"]);
+    let made = handler(&mut p, "changes", json!({})).unwrap();
+    assert_ne!(merging["fingerprint"], made["fingerprint"]);
+    sh(&lab.ws(), &["branch", "-D", "papote/second-try"]);
+    let deleted = handler(&mut p, "changes", json!({})).unwrap();
+    assert_ne!(made["fingerprint"], deleted["fingerprint"]);
+    assert_eq!(merging["fingerprint"], deleted["fingerprint"]);
+}
+
+#[test]
 fn edge_states_are_answers_the_pane_draws() {
     let lab = TempDir::new();
     let answer = handler(&mut plugin(&lab), "changes", json!({})).unwrap();

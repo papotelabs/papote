@@ -20,6 +20,11 @@
 //   as `proposal.show`. The editor's `proposal` event goes back as `editor.proposal`. A stale one
 //   gets a strip with **Compare**: a read-only diff of the agent's text (`proposal.open`) against
 //   the buffer.
+// - **Deleted on disk.** A look that finds the file gone (deleted or moved), or a save refused
+//   `gone`, gives a strip: the editor keeps the text and its Unsaved mark; **Save again** writes
+//   the file back as the editor's base (`editor.recreate`), then the editor's own save writes the
+//   edits (the pane's save does both; auto save waits meanwhile); **Discard** drops the edits and
+//   closes the tab. The file coming back on disk takes the strip away.
 
 import { command, el, onVisibilityChange, remove, setProp, setText, text, toast, visible, watchPaths, type ElementNode, type MutationRecord, type Region, type WireText } from "@papote/plugin/view";
 import type { CodeEditorEvents, TextChange } from "@papote/plugin";
@@ -29,6 +34,7 @@ import { DiskWatch } from "./diskWatch.ts";
 import { EDGE } from "./inset.ts";
 import { isSent } from "./sent.ts";
 import type { Strings } from "./strings.ts";
+import { reason } from "./util.ts";
 
 /** The strip under the file's head. */
 export type Note =
@@ -37,7 +43,9 @@ export type Note =
   | { kind: "unmerged" }
   | { kind: "conflict" }
   | { kind: "resolved"; choice: "mine" | "theirs" }
-  | { kind: "stale"; id: string };
+  | { kind: "stale"; id: string }
+  /** The file is no longer on disk (deleted or moved): Save writes it back (`recreate`). */
+  | { kind: "deleted" };
 
 /** What the diff above the editor compares the buffer with. */
 type Compare = { kind: "disk" } | { kind: "proposal"; id: string };
@@ -55,6 +63,12 @@ export interface SyncHooks {
   redraw(): void;
   /** `path` changed on disk (after the editor's `rebase`, if one is shown): an image preview follows it. */
   changed?(path: string): void;
+  /** Whether `path` has unsaved edits: the deleted strip's words and buttons follow. */
+  unsaved?(path: string): boolean;
+  /** The deleted strip's Save again on unsaved edits: the pane's save of `path`, which writes the file back first (`recreate`). */
+  save?(path: string): void;
+  /** The deleted strip's Discard: the edits of `path` are dropped and its tab closes. */
+  discard?(path: string): void;
 }
 
 /** A proposal as `editor.proposals` lists it; anything else is dropped. */
@@ -99,6 +113,7 @@ export class DiskSync {
         this.send(path, "rebase");
         this.hooks.changed?.(path);
       },
+      gone: (path, gone) => { this.gone(path, gone); },
       visible: () => visible(),
       ...timers,
     });
@@ -117,7 +132,11 @@ export class DiskSync {
 
   /** Another file is shown (or none): its strip and compare go; the watch follows. */
   shown(path: string | null): void {
-    this.note = { kind: "none" };
+    this.opening = null;
+    // The same file shown again (Text after Rendered) is still gone: its watch does not tell it twice.
+    if (this.lost?.path === path) this.lost.before = { kind: "none" };
+    else this.lost = null;
+    this.note = this.lost ? { kind: "deleted" } : { kind: "none" };
     this.compare = null;
     this.strip = null;
     // A text a reply was sent (sent.ts) is no file: nothing on disk to follow.
@@ -138,6 +157,87 @@ export class DiskSync {
   /** The file shown is in a clash with the disk, not settled yet: a save would be refused. */
   clashing(): boolean {
     return this.note.kind === "conflict";
+  }
+
+  /** The file shown found gone from disk, and the note its deleted strip replaced. */
+  private lost: { path: string; before: Note } | null = null;
+
+  /** The file shown, opened though `file.info` found it gone, and why: until its editor says how it loaded. */
+  private opening: { path: string; reason: string } | null = null;
+
+  /**
+   * `file.info` of `path` failed with `error`: true when it says the file is gone from disk, so the
+   * pane tries its editor all the same. The shell's store may hold its unsaved edits (a Files tab
+   * opened again after the file was deleted): the editor then says `ready` with them, and the
+   * look that follows finds the file gone (the deleted strip). Else it fails to load: `openedGone`.
+   */
+  openGone(path: string, error: unknown): boolean {
+    const why = reason(error);
+    if (isSent(path) || !why.includes("file not found")) return false;
+    this.opening = { path, reason: why };
+    return true;
+  }
+
+  /** The editor of a file `openGone` let through loaded, or `failed`: then `fail` is told why `file.info` failed. Whether `path` was such a file. */
+  openedGone(path: string, failed: string | undefined, fail: (why: string) => void): boolean {
+    const o = this.opening;
+    if (o === null || o.path !== path) return false;
+    this.opening = null;
+    if (failed !== undefined) fail(o.reason);
+    return true;
+  }
+
+  /** The file shown is `path` and is gone from disk: Save writes it back first, auto save waits. */
+  deleted(path: string | null = this.hooks.current()): boolean {
+    return path !== null && path === this.hooks.current() && this.note.kind === "deleted";
+  }
+
+  /**
+   * `path` is no longer on disk (a look found it gone, or a save was refused `gone`), or is there
+   * again: the strip says so, once, and goes when it is back. Its editor keeps the text.
+   */
+  gone(path: string, gone: boolean): void {
+    const lost = this.lost;
+    if (gone === (lost?.path === path)) return;
+    // Kept whichever body shows the file (Rendered too), so its editor gets the strip when shown.
+    const editing = path === this.hooks.current();
+    if (!gone) {
+      this.lost = null;
+      // The note the strip replaced comes back: a clash not settled yet still holds auto save.
+      if (editing && this.note.kind === "deleted") this.set(lost?.before ?? { kind: "none" });
+      return;
+    }
+    this.lost = { path, before: editing ? this.note : { kind: "none" } };
+    toast(this.s.t("deletedToast", { name: nameOf(path) }), { id: "files-disk", tone: "warning" });
+    // A compare against the disk has no disk side left.
+    if (editing) this.set({ kind: "deleted" }, this.compare?.kind === "disk" ? null : this.compare);
+  }
+
+  /**
+   * Writes `path`, gone from disk, back as the editor's base (`editor.recreate`), so its save then
+   * finds it; a file that came back meanwhile is left as it is, and the save meets it. False, with
+   * a toast, when it cannot be: the base is unknown, or the backend refused.
+   */
+  async recreate(path: string): Promise<boolean> {
+    const base = this.watch.knownVersion(path);
+    const s = this.s;
+    try {
+      if (base === null) throw new Error(s.t("deletedNoBase"));
+      await call("editor.recreate", { path, base });
+    } catch (error) {
+      toast(s.t("saveFailed", { name: nameOf(path), reason: reason(error) }), { id: "files-save-failed", tone: "danger" });
+      return false;
+    }
+    this.gone(path, false);
+    return true;
+  }
+
+  /** The deleted strip's Save again: unsaved edits are saved by the pane (which writes the file back first); a clean buffer's file is written back alone. */
+  private saveAgain(path: string): void {
+    if (this.hooks.unsaved?.(path) === true) return this.hooks.save?.(path);
+    void this.recreate(path).then((ok) => {
+      if (ok) toast(this.s.t("restored", { name: nameOf(path) }), { id: "files-disk", timeoutMs: 3000 });
+    });
   }
 
   private set(note: Note, compare: Compare | null = this.compare): void {
@@ -163,6 +263,8 @@ export class DiskSync {
     quiet(call("editor.dirty", { path, dirty }));
     // Clean again: the merge is saved or put back, so its strip has nothing left to offer.
     if (!dirty && path === this.hooks.current() && (this.note.kind === "merged" || this.note.kind === "unmerged")) this.set({ kind: "none" });
+    // The deleted strip's words and buttons follow the mark (a new note object is drawn again).
+    if (this.deleted(path)) this.set({ kind: "deleted" });
   }
 
   merged(path: string, e: CodeEditorEvents["merged"]): void {
@@ -322,6 +424,13 @@ export class DiskSync {
         return strip("success", s.t(n.choice === "mine" ? "keptNote" : "tookNote"), [], true);
       case "stale":
         return strip("warning", s.t("staleNote", { name }), [compare({ kind: "proposal", id: n.id })], true);
+      case "deleted": {
+        const unsaved = this.hooks.unsaved?.(path) === true;
+        return strip("warning", s.t(unsaved ? "deletedNote" : "deletedCleanNote", { name }), [
+          this.button(s.t("saveAgain"), () => this.saveAgain(path), "high"),
+          this.button(s.t(unsaved ? "discardClose" : "closeTab"), () => this.hooks.discard?.(path)),
+        ]);
+      }
     }
   }
 
@@ -331,9 +440,11 @@ export class DiskSync {
     if (c === null) return null;
     const s = this.s;
     const close = () => this.set(this.note, null);
+    // `fill`: the diff takes the height its column gives it, beside the editor, and its text scrolls
+    // inside; its own box (70 % of the window) would spill under the editor drawn after it.
     const diff =
       c.kind === "disk"
-        ? el("ui-diff", { path, mode: "resolve", a: { label: s.t("onDisk"), source: "editor", args: atRoot({ path }) }, b: { label: s.t("yours"), doc: docId(path) } }, [], {
+        ? el("ui-diff", { path, mode: "resolve", fill: true, a: { label: s.t("onDisk"), source: "editor", args: atRoot({ path }) }, b: { label: s.t("yours"), doc: docId(path) } }, [], {
             hunks: ({ count }) => {
               if (count === 0) {
                 toast(s.t("noDifference", { name: nameOf(path) }), { id: "files-disk", timeoutMs: 3000 });
@@ -341,7 +452,7 @@ export class DiskSync {
               }
             },
           })
-        : el("ui-diff", { path, mode: "view", a: { label: s.t("agentEdit"), source: "proposal", args: { id: c.id } }, b: { label: s.t("yours"), doc: docId(path) } });
+        : el("ui-diff", { path, mode: "view", fill: true, a: { label: s.t("agentEdit"), source: "proposal", args: { id: c.id } }, b: { label: s.t("yours"), doc: docId(path) } });
     return el("ui-stack", { gap: 1 }, [
       el("ui-row", { gap: 2, align: "center", justify: "between", ...EDGE }, [
         el("ui-text", { emphasis: "low" }, [s.t(c.kind === "disk" ? "compareDisk" : "compareProposal")]),

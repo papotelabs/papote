@@ -18,25 +18,29 @@ export function SaveStatus(props: {
   area: string;
   plugin?: string;
   "data-save-status"?: string;
-  /** A long form: the status held at the bottom of the view (SAVE_PINNED). */
+  /**
+   * A long form: a failure held at the bottom of the view (SAVE_PINNED), with Investigate. "Saved."
+   * is drawn in the row of the field saved (SettingRow's `saved`): held there it covered the row
+   * scrolled under it (QA: "Saved. to default"). The status stays here for screen readers.
+   */
   pinned?: boolean;
 }) {
-  const quiet = () => props.pinned === true && props.status === null && props.failed === null;
+  const quiet = () => props.pinned === true && props.failed === null;
   return (
     <div class={props.pinned === true ? SAVE_PINNED : WS_ACTIONS} data-quiet={quiet() ? "" : undefined}>
       <Show when={props.failed}>
         {(m) => <><p class="text-xs text-bad-text" role="alert" data-save-error="">{m()}</p><InvestigateError surface="settings" area={props.area} message={m()} plugin={props.plugin} /></>}
       </Show>
-      <SaveStatusLine status={props.status} data-save-status={props["data-save-status"]} />
+      <SaveStatusLine status={props.status} data-save-status={props["data-save-status"]} unseen={props.pinned === true} />
     </div>
   );
 }
 
-/** The status alone, for a card whose actions row holds more (Clear, Use default). */
-export function SaveStatusLine(props: { status: Status; "data-save-status"?: string }) {
+/** The status alone, for a card whose actions row holds more (Clear, Use default). `unseen`: read out, not drawn. */
+export function SaveStatusLine(props: { status: Status; "data-save-status"?: string; unseen?: boolean }) {
   return (
     // A line's height kept while empty, so "Saved." appearing moves nothing below it.
-    <output class="block min-h-4 text-xs text-muted" data-save-status={props["data-save-status"] ?? ""} data-state={props.status ?? "idle"}>
+    <output class={props.unseen === true ? "sr-only" : "block min-h-4 text-xs text-muted"} data-save-status={props["data-save-status"] ?? ""} data-state={props.status ?? "idle"}>
       {props.status === null ? "" : sst(props.status)}
     </output>
   );

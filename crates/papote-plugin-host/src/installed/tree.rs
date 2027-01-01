@@ -128,14 +128,18 @@ pub(crate) fn set_writable(path: &Path, writable: bool) -> io::Result<()> {
 
 /// Removes `dir` and everything under it, read-only files included, trying again for a second
 /// (a process just stopped may hold a file a few milliseconds on Windows). A missing folder is
-/// removed already.
+/// removed already. When `dir` is itself a link (symbolic, or a Windows junction), only the link
+/// goes: the read-only pass never walks through it to the files it points to.
 pub(crate) fn remove_tree(dir: &Path) -> io::Result<()> {
     let mut last = Ok(());
     for _ in 0..20 {
-        if !dir.exists() {
+        let Ok(meta) = fs::symlink_metadata(dir) else {
             return Ok(());
-        }
-        if let Ok(list) = files(dir) {
+        };
+        // A link, or what cannot be told one: removed as it is, by `remove_dir_all`, which never
+        // follows a link.
+        let link = meta.file_type().is_symlink() || is_reparse_point(dir).unwrap_or(true);
+        if !link && let Ok(list) = files(dir) {
             for file in list {
                 let _ = set_writable(&dir.join(file), true);
             }

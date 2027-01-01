@@ -109,13 +109,28 @@ const ROW = cx(
   "hover:bg-surface-2 aria-selected:bg-accent-soft aria-selected:text-accent-text",
   "group-focus-visible/list:data-focused:outline-2 group-focus-visible/list:data-focused:outline-accent group-focus-visible/list:data-focused:outline-offset-[-2px]",
   "data-dim:opacity-55 [&_.ui-icon]:inline-4 [&_.ui-icon]:block-4",
-  // A trailing button fits the row: 2 px short of its height.
+  // A trailing button fits the row: 2 px short of its height, under regular width too, where the
+  // library's 44px touch floor (look.ts's TOUCH) drew each over the next row's (QA at 400px: a tap
+  // on a folder's Stage staged the file under it). No button covers a neighbour's.
   "[&_.ui-icon-button]:inline-[calc(var(--row-h)_-_2px)] [&_.ui-icon-button]:block-[calc(var(--row-h)_-_2px)]",
+  "[&_.ui-icon-button]:min-block-0 [&_.ui-icon-button]:max-block-[calc(var(--row-h)_-_2px)]",
   FOCUS_INSET,
 );
 const CHEVRON = "flex-none inline-4 block-4 grid place-items-center text-muted rtl:-scale-x-100 data-open:rotate-90 rtl:data-open:-rotate-90";
 const SKELETON = "absolute inset-x-0 flex items-center px-2";
 const GRIP = "flex-none text-muted cursor-grab";
+/**
+ * A cramped row keeps a readable name (8 characters, or 40% of the row for a shorter one): the
+ * trailing part gives way four times as fast, its texts (a file's +/−, a rename) shortening to an
+ * ellipsis down to 3 characters, while its buttons and letters keep their size.
+ */
+export const ROW_NAME = "min-inline-[min(8ch,40%)] truncate";
+export const ROW_TRAILING = cx(
+  "ms-auto flex min-inline-min shrink-[4] items-center gap-1 ps-2 [&>.ui-text]:min-inline-[3ch]",
+  // Clamped to one line, not `truncate`: a text that may break counts for one character in
+  // `min-inline-min`, so the part stops shrinking at its buttons, never under them (they left the row).
+  "[&>.ui-text]:line-clamp-1 [&>.ui-text]:break-all [&>.ui-text]:whitespace-normal",
+);
 
 /** The `aria-expanded` of a row: only a tree's rows that can open have one. */
 function expandedAttr(tree: boolean, expanded: boolean | null): "true" | "false" | undefined {
@@ -137,7 +152,14 @@ export function VirtualList(props: VirtualListProps) {
 
   const win = createMemo(() => windowOf(scrollTop(), viewport(), rowHeight(), props.count));
   const drawn = createMemo(() => drawnIndexes(win(), props.count));
-  const selectedSet = createMemo(() => new Set(props.selected));
+  // `selected` and `multiselect` are read in the key and click handlers through memos made here, in
+  // the list's owner: a prop written as a condition (`selected={a() === null ? [] : [a()]}`) would
+  // make a memo with no owner at each press (Solid: "computations created outside a `createRoot`").
+  const selectedNow = createMemo(() => props.selected);
+  const multiselectNow = createMemo(() => props.multiselect);
+  const treeNow = createMemo(() => props.tree);
+  const typeaheadNow = createMemo(() => props.typeahead);
+  const selectedSet = createMemo(() => new Set(selectedNow()));
   const page = () => Math.max(1, Math.floor(viewport() / rowHeight()));
 
   // Ask for rows: on mount and when the range moves, at most once per frame (scroll is read per frame).
@@ -208,13 +230,13 @@ export function VirtualList(props: VirtualListProps) {
     // A held row is chosen now: a row asked for earlier and not come yet is no longer wanted.
     setPending(null);
     const next = selectionAfter({
-      selected: props.selected,
+      selected: selectedNow(),
       anchor: anchor(),
       index,
       key: r.key,
       ctrl: mods.ctrl,
       shift: extend,
-      multiselect: props.multiselect,
+      multiselect: multiselectNow(),
       keyAt: (i) => props.row(i)?.key,
     });
     setAnchor(next.anchor);
@@ -297,8 +319,8 @@ export function VirtualList(props: VirtualListProps) {
     if (reorder.byKey(e, current)) { take(); return; }
     const action = listKeyAction({
       key: e.key, ctrl: e.ctrlKey, meta: e.metaKey, shift: e.shiftKey, alt: e.altKey,
-      at, count: props.count, page: page(), tree: props.tree, multiselect: props.multiselect,
-      typeahead: props.typeahead, held: current !== null, typing: search.typing(),
+      at, count: props.count, page: page(), tree: treeNow(), multiselect: multiselectNow(),
+      typeahead: typeaheadNow(), held: current !== null, typing: search.typing(),
     });
     if (action === null) return;
     take();
@@ -336,7 +358,7 @@ export function VirtualList(props: VirtualListProps) {
     setFocusIndex(index);
     const r = props.row(index);
     if (r) props.onFocusKey(r.key);
-    select(index, mods, props.multiselect && e.shiftKey, "click");
+    select(index, mods, multiselectNow() && e.shiftKey, "click");
   };
   const onRowMenu = (index: number, e: MouseEvent) => {
     if (inControl(e) || inOwnMenu(e)) return;
@@ -448,8 +470,8 @@ export function VirtualList(props: VirtualListProps) {
                     </span>
                   </Show>
                   <Show when={r().icon}>{(name) => <Icon name={name()} />}</Show>
-                  <span class={cx("min-inline-0 truncate", r().tone && TONE_TEXT[r().tone as Tone])} data-tone={r().tone}><MarkedText text={r().label} marks={r().marks} /></span>
-                  <span class="ms-auto flex flex-none items-center gap-1 ps-2">
+                  <span class={cx(ROW_NAME, r().tone && TONE_TEXT[r().tone as Tone])} data-tone={r().tone} data-row-part="name"><MarkedText text={r().label} marks={r().marks} /></span>
+                  <span class={ROW_TRAILING} data-row-part="trailing">
                     <RowContext.Provider value={{ focused: () => focusIndex() === index }}>{props.content?.(index)}</RowContext.Provider>
                     <Show when={r().decoration}>
                       {(d) => (

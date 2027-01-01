@@ -10,13 +10,20 @@ import type { BranchesOk } from "../shared/branches.ts";
 import { fetchRemote } from "./branchModel.ts";
 import type { Words } from "./strings.ts";
 
-/** One quick button: what it does, its icon, its short text, and the sentence of its name and tooltip. */
+/** One quick button: what it does, its icon, its short text (none for Publish), and the sentence of its name and tooltip. */
 export interface Quick {
   kind: "pull" | "push" | "publish";
   icon: string;
   text: string;
   label: string;
 }
+
+/**
+ * Publish's icon. The button is the icon alone, as narrow as a `↑2`: the top bar keeps room for
+ * the chip's name beside a button that narrow, and a word there left the chip its icon only.
+ * Its tooltip and name say what it does.
+ */
+export const PUBLISH_ICON = "cloud-upload";
 
 /** What the buttons are drawn for. `worktree`: a conversation's worktree is looked at. */
 export interface QuickState {
@@ -41,7 +48,7 @@ export function quickButtons(w: Words, { b, compact, worktree }: QuickState): Qu
     return out;
   }
   const remote = fetchRemote(b);
-  if (!worktree && remote) out.push({ kind: "publish", icon: "arrow-up", text: w.t("br.quick.publish"), label: w.t("br.quick.publishTip", { branch: b.branch, remote: remote.name }) });
+  if (!worktree && remote) out.push({ kind: "publish", icon: PUBLISH_ICON, text: "", label: w.t("br.quick.publishTip", { branch: b.branch, remote: remote.name }) });
   return out;
 }
 
@@ -118,7 +125,7 @@ export interface QuickActs {
 export function quickNodes(quick: Quick[], idle: boolean, acts: QuickActs): ElementNode[] {
   return quick.flatMap((q) => {
     const press = (): void => (q.kind === "pull" ? acts.pull() : acts.push(q.kind === "publish"));
-    const button = el("ui-button", { size: "small", emphasis: "low", icon: q.icon, label: q.label, disabled: !idle }, [q.text], { press });
+    const button = el("ui-button", { size: "small", emphasis: "low", icon: q.icon, label: q.label, disabled: !idle }, q.text === "" ? [] : [q.text], { press });
     return [button, el("ui-tooltip", { for: button.id, text: q.label })];
   });
 }

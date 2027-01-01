@@ -6,10 +6,11 @@ import { cx } from "./native";
 
 /**
  * Narrower than its content (a top bar at phone width), it shrinks its label and children, not
- * the icon and caret, and clips them inside its border rather than spill over what follows.
+ * the icon and caret, and cuts them inside its border with an ellipsis (a detached HEAD's
+ * "detached" read "detachec" cut bare) rather than spill over what follows.
  */
 export const CHIP = cx(
-  "ui-chip inline-flex min-inline-0 items-center overflow-hidden rounded-pill border whitespace-nowrap [&>*]:min-inline-0 [&>*]:overflow-hidden [&_.ui-icon]:flex-none [&_.ui-icon]:inline-[1rem] [&_.ui-icon]:block-[1rem]",
+  "ui-chip inline-flex min-inline-0 items-center overflow-hidden rounded-pill border whitespace-nowrap [&>*]:min-inline-0 [&>*]:overflow-hidden [&>*]:text-ellipsis [&_.ui-icon]:flex-none [&_.ui-icon]:inline-[1rem] [&_.ui-icon]:block-[1rem]",
   DISABLED,
 );
 

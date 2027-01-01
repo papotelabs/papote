@@ -311,6 +311,63 @@ describe("a conflict", () => {
     expect(b.writes("stage")).toEqual([{ paths: ["a.txt"] }, { paths: ["a.txt"] }]);
   });
 
+  it("says a file deleted in HEAD and changed on the other side, and keeps it by staging it", async () => {
+    const b = backend();
+    b.conflicts.set("a.txt", { state: "deleted", path: "a.txt", deletedBy: "ours", exists: true, message: "a.txt was deleted in HEAD" });
+    await startTab(b, ["a.txt"], { side: "conflict" });
+    expect(shell.all("ui-conflict")).toEqual([]);
+    expect(shell.text()).toContain("a.txt was deleted in HEAD and changed on the side merged in.");
+    expect(shell.text()).toContain("git rm a.txt deletes it");
+    expect(shell.text()).not.toContain("Choose a side");
+    const keep = shell.byText("ui-button", "Keep the file");
+    expect(keep.props.disabled).toBeFalsy();
+    await act(keep, "press");
+    expect(b.writes("stage")).toEqual([{ paths: ["a.txt"] }]);
+    expect(b.writes("resolve")).toEqual([]);
+    // The file is read again: resolved, it has no conflict now.
+    expect(shell.calls.filter((c) => c.handler === "conflict")).toHaveLength(2);
+  });
+
+  it("deletes a file the other side deleted, with Retry when it is refused, and offers only Delete once it is gone", async () => {
+    const b = backend();
+    b.conflicts.set("a.txt", { state: "deleted", path: "a.txt", deletedBy: "theirs", exists: true, message: "m" });
+    await startTab(b, ["a.txt"], { side: "conflict" });
+    expect(shell.text()).toContain("a.txt was changed in HEAD and deleted on the side merged in.");
+    b.queued.resolve = [{ ok: false, reason: "failed", message: "git rm failed" }];
+    await act(shell.byText("ui-button", "Delete the file"), "press");
+    expect(shell.toasts()).toEqual([expect.objectContaining({ id: "git-conflict-delete", tone: "danger", action: { label: "Retry" } })]);
+    expect(shell.byText("ui-button", "Delete the file").props.disabled).toBe(false);
+    shell.pressToast("git-conflict-delete");
+    await shell.settle();
+    expect(b.writes("resolve")).toEqual([{ path: "a.txt", delete: true }, { path: "a.txt", delete: true }]);
+    expect(b.writes("stage")).toEqual([]);
+    // Read again after the delete; here, gone from the working folder yet still in conflict: nothing to keep.
+    b.conflicts.set("a.txt", { state: "deleted", path: "a.txt", deletedBy: "ours", exists: false, message: "m" });
+    await act(shell.one("ui-page-toolbar", { label: "File actions" }), "press", { key: "refresh" });
+    expect(shell.all("ui-button").map((n) => shell.textOf(n))).toContain("Delete the file");
+    expect(shell.all("ui-button").map((n) => shell.textOf(n))).not.toContain("Keep the file");
+    expect(shell.text()).toContain("The file is no longer in the working folder");
+  });
+
+  it.each([
+    ["deleted-by-us", "ours", true, "a.txt was deleted in HEAD and changed on the side merged in."],
+    ["deleted-by-them", "theirs", true, "a.txt was changed in HEAD and deleted on the side merged in."],
+    ["deleted-by-both", "ours", false, "a.txt was deleted on both sides: each renamed it elsewhere, or deleted it."],
+    ["added-by-us", "theirs", true, "a.txt is only in HEAD, added or renamed there: the side merged in has no file at this path."],
+    ["added-by-them", "ours", true, "a.txt is only on the side merged in, added or renamed there: HEAD has no file at this path."],
+  ])("says %s as it is, with Keep only where the working folder has a file and Delete always", async (how, deletedBy, exists, sentence) => {
+    const b = backend();
+    b.conflicts.set("a.txt", { state: "deleted", path: "a.txt", deletedBy, how, exists, message: "m" });
+    await startTab(b, ["a.txt"], { side: "conflict" });
+    expect(shell.text()).toContain(sentence);
+    // No sentence of another case: a file deleted on both sides is not said changed on one.
+    expect(shell.text().match(/a\.txt (was|is only)/g)).toHaveLength(1);
+    const buttons = shell.all("ui-button").map((n) => shell.textOf(n));
+    expect(buttons).toEqual(exists ? ["Keep the file", "Delete the file"] : ["Delete the file"]);
+    await act(shell.byText("ui-button", "Delete the file"), "press");
+    expect(b.writes("resolve")).toEqual([{ path: "a.txt", delete: true }]);
+  });
+
   it("says a blame and a conflict that could not be read in a toast, with what is missing in their place", async () => {
     const b = backend();
     shell = new FakeShell({ ...b.handlers(), blame: () => { throw new Error("blame broke"); }, conflict: () => { throw new Error("conflict broke"); } });

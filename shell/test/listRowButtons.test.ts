@@ -111,6 +111,33 @@ describe("a row's buttons, drawn", () => {
     expect(document.activeElement).toBe(listEl);
   });
 
+  // QA at 400px: each + grew to the library's 44px touch floor in a 22px row, over the next row's.
+  it("are never taller than their row, under regular width too", () => {
+    const { buttons } = mount();
+    const row = buttons[0]?.closest<HTMLElement>(".ui-virtual-row");
+    const rules = (row?.className ?? "").split(/\s+/);
+    expect(buttons[0]?.className).toContain("max-regular:min-block-[44px]");
+    expect(rules).toEqual(expect.arrayContaining([
+      "[&_.ui-icon-button]:block-[calc(var(--row-h)_-_2px)]",
+      "[&_.ui-icon-button]:min-block-0",
+      "[&_.ui-icon-button]:max-block-[calc(var(--row-h)_-_2px)]",
+    ]));
+  });
+
+  it("give way before the row's name does, which keeps a readable floor", () => {
+    mount();
+    const name = document.querySelector<HTMLElement>("[data-row-part=name]");
+    const trailing = document.querySelector<HTMLElement>("[data-row-part=trailing]");
+    expect(name?.className).toContain("min-inline-[min(8ch,40%)]");
+    expect(trailing?.classList.contains("flex-none")).toBe(false);
+    expect(trailing?.className).toContain("shrink-[4]");
+    // It stops shrinking at its buttons (long names pushed each + out of the row): its texts break
+    // anywhere, so they count for next to nothing in that floor, and are clamped to one line.
+    for (const rule of ["min-inline-min", "[&>.ui-text]:line-clamp-1", "[&>.ui-text]:break-all", "[&>.ui-text]:whitespace-normal"]) {
+      expect(trailing?.classList.contains(rule)).toBe(true);
+    }
+  });
+
   it("are named and keep their own look in a row", () => {
     const { buttons } = mount();
     expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual(["Start dev", "Stop api"]);

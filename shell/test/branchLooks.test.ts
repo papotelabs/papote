@@ -62,7 +62,7 @@ describe("ui-listbox's options and groups", () => {
 
   it("hides the toggle until hover or focus, and keeps a pressed one shown and filled", () => {
     expect(classes(ITEM_TOGGLE)).toEqual(expect.arrayContaining([
-      "opacity-0", "group-hover:opacity-100", "group-focus-within:opacity-100", "pointer-coarse:opacity-100", "aria-pressed:opacity-100", "aria-pressed:[&_svg]:fill-current",
+      "opacity-0", "group-hover:opacity-100", "group-focus-within:opacity-100", "pointer-coarse:opacity-100", "data-pressed:opacity-100", "data-pressed:[&_svg]:fill-current",
     ]));
   });
 

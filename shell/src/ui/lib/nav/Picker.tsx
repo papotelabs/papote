@@ -1,7 +1,8 @@
 // `ui-picker`: a chip that opens a popover holding a list box (and a filter field when there are
 // many options). The chip shows the chosen option's label. Choosing closes the popover and calls
 // `onChange`; the caller owns `value`. Escape and a press outside close it (Menu.tsx's Popover).
-// A filter that matches no option says so under the field, as `ui-multi-picker` does.
+// A filter that matches no option says so under the field, as `ui-multi-picker` does. In the
+// filter, ArrowDown moves to the list and Enter picks the first match (or the chosen one, shown).
 // `ui-tabs` with `collapse` draws its tabs through this when the view is narrow.
 
 import { Show, createMemo, createSignal, splitProps } from "solid-js";
@@ -48,6 +49,28 @@ export function Picker(props: PickerProps) {
   const chosen = () => own.options.find((o) => o.value === own.value);
   const shown = createMemo(() => (own.filter === true ? filterOptions(own.options, query()) : [...own.options]));
   const close = () => { setOpen(false); setQuery(""); };
+  let list: HTMLDivElement | undefined;
+  /** The first option the filter shows that can be chosen. */
+  const firstShown = () => shown().find((o) => o.disabled !== true);
+  /** The option ArrowDown lands on: the chosen one while the filter shows it, else the first shown. */
+  const landing = () => (shown().some((o) => o.value === own.value) ? own.value : firstShown()?.value);
+  /** In the filter: ArrowDown goes on to the list; Enter after a filter picks the first match shown. */
+  const fieldKeys = (e: KeyboardEvent) => {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing) return;
+    if (e.key === "ArrowDown") {
+      const value = landing();
+      const at = value === undefined ? null : [...(list?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])].find((o) => o.dataset.value === value);
+      if (!at) return;
+      e.preventDefault();
+      at.focus();
+      return;
+    }
+    const first = e.key === "Enter" && query() !== "" ? firstShown() : undefined;
+    if (first === undefined) return;
+    e.preventDefault();
+    close();
+    own.onChange?.(first.value);
+  };
   return (
     <div {...rest} class={classes("ui-picker inline-flex min-inline-0 max-inline-full", own.class)}>
       <Chip
@@ -73,12 +96,14 @@ export function Picker(props: PickerProps) {
               value={query()}
               autoFocus
               onInput={(v) => { setQuery(v); }}
+              onKeyDown={fieldKeys}
             />
             <Show when={shown().length === 0}>
               <p class="m-0 text-xs text-muted" data-part="picker-no-match">{FORM_EN.noMatch}</p>
             </Show>
           </Show>
           <Listbox
+            ref={(el) => { list = el; }}
             label={own.label}
             value={own.value}
             options={shown()}

@@ -156,13 +156,17 @@ export const PINNED = cx(
  * fills) the header stays where it was. In a page with a stack that `fills` (a Note's Markdown or
  * an empty state in a panel makes a dashboard's stacks so), the stacks shrink to the room they
  * have: a stack that holds a `fixedRows` grid (`ui-grid-fixed`) keeps its content's height there,
- * as such a grid never shrinks, so that page (or its pinned body) scrolls whatever its stacks do.
+ * as such a grid never shrinks, so that page (or its pinned body) scrolls whatever its stacks do;
+ * so does a stack that holds a diff, which keeps 12rem.
  */
 export const TAB_PAGE = cx(
   "flex min-block-0 flex-1 flex-col overflow-auto p-5 fills:p-0 headed:p-0",
   "page-head:sticky page-head:inset-bs-0 page-head:z-30 page-head:bg-bg headed:[scroll-padding-block-start:3.5rem]",
   PINNED,
   "[&_.ui-stack:has(.ui-grid-fixed)]:fills:min-block-[auto]",
+  // A diff that fills keeps 12rem, as the editor does, and the stacks around it its height and theirs:
+  // in a short page (a narrow window's Review) the page scrolls, never a diff of one line nor a bar over it.
+  "[&_.ui-stack:has(.ui-diff)]:fills:min-block-[auto] fills:[&_.ui-diff]:min-block-[12rem]",
   "fills:[&>.remote-view]:flex fills:[&>.remote-view]:min-block-0 fills:[&>.remote-view]:flex-[1_1_0] fills:[&>.remote-view]:flex-col",
   "fills:[&>.remote-view>.remote-root]:flex fills:[&>.remote-view>.remote-root]:min-block-0 fills:[&>.remote-view>.remote-root]:flex-[1_1_0] fills:[&>.remote-view>.remote-root]:flex-col",
   "[&_.ui-stack]:fills:min-block-0 [&_.ui-stack]:fills:flex-[1_1_auto]",

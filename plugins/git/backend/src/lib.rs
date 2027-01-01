@@ -34,7 +34,6 @@ pub mod finish_plan;
 pub mod finish_pr;
 pub mod finish_pr_plan;
 pub mod finish_read;
-pub mod finish_state;
 pub mod fold_glob;
 pub mod git;
 pub mod github;
@@ -60,6 +59,7 @@ pub mod pull_request;
 pub mod pulls;
 pub mod record;
 pub mod review;
+pub mod review_ahead;
 pub mod review_fold;
 pub mod review_folder;
 pub mod review_marks;
@@ -74,6 +74,7 @@ pub mod switch;
 pub mod tools;
 pub mod viewed;
 pub mod worktree;
+pub mod worktree_titles;
 
 #[cfg(test)]
 mod tests;

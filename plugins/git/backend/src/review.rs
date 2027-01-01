@@ -62,9 +62,10 @@ pub const OPEN: &str = "review.open";
 pub const FILE: &str = "review.file";
 /// `review.mark`: marks a file Reviewed, or unmarks it.
 pub const MARK: &str = "review.mark";
+pub use crate::review_ahead::AHEAD;
 pub use crate::review_started::STARTED;
 /// The handlers of this module.
-pub const NAMES: [&str; 6] = [PULLS, OPEN, FILE, MARK, FOLD_TEST, STARTED];
+pub const NAMES: [&str; 7] = [PULLS, OPEN, FILE, MARK, FOLD_TEST, STARTED, AHEAD];
 /// `review.share`: what the Review pane tells the Review screen in the tab, or the screen the pane
 /// (the list's filter and options, a read again, an ask for the list), relayed to the plugin's views
 /// in every window as the notice [`SHARED`]: two views have no other way to each other. The views
@@ -472,6 +473,7 @@ pub fn call(git: &mut Git, repo: &Repo, limits: &Limits, method: &str, params: &
         OPEN => open(git, limits, params),
         FILE => file(git, limits, params),
         STARTED => crate::review_started::started(git, params),
+        AHEAD => crate::review_ahead::ahead(git, params),
         _ => mark(git, params),
     }
 }

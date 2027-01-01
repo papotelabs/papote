@@ -87,4 +87,9 @@ describe("TAB_PAGE", () => {
   it("shrinks the stacks of a view that fills, but one that holds a grid of fixed rows", () => {
     expect(c).toEqual(expect.arrayContaining(["[&_.ui-stack]:fills:min-block-0", "[&_.ui-stack:has(.ui-grid-fixed)]:fills:min-block-[auto]"]));
   });
+
+  it("keeps a diff that fills 12rem high, and the stacks around it theirs, so a short page scrolls", () => {
+    // `fills:` first for the diff: the page fills, not the diff's own box (which holds no diff).
+    expect(c).toEqual(expect.arrayContaining(["fills:[&_.ui-diff]:min-block-[12rem]", "[&_.ui-stack:has(.ui-diff)]:fills:min-block-[auto]"]));
+  });
 });

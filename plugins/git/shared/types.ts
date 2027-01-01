@@ -320,8 +320,36 @@ export interface ConflictOk {
   text: string;
 }
 
-export function asConflict(v: unknown): ConflictOk | NoText | null {
+/**
+ * How a conflicted path lacks a side, in git's terms (`git status`): deleted in HEAD, on the side
+ * merged in, or on both (each renamed it elsewhere, or deleted it); or only one side has the path,
+ * added or renamed there (a rename conflict).
+ */
+export const CONFLICT_HOWS = ["deleted-by-us", "deleted-by-them", "deleted-by-both", "added-by-us", "added-by-them"] as const;
+export type ConflictHow = (typeof CONFLICT_HOWS)[number];
+
+/** The answer of `conflict` for a file a side has no file for: no text to choose in. */
+export interface ConflictDeleted {
+  state: "deleted";
+  path: string;
+  /** The side with no file there: `ours` HEAD, `theirs` the side merged in. */
+  deletedBy: "ours" | "theirs";
+  /** How; from `deletedBy` when an older backend did not say (it only answered the first two). */
+  how: ConflictHow;
+  /** Whether the working folder still has a file at the path, which can be kept. */
+  exists: boolean;
+  message: string;
+}
+
+export function asConflict(v: unknown): ConflictOk | ConflictDeleted | NoText | null {
   if (!isRec(v)) return null;
+  if (v.state === "deleted") {
+    const side = v.deletedBy;
+    if (typeof v.path !== "string" || (side !== "ours" && side !== "theirs") || typeof v.exists !== "boolean" || typeof v.message !== "string") return null;
+    const said = CONFLICT_HOWS.find((h) => h === v.how);
+    const how = said ?? (side === "ours" ? "deleted-by-us" : "deleted-by-them");
+    return { state: "deleted", path: v.path, deletedBy: side, how, exists: v.exists, message: v.message };
+  }
   if (v.state !== "ok") return asNoText(v);
   return typeof v.path === "string" && typeof v.text === "string" ? { state: "ok", path: v.path, text: v.text } : null;
 }

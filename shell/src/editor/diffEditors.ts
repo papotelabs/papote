@@ -92,12 +92,16 @@ export interface DiffEditors {
 function editorExtensions(s: DiffSetup, side: DiffSideName, editable: boolean, doc: EditorDocument | null): Extension[] {
   const label = side === "a" ? s.labels.a : s.labels.b;
   const out: Extension[] = [
-    lineNumbers(),
+    // A side with no text has no line, not an empty line 1 (a new file's "Nothing"): no number, no mark (diffLook.ts).
+    lineNumbers({ formatNumber: (n, state) => (state.doc.length === 0 ? "" : String(n)) }),
+    EditorView.editorAttributes.of((view) => (view.state.doc.length === 0 ? { "data-diff-empty": "" } : null)),
     codeSurface({ language: s.language, ide: s.ide?.[side] ?? null }),
     diffTheme,
     s.wrap === false ? [] : EditorView.lineWrapping,
     keymap.of(s.keys),
-    EditorView.contentAttributes.of({ "aria-label": label }),
+    // Each side's text is its scroll region's tab stop (a read-only side stays contenteditable, so
+    // Tab reaches it); the tabindex says so to checkers that count no contenteditable as focusable.
+    EditorView.contentAttributes.of({ "aria-label": label, tabindex: "0" }),
     EditorState.readOnly.of(!editable),
     EditorView.updateListener.of((u) => {
       if (u.docChanged || u.selectionSet || u.transactions.some((tr) => tr.effects.length > 0)) s.onChange();
@@ -158,6 +162,8 @@ export function createDiffEditors(s: DiffSetup): DiffEditors {
       extensions: [
         editorExtensions(s, "b", bEditable, s.bDoc),
         unifiedMergeView({ original: s.a, mergeControls: false, gutter: true, highlightChanges: true, diffConfig }),
+        // Side a with no text: the library draws its one empty line as removed above b's lines (diffLook.ts hides it).
+        EditorView.editorAttributes.of((view) => (getOriginalDoc(view.state).length === 0 ? { "data-diff-a-empty": "" } : null)),
       ],
     });
   }

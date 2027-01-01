@@ -8,7 +8,7 @@
 
 import type { Tone } from "@papote/plugin/view";
 import type { BranchesOk } from "../shared/branches.ts";
-import type { Pull, ReviewOk, ReviewSource, StartedReview } from "../shared/review.ts";
+import type { Ahead, Pull, ReviewOk, ReviewSource, StartedReview } from "../shared/review.ts";
 import type { Changes } from "../shared/types.ts";
 import type { WorktreeRow, Worktrees } from "../shared/worktrees.ts";
 import type { Outcome } from "./data.ts";
@@ -45,6 +45,10 @@ export interface ChooseData {
   /** The pull requests were listed whole: a started one not among them was closed. */
   pullsWhole: boolean;
   main: Outcome<Changes> | null;
+  /** The Branches rows' commits (`review.ahead`, read last); absent or null: not read yet. */
+  ahead?: Outcome<Ahead> | null;
+  /** The started reviews whose counts are being read: their rows say so, not the marks' count. */
+  counting?: ReadonlySet<string>;
 }
 
 /** What a row opens: a review, or the two-sided picker. */
@@ -77,8 +81,12 @@ export interface ChooseList {
   groups: { group: Group; choices: Choice[] }[];
   /** Worktrees with nothing to review, left out unless shown. */
   hidden: number;
+  /** Branches to review that All leaves out (they are under Branches): said under the list, so they are not missed. */
+  branchesUnlisted: number;
+  /** Branches left out because they have no commit the base lacks (once counted): Branches says so when it lists none. */
+  branchesEmpty: number;
   /** The chips' counts; null while not known. */
-  counts: { conversations: number | null; pulls: number | null };
+  counts: { conversations: number | null; pulls: number | null; branches: number | null };
 }
 
 /** A source's key in the marks' file, as `review::key_of` writes it. */
@@ -86,6 +94,11 @@ export function keyOfSource(s: ReviewSource): string {
   if (s.kind === "pr") return s.base === undefined ? `pr:${s.number}` : `pr:${s.number}:${s.base}`;
   if (s.kind === "folder") return `folder:${s.folder ?? ""}:${s.base}`;
   return s.uncommitted === true ? `branches:${s.base}...${s.head}+uncommitted:${s.folder ?? ""}` : `branches:${s.base}...${s.head}`;
+}
+
+/** The started reviews whose counts the pane reads (`review.open`): the newest, at most FILL_MAX, never a pull request's (it would ask GitHub). */
+export function fillKeys(reviews: readonly StartedReview[]): string[] {
+  return reviews.filter((r) => r.source.kind !== "pr").slice(0, FILL_MAX).map((r) => r.key);
 }
 
 /** What `review.open` says of a started review, for its row. */
@@ -120,8 +133,10 @@ function startedOf(w: Words, d: ChooseData, s: StartedReview): Choice | null {
   const tree = treesOf(d).find((r) => (folder !== undefined ? r.slug === folder : src.kind === "branches" && r.branch === src.head));
   const title = pull !== undefined ? w.t("rv.pulls.row", { number: pull.number, title: pull.title }) : (tree?.title ?? pairLine(w, src));
   const detail = pull !== undefined ? w.t("rv.cmp.pair", { base: src.kind === "pr" && src.base !== undefined ? src.base : pull.base, compare: pull.head }) : pairLine(w, src);
-  const facts = [fill === undefined ? w.plural("rv.ch.viewed", s.viewed) : w.t("rv.viewedOf", { viewed: fill.viewed, total: fill.total })];
-  const family = src.kind === "pr" ? "pulls" : tree?.conversation != null ? "conversations" : null;
+  // The marks count a file edited since it was viewed: while `review.open` counts it, the row says so rather than a number that changes.
+  const facts = [fill !== undefined ? w.t("rv.viewedOf", { viewed: fill.viewed, total: fill.total }) : d.counting?.has(s.key) === true ? w.t("rv.ch.countingViewed") : w.plural("rv.ch.viewed", s.viewed)];
+  // A branch started outside a conversation still shows under Branches, where it was picked.
+  const family = src.kind === "pr" ? "pulls" : tree?.conversation != null ? "conversations" : src.kind === "branches" ? "branches" : null;
   return {
     key: `started:${s.key}`,
     group: "started",
@@ -188,14 +203,42 @@ function pullOf(w: Words, p: Pull): Choice {
   };
 }
 
+/**
+ * A Branches row's commits the base has not: nothing while not read (or read for another base,
+ * read again), nothing for a branch the count missed, and nothing when git could not count them:
+ * the group says why once (reviewChooser.ts), as an older git never will.
+ */
+function aheadFacts(w: Words, d: ChooseData, base: string, branch: string): string[] {
+  const n = aheadOf(d, base, branch);
+  return n === undefined ? [] : [counted(w, n, "rv.ch.commits")];
+}
+
+/** A branch's commits the base has not, once counted for that base; undefined while not known. */
+function aheadOf(d: ChooseData, base: string, branch: string): number | undefined {
+  const read = d.ahead;
+  if (read === undefined || read === null || !read.ok || read.value.state === "failed") return undefined;
+  return read.value.base === base ? read.value.ahead.get(branch) : undefined;
+}
+
+/** The branches besides the base, and how many of them have no commit it lacks: nothing to review, they are not listed. */
+function branchRows(d: ChooseData): { base: string; heads: string[]; empty: number } {
+  if (d.branches === null) return { base: "", heads: [], empty: 0 };
+  const base = fallbackBase(d.branches);
+  const others = branchOptions(d.branches).filter((o) => o.value !== base && o.value !== `origin/${base}`);
+  const heads = others.filter((o) => aheadOf(d, base, o.value) !== 0).map((o) => o.value);
+  return { base, heads, empty: others.length - heads.length };
+}
+
 function branchesOf(w: Words, d: ChooseData): Choice[] {
   if (d.branches === null) return [];
-  const base = fallbackBase(d.branches);
+  const { base, heads } = branchRows(d);
+  const kept = new Set(heads);
   return branchOptions(d.branches)
-    .filter((o) => o.value !== base && o.value !== `origin/${base}`)
+    .filter((o) => kept.has(o.value))
     .map((o) => {
       const source: ReviewSource = { kind: "branches", base, head: o.value };
-      return { key: `br:${o.value}`, group: "branches" as const, family: "branches" as const, icon: "git-branch", title: o.label, detail: w.t("rv.cmp.pair", { base, compare: o.value }), facts: [], open: { kind: "source" as const, source, guessed: false } };
+      const facts = aheadFacts(w, d, base, o.value);
+      return { key: `br:${o.value}`, group: "branches" as const, family: "branches" as const, icon: "git-branch", title: o.label, detail: w.t("rv.cmp.pair", { base, compare: o.value }), facts, open: { kind: "source" as const, source, guessed: false } };
     });
 }
 
@@ -218,11 +261,14 @@ export function allChoices(w: Words, d: ChooseData): Choice[] {
   const main = mainOf(w, d);
   const pulls = (d.pulls ?? []).filter((p) => !startedPulls.has(p.number)).map((p) => pullOf(w, p));
   const rest = [...conversations, ...pulls, ...(main === null ? [] : [main]), ...others, ...branchesOf(w, d)].filter(fresh);
-  const compare: Choice = { key: "compare", group: "else", family: null, icon: "git-branch", title: w.t("rv.ch.compare"), detail: w.t("rv.ch.compareHint"), facts: [], open: { kind: "compare" } };
+  // Under All and under Branches: it compares branches.
+  const compare: Choice = { key: "compare", group: "else", family: "branches", icon: "git-branch", title: w.t("rv.ch.compare"), detail: w.t("rv.ch.compareHint"), facts: [], open: { kind: "compare" } };
   return [...started, ...rest, compare];
 }
 
-const matches = (c: Choice, text: string): boolean => text === "" || `${c.title}\n${c.detail}\n${c.facts.join("\n")}`.toLowerCase().includes(text);
+/** Whether the filter finds a row: in its title, detail and facts, or in the name of its group ("uncommitted" finds the Main checkout). */
+const matches = (w: Words, c: Choice, text: string): boolean =>
+  text === "" || `${c.title}\n${c.detail}\n${c.facts.join("\n")}\n${w.t(`rv.ch.group.${c.group}`)}`.toLowerCase().includes(text);
 
 /** Which groups a chip shows: All shows branches only while a filter is typed, the other chips their own family. */
 function shown(c: Choice, view: ChooseView, text: string): boolean {
@@ -235,10 +281,13 @@ export function chooseList(w: Words, d: ChooseData, view: ChooseView): ChooseLis
   const all = allChoices(w, d);
   const text = view.text.trim().toLowerCase();
   const hidden = all.filter((c) => c.group === "hidden").length;
-  const kept = all.filter((c) => (c.group !== "hidden" || view.showHidden) && shown(c, view, text) && matches(c, text));
+  const kept = all.filter((c) => (c.group !== "hidden" || view.showHidden) && shown(c, view, text) && matches(w, c, text));
   const groups = GROUPS.map((group) => ({ group, choices: kept.filter((c) => c.group === group) })).filter((g) => g.choices.length > 0);
   const treesRead = d.trees !== null;
   const conversations = treesRead ? all.filter((c) => c.family === "conversations").length : null;
   const pulls = d.pulls === null ? null : all.filter((c) => c.family === "pulls").length;
-  return { groups, hidden, counts: { conversations, pulls } };
+  // What there is to review under Branches; Compare two branches is a way, not a branch.
+  const branches = d.branches === null ? null : all.filter((c) => c.family === "branches" && c.open?.kind !== "compare").length;
+  const unlisted = view.chip === "all" && text === "" ? all.filter((c) => c.group === "branches").length : 0;
+  return { groups, hidden, branchesUnlisted: unlisted, branchesEmpty: branchRows(d).empty, counts: { conversations, pulls, branches } };
 }

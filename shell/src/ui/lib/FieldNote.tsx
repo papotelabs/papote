@@ -53,11 +53,13 @@ export function FieldFrame(props: Notes & { id: string; label: string; labelHidd
  * Puts `children` and a note in a column when there is a note; without one the wrapper takes no
  * box (`display: contents`), so the field lays out as before. The wrapper is always there, so a
  * note that appears while the person types does not draw the field again and take its focus.
+ * `grow`: the field takes the room left in its row; with a note the column does, else the field
+ * shrank to its content while an error showed (QA: a search field at a third of its width).
  */
-export function Noted(props: Notes & { id: string; children: JSX.Element }) {
+export function Noted(props: Notes & { id: string; grow?: boolean; children: JSX.Element }) {
   const noted = () => props.hint !== undefined || props.error !== undefined;
   return (
-    <div class={cx("ui-field-noted", noted() ? "flex min-inline-0 flex-col gap-1" : "contents")}>
+    <div class={cx("ui-field-noted", noted() ? cx("flex min-inline-0 flex-col gap-1", props.grow === true && "flex-1") : "contents")}>
       {props.children}
       <FieldNote id={props.id} hint={props.hint} error={props.error} />
     </div>
