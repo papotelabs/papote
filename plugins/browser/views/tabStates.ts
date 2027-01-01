@@ -18,6 +18,8 @@ export function tabStates(): {
   nextRun(id: string): number;
   /** The number of tab `id`'s latest call. */
   lastRun(id: string): number;
+  /** Tab `id` takes over the calls made while no tab was shown (`""`): their answers are its own. */
+  adopt(id: string): void;
 } {
   const kept = new Map<string, TabState>();
   const runs = new Map<string, number>();
@@ -39,6 +41,13 @@ export function tabStates(): {
       return n;
     },
     lastRun: (id) => runs.get(id) ?? 0,
+    adopt: (id) => {
+      const n = runs.get("");
+      if (n === undefined) return;
+      runs.delete("");
+      // A call of the tab's own made since is newer: it stays the latest.
+      if ((runs.get(id) ?? 0) < n) runs.set(id, n);
+    },
   };
 }
 
@@ -55,17 +64,34 @@ export function restored(kept: TabState | undefined, tab: Tab | undefined): TabS
   return { ...fresh, address: held ? kept.address : fresh.address, editing: kept.editing, asked: kept.asked, busy: kept.busy, refused: kept.refused, opening: kept.opening, opened: kept.opened, error: kept.unread };
 }
 
+/** Lists read after the open answered that show the tab at rest where it began, for its load to count as ended there. */
+const AT_REST = 2;
+
 /**
  * The load the person asked for ended: no call runs and the tab no longer loads. The bar follows
  * the page again, unless the load failed (the tab shows the engine's error page), where the address
  * asked for names that page and stays. A tab still at about:blank has not loaded it yet: the core's
  * list says so before the load starts, and answers a tab's last state while another call holds it:
- * so does a tab still at the page the open began at, until it was seen loading or moved on.
+ * so does a tab still at the page the open began at, until it was seen loading, moved on, or was
+ * listed at rest there twice after the open answered (`listedAtRest`).
  */
 export function loadEnded(s: TabState, tab: Tab | undefined): TabState {
   if (s.opening === null || s.busy || tab === undefined || tab.loadError !== null || isNewTab(tab)) return s;
   if (tab.loading) return s.opened !== null && !s.opened.loading ? { ...s, opened: { ...s.opened, loading: true } } : s;
   // Still the page the open began at, never seen loading: the list may be the core's last saved state.
-  if (s.opened !== null && !s.opened.loading && tab.url === s.opened.from) return s;
+  if (s.opened !== null && !s.opened.loading && s.opened.quiet < AT_REST && tab.url === s.opened.from) return s;
   return { ...s, opening: null, address: s.editing ? s.address : tab.url };
+}
+
+/**
+ * One tab list read after the person's open answered, showing the tab not loading, at the page the
+ * open began at: an address that redirects to the page shown (http://example.com on
+ * https://example.com/) lands there, and the bar shows the real address again once this was seen
+ * twice (QA f_01MB9R4CX1P4H8NFDD179PS5GJ). Any other list changes nothing.
+ */
+export function listedAtRest(s: TabState, tab: Tab | undefined): TabState {
+  const o = s.opened;
+  if (s.busy || s.opening === null || o === null || o.loading || tab === undefined) return s;
+  if (tab.loading || tab.loadError !== null || tab.url !== o.from) return s;
+  return { ...s, opened: { ...o, quiet: o.quiet + 1 } };
 }

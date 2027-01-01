@@ -1,5 +1,5 @@
 // Sharing a tab as it goes in use: a tab closed while its share dialog is open, a background tab's
-// menu, Close other tabs among several, and shares that end by themselves between two reads.
+// menu, Close your other tabs among several, and shares that end by themselves between two reads.
 
 import { describe, expect, it } from "vitest";
 import { agentPage, backend, calls, dialog, lifecycle, menuItem, note, person, press, rightClick, send, settled, share, shareWorld as world, shell, start, strip, tabByLabel, tabNodes, type World } from "./harness.ts";
@@ -55,12 +55,12 @@ describe("sharing from a background tab's menu", () => {
   });
 });
 
-describe("Close other tabs from the toolbar's menu", () => {
+describe("Close your other tabs from the toolbar's menu", () => {
   it("closes each other tab of the person's, keeps an agent's page and activates nothing", async () => {
     const agent = agentPage("c_fixlayout");
     const w = world({ tabs: [person(1), person(2), person(3), person(4), agent], active: "t3" });
     await start(backend(w));
-    await press("Close other tabs");
+    await press("Close your other tabs");
     expect(calls("page.tab_close")).toEqual([{ tab: "t1" }, { tab: "t2" }, { tab: "t4" }]);
     expect(calls("page.tab_activate")).toEqual([]);
     expect(tabNodes().map((t) => t.props.label)).toEqual(["Page 3", "serde"]);
@@ -72,7 +72,7 @@ describe("Close other tabs from the toolbar's menu", () => {
     const handlers = backend(w);
     const close = handlers["page.tab_close"];
     await start({ ...handlers, "page.tab_close": (a) => { if (a.tab === "t2") throw new Error("t2 is busy"); return close?.(a); } });
-    await press("Close other tabs");
+    await press("Close your other tabs");
     expect(calls("page.tab_close")).toEqual([{ tab: "t2" }, { tab: "t3" }]);
     expect(tabNodes().map((t) => t.props.label)).toEqual(["Page 1", "Page 2"]);
     expect(note()).toContain("t2 is busy");

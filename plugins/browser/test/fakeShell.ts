@@ -22,6 +22,19 @@ export class FakeShell extends CommonFakeShell {
     this.state = state;
   }
 
+  /** How many of `records` were looked at by `afterRecords`. */
+  private seenRecords = 0;
+
+  /** A prop set to `null` is removed, as the shell's tree does (`setProp`: "null removes it"). */
+  protected override afterRecords(): void {
+    for (const r of this.records.slice(this.seenRecords)) {
+      if (r.op !== "prop" || r.value !== null) continue;
+      const node = this.nodes.get(r.id);
+      if (node) delete node.props[r.name];
+    }
+    this.seenRecords = this.records.length;
+  }
+
   protected override onMessage(message: Message): boolean {
     const m = message as unknown as { t: string; id: number; keys?: string[]; key?: string; value?: unknown };
     const fail = (what: string) => { this.post({ t: "result", id: m.id, ok: false, error: { code: "unavailable", message: `no store: ${what}` } }); };

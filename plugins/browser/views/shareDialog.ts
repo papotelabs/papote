@@ -1,7 +1,7 @@
-// The share dialog (mockup 3a): a conversation, an access level and a duration. The agent then
-// works in the tab the person is looking at.
+// The share dialog (mockup 3a): the tab it shares, named, then a conversation, an access level and
+// a duration. The agent then works in that tab itself, not a copy.
 
-import { el, setProp, send, text, type Child, type ElementNode } from "@papote/plugin/view";
+import { el, setProp, send, text, type Child, type ElementNode, type WireText } from "@papote/plugin/view";
 import type { Candidate, ShareDraft } from "./tabsModel.ts";
 import type { Words } from "./strings.ts";
 
@@ -11,6 +11,10 @@ export interface ShareDialogOptions {
   conversations: readonly Candidate[];
   /** Why the conversations carry no titles, shown as a warning; `null` when nothing went wrong. */
   note?: string | null;
+  /** The words that name the tab shared (tabParts.ts `tabWords`), a text node the caller may change. */
+  tab: WireText;
+  /** Whether it is the tab the person sees: else the dialog does not say "the one you see". */
+  shown: boolean;
   /** Shares the draft: the failure's words, or `null` when it was done (the caller then closes the dialog). */
   submit: (draft: ShareDraft) => Promise<string | null>;
   close: () => void;
@@ -60,7 +64,7 @@ export function shareDialog(o: ShareDialogOptions): ElementNode<"ui-form-dialog"
     submitLabel: submitLabel(),
     cancelLabel: w.t("shCancel"),
     submitDisabled: draft.conversation === "",
-  }, [el("ui-text", { emphasis: "low" }, [text(w.t("shSub"))]), ...body], {
+  }, [el("ui-text", {}, [o.tab]), el("ui-text", { emphasis: "low" }, [text(w.t(o.shown ? "shSub" : "shSubOther"))]), ...body], {
     submit: () => { void submit(); },
     close: () => { o.close(); },
   });

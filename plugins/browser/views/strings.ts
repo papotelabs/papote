@@ -42,7 +42,8 @@ const EN = {
   mShare: "Share with an agent…",
   mStopShare: "Stop sharing",
   mClose: "Close",
-  mCloseOthers: "Close other tabs",
+  // Closes the person's other tabs only: the agents' pages stay, and an agent's page has it off.
+  mCloseOthers: "Close your other tabs",
   // The address bar's site mark.
   siteLocal: "Local",
   siteSecure: "Secure",
@@ -75,6 +76,7 @@ const EN = {
   ntText: "Type an address in the bar above, or choose a recent site.",
   ntRecent: "Recent sites",
   ntNoRecent: "Type an address in the bar above. The sites you open appear here.",
+  ntUnread: "Type an address in the bar above. The recent sites could not be read just now: they are read again shortly.",
   ntRemove: "Remove {host}",
   ntAgents: "Agents' pages are always open as tabs, with a robot badge.",
   // A page that did not load (loadError.ts): what happened, then what to do; the engine's code is a detail.
@@ -92,10 +94,16 @@ const EN = {
   errCode: "Error code: {code}",
   // The share dialog.
   shTitle: "Share this tab with an agent",
+  // Which tab: its title (page content) and host, then whether it is the one shown.
+  shTab: "Tab: {title}, at {host}",
+  shTabHost: "Tab at {host}",
   shSub: "The agent works in this same tab, the one you see.",
+  shSubOther: "The agent works in this same tab, not a copy. It is one of your tabs, not the one shown now.",
+  // The tab went to another host while the dialog was open: nothing was shared.
+  shMoved: "This tab is now at {host}, no longer {was}. Check it, then press Share again to share it at {host}.",
   shConversation: "Agent and conversation",
   shChoose: "Choose a conversation",
-  shNone: "No conversation to share with yet. A conversation shows up here once its agent has a browser page.",
+  shNone: "No conversation to share with yet. Start a conversation in this workspace, then share the tab with it.",
   shAccess: "Access",
   shRead: "Read only",
   shReadDetail: "Sees the page, its text and screenshots. Cannot click or type.",
@@ -111,8 +119,11 @@ const EN = {
   // Sharing with control a tab another conversation controls (the core refuses it: one controller at a time).
   shControlled: "{name} controls this tab. Stop its share first, or share read only.",
   shControlledUnknown: "Another conversation controls this tab. Stop its share first, or share read only.",
-  // A conversation whose title is unknown (or still empty): its id's last characters tell them apart.
+  // A conversation listed with an empty title, one not listed (its title unknown), and two with the
+  // same title: the id's last characters tell them apart.
   conversationFallback: "Untitled conversation (…{id})",
+  conversationUnknown: "Conversation …{id}",
+  conversationSame: "{title} (…{id})",
   // Why the dialog has no titles: the backend could not list the conversations.
   shNamesDenied: "Conversation titles can't be read: the Browser plugin lacks the permission to list conversations. Grant `capability:conversations.read` in the plugin's settings.",
   shNamesFailed: "Conversation titles can't be read right now: {reason}",

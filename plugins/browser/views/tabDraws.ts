@@ -1,25 +1,28 @@
 // Two parts of the Browser tab's window (tab.ts) that redraw only when what they show changed: the
 // strip of tabs, and the slim note under the toolbar.
 
-import { el, insert, remove, text, type ElementNode, type MutationRecord } from "@papote/plugin/view";
+import { el, setProp, text, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import type { StripTab } from "./chromeModel.ts";
+import { keyedChildren } from "./keyed.ts";
 import type { Slot } from "./slot.ts";
 
-/** The strip: a `ui-tab` for each page, rebuilt when anything one shows changed. `again`: the next draw rebuilds it. */
+/** The props of a tab that change in place; `key` never does (a tab's node is its id's). */
+const TAB_PROPS = ["label", "icon", "closable", "current", "mark"] as const;
+
+/**
+ * The strip: one `ui-tab` node per tab id (the shell keys its tab buttons by node, so a node kept
+ * keeps the keyboard focus), its props set when they changed. `again`: the next draw sets them all.
+ */
 export function stripOf(strip: ElementNode<"ui-tabs">): { draw(out: MutationRecord[], props: StripTab[]): void; again(): void } {
-  let key = "";
-  let count = 0;
-  return {
-    again: () => { key = ""; },
-    draw(out, props) {
-      const next = JSON.stringify(props);
-      if (next === key) return;
-      key = next;
-      for (let i = count - 1; i >= 0; i -= 1) out.push(remove(strip, i));
-      props.forEach((p, i) => { out.push(insert(strip, i, el("ui-tab", p))); });
-      count = props.length;
+  return keyedChildren<StripTab>(strip, 0, {
+    key: (p) => p.key,
+    make: (p) => el("ui-tab", p),
+    update(node, next, before) {
+      const tab = node as ElementNode<"ui-tab">;
+      return TAB_PROPS.filter((name) => before === undefined || JSON.stringify(before[name]) !== JSON.stringify(next[name]))
+        .map((name) => setProp(tab, name, next[name] ?? null)); // `null` removes a mark that went
     },
-  };
+  });
 }
 
 /** What the note shows: an error with its button (`retry`: Retry, or Dismiss), or a link's ask (a warning). */
