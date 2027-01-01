@@ -1,10 +1,10 @@
 // The new-tab page's recent sites across reloads of Papote's page (views/recentStore.ts, tab.ts):
-// the list and the removals are kept in the view's store, a site removed and opened again is listed
-// again, an agent's page is never kept, and a store that cannot be read is never written over.
+// the list and the removals are kept in the view's store, a site removed and opened again (typed or
+// by a link clicked in Papote) is listed again, an agent's page is never kept, and a store that cannot be read is never written over.
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { MAX_REMOVED, MAX_SEEN, RECENT_KEY, keptUrl, readRecent, recentValue, typedHost } from "../views/recentStore.ts";
-import { agentPage, backend, field, lifecycle, person, send, settled, shell, start, strip, type World } from "./harness.ts";
+import { agentPage, backend, field, lifecycle, opened, person, send, settled, shell, start, strip, type World } from "./harness.ts";
 
 lifecycle();
 
@@ -73,6 +73,21 @@ describe("the recent sites across a reload of Papote's page", () => {
     await relist();
     expect(kept()?.removed).toEqual(["localhost:5174", "localhost:5172"]);
     expect(sites()).toEqual(["localhost:5173"]);
+  });
+
+  it("lists again a site removed once the person opens it by a link clicked in Papote", async () => {
+    const w: World = { tabs: [blank(), person(2)], active: "t1" };
+    await start(backend(w));
+    await remove("localhost:5172");
+    expect(kept()?.removed).toEqual(["localhost:5172"]);
+    const url = "http://localhost:5172/docs";
+    shell.context({ open: url }, { clickedLink: url });
+    await vi.waitFor(() => { expect(opened()).toEqual([url]); });
+    await settled();
+    expect(kept()?.removed).toEqual([]);
+    // The tab shown loads the link; after a reload its new-tab page lists the site again.
+    await reload(w);
+    expect(sites()).toEqual(["localhost:5172"]);
   });
 
   it("keeps nothing of an agent's page", async () => {

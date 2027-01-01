@@ -440,7 +440,7 @@ export function documentMarkdown(text: string, headingOffset = 0, wikiLinks = fa
 }
 
 /**
- * The blocks of an agent's reply in a conversation: `https:` links open outside Papote, links of a
+ * The blocks of an agent's reply in a conversation: `https:` links open as web links, links of a
  * plugin's scheme (`[[file:src/main.rs]]`, `[the entry](file:src/main.rs)`) become `wiki` nodes
  * drawn as link chips, a relative link stays its words (a reply has no folder). Images as a
  * document's (`imagePolicy`), a relative path read from the workspace's root: a file of the

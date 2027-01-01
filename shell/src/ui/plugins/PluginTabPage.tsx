@@ -1,11 +1,13 @@
 // A plugin's tab in the work area (`shell.tab`), at `/w/<ws>/<tab>[/<plugin path>][?<query>]`:
 // the plugin's view, or its failure with Reload. The view runs while the tab is shown and is
 // disposed when it is left; a move of the address under the tab reaches it as `context`, and
-// its `navigate` moves the address (wiki: URL format, "A plugin's part of the address").
+// its `navigate` moves the address (wiki: URL format, "A plugin's part of the address"). A web link
+// the person clicked into the tab adds `clickedLink` to that one context (state/clickedLink.ts).
 
-import { Show } from "solid-js";
+import { Show, untrack } from "solid-js";
 import { withWorktree } from "../../plugins/navigate";
 import type { NavigateMessage } from "../../plugins/protocol";
+import { clickDelivered, clickedLinkFor } from "../../state/clickedLink";
 import { tabHref, type PluginQuery } from "../../state/pluginAddress";
 import type { PluginTab } from "../../state/plugins";
 import { currentAddress, currentSearch } from "../../state/router";
@@ -36,6 +38,17 @@ export function PluginTabPage(props: { workspace: string; workspaceName: string;
   const onNavigate = (m: NavigateMessage) => {
     followNavigate(withWorktree(m.route ?? tabAddress(m), m), m);
   };
+  /** The web link the person just clicked into this tab (state/clickedLink.ts), told the view once as `clickedLink`. */
+  const clicked = {
+    facts: () => {
+      const url = clickedLinkFor(props.workspace, plugin().id, props.query);
+      return url === null ? null : { clickedLink: url };
+    },
+    taken: () => {
+      const url = untrack(() => clickedLinkFor(props.workspace, plugin().id, props.query));
+      if (url !== null) clickDelivered(url);
+    },
+  };
   return (
     <main class={TAB_PAGE} id="work-area" data-slot="shell.tab" data-plugin={plugin().id} data-tab={props.entry.tab.id}>
       <PageHeading text={tabt("page.heading", { title: props.entry.tab.title, workspace: props.workspaceName })} />
@@ -51,6 +64,7 @@ export function PluginTabPage(props: { workspace: string; workspaceName: string;
           viewId={props.entry.tab.id}
           slot="shell.tab"
           context={{ tab: props.entry.tab.id, path: props.path, query: props.query }}
+          once={clicked}
           onNavigate={onNavigate}
           label={props.entry.tab.title}
         />
