@@ -8,7 +8,7 @@ import { place, placeBeside, placementOf } from "../src/plugins/placement";
 import { parseWorkerMessage } from "../src/plugins/protocol";
 import { ViewRuntime } from "../src/plugins/runtime";
 import { ViewTree } from "../src/plugins/tree";
-import { createToastList, TOAST_ACTION_MS, TOAST_MAX_MS, TOAST_MS, type ToastTimers } from "../src/state/toastList";
+import { createToastList, TOAST_ACTION_MS, TOAST_CHAR_MS, TOAST_MAX_MS, TOAST_MS, type ToastTimers } from "../src/state/toastList";
 import { FakeWorker } from "./fakes";
 
 const press = (key: string, mods: Partial<KeyPress> = {}): KeyPress => ({
@@ -130,7 +130,10 @@ describe("parseWorkerMessage: toast", () => {
     });
     expect(parseWorkerMessage({ t: "toast", text: "x", action: { label: "Undo" } })).toEqual({ t: "toast", text: "x" });
     expect(parseWorkerMessage({ t: "toast", id: "a", text: "x", tone: "loud", timeoutMs: Infinity, action: { label: "  " } })).toEqual({ t: "toast", id: "a", text: "x" });
-    expect(parseWorkerMessage({ t: "toast", text: "y".repeat(500) })).toMatchObject({ text: "y".repeat(200) });
+    expect(parseWorkerMessage({ t: "toast", text: "y".repeat(600) })).toMatchObject({ text: "y".repeat(600) });
+    expect(parseWorkerMessage({ t: "toast", text: "y".repeat(601) })).toMatchObject({ text: `${"y".repeat(599)}…` });
+    // Cut before an emoji, never through it.
+    expect(parseWorkerMessage({ t: "toast", text: `${"y".repeat(598)}\u{1F600}!!` })).toMatchObject({ text: `${"y".repeat(598)}…` });
     expect(parseWorkerMessage({ t: "toast", id: "z".repeat(65), text: "x" })).toEqual({ t: "toast", text: "x" });
   });
 
@@ -172,6 +175,19 @@ describe("createToastList: a view's toasts", () => {
     advance(TOAST_ACTION_MS - TOAST_MS);
     expect(texts(list)).toEqual(["long"]);
     advance(TOAST_MAX_MS - TOAST_ACTION_MS);
+    expect(texts(list)).toEqual([]);
+  });
+
+  it("stays 10 s with a cause (its Investigate), and long enough to read a long text", () => {
+    const { timers, advance } = fakeTimers();
+    const list = createToastList(3, timers);
+    list.pushView({}, null, "Git", { text: "failed", tone: "danger", cause: "exit 1" }, null);
+    list.pushView({}, null, "Git", { text: "x".repeat(400) }, null);
+    advance(TOAST_ACTION_MS - 1);
+    expect(texts(list)).toHaveLength(2);
+    advance(1);
+    expect(texts(list)).toEqual(["x".repeat(400)]);
+    advance(400 * TOAST_CHAR_MS - TOAST_ACTION_MS);
     expect(texts(list)).toEqual([]);
   });
 

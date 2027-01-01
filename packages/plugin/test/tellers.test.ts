@@ -31,7 +31,7 @@ describe("ReadTeller", () => {
     const teller = new ReadTeller("pages");
     teller.end("Could not list the pages: denied", false, { label: "Retry", run });
     teller.end("Could not list the pages: denied", false, { label: "Retry", run });
-    expect(toasts()).toEqual([{ t: "toast", id: "pages", text: "Could not list the pages: denied", tone: "danger", action: { label: "Retry" } }]);
+    expect(toasts()).toEqual([{ t: "toast", id: "pages", text: "Could not list the pages: denied", tone: "danger", cause: "Could not list the pages: denied", action: { label: "Retry" } }]);
     shell({ t: "toast-action", id: "pages" });
     expect(run).toHaveBeenCalledTimes(1);
   });
@@ -80,13 +80,13 @@ describe("tellWrite", () => {
     const quick = tellWrite("save", "Saving the page…");
     quick.failed("Page not saved: denied");
     vi.advanceTimersByTime(SLOW_MS);
-    expect(toasts()).toEqual([{ t: "toast", id: "save", text: "Page not saved: denied", tone: "danger" }]);
+    expect(toasts()).toEqual([{ t: "toast", id: "save", text: "Page not saved: denied", tone: "danger", cause: "Page not saved: denied" }]);
     const slow = tellWrite("delete", "Deleting the page…");
     vi.advanceTimersByTime(SLOW_MS);
     slow.failed("Page not deleted: denied");
     expect(toasts().slice(1)).toEqual([
       { t: "toast", id: "delete", text: "Deleting the page…", tone: "neutral" },
-      { t: "toast", id: "delete", text: "Page not deleted: denied", tone: "danger" },
+      { t: "toast", id: "delete", text: "Page not deleted: denied", tone: "danger", cause: "Page not deleted: denied" },
     ]);
   });
 });
