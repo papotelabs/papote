@@ -103,6 +103,19 @@ export function asChecked(v: unknown): Checked | null {
   return { url: v.url, status, elapsedMs, title: v.title, problems: { consoleErrors, exceptions, failedRequests, blockedRequests }, thumbnail };
 }
 
+/**
+ * Whether the check ended on the page it was set to: the same address once both are written as
+ * the browser writes them (`http://localhost:60311` is `http://localhost:60311/`, a host's case and
+ * a default port do not count). Another path, host, scheme, port or query is a page that leads elsewhere.
+ */
+export function samePage(set: string, ended: string): boolean {
+  try {
+    return new URL(set).href === new URL(ended).href;
+  } catch {
+    return set === ended;
+  }
+}
+
 /** Up: answered below 400. Down: 400 or more. Unknown: loaded with no HTTP status (a cache, a file). */
 export type Health = "up" | "down" | "unknown";
 

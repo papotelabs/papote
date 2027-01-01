@@ -53,7 +53,7 @@ export type MutationRecord =
  * A transient message in the window's corner the person chose for toasts (bottom left unless they
  * changed it; on a phone always at the bottom, full width), with at most one action (**Undo**). The
  * shell shows three at once at most; it closes one after `timeoutMs` (default 6 s, 10 s with an
- * action; kept between 2 and 30 s), and while the pointer or focus is on it the time stops. A
+ * action or a cause, more for a long text; kept between 2 and 30 s), and while the pointer or focus is on it the time stops. A
  * toast with the `id` of one still shown replaces it, whichever view of the plugin (in the same
  * workspace) showed that one: two views that tell the same failure under one id show one toast,
  * which is then the last view's. An id the toolkit made ({@link freshToastId}) or no id is the
@@ -66,7 +66,7 @@ export interface ToastMessage {
   t: "toast";
   /** The toast's id, at most 64 characters: the author's, shared by the plugin's views, or the toolkit's own. */
   id?: string;
-  /** One line, at most 200 characters (longer is cut). */
+  /** A sentence or two, at most 600 characters (longer is cut, with an ellipsis). */
   text: string;
   tone?: Tone;
   /**
@@ -79,7 +79,7 @@ export interface ToastMessage {
   /**
    * For a failure (`tone: "danger"`): what caused it (the error's message, a command's output), at
    * most {@link TOAST_CAUSE_MAX} characters. Only with it does the shell offer **Investigate** on
-   * the toast; a plain message (a validation, a refusal) carries none.
+   * the toast; the toolkit's `fail` always gives one, unless told `cause: null`.
    */
   cause?: string;
 }

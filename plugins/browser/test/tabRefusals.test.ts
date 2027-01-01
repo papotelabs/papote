@@ -28,13 +28,27 @@ describe("a refused tab action", () => {
     expect(page().props.page).toEqual({ tab: 1 });
   });
 
-  it("clears the refusal with Retry, which reads the tabs again", async () => {
+  it("clears the refusal with Dismiss: a Retry would not try the action again", async () => {
     await start(backend(world(), { "page.tab_new": refuse("too many tabs") }));
     await send(strip(), "add");
-    const reads = calls("page.tabs").length;
-    await send(shell.byText("ui-button", "Retry"), "press");
+    expect(shell.all("ui-button").map((b) => shell.text(b))).toEqual(["Dismiss"]);
+    await send(shell.byText("ui-button", "Dismiss"), "press");
     expect(note()).toBe("");
-    expect(calls("page.tabs").length).toBeGreaterThan(reads);
+    expect(calls("page.tab_new")).toHaveLength(1);
+  });
+});
+
+describe("text typed in the bar that is no address", () => {
+  it("says so with Dismiss, never a Retry that could not help", async () => {
+    await start(backend(world()));
+    await send(field(), "input", { value: "hello world" });
+    await send(field(), "submit", { value: "hello world" });
+    expect(note()).toContain("“hello world” is not an address");
+    expect(shell.all("ui-button").map((b) => shell.text(b))).toEqual(["Dismiss"]);
+    expect(calls("page.open")).toEqual([]);
+    await send(shell.byText("ui-button", "Dismiss"), "press");
+    expect(note()).toBe("");
+    expect(calls("page.open")).toEqual([]);
   });
 });
 

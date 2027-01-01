@@ -45,8 +45,14 @@ const DrawnFrame: Part = (props) => {
   createEffect(on(plan, (p) => {
     if (p && !p.ok) props.ctx.rt.refuse(props.node.id, "bad-frame", p.message);
   }));
+  // A shown frame with no `height` of its own: `ui-frame-fill` lets a tab page that holds it near
+  // its root give it the room left (tailwind.css's `framed`, viewLook.ts's FRAME_PAGE).
+  const fills = () => {
+    const p = plan();
+    return p !== null && p.ok && p.height === null;
+  };
   return (
-    <div ref={(el) => { bind(el, props.node.id, props.ctx); }} class="ui-frame-box flex min-block-0 flex-[1_1_auto] flex-col" data-node={props.node.id}>
+    <div ref={(el) => { bind(el, props.node.id, props.ctx); }} class="ui-frame-box flex min-block-0 flex-[1_1_auto] flex-col" classList={{ "ui-frame-fill": fills() }} data-node={props.node.id}>
       {element()}
     </div>
   );

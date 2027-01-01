@@ -22,7 +22,7 @@ export function stripOf(strip: ElementNode<"ui-tabs">): { draw(out: MutationReco
   };
 }
 
-/** What the note shows: an error with Retry (`retry`), or a link's ask (a warning). */
+/** What the note shows: an error with its button (`retry`: Retry, or Dismiss), or a link's ask (a warning). */
 export interface Note {
   message: string;
   tone: "danger" | "warning";
@@ -35,7 +35,7 @@ export function noteOf(slot: Slot): { draw(out: MutationRecord[], note: Note | n
   return {
     again: () => { key = ""; },
     draw(out, note) {
-      const next = note === null ? "" : `${note.tone}:${note.message}`;
+      const next = note === null ? "" : `${note.tone}:${note.retry?.label ?? ""}:${note.message}`;
       if (next === key) return;
       key = next;
       if (note === null) {

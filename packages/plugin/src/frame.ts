@@ -5,7 +5,9 @@
 
 /**
  * The props of a `ui-frame`. `title` names it for a screen reader and is required. `height` is in
- * rem, 4 to 80 (by default it fills its box). `allow` lists permission policy features
+ * rem, 4 to 80, and leaves the page's layout as it is. Without it the frame fills its box; as the
+ * body of a tab's view (under the view's root or its stacks, up to three deep) it takes the room the
+ * page leaves, edge to edge, at any window size, as `ui-browser` does. `allow` lists permission policy features
  * (`fullscreen`, `clipboard-write`); only those the manifest's `frames` allows for the origin are
  * given. A plugin's frame is sandboxed (scripts, forms, popups, its own origin) unless the plugin
  * is a power plugin; a power plugin's is sandboxed only with `sandbox: true`.

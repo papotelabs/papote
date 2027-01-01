@@ -126,11 +126,30 @@ describe("the share dialog", () => {
   });
 
   it("shows the refusal and stays open", async () => {
-    await start(backend(world(), { "page.share": () => { throw new Error("another conversation controls this tab"); } }));
+    await start(backend(world(), { "page.share": () => { throw new Error("browser.share: the tab is closed"); } }));
     await press("Share with an agent…");
     await send(dialog(), "submit");
-    expect(dialog().props.error).toBe("another conversation controls this tab");
+    expect(dialog().props.error).toBe("browser.share: the tab is closed");
     expect(dialog().props.busy).toBe(false);
+  });
+
+  // The core's words are the agents' (crates/papote-core/src/plugin/browser/access.rs): the dialog says them plainly, naming who.
+  const controlled = "browser.share: another conversation controls t1; ask again once it has released it";
+
+  it("names the conversation that controls the tab when control is refused, and what to do", async () => {
+    const w = world({ tabs: [person(1, { shares: [share("control")] }), person(2)] });
+    await start(backend(w, { "page.share": () => { throw new Error(controlled); } }));
+    await press("Share with an agent…");
+    await send(shell.one("ui-select"), "change", { value: "c_other" });
+    await send(dialog(), "submit");
+    expect(dialog().props.error).toBe("Claude · Fix layout controls this tab. Stop its share first, or share read only.");
+  });
+
+  it("says another conversation controls the tab when the list does not say which", async () => {
+    await start(backend(world(), { "page.share": () => { throw new Error(controlled); } }));
+    await press("Share with an agent…");
+    await send(dialog(), "submit");
+    expect(dialog().props.error).toBe("Another conversation controls this tab. Stop its share first, or share read only.");
   });
 
   it("closes on Cancel", async () => {
@@ -178,7 +197,8 @@ describe("a tab shared read only", () => {
 
   it("shows the eye badge, the chip and the banner with Allow control and Stop sharing", async () => {
     await start(backend(readTab()));
-    expect(tabByLabel("Page 1").props.mark).toMatchObject({ icon: "eye", text: "Claude · Fix layout", label: "Shared with Claude · Fix layout, read only" });
+    // The strip's mark is the eye alone, so the title keeps its room; its name, the chip and the banner say who.
+    expect(tabByLabel("Page 1").props.mark).toEqual({ icon: "eye", label: "Shared with Claude · Fix layout, read only" });
     expect(shell.one("ui-chip").props).toMatchObject({ icon: "eye", label: "Claude · Fix layout · read only" });
     expect(banner().props).toMatchObject({ tone: "primary", title: "Shared with Claude · Fix layout" });
     expect(shell.text(banner())).toContain("read only, until you stop sharing");
@@ -229,7 +249,7 @@ describe("a tab under an agent's control", () => {
     expect(shell.text(banner)).toContain("never blocked");
     expect(shell.all("ui-button").map((b) => shell.text(b))).toEqual(["Stop sharing with Claude · Fix layout"]);
     expect(shell.one("ui-chip").props).toMatchObject({ icon: "bot", label: "Claude · Fix layout · control" });
-    expect(tabByLabel("Page 1").props.mark).toMatchObject({ icon: "bot", label: "Claude · Fix layout can control this tab" });
+    expect(tabByLabel("Page 1").props.mark).toEqual({ icon: "bot", label: "Claude · Fix layout can control this tab" });
     // The person keeps the page: it is theirs, with the bar and the buttons on and no take-over.
     expect(page().props.page).toEqual({ tab: 1 });
     expect(page().props.takeOver).toBeUndefined();

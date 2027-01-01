@@ -25,6 +25,11 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 - The tab's menu says "Stop sharing with both conversations" (or "with all N conversations") when the tab is shared with several, as the banner does: it ends every share.
 - **Other hosts agents may open** is checked when saved (`"format": "host"`): Papote refuses an entry that is not a host. An entry with a port above 65535 is left out of what `status` lists, as Papote's rules leave it out.
 - In a narrow window the share chip leaves the toolbar (the banner still names who shares the tab), and at other widths it is cut past 16 rem: the address bar keeps its room.
+- **The recent sites survive a reload of Papote's page.** The new-tab page's recent sites and the ones removed with **Remove** are kept for the workspace (the view's own store), so a removed site no longer comes back, and the sites of tabs closed since are still listed. At most 30 addresses are kept, without their user name, query or fragment, and never an agent's page; a site removed and then opened again (typed in the bar, a web link clicked in Papote, or reached by a link from another site) is listed again. A store that cannot be read is never written over.
+- A tab shared with one conversation shows its eye or robot alone in the strip, as a tab shared with several shows their count: the conversation's name in the mark cut the tab's title to "Ex…". The tab's name, the chip and the banner say who.
+- The **URL check** panel no longer says "Leads to http://localhost:60311/" for the address `http://localhost:60311`: the slash the browser adds to an empty path, a host's case or a default port is the same page. Another path, host, scheme, port or query still shows.
+- Sharing a tab with control while another conversation controls it says so in the share dialog, in a plain sentence naming that conversation and what to do ("QA one controls this tab. Stop its share first, or share read only."), rather than the core's words for agents.
+- The note under the toolbar has **Retry** only when the tab list could not be read, which Retry reads again; any other error ("… is not an address", a refused close) has **Dismiss**: its Retry only dismissed it.
 
 ## [0.3.4] - 2026-12-30
 

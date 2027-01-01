@@ -9,9 +9,8 @@ import { messageOf, setConversationState } from "./client";
 import { runEach, type BulkResult } from "./conversationBulk";
 import { cvt, namedToast } from "./conversationStrings";
 import { bt, btCount } from "./bulkStrings";
-import { confirmWipe, forgetSecret } from "./secretClose";
+import { confirmWipe, forgetSecrets, wiped as wipedToast } from "./secretClose";
 import { isSecretId } from "./secretConversation";
-import { scvCount } from "./secretConvStrings";
 import { toasts } from "./toasts";
 
 /** What a state change reads of a conversation: its id, its title for the toast, the state to go back to. */
@@ -25,18 +24,24 @@ function before(state: Conversation["state"]): "done" | "your-turn" {
   return state === "done" ? "done" : "your-turn";
 }
 
-/** Sets one conversation's state; an End offers Undo. Throws the backend's refusal for the caller to show. */
-export async function setStateWithUndo(c: StateTarget, to: To): Promise<void> {
+/**
+ * Sets one conversation's state; an End offers Undo. Answers "cancelled" when the person kept a
+ * secret conversation open instead of wiping it (nothing changed: the caller stays where it is),
+ * else "applied". Throws the backend's refusal for the caller to show.
+ */
+export async function setStateWithUndo(c: StateTarget, to: To): Promise<"applied" | "cancelled"> {
   // The backend drops a secret conversation at End: asked first when it holds something, and no Undo.
   if (to === "ended" && isSecretId(c.id)) {
-    if (!(await confirmWipe(c.id, c.title))) return;
+    const family = await confirmWipe(c.id, c.title);
+    if (family === null) return "cancelled";
     await setConversationState(c.id, to);
-    wiped([c.id]);
-    return;
+    wiped([c.id], family);
+    return "applied";
   }
   const back = before(c.state);
   await setConversationState(c.id, to);
   if (to === "ended") offerUndo([{ id: c.id, back }], namedToast(c.title, "end.done", "end.doneUntitled"));
+  return "applied";
 }
 
 /**
@@ -48,17 +53,20 @@ export async function setStatesWithUndo(all: readonly StateTarget[], to: To): Pr
   const secret = to === "ended" ? all.filter((c) => isSecretId(c.id)) : [];
   const rows = all.filter((c) => !secret.includes(c));
   const gone: string[] = [];
+  const family: string[] = [];
   const failedSecret: BulkResult<void>["failed"] = [];
   for (const c of secret) {
     try {
-      if (!(await confirmWipe(c.id, c.title))) continue;
+      const ids = await confirmWipe(c.id, c.title);
+      if (ids === null) continue;
       await setConversationState(c.id, to);
       gone.push(c.id);
+      family.push(...ids);
     } catch (error) {
       failedSecret.push({ id: c.id, error });
     }
   }
-  wiped(gone);
+  wiped(gone, family);
   const backs = new Map(rows.map((c) => [c.id, before(c.state)]));
   const result = await runEach(rows.map((c) => c.id), (id) => setConversationState(id, to));
   const ended = to === "ended" ? result.done.map((d) => ({ id: d.id, back: backs.get(d.id) ?? "your-turn" })) : [];
@@ -71,11 +79,10 @@ export async function setStatesWithUndo(all: readonly StateTarget[], to: To): Pr
   return result;
 }
 
-/** Ended secret conversations are gone for good: the shell forgets them, and one toast says so, with no title and no Undo. */
-function wiped(ids: readonly string[]): void {
-  if (ids.length === 0) return;
-  for (const id of ids) forgetSecret(id);
-  toasts.pushView(owner, `wiped:${ids.join(",")}`, cvt("toast.from"), { text: scvCount("wiped", ids.length) }, null);
+/** Ended secret conversations are gone for good: the shell forgets them and those started from them (`family`), and one toast says so, with no title and no Undo. */
+function wiped(ids: readonly string[], family: readonly string[]): void {
+  forgetSecrets(family);
+  wipedToast(ids);
 }
 
 function offerUndo(ended: readonly { id: string; back: "done" | "your-turn" }[], text: string): void {

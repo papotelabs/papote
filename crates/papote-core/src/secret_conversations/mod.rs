@@ -83,43 +83,41 @@ impl SecretConversations {
         }
         let mut kept = ChangeSet::default();
         let mut rest = ChangeSet::default();
-        // The side a record of conversation `$id` goes to.
-        macro_rules! side {
-            ($id:expr) => {
-                if secret($id) { &mut kept } else { &mut rest }
+        // Puts `$item` in `$field` of the side conversation `$id` goes to. A wiped secret
+        // conversation's late write goes nowhere: never to `inner`.
+        macro_rules! put {
+            ($field:ident, $id:expr, $item:expr) => {
+                if tables.is_wiped($id) {
+                } else if secret($id) {
+                    kept.$field.push($item);
+                } else {
+                    rest.$field.push($item);
+                }
             };
         }
         for c in changes.conversations {
-            let to = side!(&c.id);
-            to.conversations.push(c);
+            put!(conversations, &c.id, c);
         }
         for (conv, m) in changes.messages_removed {
-            let to = side!(&conv);
-            to.messages_removed.push((conv, m));
+            put!(messages_removed, &conv, (conv.clone(), m));
         }
         for m in changes.messages {
-            let to = side!(&m.conversation_id);
-            to.messages.push(m);
+            put!(messages, &m.conversation_id, m);
         }
         for t in changes.turns {
-            let to = side!(&t.conversation_id);
-            to.turns.push(t);
+            put!(turns, &t.conversation_id, t);
         }
         for k in changes.cards {
-            let to = side!(&k.conversation_id);
-            to.cards.push(k);
+            put!(cards, &k.conversation_id, k);
         }
         for f in changes.feedback {
-            let to = side!(&f.conversation_id);
-            to.feedback.push(f);
+            put!(feedback, &f.conversation_id, f);
         }
         for (conv, target) in changes.feedback_removed {
-            let to = side!(&conv);
-            to.feedback_removed.push((conv, target));
+            put!(feedback_removed, &conv, (conv.clone(), target));
         }
         for (id, items) in changes.conversation_meta {
-            let to = side!(&id);
-            to.conversation_meta.push((id, items));
+            put!(conversation_meta, &id, (id.clone(), items));
         }
         rest.workspaces = changes.workspaces;
         rest.attachments = changes.attachments;
@@ -321,6 +319,8 @@ impl Store for SecretConversations {
                 .filter(|t| t.status == status)
                 .cloned(),
         );
+        // Oldest first, as the stores on disk list (run ids sort by creation time).
+        turns.sort_by(|a, b| a.id.cmp(&b.id));
         Ok(turns)
     }
     async fn open_turn(&self, id: &ConversationId) -> Result<Option<Turn>, StoreError> {

@@ -1,8 +1,9 @@
 //! The Browser tab's calls on a tab that loads an address that never answers, while its page's
 //! stream asks it for a new size (the person resized the Browser tab, or Papote's page reloaded):
 //! the browser answers that resize only once the navigation commits or fails, 20 s and more
-//! later, and the tab's history, the list, an activation and its close never wait that long.
-//! Through the real host and runner, as the Browser tab (`shell.tab:browser`) calls them.
+//! later, and the tab's history, the list, an activation and its close never wait that long; and
+//! a new address typed in such a tab opens at once. Through the real host and runner, as the
+//! Browser tab (`shell.tab:browser`) calls them.
 
 // A failed unwrap here is a failing test.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -168,6 +169,97 @@ async fn a_stream_resizing_a_loading_tab_never_holds_the_browser_tabs_calls() {
             assert!(tabs.iter().all(|t| t["id"] != "t2"), "{answer}");
         }
     }
+    browser.service().stop().await.unwrap();
+}
+
+/// Waits until tab `id` of the Browser tab's list is at an address starting with `prefix` and no
+/// longer loads: answers how long that took from `since`.
+async fn landed(
+    host: &papote_plugin_host::Host,
+    id: &str,
+    prefix: &str,
+    since: Instant,
+) -> Duration {
+    let deadline = Instant::now() + PROMPT;
+    loop {
+        let tab = listed(host, id).await.expect("the tab listed");
+        let at = tab["url"].as_str().unwrap_or_default();
+        if at.starts_with(prefix) && tab["loading"] == false {
+            return since.elapsed();
+        }
+        assert!(
+            Instant::now() < deadline,
+            "{id} never reached {prefix}: {tab}"
+        );
+        tokio::time::sleep(LOOK).await;
+    }
+}
+
+/// The person types another address while the tab still loads one that never answers (QA:
+/// `http://10.255.255.1/q`, then `https://example.com` + Enter in the same tab, measured 10 s at
+/// 2d96c88, where the first open held the plugin for its whole 10 s timeout): the new address
+/// opens at once, the old load dropped; typed while the first open itself still runs too, when
+/// it waits only for that open's bounded answer.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_address_typed_in_a_loading_tab_opens_at_once() {
+    assert!(
+        runner().exists(),
+        "build the runner first: {}",
+        runner().display()
+    );
+    let lab = tempfile::tempdir().unwrap();
+    let browser = Arc::new(Browser::new(BrowserService::new(EngineConfig::new(
+        &lab.path().join("app"),
+    ))));
+    let host = host(lab.path(), browser.clone());
+    let site = serve().await;
+    let slow = format!("{}/q", stalled().await);
+    // Another site than the stalled 127.0.0.1's, as example.com is another than 10.255.255.1.
+    let other = site.replace("127.0.0.1", "localhost");
+    let call = |handler: &'static str, args: Value| view(&host, "shell.tab:browser", handler, args);
+    call("page.tab_new", json!({ "url": format!("{site}/") }))
+        .await
+        .unwrap();
+    // The person watches the tab, as the Browser tab does.
+    let _watching = browser
+        .screencasts()
+        .watch(PageOwner::Tab(TabId(1)), box_of(800, 600), Arc::new(Viewer))
+        .expect("a stream");
+
+    // The slow address, then, once the tab says it loads it, another one.
+    let (opened, took) = timed(call("page.open", json!({ "url": &slow, "tab": "t1" }))).await;
+    assert!(took < PROMPT, "the slow open took {took:?}: {opened:?}");
+    let deadline = Instant::now() + PROMPT;
+    while listed(&host, "t1").await.expect("t1 listed")["loading"] != true {
+        assert!(Instant::now() < deadline, "t1 never said it loads {slow}");
+        tokio::time::sleep(LOOK).await;
+    }
+    let since = Instant::now();
+    let (again, took) = timed(call(
+        "page.open",
+        json!({ "url": format!("{other}/"), "tab": "t1" }),
+    ))
+    .await;
+    assert!(took < PROMPT, "the second open waited {took:?}: {again:?}");
+    again.unwrap();
+    let took = landed(&host, "t1", &other, since).await;
+    assert!(took < PROMPT, "the new address took {took:?} to open");
+
+    // Both typed at once: the second waits only for the first's bounded answer.
+    let since = Instant::now();
+    let first = call("page.open", json!({ "url": &slow, "tab": "t1" }));
+    let second = call(
+        "page.open",
+        json!({ "url": format!("{site}/"), "tab": "t1" }),
+    );
+    let (first, second) = tokio::join!(first, second);
+    assert!(first.is_ok(), "{first:?}");
+    second.unwrap();
+    let took = landed(&host, "t1", &site, since).await;
+    assert!(
+        took < PROMPT,
+        "the second address, typed during the first open, took {took:?}"
+    );
     browser.service().stop().await.unwrap();
 }
 
