@@ -433,4 +433,13 @@ mod tests {
         assert_eq!(RULES, RULES.trim());
         assert!(!RULES.starts_with("---"), "not an agent file");
     }
+
+    /// A question card shows only its questions and options, so the rules and the tool's own
+    /// description both tell the agent to write the answer before it raises one.
+    #[test]
+    fn a_question_card_comes_after_a_written_answer() {
+        assert!(RULES.contains("Before you call papote__ask, write a message that answers"));
+        assert!(RULES.contains("a card never replaces the answer"));
+        assert!(crate::ask::ASK_DESCRIPTION.contains("First write, in the same turn, the message"));
+    }
 }
