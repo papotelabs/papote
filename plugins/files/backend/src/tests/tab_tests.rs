@@ -159,7 +159,8 @@ fn a_recreate_that_cannot_write_leaves_no_empty_file_behind() {
 #[cfg(unix)]
 #[test]
 fn a_recreate_takes_back_a_name_a_new_file_may_not_have() {
-    for name in ["aux.c", "a:b.md"] {
+    // Not `a:b.md`: a colon second reads as a drive letter, which no path may have.
+    for name in ["aux.c", "ab:c.md"] {
         let mut ws = Ws::new("recreate-name", &[(name, b"one\n")]);
         let base = open(&mut ws, name)["version"].as_str().unwrap().to_owned();
         std::fs::remove_file(ws.path(name)).unwrap();
