@@ -1,8 +1,8 @@
 // The forms family: the readers of a view's props (ui/lib/formModel.ts), the tree's checks of its
-// records against the contract, and the icon catalogue, each name of which the shell draws.
+// records against the contract, and the icon catalogue's common names, which the shell draws at once.
 
 import { describe, expect, it } from "vitest";
-import { ICON_CATALOGUE } from "@papote/plugin";
+import { COMMON_ICONS } from "@papote/plugin";
 import { ViewTree } from "../src/plugins/tree";
 import {
   addTags, boundsOf, cutCodePoints, chipText, comboOptionsOf, iconLabelsOf, iconListOf, iconName, iconsWithChosen, kvEntriesOf, matchOptions, maxTagsOf, moveThumb, notesOf,
@@ -169,8 +169,8 @@ describe("a multi-picker", () => {
 });
 
 describe("an icon picker", () => {
-  it("offers the catalogue when icons are absent, and only well-formed names otherwise", () => {
-    expect(iconListOf(undefined)).toEqual([...ICON_CATALOGUE]);
+  it("offers the whole catalogue when icons are absent, and only well-formed names otherwise", () => {
+    expect(iconListOf(undefined)).toBeUndefined();
     expect(iconListOf(["bot", "Bad Name", "bot", 4, "git-branch"])).toEqual(["bot", "git-branch"]);
   });
 
@@ -187,9 +187,9 @@ describe("an icon picker", () => {
     expect(iconName("toString", labels)).toBe("toString");
   });
 
-  it("draws every name of the catalogue", () => {
+  it("draws the catalogue's common icons at once (the rest: lucideLibrary.test.ts)", () => {
     const placeholder = iconFor("no-such-icon");
-    for (const name of ICON_CATALOGUE) expect(iconFor(name), name).not.toBe(placeholder);
+    for (const name of COMMON_ICONS) expect(iconFor(name), name).not.toBe(placeholder);
   });
 });
 

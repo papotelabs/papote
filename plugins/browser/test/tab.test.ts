@@ -171,10 +171,12 @@ describe("the new-tab page", () => {
 
 describe("the address bar", () => {
   it("opens what is typed, trimmed, in the active tab, and follows the page's address", async () => {
-    await start(backend(world()));
+    const w = world();
+    // The page the open reaches: the tab list that follows names it.
+    await start(backend(w, { "page.open": () => { const tab = w.tabs[0]; if (tab) tab.url = "https://docs.rs/"; return {}; } }));
     await send(field(), "submit", { value: "  docs.rs  " });
     expect(calls("page.open")).toEqual([{ url: "docs.rs", tab: "t1" }]);
-    expect(field().props.value).toBe("http://localhost:5171/");
+    expect(field().props.value).toBe("https://docs.rs/");
   });
 
   it("keeps what the person is typing when the page moves", async () => {

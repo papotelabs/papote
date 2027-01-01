@@ -110,6 +110,14 @@ impl Browser {
         self.casts.clone()
     }
 
+    /// How many size changes of a viewer's box hold a tab's slot now, waiting for the browser to
+    /// resize a loading page (at most [`crate::ops::PERSON_SETTLE`] each). For a test that must
+    /// know the slot is held before it measures calls that must not wait on it.
+    #[doc(hidden)]
+    pub fn resizing(&self) -> usize {
+        self.casts.resizing()
+    }
+
     /// Closes `owner`'s page and forgets its size: its conversation ended. Nothing when it has
     /// none.
     pub async fn close(&self, owner: &PageOwner) {
@@ -204,7 +212,7 @@ impl Browser {
             let mut slot = slot.lock().await;
             slot.touch();
             if let Some(open) = slot.open_page() {
-                page = open.place().await.ok();
+                page = open.place_now().await.ok();
             }
         }
         Ok(BrowserAnswer::Status(BrowserStatus {

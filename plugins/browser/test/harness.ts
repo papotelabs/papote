@@ -85,9 +85,16 @@ export function backend(world: World, overrides: Record<string, Handler> = {}): 
       return list(world);
     },
     "page.conversations": () => ({ conversations: world.conversations ?? [] }),
-    "page.history": () => at(find(world.active)?.url ?? ""),
+    // The core's: the history of the tab asked for (the active one when none is named).
+    "page.history": (a) => at(find(a.tab ?? world.active)?.url ?? ""),
     "page.open": () => ({}),
-    "page.navigate": () => at("http://localhost:5171/next"),
+    "page.navigate": (a) => {
+      if (a.action !== "stop") return at("http://localhost:5171/next");
+      // The core's Stop answers where the page is: a load stopped before its page came is still at the old address (a new tab's about:blank).
+      const t = find(a.tab ?? world.active);
+      if (t) t.loading = false;
+      return at(t?.url ?? "");
+    },
     ...overrides,
   };
 }

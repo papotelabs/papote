@@ -21,7 +21,9 @@ pub const MAX_TIMEOUT_SECONDS: u64 = 86_400;
 /// `papote.run_trimmed`'s description for the model.
 pub const RUN_TRIMMED_DESCRIPTION: &str = "Run a program and get its output, compacted for \
 reading. `argv` is the program and its arguments, passed verbatim, never a shell line: argv[0] \
-is a program name found on PATH (`cargo`), never a path. The first line of the result says \
+is a program name found on PATH (`cargo`), never a path. A program that the command itself \
+starts by name (`git` for `gh`, `node` for `pnpm`) is found only if this conversation already \
+ran it: run it once first (`git --version`, `node --version`). The first line of the result says \
 whether it was compacted, the real exit code and the output id; papote__read_output reads the \
 full output. Colour codes are removed from every result. A non-zero exit is not an error: judge \
 it by the exit code. The workspace's approval level decides each program and host: it runs, the \
@@ -240,6 +242,22 @@ mod tests {
                 "{bad}"
             );
         }
+    }
+
+    #[test]
+    fn the_description_says_a_started_program_needs_a_run_first() {
+        let flat = RUN_TRIMMED_DESCRIPTION
+            .split_whitespace()
+            .collect::<Vec<_>>();
+        let flat = flat.join(" ");
+        assert!(
+            flat.contains(
+                "A program that the command itself starts by name (`git` for `gh`, `node` for \
+                 `pnpm`) is found only if this conversation already ran it: run it once first \
+                 (`git --version`, `node --version`)."
+            ),
+            "{flat}"
+        );
     }
 
     #[test]

@@ -38,14 +38,18 @@ describe("stripTabs", () => {
     expect(one(tab({ shares: [share("c_r", "read")] }))?.mark).toEqual({ icon: "eye", text: "@c_r", label: "Shared with @c_r, read only" });
   });
 
-  it("marks a tab under control with a robot naming the controller, the readers in its text", () => {
-    const mark = one(tab({ shares: [share("c_r", "read"), share("c_c", "control")] }))?.mark;
-    expect(mark).toEqual({ icon: "bot", text: "@c_r, @c_c", label: "@c_c can control this tab" });
+  it("marks a tab under control with a robot naming the controller", () => {
+    expect(one(tab({ shares: [share("c_c", "control")] }))?.mark).toEqual({ icon: "bot", text: "@c_c", label: "@c_c can control this tab" });
   });
 
-  it("names every reader of a tab shared with several, in the list's order", () => {
+  it("marks a tab shared with several by their count, a robot when one controls it, and names each with its level", () => {
+    const mark = one(tab({ shares: [share("c_r", "read"), share("c_c", "control")] }))?.mark;
+    expect(mark).toEqual({ icon: "bot", text: "2", label: "Shared with 2 conversations: @c_r, read only; @c_c, control" });
+  });
+
+  it("names every reader of a tab several read, in the list's order", () => {
     const mark = one(tab({ shares: [share("c_a", "read"), share("c_b", "read"), share("c_c", "read")] }))?.mark;
-    expect(mark).toEqual({ icon: "eye", text: "@c_a, @c_b, @c_c", label: "Shared with @c_a, @c_b, @c_c, read only" });
+    expect(mark).toEqual({ icon: "eye", text: "3", label: "Shared with 3 conversations: @c_a, read only; @c_b, read only; @c_c, read only" });
   });
 
   it("titles a tab by its trimmed title, else its host, else New tab or An agent's page", () => {

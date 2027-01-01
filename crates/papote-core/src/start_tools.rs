@@ -36,7 +36,7 @@ papote__call_agent (mode `start`, or one it started) to stop working: its turn e
 needs the person's answer on a card. Returns its state and its last message, cut at 8000 \
 characters; at `timeoutSeconds` (default 120, at most 600) it returns the state it is in then, \
 still `working`. You are told anyway, in a message from Papote, when a conversation you started \
-changes state (and woken if you are idle), so do not poll with it and keep the timeout short \
+changes state (and woken if you are idle, unless someone else closed it), so do not poll with it and keep the timeout short \
 unless you cannot go on without the answer; a call that waits on it is not told twice. Only for \
 conversations you started: any other id is refused. Usually no card (the person's approval level \
 may ask first, as `conversation.child:wait`).";
@@ -44,15 +44,15 @@ may ask first, as `conversation.child:wait`).";
 /// Description of `papote.stop_conversation`.
 pub const STOP_CONVERSATION_DESCRIPTION: &str = "Stops the turn running in a conversation you \
 started with papote__call_agent (mode `start`, or one it started), as the person's Stop does. \
-The conversation stays open: you or the person can send it another message. Only for \
-conversations you started: any other id is refused. Usually no card (the person's approval level \
+The conversation stays open: you or the person can send it another message. You get no notice \
+of your own stop. Only for conversations you started: any other id is refused. Usually no card (the person's approval level \
 may ask first, as `conversation.child:stop`).";
 
 /// Description of `papote.close_conversation`.
 pub const CLOSE_CONVERSATION_DESCRIPTION: &str = "Closes a conversation you started with \
 papote__call_agent (mode `start`, or one it started) once its turn is over, as papote__close \
-closes your own: it is ended and takes no more messages until the person reopens it. Refused \
-while its turn is running or waits on a card: stop it first. Only for conversations you started: \
+closes your own: it is ended and takes no more messages until the person reopens it. You get \
+no notice of your own close. Refused while its turn is running or waits on a card: stop it first. Only for conversations you started: \
 any other id is refused (another conversation of this workspace is closed with \
 papote__set_conversation_state, when your tools have it). Usually no card (the person's approval \
 level may ask first, as `conversation.child:close`).";

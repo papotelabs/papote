@@ -8,13 +8,15 @@
 //! The pieces, all pure: [`reach`] (the judge of a run's hosts), [`output`] (saved output and
 //! reading it back), [`compact`] (`rtk`'s filters, its markers, head and tail), [`ansi`] (colour
 //! codes out of every reply), [`vitest`] (Vitest's output summed up by Papote itself), [`log`]
-//! (`papote.trim_log`), [`input`] (schemas and checks). The ports that act are in [`runner`];
+//! (`papote.trim_log`), [`input`] (schemas and checks), [`missing`] (the hint for a program a
+//! command started that was not found). The ports that act are in [`runner`];
 //! the engine drives them (`engine::command`).
 
 pub mod ansi;
 pub mod compact;
 pub mod input;
 pub mod log;
+pub mod missing;
 pub mod output;
 pub mod reach;
 pub mod runner;

@@ -22,8 +22,10 @@
 // - the shell's production npm packages (type-only `@types/*` left out), and the two build tools
 //   whose code Vite puts in the bundle: Tailwind's preflight CSS and Vite's preload helper;
 // - axe-core, vendored in papote-browser and compiled into papote-server; rtk, downloaded by the
-//   build and installed beside the server, with the vcruntime140.dll it needs; Lucide's icon drawings, copied into the shell's source.
-//   (tools/notices/vendored/lucide-LICENSE.txt is lucide-icons/lucide's LICENSE, taken 2026-12-12.)
+//   build and installed beside the server, with the vcruntime140.dll it needs; Lucide's icons, drawn
+//   in the shell's source and its whole library generated from lucide-static by
+//   shell/scripts/lucide-icons.mjs, which also copies the package's LICENSE to
+//   tools/notices/vendored/lucide-LICENSE.txt (the version is the generated data's).
 // Not listed: the WebView2 runtime (the installer downloads Microsoft's bootstrapper when it is
 // missing, it does not carry it) and the built-in plugins (each package carries its own).
 
@@ -41,6 +43,13 @@ export function axeVersion(file) {
   const m = fs.readFileSync(file, "utf8").slice(0, 200).match(/axe v(\d+\.\d+\.\d+)/);
   if (!m) fail(`${file} has no axe version banner`);
   return m[1];
+}
+
+/** The lucide-static version the shell's icon data was generated from. @param {string} file */
+export function lucideVersion(file) {
+  const version = JSON.parse(fs.readFileSync(file, "utf8")).version;
+  if (typeof version !== "string" || version === "") fail(`${file} names no lucide-static version`);
+  return `${version} (lucide-static)`;
 }
 
 /** The Notices of the desktop app (the file's header). @param {NodeJS.ProcessEnv} env */
@@ -72,7 +81,7 @@ export function appNotices(env = process.env) {
     { name: "rtk", version: rtkPin.version, license: "Apache-2.0", url: "https://github.com/rtk-ai/rtk", files: [rtkLicence] },
     { name: "Microsoft Visual C++ runtime", version: "(vcruntime140.dll)", license: "LicenseRef-Microsoft-Visual-Studio", url: "https://learn.microsoft.com/visualstudio/releases/2022/redistribution",
       files: [path.join(checkout, "tools", "notices", "vendored", "vcruntime-NOTICE.txt")] },
-    { name: "Lucide icons", version: "(icon drawings)", license: "ISC AND MIT", url: "https://lucide.dev",
+    { name: "Lucide icons", version: lucideVersion(path.join(checkout, "shell", "src", "ui", "lib", "lucide", "drawings.json")), license: "ISC AND MIT", url: "https://lucide.dev",
       files: [path.join(checkout, "tools", "notices", "vendored", "lucide-LICENSE.txt")] },
   ]);
   return mergeNotices([rust, shell, bundledTools, files]);

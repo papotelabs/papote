@@ -1,12 +1,14 @@
-// The library's icons, for plugin views and the shell alike: a Lucide name drawn in currentColor
-// (wiki: Plugin manifest, "Icons and logo"). The shell ships only the names in use so far; an
-// unknown name, or a plugin's own SVG path (not served yet), draws a neutral placeholder rather
-// than nothing.
+// The library's icons, for plugin views and the shell alike: any Lucide name, its older names too,
+// drawn in currentColor (wiki: Plugin manifest, "Icons and logo"). The names in use so far are
+// drawn here, at once, and a few of the shell's own that are not Lucide's (`wand`, `tools`); any
+// other comes from the whole library, its own chunk loaded on first use (lucide/). An unknown
+// name, or a plugin's own SVG path (not served yet), draws a neutral placeholder.
 
 import { Show, type JSX } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { GLYPH, ICON, SICO } from "./look";
 import { cx } from "./native";
+import { Placeholder, drawingFor } from "./lucide/draw";
 import { WandGlyph } from "./wandIcon";
 import { PLUGIN_ICON_DRAWINGS } from "./pluginIcons";
 import { ROLE_ICON_DRAWINGS } from "./roleIcons";
@@ -454,27 +456,17 @@ const ICONS: Record<string, () => JSX.Element> = {
   ),
 };
 
-/** The placeholder: a rounded square, so the item keeps its place and reads as "an icon". */
-function Placeholder() {
-  return (
-    <>
-      <rect x="4" y="4" width="16" height="16" rx="3" /><path d="M9 12h6" />
-    </>
-  );
-}
+/** The shell's own drawing of `name`; own keys only: `toString` must not reach Object's methods. */
+const builtIn = (name: string) => (Object.hasOwn(ICONS, name) ? ICONS[name] : undefined);
 
-/**
- * What draws the icon `name`: the shell's own icons only, the placeholder for anything else. Own
- * keys only: a view can name its badge's icon `toString`, which must not reach Object's methods.
- */
+/** What draws `name` at once: the shell's own drawings only, the placeholder for any other name. */
 export function iconFor(name: string | null | undefined): () => JSX.Element {
-  if (!name || !Object.hasOwn(ICONS, name)) return Placeholder;
-  return ICONS[name] ?? Placeholder;
+  return (name ? builtIn(name) : undefined) ?? Placeholder;
 }
 
 /** A Lucide icon: the shell's line-icon look (look.ts's SICO) unless `class` gives another. */
 export function LucideIcon(props: { name: string | undefined | null; class?: string }) {
-  const draw = () => iconFor(props.name);
+  const draw = () => drawingFor(props.name, builtIn);
   return (
     <Show when={props.name}>
       <svg class={props.class ?? SICO} viewBox="0 0 24 24" aria-hidden="true" data-icon={props.name ?? undefined}>

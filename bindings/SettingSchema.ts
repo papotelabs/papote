@@ -53,7 +53,8 @@ items?: SettingSchema,
 /**
  * A hint for the form, as written (`glob` draws a glob list). `path` is checked: only on
  * a string or a list of strings, whose values are paths relative to the workspace folder
- * ([`super::path_format`]).
+ * ([`super::path_format`]). `host`: only on a list of strings, each a host as the origin
+ * rules read it, checked when saved ([`super::host_format`]).
  */
 format?: string, 
 /**

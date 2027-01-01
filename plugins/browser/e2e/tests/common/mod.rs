@@ -95,6 +95,20 @@ pub async fn serve() -> String {
     address
 }
 
+/// An address on 127.0.0.1 that takes every connection and never answers on it: a page sent
+/// there goes on loading until its caller gives up.
+pub async fn stalled() -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        let mut held = Vec::new();
+        while let Ok((socket, _)) = listener.accept().await {
+            held.push(socket);
+        }
+    });
+    address
+}
+
 fn sha256_hex(path: &Path) -> String {
     Sha256::digest(std::fs::read(path).unwrap())
         .iter()

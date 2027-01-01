@@ -161,7 +161,7 @@ impl Engine {
             match self.step(run, stop).await? {
                 StepEnd::ToolCalls => {}
                 // A message queued while the model answered: the turn goes on with it.
-                StepEnd::Done if self.read_queued(run).await? => {}
+                StepEnd::Done if self.read_queued_at_end(run).await? => {}
                 StepEnd::Done => {
                     self.complete(run).await?;
                     return Ok(Driven::Ended);
@@ -384,6 +384,8 @@ impl Engine {
         self.turn_ended(&run.conv, &run.turn);
         self.end_turn_lends(run);
         if run.conv.state == ConversationState::Ended {
+            // Its folder may be removed while it is ended: a reopen asks `resolve` again.
+            self.forget_folder(&run.conv.id);
             self.end_page(&run.conv.id).await;
         }
         if run.conv.state == ConversationState::YourTurn {

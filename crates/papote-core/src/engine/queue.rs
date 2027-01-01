@@ -83,6 +83,19 @@ impl Engine {
         text: &str,
         attachments: &[AttachmentId],
     ) -> Result<MessageId, EngineError> {
+        self.queue_noted(conv, turn, text, attachments, false).await
+    }
+
+    /// [`Engine::queue_message`]; a `quiet` one is a child's notice that wakes nobody, noted
+    /// so before it can be read ([`super::child_notes`]).
+    pub(super) async fn queue_noted(
+        &self,
+        conv: &Conversation,
+        turn: &RunId,
+        text: &str,
+        attachments: &[AttachmentId],
+        quiet: bool,
+    ) -> Result<MessageId, EngineError> {
         let mut blocks = self.attachment_blocks(&conv.id, attachments).await?;
         if !text.is_empty() {
             blocks.push(Block::Text {
@@ -108,12 +121,20 @@ impl Engine {
                 message: msg.id.clone(),
             })
             .collect();
-        self.commit(ChangeSet {
-            messages: vec![msg.clone()],
-            attachments: ties,
-            ..Default::default()
-        })
-        .await?;
+        if quiet {
+            self.child_notes.quiet(&conv.id, &msg.id, true);
+        }
+        let saved = self
+            .commit(ChangeSet {
+                messages: vec![msg.clone()],
+                attachments: ties,
+                ..Default::default()
+            })
+            .await;
+        if saved.is_err() && quiet {
+            self.child_notes.quiet(&conv.id, &msg.id, false);
+        }
+        saved?;
         self.publish_message(&msg);
         Ok(msg.id)
     }
@@ -177,6 +198,17 @@ impl Engine {
             self.queue.untake(&taken);
         }
         read.map(|()| true)
+    }
+
+    /// [`Engine::read_queued`] as `run`'s last step ended: reads nothing, so the turn ends,
+    /// when every message queued is a quiet notice ([`super::child_notice`]), which waits
+    /// for the conversation's next message.
+    pub(super) async fn read_queued_at_end(&self, run: &mut Run) -> Result<bool, EngineError> {
+        let queued = self.queued_messages(&run.conv.id).await?;
+        if queued.iter().all(|m| self.child_notes.is_quiet(&m.id)) {
+            return Ok(false);
+        }
+        self.read_queued(run).await
     }
 
     /// Saves `queued`, already taken ([`super::signal::QueueDesk::take`]), as read at the end
@@ -270,15 +302,19 @@ impl Engine {
     /// After turn `after` ended (completed, or stopped by the person), starts the next turn
     /// from the messages queued during it, read in order: one sent as the turn completed, or
     /// the person's "stop and read this". Returns that turn, to drive. `Ok(None)` when there
-    /// is nothing to start: no message was queued during `after`, the conversation is not on
-    /// the person's turn, or another action holds it (a send then reads them itself).
+    /// is nothing to start: no message was queued during `after` but quiet notices of started
+    /// conversations ([`super::child_notice`], read with the next message), the conversation
+    /// is not on the person's turn, or another action holds it (a send then reads them itself).
     pub async fn continue_with_queued(
         &self,
         id: &ConversationId,
         after: &RunId,
     ) -> Result<Option<RunId>, EngineError> {
         let queued = self.queued_messages(id).await?;
-        if !queued.iter().any(|m| &m.turn_id == after) {
+        if !queued
+            .iter()
+            .any(|m| &m.turn_id == after && !self.child_notes.is_quiet(&m.id))
+        {
             return Ok(None);
         }
         let _hold = match self.hold(id) {
@@ -295,7 +331,8 @@ impl Engine {
         }
         // Messages agents sent to a started conversation stay on the pool they were sent on.
         let pool = self.queued_pool(&queued).await?;
-        match self.start_turn_in(conv, "", &[], pool.as_ref()).await {
+        let by = crate::tool_bound::SentBy::Papote;
+        match self.start_turn_in(conv, "", &[], pool.as_ref(), by).await {
             Ok(run) => Ok(Some(run)),
             // Read meanwhile by a send, or taken back.
             Err(EngineError::Conflict(_)) => Ok(None),

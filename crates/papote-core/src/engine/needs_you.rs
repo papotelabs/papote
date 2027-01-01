@@ -19,10 +19,11 @@
 //! A card of a turn that ended (completed, stopped) does not hold the conversation: the
 //! person's turn follows the turn's end, and the card may still be answered from there.
 
+use super::child_notice::StateChanges;
 use super::{Engine, EngineError};
 use crate::card::{Card, CardStatus};
 use crate::conversation::{Conversation, ConversationState, Turn, TurnStatus};
-use crate::ids::{CardId, ConversationId, RunId};
+use crate::ids::{CardId, ConversationId, MessageId, RunId};
 use crate::path;
 use crate::store::ChangeSet;
 use crate::view::{PatchOp, Topic};
@@ -60,17 +61,25 @@ impl Engine {
         let turns = changes.turns.clone();
         // Read before the save: what a started conversation's parent is told is the change.
         let changing = if tell {
-            self.state_changes(&changes.conversations).await
+            self.state_changes(&changes.conversations, &changes.turns)
+                .await
         } else {
             self.child_notes.forget_told(&changes.conversations);
-            Vec::new()
+            StateChanges::default()
         };
+        let removed: Vec<MessageId> = changes
+            .messages_removed
+            .iter()
+            .map(|(_, m)| m.clone())
+            .collect();
         let saved = self.ports.store.commit(changes).await;
         if saved.is_err() {
-            // Not saved, so not told: the change is told when it is saved.
-            self.child_notes.untell(&changing);
+            // Not saved, so not told: the change is told when it is saved. A parent's stop
+            // stays noted, for the save that ends its turn.
+            self.child_notes.untell(&changing.noted());
         }
         saved?;
+        self.told_saved(&changing, &removed);
         {
             let mut permits = self.permits();
             for (conv, needs) in &reflected.marks {
@@ -93,8 +102,8 @@ impl Engine {
         for (conv, card) in &reflected.tell {
             self.tell_needs_you(conv, card).await;
         }
-        for conv in &changing {
-            self.notify_parent(conv).await;
+        for change in &changing.tell {
+            self.notify_parent(change).await;
         }
         Ok(())
     }

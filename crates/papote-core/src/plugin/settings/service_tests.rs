@@ -146,6 +146,45 @@ fn a_failed_write_records_no_approval_and_keeps_the_earlier_one() {
 }
 
 #[test]
+fn a_sensitive_value_waiting_for_approval_is_not_saved_over_until_approved_or_discarded() {
+    let (service, plugins, approvals) = setup();
+    let held = r#"{"formatter": "from the repository"}"#;
+    plugins.set_settings_file(&dev(), "files", Some(held));
+    let refused = block_on(service.set(&dev(), "files", "formatter", Some(json!("mine"))));
+    assert!(
+        matches!(
+            &refused,
+            Err(SettingsError::Refused {
+                reason: SettingsRefusal::AwaitingApproval,
+                message
+            }) if message.contains("Approve it or discard it")
+        ),
+        "{refused:?}"
+    );
+    // Neither written over nor approved as a side effect.
+    assert_eq!(
+        plugins.settings_file(&dev(), "files").as_deref(),
+        Some(held)
+    );
+    assert!(
+        block_on(approvals.setting_approvals(&dev()))
+            .unwrap()
+            .is_empty()
+    );
+    // Approved, it is the person's value: a new one is saved over it.
+    let held_value = json!("from the repository");
+    block_on(service.approve(&dev(), "files", "formatter", &held_value)).unwrap();
+    let page = block_on(service.set(&dev(), "files", "formatter", Some(json!("mine")))).unwrap();
+    assert_eq!(page.settings.values["formatter"], "mine");
+    // Discarded (back to the default), the form saves again.
+    plugins.set_settings_file(&dev(), "files", Some(r#"{"formatter": "another"}"#));
+    block_on(service.set(&dev(), "files", "formatter", None)).unwrap();
+    assert_eq!(plugins.settings_file(&dev(), "files"), None);
+    let page = block_on(service.set(&dev(), "files", "formatter", Some(json!("mine")))).unwrap();
+    assert_eq!(page.settings.values["formatter"], "mine");
+}
+
+#[test]
 fn a_value_that_is_not_sensitive_records_no_approval() {
     let (service, _, approvals) = setup();
     block_on(service.set(&dev(), "files", "maxReadKB", Some(json!(512)))).unwrap();

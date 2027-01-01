@@ -9,8 +9,10 @@ pub const ASK: &str = "papote.ask";
 
 /// The tool's description for the model.
 pub const ASK_DESCRIPTION: &str = "Ask the person one to four questions, each with two to four \
-options (recommended first). The turn waits for the answer, which is this call's result. The \
-person can always type another answer and notes, or leave a question \"not answered\".";
+options (recommended first). First write, in the same turn, the message the person needs in order \
+to choose: the card shows only the questions and options. The turn waits for the answer, which is \
+this call's result. The person can always type another answer and notes, or leave a question \
+\"not answered\".";
 
 /// Most characters the person may type in an answer's "Other" or its notes: each goes into the
 /// model's history, so an answer stays bounded.

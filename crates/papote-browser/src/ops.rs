@@ -1,6 +1,7 @@
 //! What a request does on its page: open a URL, read it, wait for something in it.
 
 use crate::active::when_active;
+use crate::client::CdpError;
 use crate::page::{Page, failed, lock};
 use crate::scripts;
 use papote_core::plugin::browser::{
@@ -49,14 +50,38 @@ pub(crate) fn history_of(list: &Value) -> (History, Vec<i64>, usize) {
 /// How often `wait_for` looks again.
 const POLL: Duration = Duration::from_millis(100);
 
+/// The longest the person's own `open` waits for its navigation ([`Page::open`]): past it the
+/// call answers and the page goes on loading, its tab saying so (`loading`, then `loadError`).
+/// A slow or unreachable address would otherwise hold the call for its whole timeout, and with
+/// it the tab's other calls, its close and every call of the plugin behind it.
+pub(crate) const PERSON_SETTLE: Duration = Duration::from_secs(1);
+
+/// How far an `open`'s navigation got when the call answers.
+struct Navigated {
+    /// The new document's loader id: `None` for a move within the same document, or a
+    /// navigation the browser has not answered yet.
+    loader: Option<String>,
+    /// Whether it is still under way: only for the person's own `open`, past
+    /// [`PERSON_SETTLE`].
+    underway: bool,
+}
+
 impl Page {
     /// Opens `params.url` at `size`: writes the `localStorage` values before the document's
     /// scripts run, waits for its `load`, and reports where it ended up and what went wrong.
+    ///
+    /// The person's own `open` (an unrestricted page, nothing to write in `localStorage`) waits
+    /// for no more than [`PERSON_SETTLE`]: a failure the browser tells by then is the call's,
+    /// a later one is told by the tab's `loadError`, and the answer says where the page is
+    /// when the call answers. An agent's `open` and a check always wait for the `load`.
     pub(crate) async fn open(
         &mut self,
         params: &OpenParams,
         size: Size,
     ) -> Result<Opened, BrowserFailure> {
+        // Unrestricted: neither an agent's page (nor a check's) nor a tab lent to an agent.
+        let persons = !self.limited() && self.shared_site().is_none();
+        let settle = (persons && params.local_storage.is_empty()).then_some(PERSON_SETTLE);
         if size != self.size {
             self.resize(size).await?;
         }
@@ -80,7 +105,7 @@ impl Page {
         };
         // The open's navigation, and its redirects, are judged by where it goes ([`crate::top`]).
         lock(&self.top).opening = crate::top::host_of(&params.url);
-        let loaded = self.navigate(params).await;
+        let loaded = self.navigate(params, settle).await;
         lock(&self.top).opening = None;
         if let Some(identifier) = script {
             // Once only: a later document of the page is not written again.
@@ -90,10 +115,15 @@ impl Page {
             )
             .await?;
         }
-        let loader = loaded?;
-        let place = self.place().await?;
+        let navigated = loaded?;
+        let place = match navigated.underway {
+            // Between documents a script may find no context: the history answers meanwhile.
+            true => self.place_by_history().await?,
+            false => self.place().await?,
+        };
         let site = self.shared_site();
         let log = lock(&self.log);
+        let loader = navigated.loader;
         Ok(Opened {
             url: place.url,
             status: loader.as_deref().and_then(|l| log.document_status(l)),
@@ -105,12 +135,21 @@ impl Page {
         })
     }
 
-    /// Navigates and waits for the new document's `load`; answers its loader id (`None` for a
-    /// move within the same document).
-    async fn navigate(&self, params: &OpenParams) -> Result<Option<String>, BrowserFailure> {
-        let timeout = Duration::from_millis(u64::from(params.timeout_ms()));
+    /// Navigates and waits for the new document's `load`. With `settle`, waits no longer than
+    /// that (nor than the open's timeout) and answers the navigation as under way past it.
+    async fn navigate(
+        &self,
+        params: &OpenParams,
+        settle: Option<Duration>,
+    ) -> Result<Navigated, BrowserFailure> {
+        let full = Duration::from_millis(u64::from(params.timeout_ms()));
+        let timeout = settle.map_or(full, |s| s.min(full));
+        let underway = |loader: Option<&str>| Navigated {
+            loader: loader.map(str::to_owned),
+            underway: true,
+        };
         let started = Instant::now();
-        let navigated = self
+        let answer = self
             .client
             .call(
                 Some(self.session()),
@@ -118,8 +157,12 @@ impl Page {
                 json!({ "url": params.url }),
                 timeout,
             )
-            .await
-            .map_err(failed)?;
+            .await;
+        let navigated = match answer {
+            // The browser goes on with it; its late answer is dropped by the client.
+            Err(CdpError::Timeout { .. }) if settle.is_some() => return Ok(underway(None)),
+            other => other.map_err(failed)?,
+        };
         if let Some(error) = navigated.get("errorText").and_then(Value::as_str) {
             // Refused by the origin rules (piece 4): the open itself, or a redirect of it.
             let blocked = error
@@ -135,16 +178,23 @@ impl Page {
             }));
         }
         let Some(loader) = navigated.get("loaderId").and_then(Value::as_str) else {
-            return Ok(None);
+            return Ok(Navigated {
+                loader: None,
+                underway: false,
+            });
         };
         let mut loads = self.loads.clone();
         let left = timeout.saturating_sub(started.elapsed());
         let waited = tokio::time::timeout(left, loads.wait_for(|l| l.iter().any(|x| x == loader)));
         match waited.await {
-            Ok(Ok(_)) => Ok(Some(loader.to_owned())),
+            Ok(Ok(_)) => Ok(Navigated {
+                loader: Some(loader.to_owned()),
+                underway: false,
+            }),
             Ok(Err(_)) => Err(BrowserFailure::Failed(
                 "the page closed while it loaded".into(),
             )),
+            Err(_) if settle.is_some() => Ok(underway(Some(loader))),
             Err(_) => Err(BrowserFailure::Failed(format!(
                 "{} did not finish loading within {} s; `read` and `logs` show how far it got",
                 params.url,
@@ -166,6 +216,26 @@ impl Page {
         Ok(PageState {
             url: text("url"),
             title: text("title"),
+            size: self.size,
+        })
+    }
+
+    /// [`Page::place`] for a caller that holds the tab ([`crate::Browser`]'s `status`): a
+    /// script finds no context while a navigation to another site is pending, so past
+    /// [`PERSON_SETTLE`] the history answers instead, whose title may be the address.
+    pub(crate) async fn place_now(&self) -> Result<PageState, BrowserFailure> {
+        match tokio::time::timeout(PERSON_SETTLE, self.place()).await {
+            Ok(place) => place,
+            Err(_) => self.place_by_history().await,
+        }
+    }
+
+    /// The page's address and title as its history has them: what answers between documents.
+    async fn place_by_history(&self) -> Result<PageState, BrowserFailure> {
+        let history = self.history().await?;
+        Ok(PageState {
+            url: history.url,
+            title: history.title,
             size: self.size,
         })
     }

@@ -165,7 +165,7 @@ fn a_stopped_turn_is_told_and_says_so() {
 }
 
 #[test]
-fn closing_a_child_from_the_parent_tells_it_once_and_never_loops() {
+fn closing_a_child_from_the_parent_tells_it_nothing_and_never_loops() {
     let (w, starter) = world("assistant", "never");
     let child = started_child(&w);
     w.provider.push_text("Docs built.");
@@ -176,7 +176,7 @@ fn closing_a_child_from_the_parent_tells_it_once_and_never_loops() {
     }
     assert_eq!(notices(&w, &w.conv).len(), 1, "the end of its turn");
 
-    // The parent closes it in a turn of its own: that change is told once, to the turn.
+    // The parent closes it in a turn of its own: its own act, told to nobody.
     w.provider.push_tool_call(
         "c1",
         "papote__close_conversation",
@@ -187,12 +187,8 @@ fn closing_a_child_from_the_parent_tells_it_once_and_never_loops() {
 
     assert_eq!(conv_of(&w, &child).state, ConversationState::Ended);
     let all = notices(&w, &w.conv);
-    assert_eq!(all.len(), 2, "{all:?}");
-    assert!(all[1].contains("is now ended: it was closed"), "{}", all[1]);
-    assert!(
-        starter.turns().len() == 1,
-        "no turn: it was read in the running one"
-    );
+    assert_eq!(all.len(), 1, "only the end of its turn: {all:?}");
+    assert_eq!(starter.turns().len(), 1, "no turn started");
     let queued = messages_of(&w, &w.conv)
         .iter()
         .filter(|m| m.status == MessageStatus::Queued)

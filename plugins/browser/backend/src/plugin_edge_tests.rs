@@ -109,6 +109,29 @@ fn host_entries_with_a_scheme_path_user_or_wildcard_are_left_out() {
 }
 
 #[test]
+fn a_host_entrys_port_is_one_the_core_reads_from_0_to_65535() {
+    for entry in ["a.dev:0", "a.dev:65535", "127.0.0.1:00080", "[::1]:65535"] {
+        assert!(is_host_entry(entry), "{entry}");
+    }
+    for entry in ["a.dev:65536", "a.dev:99999", "127.0.0.1:70000", "[::1]:65536"] {
+        assert!(!is_host_entry(entry), "{entry}");
+    }
+}
+
+#[test]
+fn the_manifest_has_the_core_check_each_allowed_host_when_saved() {
+    let manifest: Value = serde_json::from_str(include_str!("../../plugin.json")).unwrap();
+    let setting = &manifest["settings"]["allowedHosts"];
+    assert_eq!(setting["type"], "array");
+    assert_eq!(setting["items"], json!({ "type": "string" }));
+    assert_eq!(setting["format"], "host");
+    // The examples the setting gives are hosts the plugin keeps too.
+    for example in ["docs.rs", "staging.example.com:8443"] {
+        assert!(setting["description"].as_str().unwrap().contains(example) && is_host_entry(example), "{example}");
+    }
+}
+
+#[test]
 fn arguments_that_are_not_an_object_are_refused() {
     let read = tools::find("read").unwrap();
     for arguments in [json!("x"), json!(3), json!(true), json!([]), json!([{ "as": "text" }])] {

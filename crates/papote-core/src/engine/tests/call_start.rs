@@ -108,8 +108,9 @@ impl Starter {
     }
 }
 
-/// A conversation of `agent` (`boss` names `papote.call_agent` and `papote.send_message`, the
-/// Assistant has every tool, `helper` too) on the level `mode`, beside a `helper`, over an
+/// A conversation of `agent` (`boss` names `papote.call_agent` and `papote.send_message`,
+/// `keeper` the tools that control, close and delete conversations, the Assistant has every
+/// tool, `helper` too) on the level `mode`, beside a `helper`, over an
 /// engine that hands the turns it starts to the returned starter.
 pub(super) fn world_of(
     agent: &str,
@@ -140,6 +141,13 @@ pub(super) fn world_with(
         file(
             ".papote/agents/boss.md",
             "---\nname: boss\ndescription: Leads.\ntools: [papote.call_agent, papote.send_message]\n---\nLead.",
+        ),
+        // Names the tools offered by name only, which change other conversations.
+        file(
+            ".papote/agents/keeper.md",
+            "---\nname: keeper\ndescription: Keeps.\ntools: [papote.call_agent, \
+             papote.close_conversation, papote.stop_conversation, papote.wait_conversation, \
+             papote.set_conversation_state, papote.delete_conversation]\n---\nKeep.",
         ),
     ]);
     let starter = Arc::new(starter);
