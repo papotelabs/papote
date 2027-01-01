@@ -25,4 +25,9 @@ export class FakeShell extends CommonFakeShell {
   context(context: Record<string, unknown>): void {
     this.sendContext(context);
   }
+
+  /** From now on `settle` does not wait for a handler's answer: a test may hold one back. */
+  holdable(): void {
+    this.settleWaitsForCalls = false;
+  }
 }

@@ -144,24 +144,70 @@ pub fn load_jobs(host: &mut dyn Host) -> Vec<Job> {
     jobs
 }
 
-/// Makes room for one more run below [`MAX_JOBS`]: the oldest that ended go first. Only ever
-/// before a run is added, so the new one stays and the others' places hold until then.
-pub fn prune(jobs: &mut Vec<Job>) {
-    while jobs.len() >= MAX_JOBS {
-        let oldest = jobs.iter().position(Job::is_final).unwrap_or(0);
-        jobs.remove(oldest);
-    }
+/// What one image's record may take in `jobs.json` by its end, whatever it holds: its error (900
+/// characters), its folder (1024 bytes) and its file's names (255 bytes each), escaped.
+pub const IMAGE_BYTES: usize = 8 * 1024;
+
+/// Why a run or an image is refused before anything of it reaches ComfyUI.
+pub const FULL: &str = "Too many images are still being made for the plugin to keep track of more: wait until some end, or cancel some, then try again.";
+
+/// `{"jobs":[` and `]}`.
+const FRAME: usize = 11;
+
+/// What run `job` takes in `jobs.json`, with its comma.
+fn stored_len(job: &Job) -> usize {
+    job.to_stored().to_string().len() + 1
 }
 
-/// Saves `jobs` as they are; past what can be read back, only the newest that fit.
-pub fn save_jobs(host: &mut dyn Host, jobs: &[Job]) -> Result<(), String> {
-    let stored: Vec<Value> = jobs.iter().map(Job::to_stored).collect();
-    // `{"jobs":[` and `]}`, then each run and its comma.
-    let mut size = 11 + stored.iter().map(|j| j.to_string().len() + 1).sum::<usize>();
-    let mut from = 0;
-    while size > MAX_STORED && from < stored.len() {
-        size -= stored[from].to_string().len() + 1;
-        from += 1;
-    }
-    write_json(host, JOBS, &json!({ "jobs": stored[from..] }))
+/// What the runs not over may take in `jobs.json` by their end: each image not over may still
+/// grow to [`IMAGE_BYTES`].
+fn going_len<'a>(jobs: impl Iterator<Item = &'a Job>) -> usize {
+    jobs.filter(|j| !j.is_final()).map(|j| stored_len(j) + j.images.iter().filter(|i| !i.state.is_final()).count() * IMAGE_BYTES).sum()
 }
+
+/// Makes room for run `job` before anything of it reaches ComfyUI: past [`MAX_JOBS`], the oldest
+/// runs that ended go. Refused ([`FULL`]) when it could not be kept with every run not over: a
+/// run not over is never dropped, from here or from the file.
+pub fn admit(jobs: &mut Vec<Job>, job: &Job) -> Result<(), String> {
+    if FRAME + going_len(jobs.iter().chain([job])) > MAX_STORED {
+        return Err(FULL.into());
+    }
+    while jobs.len() >= MAX_JOBS {
+        let Some(oldest) = jobs.iter().position(Job::is_final) else { return Err(FULL.into()) };
+        jobs.remove(oldest);
+    }
+    Ok(())
+}
+
+/// Whether run `j` may take image `image` more, by the same rule as [`admit`].
+pub fn admit_image(jobs: &[Job], j: usize, image: &crate::jobs::Image) -> Result<(), String> {
+    let mut grown = jobs[j].clone();
+    grown.images.push(image.clone());
+    let others = jobs.iter().enumerate().filter(|(k, _)| *k != j).map(|(_, job)| job);
+    if FRAME + going_len(others.chain([&grown])) > MAX_STORED {
+        return Err(FULL.into());
+    }
+    Ok(())
+}
+
+/// Saves every run not over, and the newest that ended as far as they fit in what can be read
+/// back. Runs not over that do not fit (never, as [`admit`] keeps them below) fail the save,
+/// the file kept as it was.
+pub fn save_jobs(host: &mut dyn Host, jobs: &[Job]) -> Result<(), String> {
+    let sizes: Vec<usize> = jobs.iter().map(stored_len).collect();
+    let mut keep: Vec<bool> = jobs.iter().map(|j| !j.is_final()).collect();
+    let mut size = FRAME + jobs.iter().zip(&sizes).filter(|(j, _)| !j.is_final()).map(|(_, s)| s).sum::<usize>();
+    for k in (0..jobs.len()).rev().filter(|&k| jobs[k].is_final()) {
+        if size + sizes[k] > MAX_STORED {
+            break;
+        }
+        size += sizes[k];
+        keep[k] = true;
+    }
+    let stored: Vec<Value> = jobs.iter().zip(&keep).filter(|(_, k)| **k).map(|(j, _)| j.to_stored()).collect();
+    write_json(host, JOBS, &json!({ "jobs": stored }))
+}
+
+#[cfg(test)]
+#[path = "store_tests.rs"]
+mod tests;

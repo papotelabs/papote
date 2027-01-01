@@ -13,6 +13,13 @@ use crate::{api, comfy, words};
 use papote_plugin_sdk::{Args, Outbox, ToolCall, ToolResult};
 use serde_json::{Map, Value, json};
 
+/// What a cancel did: the images it stopped, and those ComfyUI could not say it still holds.
+#[derive(Debug, Default, PartialEq)]
+pub struct Stopped {
+    pub stopped: usize,
+    pub unsure: usize,
+}
+
 /// How often a waiting tool asks ComfyUI again.
 const POLL_MS: u64 = 500;
 /// The card kind a run's result shows.
@@ -111,17 +118,15 @@ impl ComfyUi {
         let inputs_seed = values.remove("seed").and_then(|s| s.as_u64());
         let seed = seed.or(inputs_seed).or_else(|| wf.fixed_seed());
         let size = |k: &str| values.get(k).and_then(Value::as_u64).or_else(|| wf.input(k).and_then(|i| i.default.as_u64()));
-        let up = self.ensure_running()?;
-        let now = self.host.now_ms();
         let meta = &call.meta["papote/conversation"];
         let takes_seed = wf.input("seed").is_some();
         let mut images = Vec::new();
         for n in 0..count {
             images.push(self.new_image(takes_seed, seed.map(|s| (s + n as u64) & crate::workflow::MAX_SEED)));
         }
-        let job = Job {
+        let mut job = Job {
             id: new_job_id(self.host.random()),
-            created: now,
+            created: 0,
             by: By::Agent { conversation: meta["id"].as_str().map(str::to_owned), title: meta["title"].as_str().map(|t| api::cut(t, 80)) },
             workflow: wf.id.clone(),
             workflow_name: wf.name.clone(),
@@ -134,8 +139,12 @@ impl ComfyUi {
             test: false,
             revision: Some(wf.revision()),
         };
+        // A run the plugin could not keep is refused before ComfyUI is asked or started.
+        crate::store::admit(&mut self.jobs, &job)?;
+        let up = self.ensure_running()?;
+        job.created = self.host.now_ms();
         let id = job.id.clone();
-        let j = self.add_job(job);
+        let j = self.add_job(job)?;
         if up {
             for n in 0..count {
                 self.submit(j, n);
@@ -232,27 +241,36 @@ impl ComfyUi {
             Some(run) => vec![self.own_run(run, mine)?],
             None => self.jobs.iter().filter(|j| !j.is_final() && j.is_of(mine)).map(|j| j.id.clone()).collect(),
         };
-        let mut stopped = 0;
+        let mut done = Stopped::default();
         for id in &ids {
-            stopped += self.cancel_job(id)?;
+            let one = self.cancel_job(id)?;
+            done.stopped += one.stopped;
+            done.unsure += one.unsure;
         }
-        Ok(ToolResult::text(match (ids.len(), stopped) {
+        let unsure = match done.unsure {
+            0 => String::new(),
+            1 => " ComfyUI could not say whether it still holds 1 image: it is not sent again, and the card shows whether it is made.".to_owned(),
+            n => format!(" ComfyUI could not say whether it still holds {n} images: they are not sent again, and the card shows whether they are made."),
+        };
+        Ok(ToolResult::text(match (ids.len(), done.stopped) {
             (0, _) => "Nothing to stop: no run of this conversation is still going.".to_owned(),
-            (_, 0) => "Nothing to stop: those images were already done.".to_owned(),
-            (_, 1) => "Stopped 1 image. Anything else ComfyUI is doing goes on.".to_owned(),
-            (_, n) => format!("Stopped {n} images. Anything else ComfyUI is doing goes on."),
+            (_, 0) if done.unsure == 0 => "Nothing to stop: those images were already done.".to_owned(),
+            (_, 0) => unsure.trim_start().to_owned(),
+            (_, 1) => format!("Stopped 1 image. Anything else ComfyUI is doing goes on.{unsure}"),
+            (_, n) => format!("Stopped {n} images. Anything else ComfyUI is doing goes on.{unsure}"),
         }))
     }
 
     /// Cancels the images of run `id` not yet over, each by its own prompt id: ComfyUI stops
-    /// only that prompt, running or waiting. Answers how many it stopped; those stopped before a
-    /// cancel that failed are kept as stopped.
-    pub fn cancel_job(&mut self, id: &str) -> Result<usize, String> {
+    /// only that prompt, running or waiting. Those stopped before a cancel that failed are kept as
+    /// stopped.
+    pub fn cancel_job(&mut self, id: &str) -> Result<Stopped, String> {
         use crate::jobs::State;
-        let Some(j) = self.job_index(id) else { return Ok(0) };
+        let Some(j) = self.job_index(id) else { return Ok(Stopped::default()) };
         let now = self.host.now_ms();
-        let mut stopped = 0;
+        let mut done = Stopped::default();
         let mut failure = None;
+        let mut changed = false;
         for n in 0..self.jobs[j].images.len() {
             let image = self.jobs[j].images[n].clone();
             let cancelled = match image.state {
@@ -260,11 +278,21 @@ impl ComfyUi {
                 State::Queued | State::Running => {
                     let url = format!("{}/api/jobs/{}/cancel", api::BASE, image.prompt_id);
                     match self.host.post(&url, &json!({}), crate::plugin::QUICK) {
-                        // `false`: ComfyUI holds it neither waiting nor running. One sent with no
-                        // answer is then never sent again; another has just ended, as the pump reads.
-                        Ok((200, body)) => {
-                            serde_json::from_slice::<Value>(&body).ok().and_then(|v| v["cancelled"].as_bool()).unwrap_or(false) || image.sent.is_some()
+                        Ok((200, body)) if serde_json::from_slice::<Value>(&body).ok().and_then(|v| v["cancelled"].as_bool()) == Some(true) => true,
+                        // `false`: ComfyUI holds it neither waiting nor running. Another has just
+                        // ended, as the pump reads; one sent with no answer may have, or never
+                        // reached ComfyUI: its history tells.
+                        Ok((200, _)) if image.sent.is_some() => {
+                            changed = true;
+                            match self.settle_unsent(j, n, now) {
+                                Some(stopped) => stopped,
+                                None => {
+                                    done.unsure += 1;
+                                    false
+                                }
+                            }
                         }
+                        Ok((200, _)) => false,
                         Ok((code, _)) => {
                             failure = Some(format!("ComfyUI answered HTTP {code} to the cancel; the image may still be made."));
                             break;
@@ -283,15 +311,49 @@ impl ComfyUi {
                 image.ended = Some(now);
                 image.ahead = None;
                 image.sent = None;
-                stopped += 1;
+                done.stopped += 1;
             }
         }
-        if stopped > 0 {
+        if changed {
+            // An image found made keeps its folder, and a Test its outcome, as the pump's would.
+            self.stamp_dir(j);
+            self.record_test(j, now);
+        }
+        if done.stopped > 0 || changed {
             self.save_jobs();
         }
         match failure {
             Some(why) => Err(why),
-            None => Ok(stopped),
+            None => Ok(done),
+        }
+    }
+
+    /// Image `n` of run `j`, sent with no answer, that ComfyUI's cancel found in no queue: its
+    /// history says whether it was made (taken as such), or ComfyUI holds it nowhere (`Some(true)`:
+    /// stopped). `None` when the history does not answer: it is never sent again, and the pump
+    /// reads how it ends.
+    fn settle_unsent(&mut self, j: usize, n: usize, now: u64) -> Option<bool> {
+        use crate::jobs::Look;
+        let id = self.jobs[j].images[n].prompt_id.clone();
+        let look = match self.host.get(&format!("{}/api/history/{id}", api::BASE), api::MAX_BODY, crate::plugin::QUICK) {
+            Ok((200, body)) => match api::parse_history(&body, &id) {
+                Ok(Some(ended)) => Look::Ended(ended),
+                Ok(None) => Look::Absent,
+                Err(_) => Look::Unread,
+            },
+            _ => Look::Unread,
+        };
+        let image = &mut self.jobs[j].images[n];
+        match look {
+            Look::Ended(ended) => {
+                image.take_ended(ended, now);
+                Some(false)
+            }
+            Look::Absent => Some(true),
+            _ => {
+                image.stop = true;
+                None
+            }
         }
     }
 }

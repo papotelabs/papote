@@ -215,11 +215,11 @@ impl ComfyUi {
     fn job_cancel(&mut self, params: &Value, out: &mut Outbox) -> Result<Value, RpcError> {
         let j = self.job_of(params)?;
         let id = self.jobs[j].id.clone();
-        let stopped = self.cancel_job(&id).map_err(RpcError::failed)?;
+        let done = self.cancel_job(&id).map_err(RpcError::failed)?;
         let now = self.host.now_ms();
         let summary = self.summary(j, now);
         out.event("jobs", json!({ "jobs": [summary.clone()] }));
-        Ok(json!({ "stopped": stopped, "job": summary }))
+        Ok(json!({ "stopped": done.stopped, "unsure": done.unsure, "job": summary }))
     }
 
     /// One more image of the run with a new seed, beside the others; every view is told, as
@@ -241,10 +241,12 @@ impl ComfyUi {
         if job.images.len() >= MAX_IMAGES {
             return Err(RpcError::failed(format!("A run holds at most {MAX_IMAGES} images.")));
         }
+        let image = self.new_image(true, None);
+        // An image the plugin could not keep with the others going is refused before ComfyUI is asked.
+        crate::store::admit_image(&self.jobs, j, &image).map_err(RpcError::failed)?;
         if comfy::stats(self.host.as_mut()).is_err() {
             return Err(RpcError::failed("ComfyUI is not running: start it in the ComfyUI tab."));
         }
-        let image = self.new_image(true, None);
         self.jobs[j].images.push(image);
         let n = self.jobs[j].images.len() - 1;
         self.submit(j, n);

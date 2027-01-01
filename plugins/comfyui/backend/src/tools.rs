@@ -26,7 +26,7 @@ pub fn list() -> Value {
                     "workflow": { "type": "string", "description": format!("Which workflow makes the image, by its id from comfyui__list_workflows. Leave it out for the default, {BUILTIN_ID}.") },
                     "width": { "type": "integer", "minimum": MIN_SIDE, "maximum": MAX_SIDE, "description": format!("Width in pixels, {MIN_SIDE} to {MAX_SIDE}, rounded to a multiple of 16. Default 1024. Wide: 1344 × 768; tall: 768 × 1344.") },
                     "height": { "type": "integer", "minimum": MIN_SIDE, "maximum": MAX_SIDE, "description": format!("Height in pixels, {MIN_SIDE} to {MAX_SIDE}, rounded to a multiple of 16. Default 1024.") },
-                    "seed": { "type": "integer", "minimum": 0, "maximum": MAX_SEED, "description": "The same seed with the same prompt and size makes the same image again. Leave it out for a new one." },
+                    "seed": { "type": "integer", "minimum": 0, "maximum": MAX_SEED, "description": "The same seed with the same prompt and size makes the same image again. Leave it out for a new one, unless comfyui__list_workflows gives the workflow a default seed: that one is used then." },
                     "count": { "type": "integer", "minimum": 1, "maximum": MAX_COUNT, "description": format!("How many images to make, 1 to {MAX_COUNT}, each with its own seed. Default 1.") },
                     "inputs": { "type": "object", "additionalProperties": { "type": ["string", "number", "boolean"] }, "description": "The workflow's other inputs, by the names comfyui__list_workflows gives: { \"background\": \"white\" }. Most workflows need none." }
                 },

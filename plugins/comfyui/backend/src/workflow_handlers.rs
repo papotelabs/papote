@@ -268,9 +268,6 @@ impl ComfyUi {
         let args = Args::new(params);
         args.only(&["id"]).map_err(bad)?;
         let wf = self.find(args.string("id").map_err(bad)?)?.clone();
-        if comfy::stats(self.host.as_mut()).is_err() {
-            return Err(failed("ComfyUI is not running: start it first.".into()));
-        }
         // The workflow's defaults, its seed included when the person fixed one.
         let image = self.new_image(wf.input("seed").is_some(), wf.fixed_seed());
         let default = |k: &str| wf.input(k).and_then(|i| i.default.as_u64());
@@ -289,7 +286,12 @@ impl ComfyUi {
             test: true,
             revision: Some(wf.revision()),
         };
-        let j = self.add_job(job);
+        // A run the plugin could not keep is refused before ComfyUI is asked.
+        crate::store::admit(&mut self.jobs, &job).map_err(failed)?;
+        if comfy::stats(self.host.as_mut()).is_err() {
+            return Err(failed("ComfyUI is not running: start it first.".into()));
+        }
+        let j = self.add_job(job).map_err(failed)?;
         self.submit(j, 0);
         let now = self.host.now_ms();
         self.record_test(j, now);

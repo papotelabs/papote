@@ -12,7 +12,7 @@ import { ROOT_ID, Region, ask, call, el, insert, navigate, onContext, onEnvironm
 import { stateOf, type ComfyState } from "../shared/types.ts";
 import { act, tell } from "./act.ts";
 import { bar, folderDialog, notRunning, type BarActions } from "./bar.ts";
-import { controller, type Controller } from "./imageController.ts";
+import { controller, stoppedKey, type Controller } from "./imageController.ts";
 import { COMFY_URL, STATE_MS, imageRoute, looksAbsolute, phaseOf, startFolder } from "./model.ts";
 import { strings, type Strings } from "./strings.ts";
 import { workflowsScreen, type Screen } from "./workflows.ts";
@@ -53,7 +53,8 @@ const actions: BarActions = {
   stopRun: async (job) => {
     stopping = true;
     draw();
-    if (await act("job.cancel", { job }, (r) => s.t("cancelFailed", { reason: r }))) toast(s.t("stopped"));
+    const answer = await act("job.cancel", { job }, (r) => s.t("cancelFailed", { reason: r }));
+    if (answer) toast(s.t(stoppedKey(answer)));
     stopping = false;
     await refresh();
   },

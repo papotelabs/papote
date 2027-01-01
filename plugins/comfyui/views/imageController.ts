@@ -34,6 +34,10 @@ export interface ControllerOptions {
 /** The same run as drawn: all but the backend's clock, which moves at each read. */
 export const sameRun = (a: JobSummary, b: JobSummary): boolean => JSON.stringify({ ...a, now: 0 }) === JSON.stringify({ ...b, now: 0 });
 
+/** What a cancel's answer tells: stopped, or not known to be (ComfyUI could not say it still held one). */
+export const stoppedKey = (answer: unknown): "stopped" | "stopUnsure" =>
+  typeof answer === "object" && answer !== null && "unsure" in answer && typeof answer.unsure === "number" && answer.unsure > 0 ? "stopUnsure" : "stopped";
+
 export function controller(o: ControllerOptions): Controller {
   let job: JobSummary | null = null;
   let shown = o.shown;
@@ -91,11 +95,11 @@ export function controller(o: ControllerOptions): Controller {
       busy.cancel = true;
       o.redraw();
       const s = o.strings();
-      const answer = await act<{ job?: unknown }>("job.cancel", { job: o.job }, (r) => s.t("cancelFailed", { reason: r }));
+      const answer = await act<{ job?: unknown; unsure?: unknown }>("job.cancel", { job: o.job }, (r) => s.t("cancelFailed", { reason: r }));
       busy.cancel = false;
       const next = jobOf(answer?.job);
       if (next) {
-        toast(s.t("stopped"));
+        toast(s.t(stoppedKey(answer)));
         take(next, true);
       } else o.redraw();
     },

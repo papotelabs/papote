@@ -52,6 +52,7 @@ const EN = {
   saveFailed: "Could not save the setting: {reason}",
   cancelFailed: "Could not stop the run: {reason}",
   stopped: "Stopped the image.",
+  stopUnsure: "ComfyUI could not confirm the image is stopped: it is not sent again, and shows here if it is made.",
 
   folderTitle: "ComfyUI's folder",
   folderLabel: "Folder",

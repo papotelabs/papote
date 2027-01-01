@@ -9,7 +9,7 @@
 
 use crate::api::{self, BASE, CLIENT_ID, Queue};
 use crate::host::{Host, uuid};
-use crate::jobs::{Image, Job, START_WAIT_MS, State, UNSURE};
+use crate::jobs::{Image, Job, Look, START_WAIT_MS, State, UNSURE};
 use crate::store::{self, Config};
 use crate::workflow::Workflow;
 use papote_plugin_sdk::{Outbox, RpcError, ToolCall, ToolResult};
@@ -87,11 +87,12 @@ impl ComfyUi {
         (left > 0).then(|| want.min(Duration::from_millis(left)))
     }
 
-    /// Adds run `job` after making room for it: answers its place, which holds until the next run is added.
-    pub fn add_job(&mut self, job: Job) -> usize {
-        store::prune(&mut self.jobs);
+    /// Adds run `job` after making room for it ([`store::admit`]): answers its place, which holds
+    /// until the next run is added. Called before any of its images reaches ComfyUI.
+    pub fn add_job(&mut self, job: Job) -> Result<usize, String> {
+        store::admit(&mut self.jobs, &job)?;
         self.jobs.push(job);
-        self.jobs.len() - 1
+        Ok(self.jobs.len() - 1)
     }
 
     pub fn save_config(&mut self) -> Result<(), String> {
@@ -199,8 +200,10 @@ impl ComfyUi {
             .enumerate()
             .flat_map(|(j, job)| job.images.iter().enumerate().filter(|(_, i)| i.state == State::Waiting).map(move |(n, _)| (j, n)))
             .collect();
-        if !waiting.is_empty() {
-            let up = self.within(QUICK).is_some_and(|t| crate::comfy::stats_in(self.host.as_mut(), t).is_ok());
+        // Whether ComfyUI answers, when asked: one not asked is neither up nor down.
+        let up = if waiting.is_empty() { None } else { ask_in(self.host.as_mut(), self.deadline, crate::comfy::stats_in) };
+        if let Some(up) = up {
+            let up = up.map(|stats| self.stats = Some(stats)).is_ok();
             for (j, n) in waiting {
                 // A prompt never sent waits for ComfyUI to start; one sent with no answer, for
                 // ComfyUI to take it: each 3 minutes at most.
@@ -221,21 +224,19 @@ impl ComfyUi {
             }
         }
         let busy = self.jobs.iter().any(|j| j.images.iter().any(|i| matches!(i.state, State::Queued | State::Running)));
-        if busy {
-            let queue = self.queue();
+        // A queue not asked (the turn's time is out) says nothing: the runs are looked at next turn.
+        if busy && let Some(queue) = self.queue_look() {
             let deadline = self.deadline;
             let host = &mut self.host;
             for (j, job) in self.jobs.iter_mut().enumerate() {
-                let mut history = |id: &str| -> Option<Result<Option<api::Ended>, String>> {
-                    // No request starts once the deadline passed: the image is looked at next turn.
-                    let left = deadline.map_or(QUICK, |d| Duration::from_millis(d.saturating_sub(host.now_ms())));
-                    if left.is_zero() {
-                        return None;
-                    }
-                    match host.get(&format!("{BASE}/api/history/{id}"), api::MAX_BODY, left.min(QUICK)) {
-                        Ok((200, body)) => Some(api::parse_history(&body, id)),
-                        _ => None,
-                    }
+                let mut history = |id: &str| match ask_in(host.as_mut(), deadline, |h, t| h.get(&format!("{BASE}/api/history/{id}"), api::MAX_BODY, t)) {
+                    None => Look::Later,
+                    Some(Ok((200, body))) => match api::parse_history(&body, id) {
+                        Ok(Some(ended)) => Look::Ended(ended),
+                        Ok(None) => Look::Absent,
+                        Err(_) => Look::Unread,
+                    },
+                    Some(_) => Look::Unread,
                 };
                 if job.advance(queue.as_ref(), now, &mut history) {
                     changed.push(j);
@@ -266,22 +267,31 @@ impl ComfyUi {
 
     /// ComfyUI's queue, or `None` when it does not answer.
     pub fn queue(&mut self) -> Option<Queue> {
-        let total = self.within(QUICK)?;
-        match self.host.get(&format!("{BASE}/api/queue"), api::MAX_BODY, total) {
-            Ok((200, body)) => api::parse_queue(&body).ok(),
-            _ => None,
-        }
+        self.queue_look().flatten()
     }
 
-    /// Keeps on each image of run `j` just made the output folder it was saved in.
-    fn stamp_dir(&mut self, j: usize) {
+    /// ComfyUI's queue: `None` when not asked (no time left), `Some(None)` when it did not answer.
+    fn queue_look(&mut self) -> Option<Option<Queue>> {
+        let answer = ask_in(self.host.as_mut(), self.deadline, |h, t| h.get(&format!("{BASE}/api/queue"), api::MAX_BODY, t))?;
+        Some(match answer {
+            Ok((200, body)) => api::parse_queue(&body).ok(),
+            _ => None,
+        })
+    }
+
+    /// Keeps on each image of run `j` just made the output folder it was saved in, once ComfyUI
+    /// said it: never a guess. One left without reads as the folder ComfyUI says when it is shown.
+    pub fn stamp_dir(&mut self, j: usize) {
         if !self.jobs[j].images.iter().any(|i| i.state == State::Done && i.dir.is_none()) {
             return;
         }
         if self.stats.is_none()
-            && let Some(total) = self.within(QUICK)
+            && let Some(Ok(stats)) = ask_in(self.host.as_mut(), self.deadline, crate::comfy::stats_in)
         {
-            self.stats = crate::comfy::stats_in(self.host.as_mut(), total).ok();
+            self.stats = Some(stats);
+        }
+        if self.stats.is_none() {
+            return;
         }
         let dir = self.output_dir();
         for image in self.jobs[j].images.iter_mut().filter(|i| i.state == State::Done && i.dir.is_none()) {
@@ -336,6 +346,19 @@ impl ComfyUi {
         let seed = takes_seed.then(|| seed.unwrap_or_else(|| self.host.random() & crate::workflow::MAX_SEED));
         Image::new(id, seed)
     }
+}
+
+/// Asks ComfyUI with the time `deadline` leaves, [`QUICK`] at most. `None` when it is not asked:
+/// no time is left, or the time left cut the request short and it failed. A pump or a wait then
+/// learns nothing from it, rather than take it for ComfyUI not answering.
+pub fn ask_in<T>(host: &mut dyn Host, deadline: Option<u64>, ask: impl FnOnce(&mut dyn Host, Duration) -> Result<T, String>) -> Option<Result<T, String>> {
+    let left = deadline.map_or(QUICK, |d| Duration::from_millis(d.saturating_sub(host.now_ms())));
+    if left.is_zero() {
+        return None;
+    }
+    let total = left.min(QUICK);
+    let answer = ask(host, total);
+    (answer.is_ok() || total == QUICK).then_some(answer)
 }
 
 impl papote_plugin_sdk::Plugin for ComfyUi {

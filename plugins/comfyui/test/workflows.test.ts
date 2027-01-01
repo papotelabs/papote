@@ -154,6 +154,34 @@ describe("the Agent workflows screen", () => {
     expect(shell.one("ui-switch").props.checked).toBe(true);
   });
 
+  it("keeps a switch change over a list read before it and answered after", async () => {
+    let enabled = true;
+    let hold = false;
+    let release = () => {};
+    await start({
+      "workflows.list": () => {
+        const read = list([workflow({ enabled })]);
+        if (!hold) return read;
+        hold = false;
+        return new Promise((resolve) => { release = () => resolve(read); });
+      },
+      "workflows.update": (a) => { enabled = a.enabled === true; return list([workflow({ enabled })]); },
+      "workflows.test": () => job({ id: "rtest123", test: true, final: true, images: [] }),
+    });
+    shell.holdable();
+    // A Test that ended reads the list again; its answer is held back.
+    hold = true;
+    await pressKey(toolbarOf("Z-Image Turbo · text to image"), "test");
+    expect(calls("workflows.list")).toHaveLength(2);
+    shell.event(shell.one("ui-switch"), "change", { checked: false });
+    await shell.settle();
+    expect(shell.one("ui-switch").props.checked).toBe(false);
+    // The list read before the change comes back after it: the change stays.
+    release();
+    await shell.settle();
+    expect(shell.one("ui-switch").props.checked).toBe(false);
+  });
+
   it("tells in the dialog why a workflow could not be removed", async () => {
     await start({ "workflows.list": () => list(), "workflows.remove": () => { throw new Error("the disk is full"); } });
     await pressKey(toolbarOf("SDXL"), "remove");

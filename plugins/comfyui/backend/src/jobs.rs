@@ -14,9 +14,20 @@ pub const LOST_MS: u64 = 20_000;
 /// Why an image whose queueing went unanswered ended: ComfyUI may hold it, it never said.
 pub const UNSURE: &str = "ComfyUI did not answer when this image was queued, and has not shown it since: it may still be made";
 
-/// The history entry of a prompt not in the queue: `None` when ComfyUI did not answer, `Ok(None)`
-/// while it holds none.
-pub type History<'a> = dyn FnMut(&str) -> Option<Result<Option<Ended>, String>> + 'a;
+/// What ComfyUI's history says of a prompt not in its queue.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Look {
+    /// Not asked: the turn's time ran out first, or cut the request short. Nothing is learnt.
+    Later,
+    /// Asked with the whole time, and no answer that reads.
+    Unread,
+    /// It holds none.
+    Absent,
+    Ended(Ended),
+}
+
+/// [`Look`] for a prompt id.
+pub type History<'a> = dyn FnMut(&str) -> Look + 'a;
 
 /// Where one image is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -79,6 +90,9 @@ pub struct Image {
     pub sent: Option<u64>,
     /// ComfyUI's output folder when the image was made: where its file is, whatever runs later.
     pub dir: Option<String>,
+    /// A cancel was asked that ComfyUI could not confirm: never sent again, and cancelled once
+    /// ComfyUI shows it holds it nowhere; made all the same if ComfyUI makes it.
+    pub stop: bool,
 }
 
 impl Image {
@@ -96,6 +110,24 @@ impl Image {
             error: None,
             sent: None,
             dir: None,
+            stop: false,
+        }
+    }
+
+    /// Takes how ComfyUI's history says it ended.
+    pub fn take_ended(&mut self, ended: Ended, now: u64) {
+        self.sent = None;
+        match ended {
+            Ended::Done { files, started, ended } => {
+                self.started = started.or(self.started);
+                self.ended = ended.or(Some(now));
+                self.file = files.into_iter().next();
+                let error = self.file.is_none().then(|| "ComfyUI finished but saved no image".to_owned());
+                let state = if error.is_some() { State::Failed } else { State::Done };
+                self.end(state, now, error);
+            }
+            Ended::Failed(why) => self.end(State::Failed, now, Some(why)),
+            Ended::Cancelled => self.end(State::Cancelled, now, None),
         }
     }
 
@@ -163,7 +195,8 @@ impl Job {
             "width": self.width, "height": self.height, "steps": self.steps, "values": self.values, "test": self.test, "revision": self.revision,
             "images": self.images.iter().map(|i| json!({
                 "promptId": i.prompt_id, "seed": i.seed, "state": i.state.as_str(), "ahead": i.ahead, "queuedAt": i.queued_at,
-                "started": i.started, "ended": i.ended, "seen": i.seen, "error": i.error, "sent": i.sent, "dir": i.dir,
+                "started": i.started, "ended": i.ended, "seen": i.seen, "error": i.error.as_deref().map(|e| crate::api::cut(e, 900)),
+                "sent": i.sent, "dir": i.dir, "stop": i.stop,
                 "file": i.file.as_ref().map(|f| json!({ "filename": f.filename, "subfolder": f.subfolder, "type": f.kind })),
             })).collect::<Vec<_>>(),
         })
@@ -187,6 +220,7 @@ impl Job {
                 error: i["error"].as_str().map(|e| crate::api::cut(e, 900)),
                 sent: i["sent"].as_u64(),
                 dir: i["dir"].as_str().filter(|d| d.len() <= 1024 && crate::api::plain_path(d) && crate::api::is_absolute(d)).map(str::to_owned),
+                stop: i["stop"].as_bool().unwrap_or(false),
             });
         }
         let by = match v["by"].as_str() {
@@ -266,32 +300,35 @@ impl Job {
                         image.sent = None;
                     } else {
                         let answer = history(&image.prompt_id);
-                        if matches!(answer, Some(Ok(Some(_)))) {
-                            image.sent = None;
-                        }
                         let unseen = now.saturating_sub(image.seen.unwrap_or(now)) > LOST_MS;
+                        let sent = image.sent.is_some();
                         match answer {
-                            Some(Ok(Some(Ended::Done { files, started, ended }))) => {
-                                image.started = started.or(image.started);
-                                image.ended = ended.or(Some(now));
-                                image.file = files.into_iter().next();
-                                let error = image.file.is_none().then(|| "ComfyUI finished but saved no image".to_owned());
-                                let state = if error.is_some() { State::Failed } else { State::Done };
-                                image.end(state, now, error);
-                            }
-                            Some(Ok(Some(Ended::Failed(why)))) => image.end(State::Failed, now, Some(why)),
-                            Some(Ok(Some(Ended::Cancelled))) => image.end(State::Cancelled, now, None),
+                            // Not asked: the image is looked at next turn, as it is now.
+                            Look::Later => continue,
+                            Look::Ended(ended) => image.take_ended(ended, now),
                             // Sent with no answer, and neither its queue nor its history holds it
-                            // well after: ComfyUI never took it, so it may be sent again.
-                            Some(Ok(None)) if image.sent.is_some() && unseen => {
+                            // well after: ComfyUI never took it, so it may be sent again, unless
+                            // it was cancelled meanwhile.
+                            Look::Absent if sent && unseen && image.stop => {
+                                image.sent = None;
+                                image.end(State::Cancelled, now, None);
+                            }
+                            Look::Absent if sent && unseen => {
                                 image.state = State::Waiting;
                                 image.queued_at = None;
                                 image.seen = None;
                                 image.ahead = None;
                             }
-                            _ if image.sent.is_some_and(|at| now.saturating_sub(at) > START_WAIT_MS) => image.end(State::Failed, now, Some(UNSURE.into())),
-                            _ if image.sent.is_none() && unseen => {
+                            _ if image.sent.is_some_and(|at| now.saturating_sub(at) > START_WAIT_MS) => {
+                                let (state, why) = if image.stop { (State::Cancelled, None) } else { (State::Failed, Some(UNSURE.into())) };
+                                image.sent = None;
+                                image.end(state, now, why);
+                            }
+                            Look::Absent if !sent && unseen => {
                                 image.end(State::Failed, now, Some("ComfyUI no longer knows this image: it may have restarted".into()));
+                            }
+                            Look::Unread if !sent && unseen => {
+                                image.end(State::Failed, now, Some("ComfyUI stopped answering while it made this image".into()));
                             }
                             _ => {}
                         }

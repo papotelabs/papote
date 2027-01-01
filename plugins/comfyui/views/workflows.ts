@@ -36,9 +36,19 @@ export function workflowsScreen(strings: () => Strings, back: () => void): Scree
   let loading = false;
   let closed = false;
 
-  const take = (v: unknown) => {
+  // Each request that answers the list gets a number when sent; an answer is drawn only when no
+  // later request's was. The backend answers in turn, but the answers may come back out of it: a
+  // list read before a change would otherwise put the change back on screen.
+  let sent = 0;
+  let shown = 0;
+
+  /** Whether `v` is a list; drawn unless an answer to a request sent after `at` already was. */
+  const take = (v: unknown, at: number) => {
     const next = workflowListOf(v);
-    if (next) list = next;
+    if (next && at > shown) {
+      list = next;
+      shown = at;
+    }
     return next !== null;
   };
 
@@ -52,8 +62,9 @@ export function workflowsScreen(strings: () => Strings, back: () => void): Scree
     if (closed) return;
     const s = strings();
     loading = true;
+    const at = ++sent;
     try {
-      failed = !take(await call("workflows.list", {}));
+      failed = !take(await call("workflows.list", {}), at);
     } catch (e) {
       failed = true;
       tell(s.t("failed", { reason: reason(e) }), { id: "workflows-load", action: { label: s.t("retry"), run: () => void load() } });
@@ -64,8 +75,9 @@ export function workflowsScreen(strings: () => Strings, back: () => void): Scree
 
   async function change(method: string, args: Record<string, unknown>): Promise<boolean> {
     const s = strings();
+    const at = ++sent;
     const answer = await act<Record<string, unknown>>(method, args, (r) => s.t("wfFailed", { reason: r }));
-    if (answer === null || !take(answer)) {
+    if (answer === null || !take(answer, at)) {
       // A switch moves on screen before it is asked: the list as the backend holds it puts it
       // back, with any change made before the error.
       await load();
@@ -169,9 +181,10 @@ export function workflowsScreen(strings: () => Strings, back: () => void): Scree
     }
     busy = true;
     drawDialog();
+    const at = ++sent;
     try {
       const answer = await call(method, args);
-      if (take(answer)) {
+      if (take(answer, at)) {
         dialog = null;
         tellDropped(answer);
       }

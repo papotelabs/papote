@@ -1,5 +1,7 @@
+use crate::generate::Stopped;
 use crate::jobs::{LOST_MS, START_WAIT_MS, State, UNSURE};
-use crate::store::MAX_JOBS;
+use crate::plugin::{PUMP_BUDGET_MS, QUICK};
+use crate::store::{FULL, MAX_JOBS};
 use crate::testing::{Fake, job};
 use papote_plugin_sdk::outbox::TimerChange;
 use papote_plugin_sdk::{Outbox, Plugin, ToolCall};
@@ -90,7 +92,7 @@ fn a_prompt_whose_answer_was_lost_is_never_sent_twice_and_its_cancel_asks_comfyu
     assert_eq!(fake.w().queued(), vec![prompt.clone()], "sent once: ComfyUI's queue shows it");
     assert_eq!(p.jobs[0].images[0].sent, None);
     // Stopping it asks ComfyUI, by its id.
-    assert_eq!(p.cancel_job("rabc1234"), Ok(1));
+    assert_eq!(p.cancel_job("rabc1234"), Ok(Stopped { stopped: 1, unsure: 0 }));
     assert!(fake.w().posts.iter().any(|(u, _)| u.ends_with(&format!("/api/jobs/{prompt}/cancel"))));
     assert!(fake.w().pending.is_empty());
 }
@@ -110,8 +112,8 @@ fn a_prompt_comfyui_never_took_is_sent_again_within_three_minutes_of_the_first_t
     fake.w().prompt_fails = Some(false);
     p.submit(0, 0);
     p.submit(1, 0);
-    // A cancel meanwhile: ComfyUI does not hold it, and it is never sent again.
-    assert_eq!(p.cancel_job("rabc5678"), Ok(1));
+    // A cancel meanwhile: ComfyUI holds it nowhere, and it is never sent again.
+    assert_eq!(p.cancel_job("rabc5678"), Ok(Stopped { stopped: 1, unsure: 0 }));
     assert_eq!(p.jobs[1].images[0].state, State::Cancelled);
     while p.jobs[0].images[0].state != State::Failed {
         fake.w().now += 1_000;
@@ -147,7 +149,7 @@ fn an_image_comfyui_had_gets_a_fresh_while_after_the_component_restarts() {
 }
 
 #[test]
-fn a_new_run_keeps_its_place_when_a_hundred_are_kept() {
+fn a_new_run_takes_the_place_of_one_that_ended_and_never_of_one_going() {
     let fake = Fake::up();
     let mut p = fake.plugin();
     let wf = p.workflows[0].clone();
@@ -156,15 +158,126 @@ fn a_new_run_keeps_its_place_when_a_hundred_are_kept() {
         p.jobs.push(job(&format!("rold{n:04}"), &wf, Some("c0"), 0, vec![image]));
     }
     let params = json!({ "name": "generate", "arguments": { "prompt": "a fox" }, "_meta": { "papote/conversation": { "id": "c1" } } });
+    // A hundred going: refused before ComfyUI is asked anything.
+    assert_eq!(p.call_tool(ToolCall::parse(&params), &mut Outbox::default()).err().as_deref(), Some(FULL));
+    let test = p.handle("workflows.test", &crate::testing::person(json!({ "id": "z-image-turbo" })), &mut Outbox::default());
+    assert_eq!(test.unwrap_err().message, FULL);
+    assert!(fake.w().gets.is_empty() && fake.w().posts.is_empty());
+    assert_eq!(p.jobs.len(), MAX_JOBS);
+    // Two ended: each new run takes the place of the oldest of them, and keeps its own.
+    for n in 0..2 {
+        p.jobs[n * 5].images[0].state = State::Done;
+    }
     let r = p.call_tool(ToolCall::parse(&params), &mut Outbox::default()).unwrap();
     let id = r.card.unwrap().data["job"].as_str().unwrap().to_owned();
     assert_eq!((p.jobs.len(), p.jobs.last().map(|j| j.id.clone())), (MAX_JOBS, Some(id)));
-    // The newest is the only run that ended: it stays, and it is the one answered.
+    assert!(p.job_index("rold0000").is_none() && p.job_index("rold0005").is_some());
     fake.w().prompt_answer = Some((400, json!({ "error": { "message": "no" } })));
     let test = p.handle("workflows.test", &crate::testing::person(json!({ "id": "z-image-turbo" })), &mut Outbox::default()).unwrap();
     assert_eq!((test["test"].clone(), test["final"].clone()), (json!(true), json!(true)));
     assert_eq!(p.jobs.last().unwrap().id, test["id"].as_str().unwrap());
-    assert_eq!(p.jobs.len(), MAX_JOBS);
+    assert!(p.job_index("rold0005").is_none() && p.jobs.len() == MAX_JOBS);
+}
+
+#[test]
+fn a_turn_out_of_time_asks_nothing_and_ends_nothing() {
+    let fake = Fake::up();
+    let mut p = fake.plugin();
+    let wf = p.workflows[0].clone();
+    let now = fake.w().now;
+    // A run waiting since long ago, and an image ComfyUI has not shown for long.
+    let waiting = p.new_image(true, Some(1));
+    p.jobs.push(job("rabc1234", &wf, None, now - START_WAIT_MS - 1, vec![waiting]));
+    let mut queued = p.new_image(true, Some(2));
+    queued.state = State::Queued;
+    queued.seen = Some(now - LOST_MS - 1);
+    p.jobs.push(job("rabc5678", &wf, None, now, vec![queued]));
+    assert!(p.pump_once(now).is_empty(), "not asked is neither down nor lost");
+    assert!(fake.w().gets.is_empty() && fake.w().posts.is_empty());
+    assert_eq!((p.jobs[0].images[0].state, p.jobs[1].images[0].state), (State::Waiting, State::Queued));
+}
+
+#[test]
+fn images_made_while_the_history_is_slow_all_end_done_over_the_turns() {
+    let fake = Fake::up();
+    let mut p = fake.plugin();
+    let wf = p.workflows[0].clone();
+    let now = fake.w().now;
+    for n in 0..6u64 {
+        let mut image = p.new_image(true, Some(n));
+        image.state = State::Running;
+        image.seen = Some(now - LOST_MS - 1);
+        fake.w().done(&image.prompt_id, &format!("p{n}.png"));
+        p.jobs.push(job(&format!("rabc000{n}"), &wf, None, now, vec![image]));
+    }
+    // Each history answer takes a request's whole time: three fit in a turn, the fourth is cut short.
+    fake.w().history_ms = QUICK.as_millis() as u64;
+    let deadline = fake.w().now + PUMP_BUDGET_MS;
+    assert_eq!(p.pump_once(deadline).len(), 3);
+    let deadline = fake.w().now + PUMP_BUDGET_MS;
+    assert_eq!(p.pump_once(deadline).len(), 3);
+    assert!(p.jobs.iter().all(|j| j.images[0].state == State::Done));
+}
+
+#[test]
+fn an_image_made_when_no_time_is_left_to_ask_the_folder_keeps_none_guessed() {
+    let fake = Fake::up();
+    fake.w().stats["system"]["argv"] = json!(["main.py", "--output-directory=D:\\made"]);
+    fake.w().view = Some((200, b"\x89PNG\r\n\x1a\nrest".to_vec()));
+    let mut p = fake.plugin();
+    p.config.comfy_dir = Some("C:\\Comfy\\ComfyUI".into());
+    let wf = p.workflows[0].clone();
+    let mut image = p.new_image(true, Some(1));
+    image.state = State::Running;
+    image.seen = Some(fake.w().now);
+    fake.w().done(&image.prompt_id, "a.png");
+    p.jobs.push(job("rabc1234", &wf, None, fake.w().now, vec![image]));
+    // The history answers at the turn's last moment: ComfyUI's folder is not asked after.
+    fake.w().history_ms = 3_000;
+    let deadline = fake.w().now + 3_000;
+    p.pump_once(deadline);
+    assert_eq!((p.jobs[0].images[0].state, p.jobs[0].images[0].dir.clone()), (State::Done, None));
+    assert!(p.handle("image.source", &json!({ "id": "rabc1234-1" }), &mut Outbox::default()).is_ok());
+}
+
+#[test]
+fn a_cancel_of_a_prompt_whose_answer_was_lost_reads_how_it_ended() {
+    let fake = Fake::up();
+    let mut p = fake.plugin();
+    let wf = p.workflows[0].clone();
+    for id in ["rabc1234", "rabc5678"] {
+        let image = p.new_image(true, Some(1));
+        p.jobs.push(job(id, &wf, Some("c1"), fake.w().now, vec![image]));
+    }
+    // Both queued with no answer back, and not in sight since.
+    fake.w().prompt_fails = Some(true);
+    fake.w().hide_queued = true;
+    p.submit(0, 0);
+    p.submit(1, 0);
+    fake.w().prompt_fails = None;
+    // The first was made before the cancel: kept as made, not stopped.
+    let made = p.jobs[0].images[0].prompt_id.clone();
+    fake.w().done(&made, "a.png");
+    assert_eq!(p.cancel_job("rabc1234"), Ok(Stopped::default()));
+    let first = &p.jobs[0].images[0];
+    assert_eq!((first.state, first.file.as_ref().map(|f| f.filename.as_str())), (State::Done, Some("a.png")));
+    // The second: its history does not answer, so whether ComfyUI holds it is not known.
+    fake.w().history_ms = 5_000;
+    let params = json!({ "name": "cancel", "arguments": { "run": "rabc5678" }, "_meta": { "papote/conversation": { "id": "c1" } } });
+    let r = p.call_tool(ToolCall::parse(&params), &mut Outbox::default()).unwrap();
+    assert!(r.text.starts_with("ComfyUI could not say whether it still holds 1 image: it is not sent again"), "{}", r.text);
+    assert_eq!((p.jobs[1].images[0].state, p.jobs[1].images[0].stop), (State::Queued, true));
+    // ComfyUI shows it nowhere: cancelled, never sent again.
+    fake.w().history_ms = 0;
+    for _ in 0..3 {
+        fake.w().now += LOST_MS;
+        p.pump_once(LATER);
+    }
+    assert_eq!(p.jobs[1].images[0].state, State::Cancelled);
+    let second = p.jobs[1].images[0].prompt_id.clone();
+    assert_eq!(fake.w().queued().iter().filter(|q| **q == second).count(), 1);
+    // Kept so after a restart.
+    assert_eq!(fake.plugin().jobs[1].images[0].state, State::Cancelled);
 }
 
 #[test]

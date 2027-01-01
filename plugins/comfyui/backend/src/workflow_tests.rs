@@ -70,6 +70,9 @@ fn the_revision_follows_the_graph_and_defaults_but_not_the_seed() {
     seeded.inputs[3].default = json!(42);
     assert_eq!((seeded.revision(), seeded.fixed_seed()), (base.clone(), Some(42)));
     assert_eq!(wf.fixed_seed(), None);
+    // The model reads the seed that is used when it gives none.
+    let line = seeded.for_model();
+    assert!(line.contains("seed (whole number, default 42: give another for a new image)") && !line.contains("random"), "{line}");
     let mut wide = wf.clone();
     wide.inputs[1].default = json!(512);
     assert_ne!(wide.revision(), base);

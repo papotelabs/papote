@@ -60,6 +60,14 @@ describe("the image card", () => {
     await press("Cancel");
     expect(calls("job.cancel")[0]?.args).toEqual({ job: "rabc1234" });
     expect(shell.text()).toContain("Cancelled");
+    expect(shell.sent("toast").map((t) => t.text)).toEqual(["Stopped the image."]);
+  });
+
+  it("says so when ComfyUI could not confirm the cancel", async () => {
+    const current = job({ final: false, images: [image({ state: "queued", file: null, path: null })] });
+    await start({ "job.get": () => current, "job.cancel": () => ({ stopped: 0, unsure: 1, job: current }) });
+    await press("Cancel");
+    expect(shell.sent("toast").map((t) => t.text)).toEqual(["ComfyUI could not confirm the image is stopped: it is not sent again, and shows here if it is made."]);
   });
 
   it("follows the run from the backend's event", async () => {

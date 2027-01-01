@@ -222,7 +222,11 @@ impl Workflow {
                     h.map(|h| show(&h.default)).unwrap_or_default()
                 ),
                 "width" | "height" => format!("{} (whole number {MIN_SIDE} to {MAX_SIDE}, default {})", i.name, show(&i.default)),
-                "seed" => "seed (whole number, random if left out)".to_owned(),
+                "seed" => match i.default.as_u64() {
+                    // Fixed by the person: left out, it makes the same image again.
+                    Some(seed) => format!("seed (whole number, default {seed}: give another for a new image)"),
+                    None => "seed (whole number, random if left out)".to_owned(),
+                },
                 _ => format!("{} ({}, default {})", i.name, kind_words(i.kind), show(&i.default)),
             });
         }
