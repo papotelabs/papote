@@ -228,6 +228,12 @@ impl ComfyUi {
         let mut made: Vec<(usize, usize)> = Vec::new();
         // A queue not asked (the turn's time is out) says nothing: the runs are looked at next turn.
         if busy && let Some(queue) = self.queue_look() {
+            // A cancel that did not reach ComfyUI in its time is carried out first, once ComfyUI
+            // shows the image: before its history reads, so they cannot use the time it needs.
+            if let Some(q) = &queue {
+                self.carry_out_cancels(q, now, &mut made, &mut changed);
+            }
+            // An image just cancelled is over: `advance` leaves it, whatever the queue read before said.
             let deadline = self.deadline;
             let host = &mut self.host;
             for (j, job) in self.jobs.iter_mut().enumerate() {
@@ -246,25 +252,6 @@ impl ComfyUi {
                 }
                 made.extend(job.images.iter().enumerate().filter(|(n, i)| i.state == State::Done && was[*n] != State::Done).map(|(n, _)| (j, n)));
             }
-            // A cancel that did not reach ComfyUI in its time is carried out once ComfyUI shows the image.
-            if let Some(q) = &queue {
-                let shown = |id: &String| q.running.contains(id) || q.pending.contains(id);
-                let stopping: Vec<(usize, usize)> = self
-                    .jobs
-                    .iter()
-                    .enumerate()
-                    .flat_map(|(j, job)| {
-                        job.images.iter().enumerate().filter(|(_, i)| i.stop && !i.state.is_final() && shown(&i.prompt_id)).map(move |(n, _)| (j, n))
-                    })
-                    .collect();
-                for (j, n) in stopping {
-                    let before = self.jobs[j].images[n].clone();
-                    self.cancel_image(j, n, now, &mut made);
-                    if self.jobs[j].images[n] != before {
-                        changed.push(j);
-                    }
-                }
-            }
         }
         changed.sort_unstable();
         changed.dedup();
@@ -276,6 +263,34 @@ impl ComfyUi {
             self.save_jobs();
         }
         changed.iter().map(|&j| self.summary(j, now)).collect()
+    }
+
+    /// Sends the cancels still owed (images marked to stop that queue `q` shows), within half the
+    /// turn's time left: cancels that hang cannot starve the history reads, which keep the other
+    /// half, and a cancel not sent in it is sent next turn. An image a cancel finds made goes in
+    /// `made` (the history loop after, seeing it done already, does not add it again).
+    fn carry_out_cancels(&mut self, q: &Queue, now: u64, made: &mut Vec<(usize, usize)>, changed: &mut Vec<usize>) {
+        let shown = |id: &String| q.running.contains(id) || q.pending.contains(id);
+        let stopping: Vec<(usize, usize)> = self
+            .jobs
+            .iter()
+            .enumerate()
+            .flat_map(|(j, job)| job.images.iter().enumerate().filter(|(_, i)| i.stop && !i.state.is_final() && shown(&i.prompt_id)).map(move |(n, _)| (j, n)))
+            .collect();
+        if stopping.is_empty() {
+            return;
+        }
+        let at = self.host.now_ms();
+        let half = self.deadline.map(|d| at + d.saturating_sub(at) / 2);
+        let outer = std::mem::replace(&mut self.deadline, half);
+        for (j, n) in stopping {
+            let before = self.jobs[j].images[n].clone();
+            self.cancel_image(j, n, now, made);
+            if self.jobs[j].images[n] != before {
+                changed.push(j);
+            }
+        }
+        self.deadline = outer;
     }
 
     /// The pump's turn, and the views told.

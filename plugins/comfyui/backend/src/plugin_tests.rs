@@ -393,3 +393,66 @@ fn an_image_keeps_the_folder_it_was_saved_in_across_a_restart() {
     let got = again.handle("job.get", &json!({ "job": job }), &mut Outbox::default()).unwrap();
     assert_eq!(got["images"][0]["path"], "D:\\made\\papote_00001_.png");
 }
+
+/// `count` runs of one image each, running and seen now, that ComfyUI's queue does not show.
+fn out_of_the_queue(fake: &Fake, p: &mut crate::plugin::ComfyUi, count: u64) {
+    let wf = p.workflows[0].clone();
+    for n in 0..count {
+        let mut image = p.new_image(true, Some(n));
+        image.state = State::Running;
+        image.seen = Some(fake.w().now);
+        p.jobs.push(job(&format!("rabc000{n}"), &wf, None, fake.w().now, vec![image]));
+    }
+}
+
+/// A run whose image ComfyUI's queue shows, marked to stop: a cancel that did not reach it.
+fn owed(fake: &Fake, p: &mut crate::plugin::ComfyUi, id: &str) -> String {
+    let wf = p.workflows[0].clone();
+    let mut image = p.new_image(true, Some(9));
+    image.state = State::Queued;
+    image.seen = Some(fake.w().now);
+    image.stop = true;
+    let prompt = image.prompt_id.clone();
+    p.jobs.push(job(id, &wf, Some("c1"), fake.w().now, vec![image]));
+    fake.w().pending.push(prompt.clone());
+    prompt
+}
+
+#[test]
+fn a_cancel_owed_is_sent_before_slow_history_reads_take_the_turns_time() {
+    let fake = Fake::up();
+    let mut p = fake.plugin();
+    out_of_the_queue(&fake, &mut p, 4);
+    let prompt = owed(&fake, &mut p, "rstop001");
+    // Each history read takes a request's whole time: four take all of a turn's.
+    fake.w().history_ms = 5_000;
+    let deadline = fake.w().now + PUMP_BUDGET_MS;
+    p.pump_once(deadline);
+    assert!(fake.w().now <= deadline);
+    assert_eq!(p.jobs[4].images[0].state, State::Cancelled, "cancelled, and not brought back by the queue read before");
+    assert!(!fake.w().pending.contains(&prompt));
+    assert!(p.jobs[..4].iter().all(|j| j.images[0].state == State::Running));
+}
+
+#[test]
+fn cancels_that_hang_leave_the_history_reads_half_the_turn() {
+    let fake = Fake::up();
+    let mut p = fake.plugin();
+    out_of_the_queue(&fake, &mut p, 1);
+    let made = p.jobs[0].images[0].prompt_id.clone();
+    fake.w().done(&made, "a.png");
+    for n in 0..4 {
+        owed(&fake, &mut p, &format!("rstop00{n}"));
+    }
+    // Every cancel takes its whole time and gets no answer.
+    fake.w().cancel_ms = 5_000;
+    let deadline = fake.w().now + PUMP_BUDGET_MS;
+    p.pump_once(deadline);
+    assert_eq!(p.jobs[0].images[0].state, State::Done, "its history was read in the time left");
+    assert!(p.jobs[1..].iter().all(|j| j.images[0].stop && j.images[0].state == State::Queued), "still owed, sent again next turn");
+    // Next turn ComfyUI answers: the cancels owed go through.
+    fake.w().cancel_ms = 0;
+    let deadline = fake.w().now + PUMP_BUDGET_MS;
+    p.pump_once(deadline);
+    assert!(p.jobs[1..].iter().all(|j| j.images[0].state == State::Cancelled));
+}

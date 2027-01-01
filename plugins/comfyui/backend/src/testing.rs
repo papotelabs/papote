@@ -46,6 +46,9 @@ pub struct World {
     pub queue_error: bool,
     /// A cancel gets no answer.
     pub cancel_error: bool,
+    /// How long each cancel takes; past the request's own time, it fails then (and with
+    /// `cancel_error`, once it took it).
+    pub cancel_ms: u64,
     /// Writing a data file fails.
     pub fail_writes: bool,
 }
@@ -140,7 +143,7 @@ impl Host for Fake {
         Ok((200, body.to_string().into_bytes()))
     }
 
-    fn post(&mut self, url: &str, body: &Value, _total: Duration) -> Result<(u16, Vec<u8>), String> {
+    fn post(&mut self, url: &str, body: &Value, total: Duration) -> Result<(u16, Vec<u8>), String> {
         let mut w = self.0.borrow_mut();
         w.posts.push((url.to_owned(), body.clone()));
         if !w.up {
@@ -160,6 +163,13 @@ impl Host for Fake {
                 return Err("timed out".into());
             }
             return Ok((code, answer.to_string().into_bytes()));
+        }
+        if url.ends_with("/cancel") && w.cancel_ms > 0 {
+            let took = w.cancel_ms.min(total.as_millis() as u64);
+            w.now += took;
+            if took < w.cancel_ms || w.cancel_error {
+                return Err("timed out".into());
+            }
         }
         if w.cancel_error && url.ends_with("/cancel") {
             return Err("timed out".into());
