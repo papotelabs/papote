@@ -90,6 +90,20 @@ describe("the ComfyUI tab while ComfyUI does not run", () => {
     expect(shell.all("ui-text").some((n) => n.props.tone === "danger")).toBe(false);
   });
 
+  it("with no folder known, says why Start is greyed and offers to choose it", async () => {
+    let state: unknown = { ...DOWN, folder: null, found: null, command: null };
+    await start({ "state.read": () => state, "config.set": () => { state = { ...DOWN, folder: "D:\\ComfyUI" }; return {}; } });
+    expect(shell.one("ui-empty").props.text).toBe("Papote does not know where ComfyUI is on this computer yet. Choose its folder to start it here.");
+    expect(shell.byText("ui-button", "Start ComfyUI").props.disabled).toBe(true);
+    await press("ui-button", "Choose folder");
+    shell.event(shell.one("ui-text-field"), "input", { value: "D:\\ComfyUI" });
+    shell.event(shell.one("ui-form-dialog"), "submit");
+    await shell.settle();
+    expect(shell.byText("ui-button", "Start ComfyUI").props.disabled).toBe(false);
+    expect(shell.one("ui-empty").props.text).toContain("Start it here");
+    expect(shell.all("ui-button").map((b) => shell.textOf(b))).not.toContain("Choose folder");
+  });
+
   it("starts it from the folder, and tells a failed start in a toast", async () => {
     let fail = true;
     await start({ "state.read": () => DOWN, "comfy.start": () => { if (fail) throw new Error("No ComfyUI to start in C:\\Comfy"); return { started: true }; } });
