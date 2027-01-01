@@ -4,8 +4,15 @@
 //!
 //! What it had is recorded when the bound is set ([`BoundAgent::tools`]), never read again from
 //! the agent files: a file edited or deleted later neither widens nor empties the bound.
+//!
+//! **A prepared task the person sends** (mode `new`) is theirs: the person's own send of its
+//! first message lifts the bound recorded at preparation, whole, in the commit that saves that
+//! message ([`lift_on_send`]), so the conversation has its own agent's tools. Until then its
+//! Tools list shows it unbound ([`awaits_the_persons_send`]). Sent first by anything else (an
+//! agent's `papote.send_message`), it stays bounded for good.
 
 use crate::agent_file::ToolFilter;
+use crate::conversation::Conversation;
 use serde::{Deserialize, Deserializer, Serialize};
 use ts_rs::TS;
 
@@ -37,8 +44,9 @@ impl BoundTools {
     }
 }
 
-/// An agent whose tools bound a conversation's for good
-/// ([`crate::conversation::Conversation::tool_bound`]).
+/// An agent whose tools bound a conversation's
+/// ([`crate::conversation::Conversation::tool_bound`]): for good, but for a task prepared with
+/// `new` that the person sends themselves ([`lift_on_send`]).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -103,6 +111,39 @@ pub fn bind_to(bound: &mut Vec<BoundAgent>, agents: impl IntoIterator<Item = Bou
         if !bound.contains(&agent) {
             bound.push(agent);
         }
+    }
+}
+
+/// Who sends a message that starts a turn. Only [`SentBy::Person`] may lift a bound
+/// ([`lift_on_send`]); every other sender leaves it, so a path that is not the person's says so
+/// and cannot widen a conversation's tools by saying nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SentBy {
+    /// The person, from the composer (`conversation.send`, `prepared.start`).
+    Person,
+    /// An agent: `papote.send_message`, or `papote.call_agent` in mode `start`.
+    Agent,
+    /// Papote itself: a notice to a parent, an automation's prompt, a plugin's start after the
+    /// person's go-ahead, a teacher's first message, a turn that only reads the messages left
+    /// queued (whoever sent them).
+    Papote,
+}
+
+/// Whether `conv` is a task an agent prepared (`papote.call_agent` in mode `new`) that waits
+/// for the person to send it: prepared, not started, holding no message yet. Its recorded bound
+/// does not apply to it then (the person's send lifts it, [`lift_on_send`]); once any message is
+/// saved this is `false` for good, as no path removes a conversation's last read message.
+pub fn awaits_the_persons_send(conv: &Conversation) -> bool {
+    conv.message_count == 0 && conv.prepared_by.as_ref().is_some_and(|by| !by.started)
+}
+
+/// Clears `conv`'s bound when `by` is the person sending the task an agent prepared there
+/// ([`awaits_the_persons_send`]), the caller's inherited layers included: the conversation then
+/// has its own agent's tools. To be called on the record saved with that first message, so a
+/// failed save leaves it bound. Any other sender, or a later message, leaves the bound as it is.
+pub fn lift_on_send(conv: &mut Conversation, by: SentBy) {
+    if by == SentBy::Person && awaits_the_persons_send(conv) {
+        conv.tool_bound.clear();
     }
 }
 

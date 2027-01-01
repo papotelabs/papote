@@ -185,7 +185,8 @@ impl Engine {
             ..Default::default()
         })
         .await?;
-        let run = match self.start_turn(conv, automation.prompt.trim(), &[]).await {
+        let (prompt, by) = (automation.prompt.trim(), crate::tool_bound::SentBy::Papote);
+        let run = match self.start_turn_in(conv, prompt, &[], None, by).await {
             Ok(run) => run,
             Err(error) => {
                 // Nothing of a run that never opened is kept; what cannot be removed now is

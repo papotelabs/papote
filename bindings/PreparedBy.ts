@@ -4,7 +4,8 @@ import type { ConversationId } from "./ConversationId";
 /**
  * Who prepared a conversation with `papote.call_agent` in mode `new`. Its agent, provider,
  * model, effort and approval level are the conversation's own, and the task is its
- * `nextMessage`.
+ * `nextMessage`. The preparer's tools bound it (`toolBound`) unless the person sends the task:
+ * their send of its first message lifts that bound; a first message from an agent keeps it.
  */
 export type PreparedBy = { 
 /**

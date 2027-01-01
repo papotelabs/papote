@@ -26,7 +26,7 @@ flowchart TD
 | New | A new conversation with the called agent holds the task unsent, for the person to read and send; nothing runs |
 
 - A new conversation can work in the caller's working folder, sharing it and never ending it ([[Workspaces and working folders]]).
-- The person reviews a prepared conversation in a panel before the task is sent.
+- The person reviews a prepared conversation in a panel before the task is sent. Its Tools list shows the tools it will have once sent: its own agent's, not the caller's (decided 2027-01-01). Only the person's own send gives them; a task an agent or an automated run sends first keeps the caller's bound for good ([[Agent calls an agent]]).
 
 ## What to expect
 

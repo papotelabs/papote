@@ -222,8 +222,10 @@ fn the_bound_outlives_the_turn_and_holds_on_the_next_one() {
     );
 }
 
+/// Recorded at preparation: it holds unless the person sends the task themselves
+/// ([`super::prepared_tools`]).
 #[test]
-fn a_conversation_a_call_prepares_is_bound_by_its_caller_for_good() {
+fn a_conversation_a_call_prepares_records_its_callers_bound() {
     let w = world("narrow");
     w.provider.push_tool_call(
         "n1",

@@ -22,6 +22,7 @@ use crate::ids::{ConversationId, WorkspaceSlug};
 use crate::permission_items::State;
 use crate::request_tool::NOT_REQUESTABLE;
 use crate::store::ChangeSet;
+use crate::tool_bound::awaits_the_persons_send;
 use crate::tools::{dotted_name, offered_to};
 
 impl Engine {
@@ -281,8 +282,20 @@ impl Engine {
     ) -> Result<ConversationTools, EngineError> {
         let slug = conv.workspace.as_ref();
         // Within the bound the conversation records, as its turns are: a tool withheld by it
-        // is listed as not offered, and `boundBy` says by whom.
-        let agent = self.conversation_agent(slug, conv, &conv.agent).await?;
+        // is listed as not offered, and `boundBy` says by whom. A prepared task the person has
+        // not sent yet shows what it will have once they send it: no bound, so a tool its
+        // preparer lacked can be reviewed and removed too.
+        let unbound;
+        let bounded = if awaits_the_persons_send(conv) {
+            unbound = Conversation {
+                tool_bound: Vec::new(),
+                ..conv.clone()
+            };
+            &unbound
+        } else {
+            conv
+        };
+        let agent = self.conversation_agent(slug, bounded, &conv.agent).await?;
         let here = self.level_for(slug, &conv.approval_mode).await;
         let sizes = self.risk_sizes().await;
         let links = match slug {
@@ -354,7 +367,7 @@ impl Engine {
             offered,
             not_offered,
             changes,
-            bound_by: conv.tool_bound.iter().map(|b| b.agent.clone()).collect(),
+            bound_by: bounded.tool_bound.iter().map(|b| b.agent.clone()).collect(),
         })
     }
 

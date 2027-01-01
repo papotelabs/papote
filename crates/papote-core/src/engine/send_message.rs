@@ -167,14 +167,17 @@ impl Engine {
             agent: &run.choice.agent,
         };
         let text = incoming_text(&from, &out.message);
-        let sent = if pooled {
+        let pool = if pooled {
             match self.pool_of(run).await {
-                Ok(pool) => self.send_pooled(&target.id, &text, &pool).await,
+                Ok(pool) => Some(pool),
                 Err(e) => return ToolStep::error(e.to_string()),
             }
         } else {
-            self.send_with(&target.id, &text, &[]).await
+            None
         };
+        // An agent's message: a conversation it reaches stays within its bound, even unsent.
+        let by = crate::tool_bound::SentBy::Agent;
+        let sent = self.send_from(&target.id, &text, by, pool.as_ref()).await;
         let delivered = match sent {
             Ok(Sent::Turn(turn)) => {
                 starter.start(turn.clone());

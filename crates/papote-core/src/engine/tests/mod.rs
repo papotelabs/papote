@@ -121,6 +121,7 @@ mod plugin_tags;
 mod plugins;
 mod prepared_draft;
 mod prepared_review;
+mod prepared_tools;
 mod presets;
 mod presets_upgrade;
 mod prompt_sources;
