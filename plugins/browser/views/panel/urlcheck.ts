@@ -57,7 +57,7 @@ let content: Slot | null = null;
 /** The settings form's nodes, made once as it opens: its fields own what is typed until Save, and keep the focus. */
 let formParts: { url: ElementNode<"ui-text-field">; cancel: ElementNode<"ui-button">; save: ElementNode<"ui-button">; saveText: WireText; note: Slot; drawn: string } | null = null;
 /** Check now, kept across its checks (only its words and state change), and its text in the wide layout. */
-let nowParts: { icon: ElementNode<"ui-icon-button"> | null; button: ElementNode<"ui-button"> | null; text: WireText | null; drawn: string } | null = null;
+let nowParts: { small: ElementNode<"ui-icon-button"> | null; button: ElementNode<"ui-button"> | null; text: WireText | null; drawn: string } | null = null;
 
 /**
  * One column: the facts stacked, Check now an icon, the thumbnail below. From two, the wide layout,
@@ -118,13 +118,13 @@ function tools(): ElementNode {
   const press = () => void schedule.now();
   let now: ElementNode;
   if (narrow()) {
-    const icon = el("ui-icon-button", { icon: "refresh-cw", size: "small", label, disabled: checking }, [], { press });
-    nowParts = { icon, button: null, text: null, drawn: label };
-    now = icon;
+    const small = el("ui-icon-button", { icon: "refresh-cw", size: "small", label, disabled: checking }, [], { press });
+    nowParts = { small, button: null, text: null, drawn: label };
+    now = small;
   } else {
     const words = text(label);
     const button = el("ui-button", { icon: "refresh-cw", size: "small", emphasis: "low", label, disabled: checking }, [words], { press });
-    nowParts = { icon: null, button, text: words, drawn: label };
+    nowParts = { small: null, button, text: words, drawn: label };
     now = button;
   }
   return el("ui-row", { gap: 1, align: "center" }, [now, el("ui-icon-button", { icon: "settings", size: "small", label: w.t("settings") }, [], { press: () => openForm() })]);
@@ -136,7 +136,7 @@ function nowUpdate(): MutationRecord[] {
   const label = w.t(checking ? "checking" : "checkNow");
   if (n === null || n.drawn === label) return [];
   n.drawn = label;
-  if (n.icon !== null) return [setProp(n.icon, "label", label), setProp(n.icon, "disabled", checking)];
+  if (n.small !== null) return [setProp(n.small, "label", label), setProp(n.small, "disabled", checking)];
   if (n.button === null || n.text === null) return [];
   return [setProp(n.button, "label", label), setProp(n.button, "disabled", checking), setText(n.text, label)];
 }
