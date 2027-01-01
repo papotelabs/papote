@@ -26,6 +26,7 @@
     { "id": "runner", "path": "runner", "bundled": true },
     { "id": "map", "path": "map", "bundled": true },
     { "id": "calendar", "path": "calendar", "bundled": true },
+    { "id": "comfyui", "path": "comfyui", "bundled": true },
     {
       "id": "demo",
       "repository": "https://github.com/papotelabs/papote-example-plugins",
