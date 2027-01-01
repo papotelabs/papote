@@ -62,7 +62,25 @@ pub fn allowed_hosts(settings: &Value) -> Vec<String> {
         Value::String(text) => text.split(',').collect(),
         _ => Vec::new(),
     };
-    entries.into_iter().map(str::trim).filter(|e| is_host_entry(e)).map(str::to_owned).collect()
+    entries.into_iter().map(without_card_mark).filter(|e| is_host_entry(e)).map(str::to_owned).collect()
+}
+
+/// What **Always allow** writes after a host it adds to `allowedHosts` (the core's
+/// `origin::CARD_MARK`): the core opens such a host without asking too, still judging where it
+/// leads, so `status` lists it without the mark. `file:` is never a card's.
+const CARD_MARK: &str = "(from a card)";
+
+/// `entry` trimmed, and without [`CARD_MARK`] when it ends with it (any case) after a host.
+fn without_card_mark(entry: &str) -> &str {
+    let entry = entry.trim();
+    let cut = entry.len().saturating_sub(CARD_MARK.len());
+    if entry.len() < CARD_MARK.len() || !entry.is_char_boundary(cut) || !entry[cut..].eq_ignore_ascii_case(CARD_MARK) {
+        return entry;
+    }
+    match entry[..cut].trim() {
+        host if host.to_ascii_lowercase().starts_with("file:") => "",
+        host => host,
+    }
 }
 
 /// Whether the core reads an `allowedHosts` entry as a host (wiki: Browser plugin › For an

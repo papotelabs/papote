@@ -9,6 +9,7 @@ use crate::load_error::LoadError;
 pub(crate) use crate::page_log::PageLog;
 use crate::resolve::Resolver;
 use crate::screencast::Cast;
+use crate::site_watch::SiteWatch;
 use crate::top::SharedTop;
 use crate::typing::PersonTyping;
 use crate::webrtc::WebRtcOff;
@@ -33,34 +34,7 @@ fn metrics_of(size: Size) -> Value {
     json!({ "width": size.width, "height": size.height, "deviceScaleFactor": 1, "mobile": false })
 }
 
-/// The main frame's navigations, as its events tell: how many started (a new document, or a
-/// move within the document), and whether a document is loading. `click` reads it to tell
-/// whether it navigated.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) struct Navigation {
-    pub(crate) count: u64,
-    pub(crate) loading: bool,
-}
-
-impl Navigation {
-    /// The state after `event`, for the main frame `main_frame`.
-    fn after(mut self, event: &Event, main_frame: &str) -> Self {
-        let frame = event.params.get("frameId").and_then(Value::as_str);
-        if frame != Some(main_frame) {
-            return self;
-        }
-        match event.method.as_str() {
-            "Page.frameStartedLoading" => {
-                self.count += 1;
-                self.loading = true;
-            }
-            "Page.frameStoppedLoading" => self.loading = false,
-            "Page.navigatedWithinDocument" => self.count += 1,
-            _ => {}
-        }
-        self
-    }
-}
+pub(crate) use crate::navigation::Navigation;
 
 /// Aborts the event task when the page goes.
 #[derive(Debug)]
@@ -105,6 +79,8 @@ pub(crate) struct Page {
     webrtc: WebRtcOff,
     /// When the person last typed in this page, so an agent's action on that field gives way.
     pub(crate) typing: PersonTyping,
+    /// The main frame's site during an agent's call on the tab lent to it ([`crate::site_watch`]).
+    pub(crate) sites: SiteWatch,
     _watcher: Watcher,
 }
 
@@ -212,9 +188,11 @@ impl Page {
         let worlds = Arc::new(watch::Sender::new(Worlds::new()));
         let acting = Acting::default();
         let load_error = Arc::new(Mutex::new(LoadError::default()));
+        let sites = SiteWatch::default();
         let watcher = Watcher(tokio::spawn(watch_events(
             events,
             Listeners {
+                sites: sites.clone(),
                 client: client.clone(),
                 session: session.clone(),
                 log: ward.log.clone(),
@@ -254,6 +232,7 @@ impl Page {
             lifted: AtomicBool::new(false),
             webrtc: ward.webrtc,
             typing,
+            sites,
             _watcher: watcher,
         };
         page.resize(size).await?;
@@ -380,6 +359,7 @@ impl Drop for CastLink {
 
 /// What a page's events update.
 struct Listeners {
+    sites: SiteWatch,
     client: CdpClient,
     session: String,
     log: Arc<Mutex<PageLog>>,
@@ -409,6 +389,7 @@ async fn watch_events(
     listeners: Listeners,
 ) {
     let Listeners {
+        sites,
         client,
         session,
         log,
@@ -423,6 +404,10 @@ async fn watch_events(
         cast,
     } = listeners;
     while let Some(event) = events.recv().await {
+        // A marker of the site watch is no event of the browser's.
+        if sites.on_event(&event, &main_frame) {
+            continue;
+        }
         if event.method == "Page.screencastFrame" {
             cast.cast.on_frame(&cast.session, event);
             continue;

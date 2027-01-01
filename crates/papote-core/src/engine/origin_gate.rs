@@ -7,7 +7,9 @@
 //! drops the plugin's result and shows the card, which names the host (`data.host`). The turn
 //! waits. **Allow once** lends the host to the conversation until its turn ends,
 //! **Always allow** adds it to the
-//! plugin's `allowedHosts` in the workspace as the person's own save, recording their approval
+//! plugin's `allowedHosts` in the workspace, marked `(from a card)` so it stays refused when it
+//! leads to a private address (a host typed there may), as the person's own save, recording
+//! their approval
 //! of the value when the manifest marks the setting `sensitive` (decided 2026-11-27: a value
 //! nobody approved, such as one a cloned repository's settings file brings, is not honoured),
 //! and lends it, so it applies at once; either runs
@@ -23,7 +25,9 @@ use crate::confirm::{
 };
 use crate::conversation::Conversation;
 use crate::ids::ToolCallId;
-use crate::plugin::browser::origin::{ALLOWED_HOSTS, allowed_entries, host_entry};
+use crate::plugin::browser::origin::{
+    ALLOWED_HOSTS, HostEntry, allowed_entries, carded_entry, host_entry,
+};
 use crate::plugin::browser::{BROWSER_OPEN, OriginDesk, OriginHold};
 use crate::plugin::names::PluginId;
 use crate::plugin::settings::SettingType;
@@ -163,9 +167,15 @@ impl Engine {
             .settings(ws, plugin)
             .map_err(|e| EngineError::Conflict(e.to_string()))?;
         let mut entries = allowed_entries(page.settings.values.get(ALLOWED_HOSTS));
+        // Marked as the card's, so it stays judged by its addresses (origin rules, CARD_MARK).
+        // A row already naming the host, typed or from a card, is kept as it is.
         let wanted = host_entry(host);
-        if !entries.iter().any(|e| host_entry(e) == wanted) {
-            entries.push(host.to_owned());
+        let wanted = wanted.as_ref().and_then(HostEntry::host);
+        let named = |e: &String| {
+            wanted.is_some() && host_entry(e).as_ref().and_then(HostEntry::host) == wanted
+        };
+        if !entries.iter().any(named) {
+            entries.push(carded_entry(host));
         }
         let schema = page.schema.get(ALLOWED_HOSTS);
         let as_list = schema.is_none_or(|s| s.kind == SettingType::Array);

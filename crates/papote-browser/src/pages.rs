@@ -3,7 +3,6 @@
 use crate::check;
 use crate::client::CdpClient;
 use crate::disguise::Disguise;
-use crate::marked::{marked_audit, marked_if, marked_layout, marked_logs, marked_read};
 use crate::on_page::{self, OnPage, Overview};
 use crate::page::{Page, lock};
 use crate::page_idle::{self, Slots, Sweep, Sweeper};
@@ -13,14 +12,15 @@ use crate::record::Films;
 use crate::resolve::{Lookup, Resolver, system_lookup, unresolved};
 use crate::screencast::Casts;
 use crate::service::BrowserService;
+use crate::site_watch;
 use crate::slot::Slot;
 use crate::tabs::Tabs;
 use async_trait::async_trait;
-use papote_core::plugin::browser::screencast::{PAGE_IN_USE, Screencasts};
+use papote_core::plugin::browser::screencast::Screencasts;
 use papote_core::plugin::browser::{
     BROWSER_API, BrowserAnswer, BrowserFailure, BrowserRequest, BrowserSource, BrowserStatus,
-    CheckParams, Checked, EngineState, OpenParams, OriginRules, PageAccess, PageOwner, Resized,
-    Size, TabId, Verdict,
+    CheckParams, Checked, EngineState, OpenParams, OriginRules, PageAccess, PageOwner, Size, TabId,
+    Verdict,
 };
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -39,7 +39,7 @@ use std::sync::Arc;
 /// refused when it leads to the person's network ([`crate::resolve`]); what an agent reads
 /// from its page comes marked untrusted.
 pub struct Browser {
-    service: BrowserService,
+    pub(crate) service: BrowserService,
     /// The client of the running engine and what runs with it.
     client: tokio::sync::Mutex<Option<Connection>>,
     /// The agents' pages, whose windows are closed ([`crate::popups`]).
@@ -187,7 +187,7 @@ impl Browser {
     }
 
     /// The folder of `owner`'s screenshots: `person`, or the conversation's id.
-    fn screenshots_of(&self, owner: &PageOwner) -> PathBuf {
+    pub(crate) fn screenshots_of(&self, owner: &PageOwner) -> PathBuf {
         let name = match owner {
             PageOwner::Person => "person".to_owned(),
             PageOwner::Tab(TabId(n)) => format!("tab-{n}"),
@@ -196,11 +196,17 @@ impl Browser {
         self.service.config().screenshots.join(name)
     }
 
-    fn slot(&self, owner: &PageOwner) -> Arc<tokio::sync::Mutex<Slot>> {
+    pub(crate) fn slot(&self, owner: &PageOwner) -> Arc<tokio::sync::Mutex<Slot>> {
         lock(&self.slots).entry(owner.clone()).or_default().clone()
     }
 
-    async fn status(&self, owner: &PageOwner) -> Result<BrowserAnswer, BrowserFailure> {
+    /// The engine and `owner`'s page now. On a tab lent for `shared`, a page on another site is
+    /// refused rather than named ([`crate::site_watch`]).
+    async fn status(
+        &self,
+        owner: &PageOwner,
+        shared: Option<&str>,
+    ) -> Result<BrowserAnswer, BrowserFailure> {
         let engine = self.service.running().await.map(|info| EngineState {
             browser: info.browser.name,
             product: info.product,
@@ -215,6 +221,9 @@ impl Browser {
                 page = open.place_now().await.ok();
             }
         }
+        if let (Some(site), Some(place)) = (shared, &page) {
+            site_watch::on(site, &place.url)?;
+        }
         Ok(BrowserAnswer::Status(BrowserStatus {
             api: BROWSER_API,
             engine,
@@ -222,7 +231,7 @@ impl Browser {
         }))
     }
 
-    async fn open(
+    pub(crate) async fn open(
         &self,
         owner: &PageOwner,
         slot: &mut Slot,
@@ -302,7 +311,7 @@ impl BrowserSource for Browser {
         match on_page::split(request) {
             Err(Overview::Status) => {
                 let owner = self.tabs.resolve(&owner, false);
-                self.status(&owner).await
+                self.status(&owner, access.shared_site()).await
             }
             Err(Overview::Pages) => Ok(BrowserAnswer::Pages(self.agent_pages().await)),
             Err(Overview::Tabs(op)) => self.tab_op(op).await,
@@ -375,102 +384,5 @@ impl BrowserSource for Browser {
         tokio::time::timeout(timeout, checked)
             .await
             .map_err(|_| check::too_long(&params.url, timeout))?
-    }
-}
-
-impl Browser {
-    /// Runs `request` on `owner`'s page, one call at a time on it.
-    pub(crate) async fn on_page(
-        &self,
-        owner: PageOwner,
-        access: PageAccess,
-        request: OnPage,
-    ) -> Result<BrowserAnswer, BrowserFailure> {
-        // While the person holds an agent's page (piece 13), its agent waits.
-        if matches!(owner, PageOwner::Conversation(_)) && self.casts.is_taken(&owner) {
-            return Err(BrowserFailure::Failed(PAGE_IN_USE.into()));
-        }
-        self.service.touch();
-        let slot = self.slot(&owner);
-        let mut slot = slot.lock().await;
-        slot.touch();
-        let marks = access.marks_content();
-        if let Some(page) = slot.page.as_ref() {
-            page.set_access(access.clone());
-        }
-        // On a tab lent to the agent, what it navigates to tells the site an agent asked.
-        let _agent_call = match slot.page.as_ref() {
-            Some(page) if request.may_navigate() => page.agent_acts(&access).await,
-            _ => None,
-        };
-        let answer = match &request {
-            OnPage::Open(params) => self.open(&owner, &mut slot, access, params).await,
-            OnPage::Read(params) => {
-                let read = slot.page()?.read(params).await?;
-                Ok(BrowserAnswer::Read(marked_if(marks, read, marked_read)))
-            }
-            OnPage::Logs => {
-                let page = slot.page()?;
-                // A shared tab: the entries of the site shared alone.
-                let logs = lock(&page.log).logs_in(access.shared_site());
-                Ok(BrowserAnswer::Logs(marked_if(marks, logs, marked_logs)))
-            }
-            OnPage::WaitFor(params) => slot
-                .page()?
-                .wait_for(params)
-                .await
-                .map(BrowserAnswer::Waited),
-            OnPage::Resize(size) => {
-                slot.size = *size;
-                if let Ok(page) = slot.page() {
-                    page.resize(*size).await?;
-                }
-                Ok(BrowserAnswer::Resized(Resized { size: *size }))
-            }
-            OnPage::Click(params) => slot.page()?.click(params).await.map(BrowserAnswer::Clicked),
-            OnPage::Type(params) => slot
-                .page()?
-                .type_text(params)
-                .await
-                .map(BrowserAnswer::Typed),
-            OnPage::Press(params) => slot.page()?.press(params).await.map(BrowserAnswer::Pressed),
-            OnPage::Wheel(params) => slot.page()?.wheel(params).await.map(BrowserAnswer::Wheeled),
-            OnPage::Screenshot(params) => {
-                let folder = self.screenshots_of(&owner);
-                slot.page()?
-                    .screenshot(params, &folder)
-                    .await
-                    .map(BrowserAnswer::Screenshot)
-            }
-            OnPage::RecordStart(params) => {
-                let client = slot.page()?.client.clone();
-                let films = &self.films;
-                let started = films.start(&owner, &client, &self.casts, params).await;
-                started.map(BrowserAnswer::RecordStarted)
-            }
-            OnPage::RecordStop => self.films.stop(&owner).await.map(BrowserAnswer::Recorded),
-            OnPage::History => slot.page()?.history().await.map(BrowserAnswer::History),
-            OnPage::Navigate(params) => slot
-                .page()?
-                .navigate_by(params.action)
-                .await
-                .map(BrowserAnswer::History),
-            OnPage::Audit(params) => {
-                let audit = slot.page()?.audit(params).await?;
-                Ok(BrowserAnswer::Audit(marked_if(marks, audit, marked_audit)))
-            }
-            OnPage::Layout(params) => {
-                let layout = slot.page()?.layout(params).await?;
-                Ok(BrowserAnswer::Layout(marked_if(
-                    marks,
-                    layout,
-                    marked_layout,
-                )))
-            }
-        };
-        // The call's own time is not idle time, for the engine nor for the page.
-        self.service.touch();
-        slot.touch();
-        answer
     }
 }

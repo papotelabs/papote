@@ -343,6 +343,12 @@ impl Page {
                 // Not there yet, or the page is between documents.
                 _ => {}
             }
+            // A tab lent for a site that left it waits no more ([`crate::site_watch`]).
+            if self.sites.left() {
+                return Err(BrowserFailure::Failed(
+                    "the tab left the site it is shared for".into(),
+                ));
+            }
             if started.elapsed() >= timeout {
                 let what = match &params.target {
                     WaitTarget::Text(text) => format!("the text {text:?}"),

@@ -15,8 +15,6 @@ use serde_json::{Value, json};
 use std::time::Duration;
 use tokio::time::Instant;
 
-/// What [`Page::focused`] says when no field has the focus: the keys go to the page itself.
-const BODY_FOCUS: &str = "the page (body)";
 /// How long a click waits for a navigation to start before answering it did not navigate.
 const NAVIGATION_START: Duration = Duration::from_millis(500);
 /// How long a click waits for the document it navigated to, to finish loading.
@@ -47,29 +45,24 @@ impl Page {
         answer
     }
 
-    /// The person wins: fails when they typed a moment ago in the field `element` is or holds,
-    /// where this call's click, text or key would land.
-    async fn yield_to_person(
-        &self,
-        element: &crate::locate::Element,
-    ) -> Result<(), BrowserFailure> {
-        if !self.typing.within(PERSON_TYPING) {
-            return Ok(());
-        }
-        let busy = self
-            .call_on(&element.object_id, js::HOLDS_FOCUS, &[])
-            .await?;
-        match busy == Value::Bool(true) {
-            true => Err(person_is_typing(&element.description)),
+    /// The person wins: fails when they typed anywhere in this page a moment ago
+    /// ([`PERSON_TYPING`]). Not only their field: a click, a focus or a key elsewhere would move
+    /// the focus under their fingers, and their next keys (a password, maybe) would land in the
+    /// agent's field. Checked when the call starts and again right before each focus, key and
+    /// text it sends, since finding the element ready may take seconds in between.
+    fn yield_to_person(&self) -> Result<(), BrowserFailure> {
+        match self.typing.within(PERSON_TYPING) {
+            true => Err(person_is_typing("this tab")),
             false => Ok(()),
         }
     }
 
     async fn click_element(&self, params: &ClickParams) -> Result<Clicked, BrowserFailure> {
         let locator = params.locator().ok_or_else(|| invalid("click"))?;
+        self.yield_to_person()?;
         let element = self.element(&locator).await?;
-        self.yield_to_person(&element).await?;
         let at = self.actionable_point(&element).await?;
+        self.yield_to_person()?;
         let before = self.problems();
         let mut navigations = self.navigations.clone();
         let started = navigations.borrow().count;
@@ -129,9 +122,10 @@ impl Page {
                 element.description
             )));
         }
-        self.yield_to_person(&element).await?;
+        self.yield_to_person()?;
         self.actionable_point(&element).await?;
         let before = self.problems();
+        self.yield_to_person()?;
         let focused = self.call_on(&element.object_id, js::FOCUS, &[]).await?;
         if focused != Value::Bool(true) {
             return Err(BrowserFailure::Failed(format!(
@@ -145,6 +139,7 @@ impl Page {
                 .call_on(&element.object_id, js::SELECT_ALL, &[])
                 .await?;
             if held == Value::Bool(true) {
+                self.yield_to_person()?;
                 self.tap("Backspace").await?;
             }
         } else {
@@ -152,10 +147,12 @@ impl Page {
                 .await?;
         }
         if !params.text.is_empty() {
+            self.yield_to_person()?;
             self.input("Input.insertText", json!({ "text": params.text }))
                 .await?;
         }
         if params.submit {
+            self.yield_to_person()?;
             self.tap("Enter").await?;
         }
         Ok(Typed {
@@ -187,9 +184,10 @@ impl Page {
                 "browser.press: {chord} is a browser shortcut; press refuses it so the page stays open"
             )));
         }
+        self.yield_to_person()?;
         if let Some(locator) = params.locator() {
             let element = self.element(&locator).await?;
-            self.yield_to_person(&element).await?;
+            self.yield_to_person()?;
             let focused = self.call_on(&element.object_id, js::FOCUS, &[]).await?;
             if focused != Value::Bool(true) {
                 return Err(BrowserFailure::Failed(format!(
@@ -200,11 +198,8 @@ impl Page {
             }
         }
         let to = self.focused().await;
-        // No element named: the keys go to the focused field, which the person may be typing in.
-        if params.locator().is_none() && self.typing.within(PERSON_TYPING) && to != BODY_FOCUS {
-            return Err(person_is_typing(&to));
-        }
         let before = self.problems();
+        self.yield_to_person()?;
         let hold = Duration::from_millis(u64::from(params.hold_ms()));
         let held = self.send_keys(&keys, hold).await?;
         let url = self.place().await.map(|p| p.url).unwrap_or_default();

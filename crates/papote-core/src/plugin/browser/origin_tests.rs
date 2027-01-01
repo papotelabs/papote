@@ -389,3 +389,40 @@ fn only_a_name_the_rules_let_through_is_to_be_resolved() {
         Ok(())
     );
 }
+
+#[test]
+fn a_host_always_allowed_on_a_card_is_still_judged_by_its_addresses() {
+    let private = [ip("10.0.0.5")];
+    let entry = carded_entry("build.example.com");
+    assert_eq!(entry, "build.example.com (from a card)");
+    let settings = json!({ "allowedHosts": [entry, "typed.example.com"] });
+    let rules = OriginRules::from_settings(&settings);
+    // It opens without asking, but its name is resolved and a private address refused.
+    let url = "https://build.example.com/";
+    assert_eq!(rules.check_open(url), Verdict::Allowed);
+    assert_eq!(rules.name_to_resolve(url), Some("build.example.com".into()));
+    let why = refused(rules.check_open_resolved(url, &private));
+    assert!(why.contains("resolves to 10.0.0.5"), "{why}");
+    assert!(rules.check_request_resolved(url, &private).is_err());
+    // A host typed by hand, or saved before cards marked theirs, may lead anywhere.
+    let typed = "https://typed.example.com/";
+    assert_eq!(rules.name_to_resolve(typed), None);
+    assert_eq!(rules.check_open_resolved(typed, &private), Verdict::Allowed);
+    // A private address marked as a card's is refused by its text alone.
+    let marked = OriginRules::new(["10.0.0.5 (from a card)", "nas (From a card)"]);
+    assert!(matches!(
+        marked.check_open("http://10.0.0.5/"),
+        Verdict::Refused(_)
+    ));
+    assert!(matches!(
+        marked.check_open("http://nas/"),
+        Verdict::Refused(_)
+    ));
+    // The entry reads whatever its case and port; a card never adds files.
+    assert_eq!(
+        host_entry(" Build.Example.com:8443  (from a card) "),
+        Some(HostEntry::Carded("build.example.com".into()))
+    );
+    assert_eq!(host_entry("file: (from a card)"), None);
+    assert_eq!(host_entry("(from a card)"), None);
+}
