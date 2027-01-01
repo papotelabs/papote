@@ -24,6 +24,9 @@ const EN = {
   "all.hidden": "Hidden",
   "all.reset": "Reset order",
   "all.keys": "Space shows or hides the tab.",
+  "all.filter": "Find a tab",
+  "all.filterKeys": "Down arrow goes to the tabs found; Enter opens the first.",
+  "all.noMatch": "No tab matches “{query}”.",
   "all.loading": "Loading…",
   "all.none": "No tab yet.",
   // The tabs rail's foot: the link to the plugins' Marketplace, and the button that shows its
