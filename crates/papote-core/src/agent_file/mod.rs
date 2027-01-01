@@ -13,11 +13,14 @@
 //! A file that breaks a rule (no front matter, no `name` or `description`, a bad value, a name
 //! taken) is listed with its [`AgentProblem`] and not loaded: no conversation can run it. A key
 //! Papote does not know is kept in [`AgentEntry::ignored`], and a Claude Code tool name with no
-//! equivalent in [`AgentEntry::unmapped_tools`]; a bare model id in [`AgentEntry::ignored_model`]; none stops the file from loading.
+//! equivalent in [`AgentEntry::unmapped_tools`]; a bare model id in [`AgentEntry::ignored_model`];
+//! a bad `icon` or `color`, cosmetic only, in [`AgentEntry::ignored_values`] ([`look`]); none
+//! stops the file from loading.
 
 mod edit;
 mod filter;
 mod list;
+mod look;
 mod parse;
 
 pub use edit::{FileEdit, edit_tools};
@@ -26,6 +29,7 @@ pub use list::{
     agent_writer_agent, assemble, assemble_with, assistant_agent, assistant_entry, settings_agent,
     teacher_agent, workspace_configurator_agent,
 };
+pub use look::AgentColor;
 pub use parse::{ParsedAgent, parse, parse_override};
 
 use crate::choice::{ChoicePatch, Effort};
@@ -98,7 +102,8 @@ pub enum AgentModel {
     },
 }
 
-/// Why an agent file is not loaded, for Settings › Agents.
+/// Why an agent file is not loaded, or why a value of it was ignored
+/// ([`AgentEntry::ignored_values`]), for Settings › Agents.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -168,10 +173,27 @@ pub struct AgentEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub ignored_model: Option<String>,
-    /// Front-matter keys Papote does not know, ignored (`color`).
+    /// Front-matter keys Papote does not know, ignored (`permissionMode`).
     pub ignored: Vec<String>,
     /// Tool names with no Papote equivalent, ignored (`NotebookEdit`).
     pub unmapped_tools: Vec<String>,
+    /// The file's `icon`, a Lucide icon name of the right shape (the shell draws a placeholder
+    /// for one Lucide lacks); absent: the shell derives the icon from the name. Never set on the
+    /// Assistant, which always wears Papote's own mark.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub icon: Option<String>,
+    /// The file's `color`; absent: the shell derives the colouring from the name. Never set on
+    /// the Assistant.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub color: Option<AgentColor>,
+    /// Values of known fields ignored with a warning, each with its field and the values
+    /// accepted: a bad `icon` or `color`, or either on the Assistant. The agent loads without
+    /// them. Absent: none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<AgentProblem>>", optional)]
+    pub ignored_values: Vec<AgentProblem>,
     /// Why the file is not loaded; absent: it is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]

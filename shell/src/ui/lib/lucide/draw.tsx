@@ -58,6 +58,22 @@ function fromLibrary(library: IconLibrary, name: string): (() => JSX.Element) | 
 }
 
 /**
+ * Whether `name` is drawn: true for `builtIn`'s and the library's, false for a name of another shape,
+ * one the library lacks or a library that could not load, undefined while it loads (the load starts).
+ * Reads the library: a tracking scope hears it arrive.
+ */
+export function drawable(name: string, builtIn: (name: string) => unknown): boolean | undefined {
+  if (builtIn(name) !== undefined) return true;
+  if (name.length > 64 || !NAME.test(name)) return false;
+  const library = lucideDrawings.value();
+  if (library === null) {
+    void lucideDrawings.load();
+    return lucideDrawings.failed() ? false : undefined;
+  }
+  return library.drawing(name) !== undefined;
+}
+
+/**
  * What draws `name`: `builtIn`'s drawing, else the library's (Pending while it loads, which a
  * tracking scope redraws when it arrives), else the placeholder.
  */

@@ -29,6 +29,7 @@ YAML between `---` lines. Quote a value that holds `: `, or the file does not lo
 - `description`: what it does, then **"Use when…"**, and "Not for… (other-agent)" when a neighbour is close. Other agents choose it from this line alone.
 - `tools`: only what the job needs, as dotted names (`files.read`, `git.*`, `papote.ask`). An agent that must not edit gets no write tool: a sentence saying "never edit" is not a guard. Use a plugin's `*` only when the agent uses most of its tools. `disallowedTools` removes some from a `*`.
 - `model`: a tier, `best` for hard judgement (debugging, review, design), `balanced` for writing within known rules, `fast` for routine work. `effort`: `low`, `medium`, `high` or `max`. Leave both out to inherit the conversation's.
+- `icon` (a Lucide icon name, `search-check`) and `color` (`fig`, `lagoon`, `sage`, `iris`, `honey` or `neutral`): optional, each on its own, for the agent's avatar; left out, both are derived from its name.
 
 ## The body
 - First line: who it is and where its job stops ("You judge findings; you do not rewrite the project").

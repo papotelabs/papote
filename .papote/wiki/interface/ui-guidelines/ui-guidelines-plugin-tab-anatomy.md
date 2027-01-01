@@ -61,7 +61,7 @@ The title form above is the default. A tab whose subject is its own sub-pages, a
 - A body that scrolls is a `ui-scroll` straight under the view's root, or under a `ui-stack` of the root (a header, the scroll box, a footer row): the tab then fills its pane, the box takes the room left and the footer stays in sight. The same column works in a `ui-splitter` region. A `ui-scroll` deeper is capped at 24rem ([viewLook.ts](file:shell/src/ui/plugins/viewLook.ts) `TAB_PAGE`, [display.ts](file:packages/plugin/src/display.ts) `ScrollProps`).
 - Headings: the header carries the title; inside panes only `ui-heading level: 3`. No `level: 1` or `2` in a plugin tab.
 - Secondary text is `ui-text size: small, emphasis: low`; an error text is a notice or a field's `error`, never red `ui-text` in the layout.
-- Icons are Lucide names, in a button with a label for a main action, alone in a `ui-icon-button` with its `label` for a repeated action (at most two per list item).
+- Icons are Lucide names, in a button with a label for a main action, alone in a `ui-icon-button` with its `label` for a repeated action (at most two per list item). Any name of the whole Lucide library works, its older names too: the shell draws the common ones at once and loads the rest from the app on first need, never from the network ([library.ts](file:shell/src/ui/lib/lucide/library.ts)). To let the person choose one, `ui-icon-picker` with no `icons` offers the whole library (`ICON_CATALOGUE`, `COMMON_ICONS` first, in [forms.ts](file:packages/plugin/src/forms.ts)); a list over 48 icons gets a search field over names, labels and Lucide's tags ([IconPicker.tsx](file:shell/src/ui/lib/IconPicker.tsx)).
 
 ## Status vocabulary
 

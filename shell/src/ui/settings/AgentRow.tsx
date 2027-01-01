@@ -256,7 +256,7 @@ function WarningsToggle(props: { agent: AgentEntry; open: boolean; controls: str
   );
 }
 
-/** The unknown keys and the tools without an equivalent, each with why it was ignored. */
+/** The bad values (a field's, in the core's words), the unknown keys and the tools without an equivalent, each with why it was ignored. */
 function WarningsList(props: { agent: AgentEntry; open: boolean; id: string }) {
   return (
     <Show when={ignoredCount(props.agent) > 0}>
@@ -264,6 +264,14 @@ function WarningsList(props: { agent: AgentEntry; open: boolean; id: string }) {
         <Show when={props.agent.ignoredModel}>
           {(model) => <li data-agent-ignored="model">{at("warn.model", { model: model() })}</li>}
         </Show>
+        <For each={props.agent.ignoredValues ?? []}>
+          {(value) => (
+            <li data-agent-ignored="value" data-field={value.field}>
+              <Show when={value.field}>{(field) => <><span class={AG_WARN_NAME}>{field()}</span>{" "}</>}</Show>
+              {value.message}
+            </li>
+          )}
+        </For>
         <For each={props.agent.ignored}>
           {(key) => <li><span class={AG_WARN_NAME}>{key}</span> {at("warn.key")}</li>}
         </For>

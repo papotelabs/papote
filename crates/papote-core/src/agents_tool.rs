@@ -13,8 +13,8 @@ pub const LIST_AGENTS: &str = "papote.list_agents";
 pub const LIST_AGENTS_DESCRIPTION: &str = "The agents of this workspace: Papote's own (the \
 Assistant, the agent writer), the workspace's own (.papote/agents/*.md) and those its plugins \
 lend (named <plugin>.<name>). Each \
-with its name, description (when to use it), where it comes from, its file, model, effort and \
-tools when its file sets them, `current` on the one running this conversation, and `problem` on \
+with its name, description (when to use it), where it comes from, its file, model, effort, \
+tools, icon and color when its file sets them, `current` on the one running this conversation, and `problem` on \
 a file that does not load. Call it before a task: when an agent fits the task better than you, \
 give it the task with papote__call_agent.";
 
@@ -65,6 +65,12 @@ fn row(a: &AgentEntry, current: &str) -> Value {
     if !a.disallowed_tools.is_empty() {
         o.insert("disallowedTools".into(), json!(a.disallowed_tools));
     }
+    if let Some(icon) = &a.icon {
+        o.insert("icon".into(), icon.clone().into());
+    }
+    if let Some(color) = &a.color {
+        o.insert("color".into(), word(color).into());
+    }
     if a.name == current && a.loaded() {
         o.insert("current".into(), true.into());
     }
@@ -100,6 +106,9 @@ mod tests {
             ignored_model: None,
             ignored: vec!["color".into()],
             unmapped_tools: Vec::new(),
+            icon: None,
+            color: None,
+            ignored_values: Vec::new(),
             problem: None,
             override_path: None,
             override_problem: None,
@@ -124,6 +133,8 @@ mod tests {
         designer.path = Some("agents/designer.md".into());
         designer.model = Some(AgentModel::Tier { tier: Tier::Best });
         designer.tools = Some(vec!["mockups.*".into()]);
+        designer.icon = Some("palette".into());
+        designer.color = Some(crate::agent_file::AgentColor::Iris);
         let mut broken = entry("broken", AgentOrigin::Workspace);
         broken.problem = Some(AgentProblem::file("No front matter."));
 
@@ -136,6 +147,11 @@ mod tests {
         assert_eq!(rows[1]["model"], "tier best");
         assert_eq!(rows[1]["tools"], json!(["mockups.*"]));
         assert!(rows[1].get("current").is_none());
+        assert_eq!(
+            (&rows[1]["icon"], &rows[1]["color"]),
+            (&json!("palette"), &json!("iris"))
+        );
+        assert!(rows[0].get("icon").is_none() && rows[0].get("color").is_none());
         assert_eq!(rows[2]["problem"], "No front matter.");
         assert!(
             rows[2].get("ignored").is_none(),

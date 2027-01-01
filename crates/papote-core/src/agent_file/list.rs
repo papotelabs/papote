@@ -33,6 +33,9 @@ fn blank_entry(name: String, origin: AgentOrigin, path: Option<String>) -> Agent
         ignored_model: None,
         ignored: Vec::new(),
         unmapped_tools: Vec::new(),
+        icon: None,
+        color: None,
+        ignored_values: Vec::new(),
         problem: None,
         override_path: None,
         override_problem: None,
@@ -225,8 +228,10 @@ fn overridden(mut agent: Agent, file: Option<AgentText>) -> Agent {
 }
 
 impl AgentEntry {
-    /// Takes what `p` says of the agent, its name aside (the caller settles it): description,
-    /// model, effort, tool lists and warnings. Returns its body, the agent's instructions.
+    /// Takes what `p` says of the agent, its name aside (the caller settles it, before):
+    /// description, model, effort, tool lists, look and warnings. The Assistant takes no look:
+    /// it always wears Papote's own mark, so an `icon` or `color` its override sets is listed
+    /// as ignored. Returns its body, the agent's instructions.
     fn take_parsed(&mut self, p: ParsedAgent) -> String {
         self.description = p.description;
         self.model = p.model;
@@ -236,6 +241,19 @@ impl AgentEntry {
         self.ignored_model = p.ignored_model;
         self.ignored = p.ignored;
         self.unmapped_tools = p.unmapped_tools;
+        self.ignored_values = p.ignored_values;
+        if self.name == ASSISTANT {
+            let set = [("icon", p.icon.is_some()), ("color", p.color.is_some())];
+            for (field, _) in set.into_iter().filter(|(_, set)| *set) {
+                self.ignored_values
+                    .push(super::look::assistant_ignores(field));
+            }
+            self.icon = None;
+            self.color = None;
+        } else {
+            self.icon = p.icon;
+            self.color = p.color;
+        }
         p.body
     }
 }

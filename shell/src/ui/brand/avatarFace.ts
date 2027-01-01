@@ -1,5 +1,6 @@
-// What a workspace or an agent wears (logo mockup, chat-o.html, "Avatars"): its initial on a pale tile in
-// one of five colourings, picked from its id, so it has a look from the moment it exists and keeps it.
+// What a workspace (or a plugin's `ui-avatar`) wears (logo mockup, chat-o.html, "Avatars"): its initial
+// on a pale tile in one of five colourings, picked from its id, so it has a look from the moment it
+// exists and keeps it. An agent's look is agentLook.ts's, from its role and field; it takes ROLE_ICONS.
 // A workspace may instead wear a tangram figure chosen in Settings › This workspace (avatarChoice.ts):
 // the figures and faceOf stay for that. Nothing is stored: every screen works it out again.
 // Pure (no Solid, no DOM), so it can be tested. The drawing is Avatar.tsx's.
@@ -54,14 +55,17 @@ export function workspaceFace(slug: string): Face {
 }
 
 /**
- * The colouring an id picks (an agent's name, a workspace's slug): the face's, so a workspace keeps
+ * The colouring an id picks (a workspace's slug, a `ui-avatar`'s name): the face's, so a workspace keeps
  * the colours it wore when its fallback was a figure. Two ids may share one; nobody avoids it.
  */
 export function colouringOf(id: string): AvatarColouring {
   return faceOf(id).colouring;
 }
 
-/** The Lucide icon of each agent role (the last dotted part of an agent's name), whatever plugin lends it. */
+/**
+ * The Lucide icon of each agent role, whatever plugin lends it (agentLook.ts finds an agent's role).
+ * The engineer wears a hard hat: a wrench and the writer's pencil are both thin diagonals, alike at 24 px.
+ */
 export const ROLE_ICONS: Readonly<Record<string, string>> = {
   writer: "pencil",
   tester: "flask-conical",
@@ -69,14 +73,15 @@ export const ROLE_ICONS: Readonly<Record<string, string>> = {
   debugger: "bug",
   designer: "palette",
   investigator: "shield",
-  engineer: "wrench",
+  engineer: "hard-hat",
 };
 
 /** The icon of an agent with no known role. */
 export const AGENT_ICON = "bot";
 
 /**
- * The icon an agent `plugin.role` (or `role`) wears instead of a letter: its role's, else `bot`.
+ * The icon a plugin's `ui-avatar` bubble (NameAvatar) wears for `plugin.role` (or `role`) instead of
+ * a letter: its role's (the last dotted part only), else `bot`. Agents themselves are agentLook.ts's.
  * Own keys only: a name such as `toString` must not reach Object's methods.
  */
 export function agentIconOf(name: string): string {
