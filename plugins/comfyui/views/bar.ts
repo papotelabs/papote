@@ -87,8 +87,10 @@ export function notRunning(st: ComfyState, phase: Phase, s: Strings, a: BarActio
     ? el("ui-empty", { title: s.t("startingTitle"), text: s.t("startingText", { address: st.address }), icon: "loader" }, [
       el("ui-button", { label: s.t("stopComfy"), icon: "power" }, [s.t("stopComfy")], { press: () => a.stopComfy() }),
     ])
-    : el("ui-empty", { title: s.t("downTitle"), text: s.t("downText"), icon: "image" }, [
-      el("ui-button", { label: s.t("start"), icon: "play", tone: "primary", disabled: busy || folder === null }, [s.t("start")], { press: () => a.start() }),
+    // With no folder, Start is greyed: the text says why, and the button that lifts it stands first.
+    : el("ui-empty", { title: s.t("downTitle"), text: s.t(folder === null ? "downNoFolder" : "downText"), icon: "image" }, [
+      ...(folder === null ? [el("ui-button", { label: s.t("chooseFolder"), icon: "folder", tone: "primary" }, [s.t("chooseFolder")], { press: () => a.changeFolder() })] : []),
+      el("ui-button", { label: s.t("start"), icon: "play", ...(folder === null ? {} : { tone: "primary" }), disabled: busy || folder === null }, [s.t("start")], { press: () => a.start() }),
     ]);
   const agents = el("ui-checkbox", {
     label: s.t("startForAgents"), checked: st.startForAgents,
