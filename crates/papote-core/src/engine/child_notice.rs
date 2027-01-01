@@ -148,10 +148,8 @@ impl Engine {
         if !may_wake {
             return self.park_notice(&parent, &text).await;
         }
-        let sent = match &pool {
-            Some(pool) => self.send_pooled(&parent, &text, pool).await,
-            None => self.send_with(&parent, &text, &[]).await,
-        };
+        let by = crate::tool_bound::SentBy::Papote;
+        let sent = self.send_from(&parent, &text, by, pool.as_ref()).await;
         match sent {
             Ok(Sent::Turn(turn)) => {
                 self.child_notes.note_wake(&child.id, root.as_ref());

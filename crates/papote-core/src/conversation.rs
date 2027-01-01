@@ -210,13 +210,16 @@ pub struct Conversation {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub preset_title: Option<String>,
-    /// The agents whose tools bound this conversation's, for good and across all its turns,
-    /// first first: the agent that made it (`papote.call_agent` in mode `new` or `start`) and
-    /// each agent a handoff left, each with the tools it had then (its own and those of every
-    /// agent bounding it: a nested run's callers, the conversation's own agent), recorded when
-    /// the bound was set. Whatever agent runs a turn here is offered only the tools each of
-    /// them allows too (`Engine::turn_agent`), so a conversation never gets a tool its caller
-    /// lacked, and an agent file edited later never widens it. Absent: unbound.
+    /// The agents whose tools bound this conversation's, across all its turns, first first: the
+    /// agent that made it (`papote.call_agent` in mode `new` or `start`) and each agent a
+    /// handoff left, each with the tools it had then (its own and those of every agent bounding
+    /// it: a nested run's callers, the conversation's own agent), recorded when the bound was
+    /// set. Whatever agent runs a turn here is offered only the tools each of them allows too
+    /// (`Engine::turn_agent`), so a conversation never gets a tool its caller lacked, and an
+    /// agent file edited later never widens it. Kept for good, with one exception: a task
+    /// prepared with `new` that the person sends themselves is theirs, and their send of its
+    /// first message clears it ([`crate::tool_bound::lift_on_send`]); one an agent sent first
+    /// keeps it. Absent: unbound.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(as = "Option<Vec<crate::tool_bound::BoundAgent>>", optional)]
     pub tool_bound: Vec<crate::tool_bound::BoundAgent>,
@@ -260,7 +263,8 @@ pub struct WorkingFolder {
 
 /// Who prepared a conversation with `papote.call_agent` in mode `new`. Its agent, provider,
 /// model, effort and approval level are the conversation's own, and the task is its
-/// `nextMessage`.
+/// `nextMessage`. The preparer's tools bound it (`toolBound`) unless the person sends the task:
+/// their send of its first message lifts that bound; a first message from an agent keeps it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]

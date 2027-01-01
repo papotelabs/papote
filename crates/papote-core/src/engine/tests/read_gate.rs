@@ -59,12 +59,22 @@ pub(super) struct GatedStore {
     kept: Mutex<Option<ChangeSet>>,
     /// Hold the next read of a conversation's messages, before it reads.
     hold_messages: AtomicBool,
+    /// Fail the next save of a message of this conversation, saving nothing.
+    fail_messages_of: Mutex<Option<ConversationId>>,
     pub before: Stop,
     pub after: Stop,
     pub messages_read: Stop,
 }
 
 impl GatedStore {
+    /// A gated store over `inner`, nothing armed.
+    pub(super) fn over(inner: &Arc<MemoryStore>) -> Arc<Self> {
+        Arc::new(GatedStore {
+            inner: inner.clone(),
+            ..Default::default()
+        })
+    }
+
     /// Holds the next save that reads `m`, at [`GatedStore::before`] then [`GatedStore::after`].
     pub fn hold_reading(&self, m: &MessageId) {
         *self.watched.lock().unwrap() = Some(m.clone());
@@ -88,6 +98,11 @@ impl GatedStore {
     pub async fn land(&self) {
         let kept = self.kept.lock().unwrap().take().unwrap();
         self.inner.commit(kept).await.unwrap();
+    }
+
+    /// Fails the next save holding a message of `conv`, once.
+    pub fn fail_saving_messages_of(&self, conv: &ConversationId) {
+        *self.fail_messages_of.lock().unwrap() = Some(conv.clone());
     }
 
     /// Holds the next read of a conversation's messages at [`GatedStore::messages_read`].
@@ -115,13 +130,17 @@ impl GatedStore {
 /// [`world`] whose engine saves through a [`GatedStore`] over the world's store.
 pub(super) fn gated_world() -> (World, Arc<GatedStore>) {
     let mut w = world();
-    let gated = Arc::new(GatedStore {
-        inner: w.store.clone(),
-        ..Default::default()
-    });
-    w.engine = Engine::new(
+    let gated = GatedStore::over(&w.store);
+    w.engine = gated_engine(&w, gated.clone());
+    (w, gated)
+}
+
+/// An engine that saves through `gated` (over the world's store), with the world's other ports,
+/// as [`world`]'s engine is made.
+pub(super) fn gated_engine(w: &World, gated: Arc<GatedStore>) -> Engine {
+    Engine::new(
         Ports {
-            store: gated.clone(),
+            store: gated,
             providers: Providers::new(w.provider.clone(), "fake-model").into(),
             plugins: w.plugins.clone(),
             clock: w.clock.clone(),
@@ -136,13 +155,16 @@ pub(super) fn gated_world() -> (World, Arc<GatedStore>) {
         w.sink.clone(),
         w.clock.clone(),
         Arc::new(CountingIds::default()),
-    )));
-    (w, gated)
+    )))
 }
 
 #[async_trait]
 impl Store for GatedStore {
     async fn commit(&self, changes: ChangeSet) -> Result<(), StoreError> {
+        let of = |c: &mut ConversationId| changes.messages.iter().any(|m| m.conversation_id == *c);
+        if self.fail_messages_of.lock().unwrap().take_if(of).is_some() {
+            return Err(StoreError::Backend("saving: failing on purpose".into()));
+        }
         let reads = self.reads_watched(&changes);
         if reads && self.fail.swap(false, Ordering::SeqCst) {
             return Err(StoreError::Backend("reading: failing on purpose".into()));
