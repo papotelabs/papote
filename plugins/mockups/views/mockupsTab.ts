@@ -7,13 +7,15 @@
 // is the dialog's error; a write that worked says so in one success toast.
 
 import { Localized } from "@papote/plugin-common/localized";
-import { ROOT_ID, ReadTeller, allFolders, countFolderItems, crumbs, el, findFolder, folderPath, insert, navigate, remove, send, type ElementNode, type MutationRecord, type Outcome, type ToolbarItem } from "@papote/plugin/view";
+import { ROOT_ID, ReadTeller, allFolders, countFolderItems, crumbs, el, findFolder, folderPath, insert, keptState, navigate, remove, send, type ElementNode, type MutationRecord, type Outcome, type ToolbarItem } from "@papote/plugin/view";
 import { fenceOf, parseUi } from "../shared/format.ts";
 import type { Listing, MockupRecord, MockupSummary } from "../shared/types.ts";
 import { bindLocale } from "./bind.ts";
 import type { Backend } from "./data.ts";
 import { TOAST, again, notLoadedPage, succeeded, tell } from "./failures.ts";
+import { draftOf, formOf, keepOf, modeFor } from "./drafts.ts";
 import { moveDialog, moveForm, newDialog, newForm, type MoveForm, type NewForm } from "./forms.ts";
+import { formDraft, modes } from "./kept.ts";
 import { liveElement } from "./live.ts";
 import { KIND_ICONS, MAX_NAME, MOCKUP_MENU, findMockup, folderHref, menuContextOf, mockupHref, mockupPath, mockupTree, routeOf, shortName, takenIn, type Folder, type MockupsRoute } from "./model.ts";
 import { defaultMode, liveFrame, mockupHeader, modeNote, openAsText, sourceView, type Mode } from "./mockupView.ts";
@@ -35,7 +37,10 @@ export class MockupsTab extends Localized<Words, Backend> {
   private readonly listRead = new ReadTeller(TOAST.list);
   private readonly mockupRead = new ReadTeller(TOAST.mockup);
   private opened: Opened | null = null;
-  private mode: Mode | null = null;
+  /** Whether a dialog left open before the worker ended was looked for, once the listing was read. */
+  private draftTaken = false;
+  /** The read of what the view kept (views/kept.ts), once asked: awaited before the first draw. */
+  private keptRead: Promise<void> | null = null;
   private newForm: NewForm | null = null;
   private moveForm: MoveForm | null = null;
   private confirming: string | null = null;
@@ -57,15 +62,40 @@ export class MockupsTab extends Localized<Words, Backend> {
 
   setPlace(path: string[], query: Record<string, string>): void {
     const route = routeOf(path);
-    if (JSON.stringify(route) !== JSON.stringify(this.route)) {
-      this.confirming = null;
-      this.mode = null;
-    }
+    if (JSON.stringify(route) !== JSON.stringify(this.route)) this.confirming = null;
     this.route = route;
     if (query.new === "1") {
       this.newForm = newForm(route.kind === "listing" ? route.folder : "");
+      this.draftTaken = true;
       navigate({ query: {}, replace: true });
     }
+  }
+
+  /** The dialog open, with its text, goes to the kept state; none open: what was kept goes at once. */
+  private keepForm(): void {
+    if (!this.draftTaken) return;
+    const draft = draftOf(this.newForm, this.moveForm);
+    if (draft === null) formDraft.clear();
+    else formDraft.set(draft);
+  }
+
+  /** The dialog left open before the worker ended comes back, once, with what was typed; a Rename of a mockup gone does not. */
+  private takeDraft(): void {
+    if (this.draftTaken || this.listing?.state !== "ok") return;
+    this.draftTaken = true;
+    const draft = formDraft.get();
+    const form = draft === null ? null : formOf(draft, this.mockups());
+    if (form === null) {
+      if (draft !== null) formDraft.clear();
+      return;
+    }
+    this.newForm = form.newForm ?? null;
+    this.moveForm = form.moveForm ?? null;
+  }
+
+  /** The mode the mockup `m` shows in: the one kept for it, else its kind's. */
+  private modeOf(m: MockupSummary): Mode {
+    return modeFor(modes.get(m.id), m.kind, defaultMode(m.kind));
   }
 
   get drawn(): boolean {
@@ -86,6 +116,9 @@ export class MockupsTab extends Localized<Words, Backend> {
   async load(asked = false): Promise<void> {
     const mine = ++this.loads;
     const retry = () => void this.load(true);
+    // What the view kept (views/kept.ts) is read before the first draw; it never rejects.
+    this.keptRead ??= keptState().load();
+    await this.keptRead;
     const listed = await this.backend.list();
     if (mine !== this.loads) return;
     if (listed.ok) this.listing = listed.value;
@@ -93,6 +126,7 @@ export class MockupsTab extends Localized<Words, Backend> {
     this.listRead.end(listed.ok ? null : this.w.t("loadFailed", { reason: listed.reason }), asked, again(this.w, retry));
     await this.openMockup(mine, asked, retry);
     if (mine !== this.loads) return;
+    this.takeDraft();
     this.render();
   }
 
@@ -241,10 +275,10 @@ export class MockupsTab extends Localized<Words, Backend> {
       return framed(head, [opened?.failed ? notLoadedPage(w, "mockupNotLoaded", () => void this.refresh(), { more: [this.allLink()] }) : el("ui-spinner", { label: w.t("loading") }), ...dialogs]);
     }
     const m = opened.record;
-    const mode = this.mode ?? defaultMode(m.kind);
+    const mode = this.modeOf(m);
     const body: ElementNode[] = [this.breadcrumb(m.dir, false), ...this.deleteAsk(m), ...modeNote(w, mode)];
     if (mode === "live") body.push(liveFrame(w, m, liveBox));
-    else if (mode === "picture") body.push(el("ui-markdown", { text: fenceOf(m.kind, m.source) }));
+    else if (mode === "picture") body.push(el("ui-markdown", { text: fenceOf(m.kind, m.source), keep: keepOf("picture:", m.id) }));
     else body.push(...sourceView(w, m));
     const header = mockupHeader(w, m, mode, { setMode: (next) => this.setMode(next), move: () => this.openMove(m), remove: () => this.askDelete(m.id) });
     // The place `mockups.mockup` covers the whole view, its header too.
@@ -254,14 +288,18 @@ export class MockupsTab extends Localized<Words, Backend> {
   /** The live mockup and the box it goes in, when one is shown. */
   private liveNode(): { into: ElementNode; node: ElementNode } | null {
     const record = this.opened?.record;
-    if (!record || this.route.kind !== "mockup" || record.kind !== "ui" || (this.mode ?? defaultMode(record.kind)) !== "live") return null;
+    if (!record || this.route.kind !== "mockup" || record.kind !== "ui" || this.modeOf(record) !== "live") return null;
     const parsed = parseUi(record.source);
     if (!parsed.ok) return null;
     return { into: el("ui-stack", { gap: 0 }, []), node: liveElement(parsed.value.root) };
   }
 
+  /** Shows the mockup open in `mode`: kept for it. */
   private setMode(mode: Mode): void {
-    this.mode = mode;
+    const record = this.opened?.record;
+    if (!record) return;
+    if (mode === defaultMode(record.kind)) modes.delete(record.id);
+    else modes.set(record.id, mode);
     this.render();
   }
 
@@ -270,20 +308,24 @@ export class MockupsTab extends Localized<Words, Backend> {
   private dialogs(folders: string[]): ElementNode[] {
     const out: ElementNode[] = [];
     const redraw = () => this.render();
+    const typed = () => this.keepForm();
     const form = this.newForm;
     if (form) {
       const kind = (next: NewForm["kind"]) => {
         form.kind = next;
+        this.keepForm();
       };
-      out.push(newDialog(this.w, form, folders, { submit: () => void this.submitNew(), cancel: () => this.close(), redraw, kind }));
+      out.push(newDialog(this.w, form, folders, { submit: () => void this.submitNew(), cancel: () => this.close(), redraw, typed, kind }));
     }
-    if (this.moveForm) out.push(moveDialog(this.w, this.moveForm, folders, { submit: () => void this.submitMove(), cancel: () => this.close(), redraw }));
+    if (this.moveForm) out.push(moveDialog(this.w, this.moveForm, folders, { submit: () => void this.submitMove(), cancel: () => this.close(), redraw, typed }));
     return out;
   }
 
+  /** Closes the dialog open: its draft goes. */
   private close(): void {
     this.newForm = null;
     this.moveForm = null;
+    this.keepForm();
     this.render();
   }
 
@@ -293,6 +335,7 @@ export class MockupsTab extends Localized<Words, Backend> {
 
   openNew(): void {
     this.newForm = newForm(this.route.kind === "listing" ? this.route.folder : "");
+    this.keepForm();
     this.render();
   }
 
@@ -336,12 +379,14 @@ export class MockupsTab extends Localized<Words, Backend> {
     const made = await this.submitting(TOAST.create, form, undefined, () => this.backend.create(form.name.trim(), form.dir.trim(), form.kind), (reason) => this.w.t("createFailed", { name, reason }));
     if (made === null) return;
     if (this.newForm === form) this.newForm = null;
+    this.keepForm();
     succeeded(TOAST.create, this.w.t("created"));
     navigate({ path: mockupPath(made.id) });
   }
 
   private openMove(m: MockupSummary): void {
     this.moveForm = moveForm(m);
+    this.keepForm();
     this.render();
   }
 
@@ -352,6 +397,7 @@ export class MockupsTab extends Localized<Words, Backend> {
     const moved = await this.submitting(TOAST.move, form, form.id, () => this.backend.move(form.id, form.name.trim(), form.dir.trim()), (reason) => this.w.t("saveFailed", { name, reason }));
     if (moved === null) return;
     if (this.moveForm === form) this.moveForm = null;
+    this.keepForm();
     succeeded(TOAST.move, this.w.t("moved"));
     if (this.route.kind === "mockup") navigate({ path: mockupPath(moved.id), replace: true });
     await this.load();

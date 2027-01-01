@@ -41,6 +41,7 @@ import { cx } from "../lib/native";
 import { menuTriggers } from "../lib/contextMenu";
 import { createWorkspaceMenu } from "../workspace/WorkspaceMenu";
 import { NewWorkspaceDialog } from "../workspace/NewWorkspaceDialog";
+import { closeNewWorkspace, newWorkspaceOpen, openNewWorkspace } from "../../state/newWorkspaceFlowDraft";
 import { pathEnds } from "../../state/workspaceMenu";
 import { wt } from "../../state/workspaceStrings";
 import { Agents } from "./Agents";
@@ -277,7 +278,8 @@ export function WorkspaceSwitcher(props: { current: Workspace | null }) {
   // A row deleted from the list gives focus to the button.
   const menu = createWorkspaceMenu({ id: "ws-switcher-menu", fallback: button, onLeave: close });
   /** New workspace's dialog: opened once the list has closed, so focus comes back to the list's button. */
-  const [adding, setAdding] = createSignal(false);
+  const adding = () => newWorkspaceOpen("topbar");
+  const setAdding = (on: boolean) => { if (on) openNewWorkspace("topbar"); else closeNewWorkspace(); };
   const onHome = () => route().name === "home" || route().name === "conversations";
 
   const label = () => props.current?.name ?? wt("switcher.home");
@@ -372,7 +374,7 @@ export function WorkspaceSwitcher(props: { current: Workspace | null }) {
         </Button>
       </Popover>
       {menu.view}
-      <NewWorkspaceDialog open={adding()} onClose={() => setAdding(false)} />
+      <NewWorkspaceDialog open={adding()} opener="topbar" onClose={() => { setAdding(false); }} />
     </>
   );
 }

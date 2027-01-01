@@ -4,7 +4,8 @@
 // fields as they are now: any change to a field sends the form back to "not tested". OAuth is the
 // exception: it has no token to test with, so Add saves it at once with no tool, needing sign-in. A Test that
 // meets a local address asks for the confirmation, which sets `localAddress` for the next Test.
-// The secret is never in this store: the caller reads it from its field for each call.
+// The secret is never in this store: the caller reads it from its field for each call. A kept
+// draft may give the fields it starts from (ui/settings/mcp/mcpKept.ts), never a Test's outcome.
 // The name, the ID and the address are checked here first (mcpDraftCheck.ts), on Test, on Add and
 // on leaving a field that was edited: every problem shows at its field at once, and nothing is
 // sent while there is one. What the server still refuses shows at its field as before.
@@ -80,10 +81,16 @@ function withoutErrors(errors: Errors, ...keys: string[]): Errors {
 }
 const ERROR_KEYS = ["id", "name", "url", "headerName", "clientId", "secret", "timeout", "form"] as const;
 
-export function createMcpAddFlow(deps: AddFlowDeps, workspace: string | null) {
+/** The form a kept draft starts from: its fields (no local address: that is confirmed again) and whether the id follows the name. */
+export interface AddFlowStart {
+  fields: DraftFields;
+  idFollowsName: boolean;
+}
+
+export function createMcpAddFlow(deps: AddFlowDeps, workspace: string | null, start?: AddFlowStart) {
   const [state, setState] = createStore<AddFlowState>({
-    fields: { ...EMPTY_FIELDS },
-    idFollowsName: true,
+    fields: { ...(start?.fields ?? EMPTY_FIELDS), localAddress: null },
+    idFollowsName: start?.idFollowsName ?? true,
     test: { kind: "idle" },
     ticked: {},
     workspaces: workspace === null ? [] : [workspace],

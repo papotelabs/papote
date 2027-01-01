@@ -8,6 +8,7 @@
 import type { PluginsSnapshot } from "@bindings/PluginsSnapshot";
 import { Show, createEffect, createMemo, createSignal, mapArray, on, onCleanup, onMount, type Accessor } from "solid-js";
 import { paneWidth, setPaneWidth } from "../../state/layout";
+import { keptRead, keptStore } from "../../state/kept";
 import { isRecord } from "../../api/patch";
 import { toneOf } from "../../plugins/components";
 import type { RouteInfo, Tone } from "@papote/plugin";
@@ -28,6 +29,7 @@ import { anchorToasts, toastsBeside } from "../frame/toastAnchor";
 import { PluginFailed } from "./PluginTabPage";
 import { RemoteView } from "./RemoteView";
 import { goToRoute } from "./viewHelpers";
+import { KeptHostScroll } from "./hostScroll";
 import { SCROLL_AT_EDGE } from "./viewLook";
 import { WandButton } from "./WandButton";
 import { DOCK, DOCK_HEAD } from "../dock/look";
@@ -235,6 +237,9 @@ function PaneBody(props: { workspace: string; entry: PluginPane; tab: string | n
   );
 }
 
+/** Whose scope a pane's kept scroll is in: its view's, as RemoteView names it. */
+const paneOwner = (workspace: string, entry: PluginPane) => ({ workspace, plugin: entry.plugin.id, view: `shell.pane:${entry.pane.id}` });
+
 /** Right-click on a pane's head opens its title menu. */
 function onHeadMenu(workspace: string, entry: PluginPane, e: MouseEvent, shellItems: readonly ShellMenuItem[]): void {
   e.preventDefault();
@@ -243,13 +248,13 @@ function onHeadMenu(workspace: string, entry: PluginPane, e: MouseEvent, shellIt
 
 /**
  * The bar after a tab's pane: dragged, or moved by ← → (Shift: ten rem), Home and End, it resizes
- * the pane, kept per machine (state/layout.ts); a click or Enter puts it back to its default width.
+ * the pane, kept per workspace and pane (`paneWidths` below); a click or Enter puts it back to its default width.
  * It stands last in the pane, just past its end edge (where a bar of its own between the two would
  * be), so it is inside the landmark it resizes (axe's region rule), as the panel's splitter is
  * (ui/frame/PanelChrome.tsx); it measures the row the pane sits in. Its narrow layout follows the
  * page's width (`/page`), not the pane's own container.
  */
-function TabPaneSplitter(props: { pane: () => HTMLElement | undefined }) {
+function TabPaneSplitter(props: { pane: () => HTMLElement | undefined; id: string }) {
   const [room, setRoom] = createSignal(0);
   const rem = () => Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
   onMount(() => {
@@ -264,7 +269,7 @@ function TabPaneSplitter(props: { pane: () => HTMLElement | undefined }) {
   const min = () => PANE_MIN_REM * rem();
   // The rail (3rem) and the page's least room stay beside the pane.
   const max = () => Math.max(min(), room() - (3 + PAGE_MIN_REM) * rem());
-  const value = () => Math.min(max(), Math.max(min(), paneWidth() ?? props.pane()?.offsetWidth ?? 16.5 * rem()));
+  const value = () => Math.min(max(), Math.max(min(), tabPaneWidth(props.id) ?? props.pane()?.offsetWidth ?? 16.5 * rem()));
   return (
     <Splitter
       class="absolute! inset-y-0 end-[-1px] @max-regular/page:hidden"
@@ -276,17 +281,36 @@ function TabPaneSplitter(props: { pane: () => HTMLElement | undefined }) {
       step={rem()}
       grows="before"
       data-action="resize-tab-pane"
-      onMove={(v) => { setPaneWidth(Math.round(v)); }}
-      onActivate={() => { setPaneWidth(null); }}
+      onMove={(v) => { setTabPaneWidth(props.id, Math.round(v)); }}
+      onActivate={() => { setTabPaneWidth(props.id, null); }}
     />
   );
+}
+
+/**
+ * Each pane's own width in px, per workspace and pane (`<slug>/<plugin>:<pane>`): a pane never
+ * resized takes the last width given to any (`papote.layout`'s, state/layout.ts), which a resize
+ * sets too, so a new pane opens as wide as the last one was made.
+ */
+const paneWidths = keptStore<number | null>("host.paneWidth", null, keptRead.number(1, 100_000), { scope: "workspace", max: 200 });
+
+function tabPaneWidth(id: string): number | null {
+  return paneWidths.get(id) ?? paneWidth();
+}
+
+/** Sets a pane's width (kept once the drag rests), or puts it and the shared one back to the default. */
+function setTabPaneWidth(id: string, width: number | null): void {
+  if (width === null) paneWidths.forget(id);
+  else paneWidths.set(id, width, { draft: true });
+  setPaneWidth(width);
 }
 
 /** The open pane of a tab's left column, and the splitter that sizes it. */
 export function TabPane(props: { workspace: string; snapshot: PluginsSnapshot | undefined; entry: PluginPane; route: RouteInfo }) {
   let section: HTMLElement | undefined;
+  const widthId = () => `${props.workspace}/${props.entry.key}`;
   const width = () => {
-    const w = paneWidth();
+    const w = tabPaneWidth(widthId());
     return w === null ? undefined : { "--tab-pane-w": `${String(w)}px` };
   };
   return (
@@ -294,10 +318,15 @@ export function TabPane(props: { workspace: string; snapshot: PluginsSnapshot | 
       <div class={TAB_PANE_HEAD} onContextMenu={(e) => { onHeadMenu(props.workspace, props.entry, e, TAB_PANE_ITEMS()); }}>
         <PaneHead workspace={props.workspace} snapshot={props.snapshot} entry={props.entry} shellItems={TAB_PANE_ITEMS} />
       </div>
-      <div class={cx("flex flex-1 flex-col gap-px overflow-x-hidden overflow-y-auto text-sm", PANE_VIEW)}>
-        <PaneBody workspace={props.workspace} entry={props.entry} tab={props.route.tab} route={props.route} />
-      </div>
-      <TabPaneSplitter pane={() => section} />
+      {/* Its scroll kept per pane and tab, in the pane view's scope (hostScroll.tsx). */}
+      <KeptHostScroll owner={paneOwner(props.workspace, props.entry)} name={() => `host.pane:${props.route.tab ?? ""}`}>
+        {(scroll) => (
+          <div ref={scroll} class={cx("flex flex-1 flex-col gap-px overflow-x-hidden overflow-y-auto text-sm", PANE_VIEW)}>
+            <PaneBody workspace={props.workspace} entry={props.entry} tab={props.route.tab} route={props.route} />
+          </div>
+        )}
+      </KeptHostScroll>
+      <TabPaneSplitter pane={() => section} id={widthId()} />
     </section>
   );
 }
@@ -319,9 +348,13 @@ export function RightPane(props: { workspace: string; snapshot: PluginsSnapshot 
           onPress={() => { props.onCollapse(); }}
         />
       </div>
-      <div class={cx("flex flex-1 flex-col gap-2 overflow-y-auto", PANE_VIEW)}>
-        <PaneBody workspace={props.workspace} entry={props.entry} tab={null} route={props.route} />
-      </div>
+      <KeptHostScroll owner={paneOwner(props.workspace, props.entry)} name={() => "host.pane"}>
+        {(scroll) => (
+          <div ref={scroll} class={cx("flex flex-1 flex-col gap-2 overflow-y-auto", PANE_VIEW)}>
+            <PaneBody workspace={props.workspace} entry={props.entry} tab={null} route={props.route} />
+          </div>
+        )}
+      </KeptHostScroll>
     </aside>
   );
 }

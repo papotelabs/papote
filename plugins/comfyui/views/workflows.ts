@@ -1,11 +1,13 @@
 // The Agent workflows screen (the tab's `workflows` address): what agents may run with
 // comfyui__generate, each workflow with its switch, its inputs, what it keeps as saved, what
 // ComfyUI lacks for it, its last test and what the model reads; Add workflow, Test, Replace file,
-// Edit, Add input and Remove. The built-in workflow is switched and tested only.
+// Edit, Add input and Remove. The built-in workflow is switched and tested only. A dialog with what
+// was typed comes back once the list is read (kept.ts); one whose workflow is gone does not.
 
 import { Region, call, el, isObject, onViewEvent, reason, send, type ElementNode } from "@papote/plugin/view";
 import { jobOf, jobsEventOf, literalsOf, workflowListOf, type WorkflowItem, type WorkflowList } from "../shared/types.ts";
 import { act, tell } from "./act.ts";
+import { dialogDraft, keepDialog, type KeptDialog } from "./kept.ts";
 import { idFromName, parseDefault } from "./model.ts";
 import type { Strings } from "./strings.ts";
 import { dialogNode, type Dialog } from "./workflowDialogs.ts";
@@ -71,6 +73,24 @@ export function workflowsScreen(strings: () => Strings, back: () => void): Scree
     }
     loading = false;
     redraw();
+    if (!failed) await restore();
+  }
+
+  /** Whether the kept dialog was looked at: once per screen, after its first list. */
+  let restored = false;
+
+  /** Opens the dialog kept from before with what was typed; one whose workflow is gone is dropped, silently. */
+  async function restore(): Promise<void> {
+    if (restored || list === null) return;
+    restored = true;
+    const was = dialogDraft.get();
+    if (was === null || dialog !== null) return;
+    if (was.kind === "add") return open({ ...was });
+    const wf = list.workflows.find((w) => w.id === was.wf && !w.builtin);
+    if (wf === undefined) return keepDialog(null);
+    if (was.kind === "replace") open({ kind: "replace", wf, text: was.text, source: was.source });
+    else if (was.kind === "edit") open({ kind: "edit", wf, name: was.name, description: was.description, defaults: was.defaults });
+    else await openInput(wf, was);
   }
 
   async function change(method: string, args: Record<string, unknown>): Promise<boolean> {
@@ -132,13 +152,16 @@ export function workflowsScreen(strings: () => Strings, back: () => void): Scree
   function open(d: Dialog): void {
     dialog = d;
     error = null;
+    keepDialog(d);
     drawDialog();
   }
 
-  async function openInput(wf: WorkflowItem): Promise<void> {
+  /** Add input, with its fields as kept (`was`) when it comes back: a field the file no longer holds is not picked. */
+  async function openInput(wf: WorkflowItem, was?: Extract<KeptDialog, { kind: "input" }>): Promise<void> {
     const s = strings();
     const literals = literalsOf(await act("workflows.literals", { id: wf.id }, (r) => s.t("wfFailed", { reason: r })));
-    if (literals) open({ kind: "input", wf, literals, pick: "", name: "" });
+    const pick = was !== undefined && literals?.some((l) => `${l.node}\u0000${l.field}` === was.pick) ? was.pick : "";
+    if (literals) open({ kind: "input", wf, literals, pick, name: was?.name ?? "" });
   }
 
   async function submit(): Promise<void> {
@@ -186,6 +209,7 @@ export function workflowsScreen(strings: () => Strings, back: () => void): Scree
       const answer = await call(method, args);
       if (take(answer, at)) {
         dialog = null;
+        keepDialog(null);
         tellDropped(answer);
       }
     } catch (e) {
@@ -207,10 +231,11 @@ export function workflowsScreen(strings: () => Strings, back: () => void): Scree
         // The id follows the name until the person types one; the dialog sets it in its field.
         const filled = next.kind === "add" && !next.idTouched && "name" in patch ? { id: idFromName(next.name) } : undefined;
         dialog = { ...next, ...filled } as Dialog;
+        keepDialog(dialog);
         return filled;
       },
       submit: () => void submit(),
-      close: () => { dialog = null; drawDialog(); },
+      close: () => { dialog = null; keepDialog(null); drawDialog(); },
     }) : null));
   }
 
@@ -231,7 +256,7 @@ export function workflowsScreen(strings: () => Strings, back: () => void): Scree
       else if (key === "replace") open({ kind: "replace", wf, text: "", source: wf.source ?? "" });
       else if (key === "remove") open({ kind: "remove", wf });
     };
-    const inputs = el("ui-table", { label: s.t("wfInputs"), columns: [{ label: s.t("wfNameInput") }, { label: s.t("wfField"), hideBelow: "regular" }, { label: s.t("wfDefault") }, { label: "", align: "end" }] },
+    const inputs = el("ui-table", { label: s.t("wfInputs"), keep: `inputs:${wf.id}`, columns: [{ label: s.t("wfNameInput") }, { label: s.t("wfField"), hideBelow: "regular" }, { label: s.t("wfDefault") }, { label: "", align: "end" }] },
       wf.inputs.map((i) => el("ui-table-row", { key: i.name }, [
         el("ui-code", {}, [i.name]),
         small(`${i.nodeClass} › ${i.field}`),
@@ -256,7 +281,7 @@ export function workflowsScreen(strings: () => Strings, back: () => void): Scree
         inputs,
         ...(wf.kept ? [small(s.t("wfKept", { kept: wf.kept }))] : []),
         el("ui-kv", { label: wf.name }, [el("ui-kv-item", { label: s.t("wfLastTest") }, [testLine])]),
-        el("ui-disclosure", { label: s.t("wfModelReads") }, [el("ui-code", {}, [wf.forModel])]),
+        el("ui-disclosure", { label: s.t("wfModelReads"), keep: `reads:${wf.id}` }, [el("ui-code", {}, [wf.forModel])]),
       ]),
     ]);
   }

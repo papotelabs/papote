@@ -39,6 +39,7 @@ import { createRowDrag } from "./rowDrag";
 import { NO_SELECTION, extend, inListOrder, pick, sameKeys, selectAll, type PickMods, type Selection } from "./selection";
 import { MoveAnnouncer, Pager, SortMenu } from "./SelectListBar";
 import { isMenuKey } from "./menuKey";
+import { useKeptScroll } from "./keptScroll";
 
 const LIST = "ui-select-list flex flex-col gap-[2px] min-block-0 overflow-y-auto overscroll-contain";
 /** The frame of a list with a sort menu, pages or moving rows: the list takes the room left. */
@@ -77,8 +78,9 @@ export function SelectList<T, G = never>(props: SelectListProps<T, G>) {
   const [own, rest] = splitProps(props, [
     "label", "items", "groups", "groupItems", "groupLabel", "itemKey", "children", "multiple", "selected",
     "onSelectionChange", "onActivate", "activateOn", "current", "onMenu", "onKeyDown", "class",
-    "sortOptions", "sort", "onSortChange", "sortMenu", "arrange", "movable", "onExpand", "pageSize", "page", "onPageChange", "onReorder", "reorderAcrossGroups", "manualOrder", "treegrid",
+    "sortOptions", "sort", "onSortChange", "sortMenu", "arrange", "movable", "onExpand", "pageSize", "page", "onPageChange", "onReorder", "reorderAcrossGroups", "manualOrder", "treegrid", "keep",
   ]);
+  const keptRef = useKeptScroll(() => own.keep);
   const roles = () => (own.treegrid ? GRID_ROLES : LIST_ROLES);
   const uid = createUniqueId();
   const listId = () => rest.id ?? `${uid}-list`;
@@ -402,6 +404,7 @@ export function SelectList<T, G = never>(props: SelectListProps<T, G>) {
       {...drag.handlers}
       ref={(el) => {
         root = el;
+        keptRef(el);
         if (typeof rest.ref === "function") rest.ref(el);
       }}
       id={listId()}

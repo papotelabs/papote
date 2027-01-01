@@ -3,9 +3,10 @@
 // (Ctrl + wheel or pinch, drag, double-click), the toolbar and the keys. What is drawn comes as
 // `draw`, with its natural size.
 
-import { createSignal, onCleanup, onMount, type JSX } from "solid-js";
+import { createSignal, onCleanup, onMount, untrack, type JSX } from "solid-js";
 import { IconButton } from "../Button";
 import { DRAG_SLOP } from "../roving";
+import { useKept } from "../useKept";
 import { diagramWords } from "./diagramStrings";
 import { PAN_STEP, ZOOM_STEP, clampView, fitView, panBy, zoomAt, type Size, type View } from "./zoom";
 
@@ -19,6 +20,13 @@ export const BAR_HIDDEN = "opacity-0 transition-opacity group-hover:opacity-100 
 function wheelUnit(mode: number, pageHeight: number): number {
   if (mode === 1) return 33;
   return mode === 2 ? pageHeight : 1;
+}
+
+/** A kept view: a positive finite scale and a finite offset. */
+export function readView(value: unknown): View | undefined {
+  const v = value as { scale?: unknown; x?: unknown; y?: unknown } | null;
+  const finite = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
+  return typeof v === "object" && v !== null && finite(v.scale) && v.scale > 0 && finite(v.x) && finite(v.y) ? { scale: v.scale, x: v.x, y: v.y } : undefined;
 }
 
 /** What the toolbar and the keys call on a pane. */
@@ -42,13 +50,26 @@ export function Pane(props: {
   gestures: boolean;
   api: (api: PaneApi) => void;
   class?: string;
+  /** The owner's name (useKept.ts): the person's zoom and pan are kept under it, and drawn again. */
+  keep?: string;
+  /** Where in the owner this pane is (`pre2.`), before the part's name: a document names each figure. */
+  keepAt?: string;
 }): JSX.Element {
   let box: HTMLDivElement | undefined;
   const [boxSize, setBoxSize] = createSignal<Size>({ w: 0, h: 0 });
-  const [view, setView] = createSignal<View>({ scale: 1, x: 0, y: 0 });
+  // The zoom and pan the person set; null while fitted.
+  const [kept, setKept] = useKept<View | null>(() => props.keep, `${untrack(() => props.keepAt) ?? ""}zoom`, null, readView, { continuous: true });
+  const start = untrack(kept);
+  const [view, setView] = createSignal<View>(start ?? { scale: 1, x: 0, y: 0 });
   // Fitted until the person zooms or pans; a fitted drawing fits again when its box changes size.
-  let fitted = true;
-  const set = (v: View, keepFit = false) => { fitted = keepFit; setView(v); };
+  let fitted = start === null;
+  const set = (v: View, keepFit = false) => {
+    fitted = keepFit;
+    setView(v);
+    // A fit at each resize writes nothing once nothing is kept.
+    if (!keepFit) setKept(v);
+    else if (untrack(kept) !== null) setKept(null);
+  };
   const fit = () => { set(fitView(props.size, boxSize(), props.cap), true); };
   const centre = () => ({ x: boxSize().w / 2, y: boxSize().h / 2 });
   // Handed once to the owner, which calls it from its buttons and keys.

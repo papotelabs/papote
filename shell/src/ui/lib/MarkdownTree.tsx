@@ -18,7 +18,7 @@
 // (state/markdownHtml.ts) is drawn here as elements too: an aligned `<div>`, `<details>`, `<sub>`,
 // `<sup>`, `<kbd>`, an image's asked size, and a GitHub alert as a labelled note.
 
-import { For, Index, Match, Show, Switch, createMemo, createSignal, onCleanup, onMount, type JSX } from "solid-js";
+import { For, Index, Match, Show, Switch, createMemo, createSignal, onCleanup, onMount, untrack, type JSX } from "solid-js";
 import { SCROLL_FOCUS } from "./scrollFocus";
 import { Dynamic } from "solid-js/web";
 import { glueChips } from "../../state/chipGlue";
@@ -35,7 +35,9 @@ import { MdPicture, MdWebImage, MdWebImageLink } from "./MarkdownImages";
 import { mdt } from "./markdownStrings";
 import { MD_ALERT, MD_ALERT_KIND, MD_ALERT_TONE, MD_DETAILS, MD_DIV, MD_KBD, MD_TABLE_BOX, MD_TABLE_SHADE, wikiSource } from "./markdownLook";
 import { cx } from "./native";
+import { readOpen, type KeptAt } from "./markdownKept";
 import { watchScrollEdges, type ScrollEdges } from "./scrollEdges";
+import { useKept } from "./useKept";
 
 /** The classes of each node. */
 export interface MdLook {
@@ -74,8 +76,10 @@ export interface MdDraw {
   local: (href: string) => void;
   /** A `[[target]]` link (with `wikiLinks`); without it, the brackets are drawn as written. */
   wiki?: (href: string, label: string | null) => JSX.Element;
-  /** Fenced blocks of the languages in `langs` (`mermaid`, `salt`) drawn as pictures by `draw`; others stay code. */
-  diagram?: { langs: ReadonlySet<string>; draw: (lang: string, source: string) => JSX.Element };
+  /** Fenced blocks of the languages in `langs` (`mermaid`, `salt`) drawn as pictures by `draw`; others stay code. `kept`: where the picture keeps its zoom. */
+  diagram?: { langs: ReadonlySet<string>; draw: (lang: string, source: string, kept?: KeptAt) => JSX.Element };
+  /** Where a fold or a fenced block keeps what the person did to it (markdownKept.ts); none: nothing is kept. */
+  kept?: (block: MdBlock) => KeptAt | undefined;
   /**
    * The write a code block's copy button makes; absent: no button. The shell's own text gives
    * {@link copyShownCode}; a text a plugin wrote gives the plugin's grant (RemoteCopy.tsx's
@@ -110,7 +114,12 @@ export function MdBlocks(props: { blocks: MdBlock[]; draw: MdDraw }) {
             }}
           </Match>
           <Match when={b.t === "pre" && b.lang !== null && props.draw.diagram?.langs.has(b.lang.toLowerCase()) === true && b}>
-            {(c) => props.draw.diagram?.draw((c().lang ?? "").toLowerCase(), c().value)}
+            {(c) => {
+              const lang = (c().lang ?? "").toLowerCase();
+              const kept = props.draw.kept?.(c());
+              // With no name, drawn with the two arguments it always had.
+              return kept === undefined ? props.draw.diagram?.draw(lang, c().value) : props.draw.diagram?.draw(lang, c().value, kept);
+            }}
           </Match>
           <Match when={b.t === "pre" && b}>{(c) => <MdCode code={c()} draw={props.draw} />}</Match>
           <Match when={b.t === "quote" && b}>{(q) => <blockquote class={look().quote}><MdBlocks blocks={q().children} draw={props.draw} /></blockquote>}</Match>
@@ -132,10 +141,23 @@ export function MdBlocks(props: { blocks: MdBlock[]; draw: MdDraw }) {
   );
 }
 
-/** A document's `<details>`: the browser's own disclosure, so the keyboard folds it; without a summary, the shell's word. */
+/**
+ * A document's `<details>`: the browser's own disclosure, so the keyboard folds it; without a
+ * summary, the shell's word. Where the document is kept (`draw.kept`), the fold the person set is
+ * kept and wins over the document's `open`.
+ */
 function MdDetails(props: { details: Extract<MdBlock, { t: "details" }>; draw: MdDraw }) {
+  const place = () => props.draw.kept?.(props.details);
+  const [kept, setKept] = useKept<boolean | null>(() => place()?.keep, `${untrack(place)?.at ?? ""}open`, null, readOpen);
   return (
-    <details class={MD_DETAILS.box} open={props.details.open}>
+    <details
+      class={MD_DETAILS.box}
+      open={kept() ?? props.details.open}
+      onToggle={(e) => {
+        const open = e.currentTarget.open;
+        setKept(open === props.details.open ? null : open);
+      }}
+    >
       <summary class={MD_DETAILS.summary}>
         <Show when={props.details.summary.length > 0} fallback={mdt("details")}>
           <MdInlines nodes={props.details.summary} draw={props.draw} />

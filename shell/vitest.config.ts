@@ -7,6 +7,8 @@ export default mergeConfig(
     test: {
       include: ["test/**/*.test.ts"],
       environment: "node",
+      // Each test starts with no kept UI state (state/kept.ts): nothing to reset by hand.
+      setupFiles: ["test/keptSetup.ts"],
       // test/theme.test.ts and test/breakpoints.test.ts read the stylesheets as text (`?raw`).
       css: { include: [/styles\/[a-z]+\.css/] },
       // Run the Markdown parser through Vite, so its entity decoder takes the alias of

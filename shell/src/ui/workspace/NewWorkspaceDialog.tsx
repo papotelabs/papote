@@ -15,10 +15,11 @@
 
 import { Show, createEffect, createUniqueId, on } from "solid-js";
 import { InvestigateError } from "../InvestigateButton";
-import { createWorkspace, messageOf } from "../../state/client";
+import { connection, createWorkspace, messageOf } from "../../state/client";
 import { pickerStarts, pickerStartsPending, rememberPickedFolder, shellBrowser } from "../../state/fs";
 import { startGeneral } from "../../state/generalSettings";
-import { createNewWorkspaceFlow } from "../../state/newWorkspaceFlow";
+import { ALL_TICKED, createNewWorkspaceFlow } from "../../state/newWorkspaceFlow";
+import { keepNewWorkspaceDraft, newWorkspaceDraft, type NewWorkspaceOpener } from "../../state/newWorkspaceFlowDraft";
 import { readPluginDetails } from "../../state/pluginDetails";
 import { addPlugin, planAdd } from "../../state/plugins";
 import { navigate, workspaceHref } from "../../state/router";
@@ -38,7 +39,8 @@ import { StarterResult } from "./StarterResult";
 /** A step's heading, which takes the focus as the step shows. */
 const STEP_HEADING = "m-0 text-md outline-none";
 
-export function NewWorkspaceDialog(props: { open: boolean; onClose: () => void }) {
+/** `opener`: where it opens from, which its draft is kept for (newWorkspaceFlowDraft.ts); none keeps no draft. */
+export function NewWorkspaceDialog(props: { open: boolean; opener?: NewWorkspaceOpener; onClose: () => void }) {
   const browser = shellBrowser();
   const id = createUniqueId();
   const nameErrorId = `ws-new-name-error-${id}`;
@@ -48,7 +50,7 @@ export function NewWorkspaceDialog(props: { open: boolean; onClose: () => void }
   let asksHeading: HTMLElement | undefined;
   let resultHeading: HTMLElement | undefined;
   const flow = createNewWorkspaceFlow(
-    { readDetails: readPluginDetails, create: createWorkspace, explain: messageOf, planAdd, addPlugin },
+    { readDetails: readPluginDetails, create: createWorkspace, explain: messageOf, planAdd, addPlugin, connected: () => connection.status().kind === "ready" },
     {
       focusField: (field) => { (field === "name" ? nameField : folderField)?.focus(); },
       focusStep: (step) => { (step === "asks" ? asksHeading : resultHeading)?.focus(); },
@@ -58,12 +60,19 @@ export function NewWorkspaceDialog(props: { open: boolean; onClose: () => void }
       },
     },
   );
-  // Each opening starts empty and reads the starters again; the settings say where the home folder is, for Browse….
+  // Each opening starts empty, or as its draft was left, and reads the starters again; the settings say where the home folder is, for Browse….
   createEffect(on(() => props.open, (open) => {
     if (!open) return;
     startGeneral();
-    flow.open();
+    flow.open(props.opener === undefined ? null : newWorkspaceDraft(props.opener));
   }));
+  // The form is a draft while nothing was sent; from Create on it is not, so a reload never replays it.
+  createEffect(() => {
+    if (!props.open || props.opener === undefined) return;
+    const sent = flow.created() !== null || flow.phase() === "creating" || flow.phase() === "adding";
+    const form = sent ? null : { name: flow.name(), folder: flow.folder(), ticks: flow.choice() };
+    keepNewWorkspaceDraft(props.opener, form, ALL_TICKED);
+  });
   const shownName = () => cleanName(flow.name()) ?? flow.name();
   const errorLine = () => (
     <Show when={flow.error()}>{(m) => <><p class={FORM_ERROR} role="alert" data-form-error="">{m()}</p><InvestigateError surface="workspace" area="New workspace dialog" message={m()} /></>}</Show>

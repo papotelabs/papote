@@ -5,13 +5,17 @@
 // Two columns when the dialog is wide enough, one below; the footer stays in sight. Ctrl+Enter
 // starts from anywhere in it. No approval level is shown or set here.
 
-import { For, Show, createEffect, on, untrack } from "solid-js";
+import { For, Show, createEffect, createSignal, on, untrack } from "solid-js";
 import { connection, topics, useWorkspace } from "../../state/client";
 import { shellBrowser } from "../../state/fs";
-import { closeStartDialog, requestPresetEdit, startDialog, type OpenStartDialog } from "../../state/preparedDialog";
+import {
+  closeStartDialog, forgetKeptStartDialog, keepStartDraft, keptStartDialog, keptStartDraft, reopenStartDialog, requestPresetEdit, startDialog,
+  takeKeptStartDialog, type OpenStartDialog,
+} from "../../state/preparedDialog";
+import { usePresets } from "../../state/preparedPresets";
 import { setupSummary } from "../../state/preparedMenu";
 import { openPrepared, sayStartedLate } from "../../state/preparedStart";
-import { framedWorkspace, navigate, settingsHref } from "../../state/router";
+import { conversationParam, framedWorkspace, navigate, settingsHref } from "../../state/router";
 import { Badge, Button, Dialog } from "../lib";
 import * as S from "./startLook";
 import { createStartModel, setupReplacedLines, setupUsed, type StartDeps } from "./startModel";
@@ -40,7 +44,33 @@ export function StartDialogHost() {
     const open = untrack(startDialog);
     if (open !== null && framed !== null && framed !== open.request.workspace) closeStartDialog(open.key);
   }, { defer: true }));
+  reopenKept();
   return <Show when={startDialog()} keyed>{(open) => <StartDialog open={open} deps={deps} />}</Show>;
+}
+
+/**
+ * The dialog open before the reload opens again once its workspace's presets are known, with what
+ * was typed in it; one whose preset is gone, or no longer asks a dialog, is forgotten. Only the
+ * framed workspace's kept dialog, or the one of the conversation on screen, may: the others are dropped.
+ */
+function reopenKept(): void {
+  const kept = untrack(() => takeKeptStartDialog(framedWorkspace(), conversationParam()));
+  if (kept === null || untrack(startDialog) !== null) return;
+  const [slug, setSlug] = createSignal<string | null>(kept.workspace);
+  const presets = usePresets(slug);
+  createEffect(() => {
+    const list = presets();
+    if (list === undefined) return;
+    const preset = list.find((p) => p.id === kept.preset);
+    untrack(() => {
+      // Opened or closed meanwhile: that wins.
+      if (startDialog() === null && keptStartDialog() !== null) {
+        if (preset?.needsDialog === true) reopenStartDialog(kept, preset);
+        else forgetKeptStartDialog();
+      }
+      setSlug(null);
+    });
+  });
 }
 
 export function StartDialog(props: { open: OpenStartDialog; deps: StartDeps; refs?: RefDeps }) {
@@ -49,7 +79,8 @@ export function StartDialog(props: { open: OpenStartDialog; deps: StartDeps; ref
   const request = props.open.request;
   const key = props.open.key;
   const drop = () => { closeStartDialog(key); };
-  const model = createStartModel(request, props.deps, drop);
+  // What was typed comes back after a reload (state/preparedDialog.ts); env values never do.
+  const model = createStartModel(request, props.deps, drop, { draft: keptStartDraft(key), keep: (d) => { keepStartDraft(key, d); } });
   /* eslint-enable solid/reactivity */
   // While a start runs the dialog stays: closing it would hide whether the message went.
   const close = () => { if (!model.starting()) drop(); };

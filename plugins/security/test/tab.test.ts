@@ -2,7 +2,7 @@
 // row filters, the errors and notes on the right, the four sections, Run / Stop, and Mark safe /
 // Take back (a reason is required; no value is ever shown).
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeShell, type Node } from "./fakeShell.ts";
 
 type Obj = Record<string, unknown>;
@@ -86,6 +86,12 @@ beforeEach(() => {
   answer = fixture();
   allow = () => ({});
   revoke = () => ({});
+});
+
+// Settled, so what the tab writes as it is disposed (a reason still being typed) lands in its own shell.
+afterEach(async () => {
+  shell.post({ t: "dispose" });
+  await shell.settle();
 });
 
 describe("the Security tab", () => {

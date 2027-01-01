@@ -10,7 +10,7 @@ import { pluginBrowser } from "../../state/fs";
 import { FileDialog as LibFileDialog } from "../lib/FileDialog";
 import { PathField as LibPathField } from "../lib/PathField";
 import { ft } from "../lib/fileStrings";
-import { closeOverlay, flag, type Part } from "./remoteCtx";
+import { closeOverlay, flag, keepOf, type Part } from "./remoteCtx";
 
 export const PathField: Part = (props) => {
   const browser = createMemo(() => pluginBrowser(props.ctx.workspace, props.ctx.plugin));
@@ -25,6 +25,7 @@ export const PathField: Part = (props) => {
       extensions={extensionsOf(props.node.props.extensions)}
       writable={flag(props.node.props.writable)}
       start={pathPropOf(props.node.props.start) || undefined}
+      keep={keepOf(props.node)}
       data-node={props.node.id}
       onChange={(pick) => {
         // Shown at once, as a text field's value; the view may set it back.
@@ -48,6 +49,7 @@ export const FileDialog: Part = (props) => {
       extensions={extensionsOf(props.node.props.extensions)}
       writable={flag(props.node.props.writable)}
       confirm={textOf(props.node.props.confirm) || undefined}
+      keep={keepOf(props.node)}
       data-node={props.node.id}
       onChoose={(path) => {
         // Closed at once, as Escape closes a dialog; the view hears the choice.

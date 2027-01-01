@@ -8,7 +8,7 @@ import { textOf, toneOf } from "../../plugins/components";
 import { barOf } from "../lib/meters/meterModel";
 import { Avatar as LibAvatar, Empty as LibEmpty, Panel as LibPanel, Progress as LibProgress, Scroll as LibScroll } from "../lib/display";
 import { sizeOf } from "./RemoteControls";
-import { FramedContext, flag, type Part } from "./remoteCtx";
+import { FramedContext, flag, keepOf, type Part } from "./remoteCtx";
 import { RemoteChildren } from "./RemoteNodes";
 
 /** A labelled panel is the region of what it frames: a lent view in a `ui-slot` inside it adds no second one. */
@@ -31,7 +31,7 @@ export function contentWidthOf(value: unknown): number | undefined {
 }
 
 export const Scroll: Part = (props) => (
-  <LibScroll label={textOf(props.node.props.label)} contentWidth={contentWidthOf(props.node.props.contentWidth)} data-node={props.node.id}>
+  <LibScroll label={textOf(props.node.props.label)} contentWidth={contentWidthOf(props.node.props.contentWidth)} keep={keepOf(props.node)} data-node={props.node.id}>
     <RemoteChildren ids={props.node.children} ctx={props.ctx} />
   </LibScroll>
 );

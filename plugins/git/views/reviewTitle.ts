@@ -34,21 +34,39 @@ function commitFacts(w: Words, commit: ReviewCommit): ElementNode[] {
 const BODY_LINES = 2;
 const BODY_CHARS = 160;
 
-/** Whether the body is unfolded: kept while the same commit is shown, folded again when another is. */
+/** Where the hash of the commit unfolded is held: "" for none. */
+export interface FoldStore {
+  get(): string;
+  set(hash: string): void;
+  clear(): void;
+}
+
+/**
+ * Whether the body is unfolded: kept while the same commit is shown, folded again when another is.
+ * `store` holds the commit unfolded (the pane's is kept, kept.ts `review.message`, so it comes back
+ * unfolded after a tab switch or a restart); by default, memory.
+ */
 export class MessageFold {
   private shown: string | null = null;
-  private open = false;
+  private readonly store: FoldStore;
+
+  constructor(store?: FoldStore) {
+    let open = "";
+    this.store = store ?? { get: () => open, set: (hash) => { open = hash; }, clear: () => { open = ""; } };
+  }
 
   isOpen(hash: string): boolean {
     if (hash !== this.shown) {
       this.shown = hash;
-      this.open = false;
+      if (this.store.get() !== hash && this.store.get() !== "") this.store.clear();
     }
-    return this.open;
+    return this.store.get() === hash;
   }
 
   set(hash: string, open: boolean): void {
-    if (hash === this.shown) this.open = open;
+    if (hash !== this.shown) return;
+    if (open) this.store.set(hash);
+    else this.store.clear();
   }
 }
 

@@ -6,6 +6,7 @@
 // waits, and acts on the file shown though another tab is picked; focus leaving the editor while a
 // save runs still saves what was typed since. Run in the tab view (saveHarness.ts).
 
+import { KEPT_TYPED_MS } from "@papote/plugin/view";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FLUSH_WAIT_MS, SAVE_END_MS } from "../views/paneSave.ts";
 import { AFTER_DELAY, OFF, asking, bodyOf, commands, dot, ended, keys, on, open, press, s, settled, shell, shownDoc, start, strip, typed } from "./saveHarness.ts";
@@ -105,6 +106,8 @@ describe("a save that ends with no word", () => {
   it("the pane leaving the file leaves no wait behind", async () => {
     await start(OFF);
     const a = await typed();
+    // The kept state's writes waiting for their pause (views/kept.ts) go first: they are no save's wait.
+    await pass(KEPT_TYPED_MS);
     const idle = vi.getTimerCount();
     await on(a, "save", { rev: 1 });
     expect(vi.getTimerCount()).toBe(idle + 1);

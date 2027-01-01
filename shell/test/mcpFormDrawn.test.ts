@@ -20,10 +20,11 @@ vi.mock("../src/state/router", async (importOriginal) => ({ ...(await importOrig
 
 import { McpAdd } from "../src/ui/settings/mcp/McpAdd";
 import { McpEdit } from "../src/ui/settings/mcp/McpEdit";
+import { resetKept } from "./keptReset";
 
 const snapshot = { workspace: { slug: "dev", name: "Dev" } } as unknown as WorkspaceSnapshot;
 let dispose: (() => void) | undefined;
-afterEach(() => { dispose?.(); dispose = undefined; document.body.innerHTML = ""; vi.clearAllMocks(); });
+afterEach(() => { dispose?.(); dispose = undefined; document.body.innerHTML = ""; vi.clearAllMocks(); resetKept(); });
 
 function mount(draw: () => unknown): HTMLElement {
   const host = document.createElement("div");

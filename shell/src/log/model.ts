@@ -66,6 +66,7 @@ export function createLogModel(init: ModelInit): LogModel {
 
   const putFind = (next: FindState) => {
     ui.find = next;
+    entry.keep?.();
     setFindSig(next);
     entry.finder.set(next.open ? next.query : "", next.options);
     lastFindCount = undefined;
@@ -73,6 +74,7 @@ export function createLogModel(init: ModelInit): LogModel {
   };
   const putFilter = (next: FilterState) => {
     ui.filter = next;
+    entry.keep?.();
     setFilterSig(next);
     entry.filter.set(next);
     entry.finder.restart();
@@ -87,12 +89,14 @@ export function createLogModel(init: ModelInit): LogModel {
     setWrap(on, by) {
       if (wrap() === on) return;
       ui.wrap = on;
+      entry.keep?.();
       setWrapSig(on);
       if (by === "person") options();
     },
     setTimestamps(value, by) {
       if (timestamps() === value) return;
       ui.timestamps = value;
+      entry.keep?.();
       setTimesSig(value);
       if (by === "person") options();
     },

@@ -85,4 +85,6 @@ export interface SelectListProps<T, G = never> extends Omit<Native<HTMLDivElemen
    * `expanded`: whether a parent row shows its children, undefined for a row with none. Off by default.
    */
   treegrid?: { level: (item: T) => number; expanded: (item: T) => boolean | undefined };
+  /** The owner's name for this list (useKept.ts): its scroll place is kept under it. */
+  keep?: string;
 }

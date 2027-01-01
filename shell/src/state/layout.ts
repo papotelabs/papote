@@ -9,7 +9,9 @@ import { createSignal } from "solid-js";
 import { createStore, unwrap } from "solid-js/store";
 import { isRecord } from "../api/patch";
 import { readStoredJson, writeStored } from "./browserStorage";
-import { navigate, rightPaneParam, withConversation, withRightPane } from "./router";
+import { keptRead, keptSignal } from "./kept";
+import { keptPlaceStore } from "./placeKept";
+import { framedWorkspace, navigate, rightPaneParam, withConversation, withRightPane } from "./router";
 
 /** localStorage's key. */
 export const LAYOUT_KEY = "papote.layout";
@@ -138,8 +140,8 @@ export function setDockWidth(value: number | null): void {
   setDockWidthSignal(value);
   save();
 }
-/** Phone only: the conversations fill the screen instead of the page. */
-export const [phoneConvo, setPhoneConvo] = createSignal(false);
+/** Phone only: the conversations fill the screen instead of the page; kept on this machine. */
+export const [phoneConvo, setPhoneConvo] = keptSignal("dock.phoneConvo", false, keptRead.boolean);
 
 /** Opens the conversations panel, wherever the layout had put it (another right pane closes). */
 export function showConversations(): void {
@@ -151,8 +153,19 @@ export function showConversations(): void {
 /** The top bar's workspace switcher is open; Settings' "in <workspace> ▾" opens it too. */
 export const [switcherOpen, setSwitcherOpen] = createSignal(false);
 
-/** The panel shows its New conversation form (its ＋ New, or the full view's). */
-export const [startingNew, setStartingNew] = createSignal(false);
+/** Whether each place (Home, or a workspace by slug) shows its New conversation form: a draft. */
+const startOpen = keptPlaceStore("dock.start.open", false, keptRead.boolean);
+
+/**
+ * The panel shows its New conversation form (its ＋ New, or the full view's), in `place` (null:
+ * Home), by default the place the page holds. Each place keeps its own, across reloads.
+ */
+export function startingNew(place: string | null = framedWorkspace()): boolean {
+  return startOpen.get(place);
+}
+export function setStartingNew(value: boolean, place: string | null = framedWorkspace()): void {
+  startOpen.set(place, value);
+}
 
 /** Bumped to have the New conversation form focus its message box, when it is already on screen too. */
 const [startFocusSignal, setStartFocus] = createSignal(0);

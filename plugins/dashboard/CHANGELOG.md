@@ -10,6 +10,7 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 - The dashboards are the page's header: their tabs start it, the current one underlined, the "+" of **New dashboard** right after them, then the count of panels, **Add a panel** and the ⋯ menu, on one 48 px row at every width. On a narrow page the count goes first, then the tabs scroll sideways (the current one kept in view) while "+", **Add a panel** and ⋯ stay; below 24 rem **Add a panel** is its icon alone, a grid with a "+" in a corner rather than a second bare "+". No more picker, and **Add a panel** is no longer in the ⋯ menu.
 - Switching to another dashboard or renaming one keeps the strip where it was scrolled and the focus on its tab.
+- What you typed and did not save comes back when you switch tabs, reload or restart Papote, each panel its own: a Note's editor or its "Have an agent write it…" form, a Todos panel's new todo, a By tag panel's tag, and the dashboard's rename dialog. A panel of fixed height keeps where it was scrolled. The search of **Add a panel** is not kept: it belongs to the slot it was opened on.
 
 ### Fixed
 

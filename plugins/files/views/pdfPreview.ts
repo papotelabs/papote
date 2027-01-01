@@ -12,7 +12,8 @@ import { el, send, setProp, type ElementNode, type MutationRecord } from "@papot
 import { PDF_SOURCE, isShownPdf, type FileInfo, type PdfInfo } from "../shared/types.ts";
 import { nameOf } from "./address.ts";
 import { FactsFrame, type Facts } from "./facts.ts";
-import { atRoot } from "./root.ts";
+import { keepName } from "./keptFiles.ts";
+import { atRoot, docId } from "./root.ts";
 import type { Strings } from "./strings.ts";
 
 /** The PDF the pane shows for `info`, or null. */
@@ -61,7 +62,8 @@ export class PdfPreview {
   constructor(path: string, info: PdfInfo, strings: () => Strings) {
     this.info = info;
     this.strings = strings;
-    this.pdf = el("ui-pdf", { label: nameOf(path), source: PDF_SOURCE, args: atRoot({ path }), rev: info.version }, [], {
+    // `keep`: the shell brings the page read back for this file of this root.
+    this.pdf = el("ui-pdf", { label: nameOf(path), source: PDF_SOURCE, args: atRoot({ path }), rev: info.version, keep: keepName("pdf:", docId(path)) }, [], {
       load: (payload) => {
         this.failed = null;
         this.pages = pagesOf(payload);

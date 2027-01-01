@@ -5,14 +5,16 @@
 // - `workflows`: the Agent workflows screen;
 // - `image/<run>/<n>`: one image a run made, as the card shows it, opened from the card.
 // The state is read every few seconds; the frame is built once per start and kept while the bar
-// changes, so ComfyUI's page is never reloaded unasked. Failures are toasts. Bundled into
+// changes, so ComfyUI's page is never reloaded unasked. Failures are toasts. The image shown among a
+// run's is in the address; the dialogs come back with what was typed (kept.ts). Bundled into
 // dist/views/tab.js.
 
-import { ROOT_ID, Region, ask, call, el, insert, navigate, onContext, onEnvironmentChange, onInit, poller, reason, remove, send, toast, type MutationRecord, type Poller } from "@papote/plugin/view";
+import { ROOT_ID, Region, ask, call, el, insert, keptState, navigate, onContext, onEnvironmentChange, onInit, poller, reason, remove, send, toast, type MutationRecord, type Poller } from "@papote/plugin/view";
 import { stateOf, type ComfyState } from "../shared/types.ts";
 import { act, tell } from "./act.ts";
 import { bar, folderDialog, notRunning, type BarActions } from "./bar.ts";
 import { controller, stoppedKey, type Controller } from "./imageController.ts";
+import { folderDraft } from "./kept.ts";
 import { COMFY_URL, STATE_MS, imageRoute, looksAbsolute, phaseOf, startFolder } from "./model.ts";
 import { strings, type Strings } from "./strings.ts";
 import { workflowsScreen, type Screen } from "./workflows.ts";
@@ -65,6 +67,7 @@ const actions: BarActions = {
   },
   changeFolder: () => {
     folder = { value: st?.folder ?? st?.found ?? "", error: null, busy: false };
+    folderDraft.set(folder.value);
     drawDialog();
   },
   startForAgents: async (on) => {
@@ -86,6 +89,7 @@ async function saveFolder(): Promise<void> {
   try {
     await call("config.set", { folder: value });
     folder = null;
+    folderDraft.clear();
   } catch (e) {
     // In the dialog, where the person can fix what they typed.
     folder = { value, busy: false, error: reason(e) };
@@ -97,9 +101,9 @@ async function saveFolder(): Promise<void> {
 function drawDialog(): void {
   if (!page) return;
   send(...page.dialog.fill(folder ? folderDialog(s, folder.value, folder.error, folder.busy, {
-    input: (v) => { if (folder) folder.value = v; },
+    input: (v) => { if (folder) { folder.value = v; folderDraft.set(v); } },
     submit: () => void saveFolder(),
-    close: () => { folder = null; drawDialog(); },
+    close: () => { folder = null; folderDraft.clear(); drawDialog(); },
   }) : null));
 }
 
@@ -115,8 +119,9 @@ function drawMain(p: NonNullable<typeof page>): MutationRecord[] {
   return [...p.top.fill(bar(st, s, actions, stopping)), ...p.main.show(["frame", src, s.locale], () => el("ui-frame", { src, title: s.t("frameTitle") }))];
 }
 
+/** The run's page: one controller per run; the image shown among its images is the address's `n` (`draw` tells it). */
 function drawImage(p: NonNullable<typeof page>, route: { run: string; n: number }): MutationRecord[] {
-  const key = `${route.run}/${route.n}`;
+  const key = route.run;
   if (image?.key !== key) {
     image?.ctl.stop();
     image = {
@@ -124,6 +129,8 @@ function drawImage(p: NonNullable<typeof page>, route: { run: string; n: number 
       ctl: controller({
         job: route.run, shown: route.n - 1, strings: () => s, redraw: () => { if (page && image?.key === key) send(...drawImage(page, route)); },
         missing: () => { if (page && image?.key === key) send(...p.main.fill(small(s.t("cardGone")))); },
+        // Previous, Next or a new variation: the image shown goes in the address, replaced.
+        moved: (n) => { if (image?.key === key) navigate({ path: ["image", key, String(n + 1)], replace: true }); },
       }),
     };
   }
@@ -162,6 +169,7 @@ function draw(): void {
     return;
   }
   if (route) {
+    if (image?.key === route.run) image.ctl.show(route.n - 1);
     send(...drawImage(p, route));
     return;
   }
@@ -228,10 +236,15 @@ onEnvironmentChange(({ locale }, changed) => {
   drawDialog();
 });
 
-onInit((context, init) => {
+onInit(async (context, init) => {
   s = strings(init.locale);
   path = pathOf(context);
+  // The dialogs as they were left, before the first draw (kept.ts).
+  await keptState().load();
+  const typed = folderDraft.get();
+  if (typed !== null) folder = { value: typed, error: null, busy: false };
   send(...buildPage());
   draw();
+  drawDialog();
   startReading();
 });

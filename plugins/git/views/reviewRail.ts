@@ -5,11 +5,13 @@
 // filter and options, its folders, and which file it shows selected (the one the address names,
 // which the screen in the tab writes). A file opened in it is opened by this window's address; the
 // list is told to the screen tagged with its review (reviewShare.ts); the marks come back from the
-// backend to every view.
+// backend to every view. The filter and the chip are kept for every review, the folders closed per
+// folder and review (kept.ts).
 
 import { el, navigate, refill, send, viewState, type ElementNode } from "@papote/plugin/view";
 import type { ReviewMark, ReviewOk } from "../shared/review.ts";
 import type { Backend } from "./data.ts";
+import { COLLAPSED_MAX, kept, rootId } from "./kept.ts";
 import { editorHref, overviewHref } from "./model.ts";
 import { listNotes, progressLines } from "./reviewHeader.ts";
 import { markAnswered } from "./reviewMarking.ts";
@@ -51,7 +53,6 @@ export interface RailHost {
 export class RailReview {
   private readonly host: RailHost;
   private readonly list: ReviewList;
-  private filter: ListFilter = { text: "", chip: "all" };
   private options: ReviewOptions = DEFAULT_OPTIONS;
   private readonly collapsed = new Set<string>();
   /** The review whose viewed folders were closed once: another one closes its own. */
@@ -75,7 +76,7 @@ export class RailReview {
       filter: () => this.filter,
       compact: () => host.compact(),
       setFilter: (filter) => {
-        this.filter = filter;
+        kept().listFilter.set(filter);
         this.list.redraw();
         this.tell();
       },
@@ -83,17 +84,36 @@ export class RailReview {
       foldAll: (open) => {
         this.collapsed.clear();
         if (!open) for (const key of allFolders(host.state()?.files ?? [], this.options.compact)) this.collapsed.add(key);
+        this.keepFolders();
         this.list.redraw();
       },
       toggleFolder: (key, open) => {
         if (open) this.collapsed.delete(key);
         else this.collapsed.add(key);
+        this.keepFolders();
         this.list.redraw();
       },
       open: (path) => this.open(path),
       mark: (path, viewed) => void this.mark(path, viewed),
       editor: (path) => navigate({ route: editorHref(path) }),
     });
+  }
+
+  /** The filter and the chip, kept for every review (kept.ts). */
+  private get filter(): ListFilter {
+    return kept().listFilter.get();
+  }
+
+  /** The id of the review open among the kept folders: the folder looked at and the review's key. */
+  private foldersId(): string | null {
+    const state = this.host.state();
+    return state === null ? null : `${rootId()}\n${state.key}`;
+  }
+
+  /** Keeps the folders closed of the review open. */
+  private keepFolders(): void {
+    const id = this.foldersId();
+    if (id !== null) kept().reviewFolders.set(id, [...this.collapsed].slice(-COLLAPSED_MAX));
   }
 
   /** The list's options, as the person kept them for the whole plugin. */
@@ -129,8 +149,10 @@ export class RailReview {
   private reveal(): void {
     const path = this.current;
     const opened = path !== null && foldersAbove(path, this.options.compact, this.host.state()?.files ?? []).filter((k) => this.collapsed.delete(k)).length > 0;
-    if (opened) this.list.redraw();
-    else this.list.select(path);
+    if (opened) {
+      this.keepFolders();
+      this.list.redraw();
+    } else this.list.select(path);
   }
 
   /** A file opened from the list (a click, Enter): this window's address names it, so its screen shows it. */
@@ -219,7 +241,9 @@ export class RailReview {
     if (this.seeded !== state.key) {
       this.seeded = state.key;
       this.collapsed.clear();
-      for (const key of viewedFolders(state.files, this.options.compact)) this.collapsed.add(key);
+      // The folders the person left closed in this review; else its viewed folders, closed.
+      const left = kept().reviewFolders.get(`${rootId()}\n${state.key}`);
+      for (const key of left ?? viewedFolders(state.files, this.options.compact)) this.collapsed.add(key);
       // The file shown may sit in a folder seeded as closed.
       if (this.current !== null) for (const key of foldersAbove(this.current, this.options.compact, state.files)) this.collapsed.delete(key);
     }

@@ -68,7 +68,7 @@ export class FilePane {
    * roots there, the pane showing no file (`show(null)` first, at the old root, so its editor is
    * left there), and renames there; unsaved buffers stay in the shell's store under each root's ids.
    */
-  readonly marks = new PaneMarks();
+  readonly marks: PaneMarks;
   private readonly notice = new Region({ gap: 2, ...EDGE });
   private readonly compareBox = new Region({ gap: 2 });
   /** The editor or the message; its `blur` is focus leaving the editor (auto save on focus change). */
@@ -116,6 +116,7 @@ export class FilePane {
 
   constructor(hooks: PaneHooks) {
     this.hooks = hooks;
+    this.marks = new PaneMarks(hooks.modes);
     this.head = new PaneHead(hooks.strings(), { save: () => this.saves.save(), refresh: () => void this.refresh(), mode: (mode) => this.setMode(mode), wrap: () => this.extensions.toggleWrap() });
     this.node = el("ui-stack", { gap: 2 }, [this.head.row, this.notice.node, this.compareBox.node, this.body.node]);
     this.sync = new DiskSync({
@@ -246,13 +247,17 @@ export class FilePane {
     return this.saves.asking(ask);
   }
 
-  /** Drops the unsaved edits of `path`, the file shown, before its tab closes: the editor stays drawn until the next file, and is not named again. */
-  discard(path: string): void {
+  /**
+   * Drops the unsaved edits of `path`, the file shown, before its tab closes: the editor stays drawn
+   * until the next file, and is not named again. With no editor (a file gone whose edits the shell
+   * kept), only its mark goes. True when an editor dropped them.
+   */
+  discard(path: string): boolean {
     const editor = this.path === path ? this.textEditor() : null;
-    if (!editor) return;
-    command(editor, "doc.close");
-    this.editor = null;
+    if (editor) command(editor, "doc.close");
+    if (editor) this.editor = null;
     this.setDirty(path, false);
+    return editor !== null && editor !== undefined;
   }
 
   /** Puts the cursor of the file shown at `line` (1-based) and `col` (0-based), in the middle of the screen. False when no editor shows it. */
@@ -452,8 +457,8 @@ export class FilePane {
 
   private editorNode(path: string): ElementNode<"ui-code-editor"> {
     // A clean document was closed when left: it opens at the top unless sent back. An unsaved one
-    // kept its place in the shell's store.
-    this.restorer.arm(this.dirty.has(path) ? null : path);
+    // kept its place in the shell's store, unless the shell kept its text alone, over a reload.
+    this.restorer.arm(this.dirty.has(path) && !this.marks.cold(path) ? null : path);
     this.editor = editorNode(this.host, path, this.extensions.props());
     return this.editor;
   }

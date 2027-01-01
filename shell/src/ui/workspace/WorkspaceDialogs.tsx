@@ -17,26 +17,35 @@ import { wt } from "../../state/workspaceStrings";
 import { Button, Checkbox, Dialog, TextField } from "../lib";
 import { FORM_ERROR } from "../look";
 import { DIALOG_ACTIONS, DIALOG_NOTE } from "./look";
+import { clearRenameDraft, keepRenameDraft, renameDraftOf } from "./renameDraft";
 
-export function RenameWorkspaceDialog(props: { open: boolean; workspace: Workspace; onClose: () => void }) {
+/** Renames the workspace; `menu` is the id of the menu it opens from, which its draft is kept for (renameDraft.ts); none keeps no draft. */
+export function RenameWorkspaceDialog(props: { open: boolean; workspace: Workspace; menu?: string; onClose: () => void }) {
   const [text, setText] = createSignal("");
   const [error, setError] = createSignal<string | null>(null);
   /** The error is the server's answer, which Investigate can look into; not the dialog's own check of the name. */
   const [answered, setAnswered] = createSignal(false);
   const [saving, setSaving] = createSignal(false);
   let nameField: HTMLInputElement | undefined;
-  // Each opening starts from the name it has now.
+  // Each opening starts from the name typed and left, else the name it has now.
   createEffect(on(() => props.open, (open) => {
     if (!open) return;
-    setText(props.workspace.name);
+    const kept = renameDraftOf(props.menu);
+    setText(kept?.slug === props.workspace.slug ? kept.text : props.workspace.name);
     setError(null);
   }));
+  /** Escape, the ✕ or Cancel: the draft goes. */
+  const cancel = () => {
+    clearRenameDraft(props.menu);
+    props.onClose();
+  };
   const save = async () => {
     if (saving()) return;
     setSaving(true);
     const outcome = await submitRename(props.workspace.slug, text(), renameWorkspace, messageOf);
     setSaving(false);
     if (outcome.kind === "done") {
+      clearRenameDraft(props.menu);
       props.onClose();
       return;
     }
@@ -46,7 +55,7 @@ export function RenameWorkspaceDialog(props: { open: boolean; workspace: Workspa
     if (outcome.kind === "invalid") nameField?.focus();
   };
   return (
-    <Dialog open={props.open} title={wt("rename.title")} size="small" data-dialog="rename-workspace" onClose={() => { if (!saving()) props.onClose(); }}>
+    <Dialog open={props.open} title={wt("rename.title")} size="small" data-dialog="rename-workspace" onClose={() => { if (!saving()) cancel(); }}>
       <form class="flex flex-col gap-3" novalidate onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <TextField
           label={wt("rename.label")}
@@ -59,12 +68,12 @@ export function RenameWorkspaceDialog(props: { open: boolean; workspace: Workspa
           aria-describedby="ws-rename-note"
           data-field="workspace-name"
           ref={(el: HTMLInputElement) => { nameField = el; }}
-          onInput={(value) => { setText(value); setError(null); }}
+          onInput={(value) => { setText(value); setError(null); keepRenameDraft(props.menu, props.workspace.slug, value, props.workspace.name); }}
         />
         <p class={DIALOG_NOTE} id="ws-rename-note">{wt("rename.note", { slug: props.workspace.slug })}</p>
         <Show when={error()}>{(m) => <><p class={FORM_ERROR} role="alert" data-form-error="">{m()}</p><Show when={answered()}><InvestigateError surface="workspace" area="Workspace dialog" message={m()} /></Show></>}</Show>
         <div class={DIALOG_ACTIONS}>
-          <Button size="large" disabled={saving()} data-action="cancel-rename" onPress={() => { props.onClose(); }}>{wt("cancel")}</Button>
+          <Button size="large" disabled={saving()} data-action="cancel-rename" onPress={cancel}>{wt("cancel")}</Button>
           <Button size="large" type="submit" tone="primary" disabled={saving()} data-action="confirm-rename">
             {saving() ? wt("rename.saving") : wt("rename.save")}
           </Button>

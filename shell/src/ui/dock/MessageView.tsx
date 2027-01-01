@@ -167,6 +167,7 @@ export function MessageView(props: {
                       conversation={props.message.conversationId}
                       resultOf={props.resultOf}
                       turn={props.turn}
+                      keep={`msg:${props.message.id}.${String(i())}`}
                     />
                   )}
                 </For>
@@ -181,7 +182,7 @@ export function MessageView(props: {
                       fallback={
                         <Show when={props.message.blocks[Number(part.slice(2))]}>
                           {(block) => (
-                            <BlockView block={block()} last={false} conversation={props.message.conversationId} resultOf={props.resultOf} turn={props.turn} />
+                            <BlockView block={block()} last={false} conversation={props.message.conversationId} resultOf={props.resultOf} turn={props.turn} keep={`msg:${props.message.id}.${part.slice(2)}`} />
                           )}
                         </Show>
                       }

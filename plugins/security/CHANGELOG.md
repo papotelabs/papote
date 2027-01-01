@@ -8,6 +8,8 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ### Changed
 
+- **The tab comes back as you left it**, after switching tabs, a reload or a restart: the scanner selected and the section are in the address (`?scanner=semgrep&section=code`), so the Dashboard panel's sections now open the tab on their own section; Show marked safe, the notes you folded or unfolded and Show more are remembered, as are the width between the list and the findings and each side's scroll. A Mark safe dialog left open comes back on its finding with the reason you typed and your choice of the whole folder; nothing is marked safe until you press Mark safe, and the dialog is dropped once its finding is gone or marked. TruffleHog's consent is never remembered, and no secret's value is ever kept.
+
 - `security.scan` and `security.run_all` answer `checks`, the built-in checks' state (with `outOfDate` once HEAD moved since they ended, and `commit`, the one they read), and their `notes` start with one naming the leak checks, and each scanner that is on, when they have not read the current commit (interrupted, failed, stopped, unavailable, not run, starting, running, out of date), saying that no finding from them does not mean all clear. A scanner's state in `scans` carries a `findings` count only for a run that is done; an out-of-date run's count is of an older commit.
 - The **Investigate all findings** prompt counts the workspace's open findings, and says none are counted yet, rather than "0 open now", when not every check has read the repository.
 

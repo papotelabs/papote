@@ -234,10 +234,18 @@ export function componentSpec(tag: string): ComponentSpec | undefined {
 }
 
 /** The props every component takes besides its own (`SharedProps`): listed once here, not in each entry above. */
-export const SHARED_PROPS = ["anchor"] as const satisfies readonly (keyof SharedProps)[];
+export const SHARED_PROPS = ["anchor", "keep"] as const satisfies readonly (keyof SharedProps)[];
 
 /** An `anchor` prop: letters, digits, `_` and `-`, 1 to 64 characters (wiki: Show links). */
 export const ANCHOR_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** The longest `keep` name, in UTF-16 code units (JavaScript's `length`). */
+export const KEEP_NAME_MAX = 200;
+
+/** A `keep` prop: 1 to {@link KEEP_NAME_MAX} characters, none a control character (`"scroll:" + path` is one). */
+export function isKeepName(value: unknown): value is string {
+  return typeof value === "string" && value.length >= 1 && value.length <= KEEP_NAME_MAX && !/\p{Cc}/u.test(value);
+}
 
 /** Whether a component of `spec` takes prop `name`: one of its own, or a shared one. */
 export function takesProp(spec: ComponentSpec, name: string): boolean {
@@ -255,7 +263,8 @@ export function isSharedProp(spec: ComponentSpec, name: string): boolean {
 
 /** Why `value` is refused for prop `name` of a node of `spec` when it is a shared one, or null (`null` removes it; any other prop: null). */
 export function sharedPropFault(spec: ComponentSpec, name: string, value: unknown): string | null {
-  if (name !== "anchor" || !isSharedProp(spec, name) || value === null || value === undefined) return null;
+  if (!isSharedProp(spec, name) || value === null || value === undefined) return null;
+  if (name === "keep") return isKeepName(value) ? null : `keep is 1 to ${KEEP_NAME_MAX} characters, none a control character.`;
   return typeof value === "string" && ANCHOR_PATTERN.test(value) ? null : "anchor is 1 to 64 letters, digits, _ or -.";
 }
 

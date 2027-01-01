@@ -34,9 +34,15 @@ import { languageOf, loadLanguage } from "./languages";
 import { focusForEditorView } from "./reveal";
 import { docKey, errorOf, findDocument } from "./session";
 import { t } from "./strings";
+import { keepSettledA, settledSideA } from "./diffSettled";
+import { keptIdOf, shortHash } from "./keptWidget";
+import { keptRead, keptStore } from "../state/kept";
 
 /** Commands sent before the editors are drawn, kept until they are. */
 const MAX_WAITING = 16;
+
+/** The change the person stood on ("Change 2 of 3"), per diff (its path and sides): drawn there again. */
+const keptCurrent = keptStore("diff.current", -1, keptRead.number(-1, 1_000_000), { scope: "workspace", max: 100 });
 
 /** One side, once known: its text now, and the document it follows (a `doc` side). */
 type SideState =
@@ -159,10 +165,15 @@ export const DiffView: Part = (props) => {
   const [generation, setGeneration] = createSignal(0);
   const [drawFailure, setDrawFailure] = createSignal<DiffError | null>(null);
   let sentCount = -1;
+  /** This diff's kept id (its path and sides), null when nothing is kept (keptWidget.ts). */
+  const keptId = () => keptIdOf(props.ctx, `diff-${shortHash(`${path()}\n${sidesJson()}`)}`);
+  /** In `resolve`: keeps side a's copy, with the hunks settled by Use b (diffSettled.ts). */
+  let keepA: (() => void) | null = null;
 
   const refresh = () => {
     const ed = editors();
     if (!ed) return;
+    keepA?.();
     const n = ed.chunks().length;
     const at = ed.cursorHunk();
     const next = ed.marks();
@@ -213,6 +224,12 @@ export const DiffView: Part = (props) => {
     sentCurrent = key;
     emit("current", at);
   });
+  // The change stood on is kept; a diff built again starts from -1, which is not written.
+  createEffect(() => {
+    const at = current();
+    const kept = untrack(keptId);
+    if (editors() && at >= 0 && kept !== null) keptCurrent.set(kept, at);
+  });
 
   createEffect(on([phase, layout, host, generation, () => props.node.props.language, path, whitespace, wrap], ([p, lay, el]) => {
     setDrawFailure(null);
@@ -252,6 +269,7 @@ export const DiffView: Part = (props) => {
     let built: DiffEditors | null = null;
     onCleanup(() => {
       live = false;
+      keepA = null;
       built?.destroy();
       sideClient?.destroy();
       setEditors(null);
@@ -259,6 +277,9 @@ export const DiffView: Part = (props) => {
       sentCount = -1;
     });
     const isResolve = untrack(resolve);
+    // In `resolve`, side a is drawn with the hunks already settled by Use b (diffSettled.ts).
+    const aKey = JSON.stringify(s.a);
+    const aDrawn = isResolve && bDoc ? settledSideA(bDoc, aKey, aText) : aText;
     void loadLanguage(languageOf(props.node.props.language, path()), path()).then((language) => {
       if (!live) return;
       built = createDiffEditors({
@@ -266,7 +287,7 @@ export const DiffView: Part = (props) => {
         onView: (side, view) => { if (side === "b") sideClient?.attach(view); },
         host: el,
         layout: lay,
-        a: aText,
+        a: aDrawn,
         b: bText,
         aDoc,
         bDoc,
@@ -283,11 +304,19 @@ export const DiffView: Part = (props) => {
         ask: untrack(askFor),
       });
       const drawn = built;
+      if (isResolve && bDoc) keepA = () => { keepSettledA(bDoc, aKey, aText, drawn.aText()); };
+      // The change the person stood on, when the diff still has it and no step waits: the cursor
+      // goes back to it, the focus stays where it is.
+      const kept = untrack(keptId);
+      const at = kept === null || waiting.length > 0 ? -1 : keptCurrent.get(kept);
+      const restore = at >= 0 && at < drawn.chunks().length;
+      if (restore) drawn.show(at, () => undefined);
       // One step: `current` is told once, with this diff's count, not the last one's.
       batch(() => {
         setEditors(drawn);
         setCurrent(-1);
         refresh();
+        if (restore && current() < 0) setCurrent(at);
       });
       for (const c of waiting.splice(0)) command(c.name, c.args);
     });

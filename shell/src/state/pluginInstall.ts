@@ -3,7 +3,8 @@
 //
 // The plan is kept here, in memory, while the install view shows it: its id is "never stored,
 // never in a URL" (InstallPlanId), so the view's address names no plan and a reload of the page
-// asks to pick again. One plan at a time: picking again replaces it.
+// asks to pick again. One plan at a time: picking again replaces it. The path picked is kept
+// (`installPick`), so the view opened again reads its plan again.
 
 import type { InstallRefusalData } from "@bindings/InstallRefusalData";
 import type { PluginInstallPlanResult } from "@bindings/PluginInstallPlanResult";
@@ -11,6 +12,8 @@ import type { PluginInstallResult } from "@bindings/PluginInstallResult";
 import type { PluginUninstallResult } from "@bindings/PluginUninstallResult";
 import { createSignal } from "solid-js";
 import { installRefusalOf } from "../api/installErrorData";
+import { isRecord } from "../api/patch";
+import { keptSignal } from "./kept";
 import { bg } from "./backgroundStrings";
 import { trackBackground } from "./backgroundTrack";
 import { connection, messageOf, topics } from "./client";
@@ -32,6 +35,25 @@ let ticket = 0;
 /** The plan the install view shows. */
 export const installState = state;
 
+/** A folder or zip picked: where, and which. */
+export interface InstallPick { path: string; picked: Picked }
+
+function readPick(v: unknown): InstallPick | undefined {
+  if (!isRecord(v) || typeof v.path !== "string" || v.path === "" || v.path.length > 4000) return undefined;
+  return v.picked === "zip" || v.picked === "folder" ? { path: v.path, picked: v.picked } : undefined;
+}
+/**
+ * The last folder or zip picked, kept on this machine (state/kept.ts) until it is installed or
+ * given up: the view opened again reads its plan again. Never the plan, whose id is never stored.
+ */
+const [keptPick, setKeptPick] = keptSignal<InstallPick | null>("settings.install.picked", null, readPick);
+export const installPick = keptPick;
+
+/** The pick is done with: installed, or the person went back from it. */
+export function dropInstallPick(): void {
+  setKeptPick(null);
+}
+
 /**
  * Reads the folder or zip at `path` and keeps the plan, or why it was refused. A folder is
  * installed as a copy: "Use this folder while I develop it" is not built.
@@ -39,6 +61,7 @@ export const installState = state;
 export async function prepareInstall(path: string, picked: Picked): Promise<void> {
   ticket += 1;
   const mine = ticket;
+  setKeptPick({ path, picked });
   setState({ status: "planning", path, picked });
   try {
     const result = await connection.request("plugin.installPlan", { path, mode: "copy" });

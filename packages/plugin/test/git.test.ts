@@ -30,7 +30,7 @@ describe("the Git components", () => {
     expectTypeOf<CommitSelectVia>().toEqualTypeOf<"click" | "key">();
     expectTypeOf<ComponentEvents["ui-commit-list"]["activate"]>().toEqualTypeOf<{ hash: string }>();
     expectTypeOf<ComponentEvents["ui-blame"]["select"]>().toEqualTypeOf<{ hash: string; line: number }>();
-    expectTypeOf<ComponentEvents["ui-conflict"]["change"]>().toEqualTypeOf<{ text: string; resolved: number; total: number }>();
+    expectTypeOf<ComponentEvents["ui-conflict"]["change"]>().toEqualTypeOf<{ text: string; resolved: number; total: number; restored?: true }>();
     expectTypeOf<ComponentProps["ui-commit-list"]["commits"][number]["hash"]>().toEqualTypeOf<string>();
   });
 

@@ -20,6 +20,7 @@ import { fileEffort, resolvedText } from "../../state/agentDefaultEdit";
 import { at, atCount } from "../../state/agentStrings";
 import { choices } from "../../state/choices";
 import { messageOf } from "../../state/client";
+import { keptRead, keptStore } from "../../state/kept";
 import { modelLabel, providerDot, providerLabel } from "../../state/pame";
 import { followLink, settingsHref } from "../../state/router";
 import { tierName } from "../../state/tiers";
@@ -34,6 +35,10 @@ import {
 
 /** Agents & models › Model tiers, at its Tiers card. */
 export const tiersHref = (workspace: string) => `${settingsHref("agents/model-tiers", workspace)}#tiers`;
+
+/** An agent's row opened, and its ignored things opened, by `<workspace>/<agent>`. */
+const agentRowOpen = keptStore("settings.agents.open", false, keptRead.boolean, { scope: "workspace" });
+const agentWarnsOpen = keptStore("settings.agents.warns", false, keptRead.boolean, { scope: "workspace" });
 
 export function AgentRow(props: {
   agent: AgentEntry;
@@ -53,10 +58,14 @@ export function AgentRow(props: {
 }) {
   const label = () => agentDisplayName(props.agent, props.defaults?.label ?? props.agent.name);
   const set = () => (props.defaults?.default ?? null) !== null;
-  const [warnsOpen, setWarnsOpen] = createSignal(false);
+  // Whether its warnings and its details are open, kept per workspace and agent.
+  const rowId = () => `${props.workspace}/${props.agent.name}`;
+  const warnsOpen = () => agentWarnsOpen.get(rowId());
+  const setWarnsOpen = (v: boolean) => { agentWarnsOpen.set(rowId(), v); };
   const warnsId = `ag-warns-${createUniqueId()}`;
   // Closed, the row is its name, its marks and what a new conversation runs on (look.ts, AG_ROW).
-  const [open, setOpen] = createSignal(false);
+  const open = () => agentRowOpen.get(rowId());
+  const setOpen = (v: boolean) => { agentRowOpen.set(rowId(), v); };
   return (
     <div class={set() ? AG_ROW_SET : AG_ROW} data-agent={props.agent.name} data-agent-problem={props.agent.problem ? "" : undefined} data-open={open() ? "" : undefined}>
       <div class={AG_MAIN}>
@@ -65,8 +74,8 @@ export function AgentRow(props: {
           <Show when={tierWarning(choices.options, props.defaults?.tier)}>
             {(warning) => <span class={AG_TIER_MARK} title={warning()} data-agent-tier={props.sharedTier === true ? "shared" : "mark"}>{at("tier.mark")}</span>}
           </Show>
-          <WarningsToggle agent={props.agent} open={warnsOpen()} controls={warnsId} onToggle={() => setWarnsOpen(!warnsOpen())} />
-          <Button class={AG_DETAILS} emphasis="low" aria-expanded={open()} aria-label={at("details.aria", { agent: label() })} data-action="agent-details" onPress={() => setOpen(!open())}>
+          <WarningsToggle agent={props.agent} open={warnsOpen()} controls={warnsId} onToggle={() => { setWarnsOpen(!warnsOpen()); }} />
+          <Button class={AG_DETAILS} emphasis="low" aria-expanded={open()} aria-label={at("details.aria", { agent: label() })} data-action="agent-details" onPress={() => { setOpen(!open()); }}>
             {at("details")} <span aria-hidden="true">{open() ? "▴" : "▾"}</span>
           </Button>
         </AgentName>

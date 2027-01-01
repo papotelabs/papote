@@ -1,7 +1,18 @@
 // addressRefusal (views/typedAddress.ts): what the Browser tab refuses before any call.
 
 import { describe, expect, it } from "vitest";
-import { addressRefusal } from "../views/typedAddress.ts";
+import { addressRefusal, holdsCredential } from "../views/typedAddress.ts";
+
+describe("holdsCredential", () => {
+  it("is true of any text with a user part, a query or a fragment, whether or not it would open", () => {
+    const texts = [["u", "a.test"].join("@"), ["u:p", "a.test/x"].join("@"), "https://a.test/?k=1", "a.test#x", "localhost:3000/?",
+      "https://a.test/search?q=two words&k=1", ["u", " a.test/x"].join("@"), "who is this?", "javascript:a?b"];
+    for (const text of texts) expect(holdsCredential(text)).toBe(true);
+  });
+  it("is false of a plain address, a phrase without those characters, and nothing", () => {
+    for (const text of ["docs.rs/serde", "https://a.test/x", "rust serde docs", "", "about:blank"]) expect(holdsCredential(text)).toBe(false);
+  });
+});
 
 describe("addressRefusal", () => {
   it.each(["hello world", "  a b  ", "example.com/a b", "foo\tbar", "javascript: alert(1)"])("refuses %j as not an address", (text) => {

@@ -16,8 +16,15 @@ export interface Toast {
 }
 
 export class FakeShell extends CommonFakeShell {
+  /** The shell installed last: the view of the test running talks to it. */
+  static installed: FakeShell | null = null;
   /** Each `navigate` the view sent: its `route`, or its `query` as JSON, in order. */
   readonly navigations: string[] = [];
+
+  override install(): void {
+    super.install();
+    FakeShell.installed = this;
+  }
 
   init(slot: string, context: Record<string, unknown>, size = "regular", locale = "en"): void {
     this.initView(slot, context, size, locale);

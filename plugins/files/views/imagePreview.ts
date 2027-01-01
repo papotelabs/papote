@@ -11,7 +11,8 @@ import type { ImageMime } from "@papote/plugin";
 import { el, send, setProp, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import { IMAGE_SOURCE, isPreviewable, type FileInfo, type PreviewInfo } from "../shared/types.ts";
 import { nameOf } from "./address.ts";
-import { atRoot } from "./root.ts";
+import { keepName } from "./keptFiles.ts";
+import { atRoot, docId } from "./root.ts";
 import { FactsFrame, type Facts } from "./facts.ts";
 import { isMarkdown } from "./markdown.ts";
 import type { Key, Strings } from "./strings.ts";
@@ -65,7 +66,9 @@ export class ImagePreview {
   constructor(path: string, info: PreviewInfo, strings: () => Strings) {
     this.info = info;
     this.strings = strings;
-    this.image = el("ui-image", { label: nameOf(path), source: IMAGE_SOURCE, args: atRoot({ path }), rev: info.version, backdrop: "checker", zoom: true }, [], {
+    // `keep`: the shell brings the zoom and pan back for this file of this root.
+    const keep = keepName("image:", docId(path));
+    this.image = el("ui-image", { label: nameOf(path), source: IMAGE_SOURCE, args: atRoot({ path }), rev: info.version, backdrop: "checker", zoom: true, keep }, [], {
       load: (payload) => {
         this.failed = false;
         this.pixels = pixelsOf(payload);

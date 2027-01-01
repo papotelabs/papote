@@ -442,10 +442,19 @@ describe("a browser: link's arrival", () => {
     expect(tabByLabel("serde").props.current).toBe(true);
   });
 
-  it("says so when the agent a link names has no open page", async () => {
-    await start(backend(world()), { agent: "c_gone" });
+  it("says so when the agent a later link names has no open page", async () => {
+    await start(backend(world()));
+    shell.context({ agent: "c_gone" });
+    await settled();
     expect(note()).toContain("That agent has no open page now.");
-    expect(shell.navigations()).toHaveLength(1);
+    expect(shell.navigations()).toMatchObject([{ query: {}, replace: true }]);
+  });
+
+  it("falls back silently to the person's tab when the address kept from before names an agent's page gone since", async () => {
+    await start(backend(world()), { agent: "c_gone" });
+    expect(note()).toBe("");
+    expect(page().props.page).toEqual({ tab: 1 });
+    expect(shell.navigations()).toMatchObject([{ query: {}, replace: true }]);
   });
 
   it.each([{ open: "javascript:alert(1)" }, { open: "file:///etc/passwd" }, { open: "data:text/html,x" }, { open: "https://a b/" }, { agent: "../x" }, { open: 5 }, {}])(

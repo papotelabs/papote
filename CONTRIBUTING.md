@@ -87,6 +87,13 @@ The backend design (crate boundaries, "Every spawn goes through `papote-process`
 
 The design docs are being rewritten and will be published later.
 
+### UI state comes back as the person left it
+
+- What is shown (the selected item, the open sub-tab, an open page) goes in the address.
+- Lasting choices (filters, sort, toggles, collapsed groups, sizes) and typed text are declared with `shell/src/state/kept.ts` in the shell, `keptState()` in a plugin view (`packages/plugin/src/view/kept.ts`): never a new `papote.*` key by hand. Their header comments are the manual.
+- What an element owns and its owner never reads (a splitter's size, a scroll) is kept by naming the element with `keep`; a component keeps it through `useKept` (`shell/src/ui/lib/useKept.ts`).
+- Never kept: secrets, consent answers, and what is transient (an open menu, hover, focus, a busy flag).
+
 ## The wiki is the specification
 
 The design docs are being rewritten and will be published later. A change that departs from the design updates its page in the same pull request.

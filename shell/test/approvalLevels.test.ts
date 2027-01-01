@@ -23,6 +23,7 @@ vi.mock("../src/state/client", async (importOriginal) => {
 });
 
 import { ApprovalLevels } from "../src/ui/settings/ApprovalLevels";
+import { resetKept } from "./keptReset";
 
 /** The locked rows, as the server sends them with every level. */
 const LOCKED: LevelRule[] = [{ item: "plugin.grant:*", size: "large", state: "ask" }, { item: "workspace.delete:*", state: "ask" }];
@@ -44,6 +45,7 @@ afterEach(() => {
   document.body.innerHTML = "";
   handlers.clear();
   request.mockClear();
+  resetKept();
 });
 
 /** Lets the fake server's answers, and what they set off, land. */

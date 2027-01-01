@@ -387,6 +387,10 @@ describe("the Git tab", () => {
     // Both changes of the file are offered.
     const which = shell.one("ui-segmented", { label: "Which change" });
     await act(which, "change", { value: "staged" });
+    // Which change is shown is the address's: the pick moves it (the Changes pane marks that row), and the tab shows what it names.
+    expect(shell.sent("navigate").at(-1)).toMatchObject({ route: "papote:git/runner.toml?side=staged" });
+    shell.context(["runner.toml"], { side: "staged" });
+    await shell.settle();
     expect(shell.one("ui-diff").props.a).toMatchObject({ args: { ref: "head" } });
     // The staged change's side b is the index's blob: language only, no IDE layer.
     expect(shell.one("ui-diff").props.b).toEqual({ label: "Index", source: "side", args: { path: "runner.toml", ref: "index" } });

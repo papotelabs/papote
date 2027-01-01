@@ -13,6 +13,7 @@ import { Match, Show, Switch, createEffect, createSignal, on, onMount } from "so
 import { agentsOf, choices, chooseFor, loadChoices, loadWorkspaceAgents } from "../../state/choices";
 import { knownConversation, messageOf, renameConversation, setConversationTags, setWorkPlace, useWorkspace } from "../../state/client";
 import { cvt, type ConversationStringKey } from "../../state/conversationStrings";
+import { keptRead, keptStore } from "../../state/kept";
 import { levelChoices, levelLine, loadLevels } from "../../state/levels";
 import { EFFORTS, agentsHere, effortLabel, effortNotSetLabel, modelDefaultEffort, modelOffered, providerOf, takesEffort } from "../../state/pame";
 import { usePlugins } from "../../state/plugins";
@@ -27,6 +28,9 @@ import { WorkingFolderChip } from "./WorkingFolderChip";
 
 /** The longest title `conversation.rename` takes. */
 const TITLE_MAX = 60;
+
+/** The title being typed in a prepared conversation's review, per conversation; null: none typed. */
+const titleDrafts = keptStore<string | null>("dock.review.title", null, (v) => (v === null ? null : keptRead.text(TITLE_MAX * 4)(v)), { scope: "conversation", draft: true });
 
 const PLACE_WORDS: Record<WirePlace, ConversationStringKey> = {
   workspace: "review.place.workspace",
@@ -101,23 +105,22 @@ export function ReviewSetup(props: {
     return run(() => chooseFor(conversation, patch));
   };
 
-  // The title as typed, saved when the field commits it (Enter, or leaving it after an edit).
-  const [titleDraft, setTitleDraft] = createSignal<{ conversation: string; text: string } | null>(null);
-  const title = () => {
-    const d = titleDraft();
-    return d !== null && d.conversation === id() ? d.text : props.conversation.title;
-  };
+  // The title as typed, saved when the field commits it (Enter, or leaving it after an edit); kept
+  // under the conversation meanwhile (a reload finds it).
+  const title = () => titleDrafts.get(id()) ?? props.conversation.title;
   const saveTitle = () => {
-    const d = titleDraft();
-    if (d === null || d.conversation !== id()) return;
-    const text = d.text.trim();
+    const conversation = id();
+    const typed = titleDrafts.get(conversation);
+    if (typed === null) return;
+    const text = typed.trim();
     // A blank title is none the server takes: the field shows the one it has again.
     if (text === "" || text === props.conversation.title) {
-      setTitleDraft(null);
+      titleDrafts.forget(conversation);
       return;
     }
-    void run(() => renameConversation(d.conversation, text)).then((ok) => {
-      if (ok) setTitleDraft((now) => (now === d ? null : now));
+    void run(() => renameConversation(conversation, text)).then((ok) => {
+      // Typed on meanwhile: that newer text stays.
+      if (ok && titleDrafts.get(conversation) === typed) titleDrafts.forget(conversation);
     });
   };
 
@@ -180,7 +183,7 @@ export function ReviewSetup(props: {
         maxLength={TITLE_MAX}
         disabled={props.locked}
         data-review-field="title"
-        onInput={(text) => { setTitleDraft({ conversation: id(), text }); }}
+        onInput={(text) => { titleDrafts.set(id(), text); }}
         onChange={saveTitle}
       />
       <div class={L.REVIEW_ROW} role="group" aria-label={cvt("review.runsWith")} data-review-fact="runs-with">

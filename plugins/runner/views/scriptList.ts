@@ -48,7 +48,7 @@ export class ScriptList {
       const e = hooks.listing()?.scripts[i];
       return e ? scriptRow(e, i, w, e.name !== null && hooks.busy(keyOf(e.name)), hooks.rows) : null;
     }, { margin: 10 });
-    this.list = el("ui-list", { count: count(), label: w.t("scriptList"), density: "regular", typeahead: true, multiselect: true, keys: [SELECT_ALL, DELETE] }, [], {
+    this.list = el("ui-list", { count: count(), label: w.t("scriptList"), density: "regular", typeahead: true, multiselect: true, keys: [SELECT_ALL, DELETE], keep: "scripts" }, [], {
       range: ({ from, to }) => send(...this.rows.range(from, to)),
       select: (p) => {
         this.shown = p.selected;

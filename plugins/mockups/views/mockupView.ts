@@ -7,6 +7,7 @@
 import { el, navigate, segmentsOf, workspaceLink, type ElementNode, type ToolbarItem } from "@papote/plugin/view";
 import { fenceOf, markdownLink, parseUi, type Kind } from "../shared/format.ts";
 import type { MockupRecord, MockupSummary } from "../shared/types.ts";
+import { keepOf } from "./drafts.ts";
 import { KIND_ICONS } from "./model.ts";
 import type { Words } from "./strings.ts";
 
@@ -64,7 +65,8 @@ export function modeNote(w: Words, mode: Mode): ElementNode[] {
 export function liveFrame(w: Words, m: MockupRecord, liveBox: ElementNode | null): ElementNode {
   const parsed = parseUi(m.source);
   if (!parsed.ok) return el("ui-panel", { tone: "danger" }, [el("ui-text", {}, [w.t("liveFailed", { reason: parsed.message })])]);
-  const wide = el("ui-scroll", { label: w.t("liveWide", { name: m.name }), contentWidth: parsed.value.width }, liveBox ? [liveBox] : []);
+  // `keep`: the shell brings back where this mockup was scrolled.
+  const wide = el("ui-scroll", { label: w.t("liveWide", { name: m.name }), contentWidth: parsed.value.width, keep: keepOf("live:", m.id) }, liveBox ? [liveBox] : []);
   return el("ui-panel", { label: m.name }, [wide]);
 }
 
@@ -73,7 +75,7 @@ export function sourceView(w: Words, m: MockupRecord): ElementNode[] {
   return [
     el("ui-heading", { level: 3 }, [w.t("embedHeading")]),
     el("ui-text", {}, [w.t("embedText")]),
-    el("ui-code-block", { text: fenceOf(m.kind, m.source), language: "markdown", wrap: true, label: w.t("embedLabel", { name: m.name }), copyLabel: w.t("copyEmbed"), copiedLabel: w.t("copied") }),
+    el("ui-code-block", { text: fenceOf(m.kind, m.source), language: "markdown", wrap: true, label: w.t("embedLabel", { name: m.name }), copyLabel: w.t("copyEmbed"), copiedLabel: w.t("copied"), keep: keepOf("source:", m.id) }),
     el("ui-text", { emphasis: "low", size: "small" }, [w.t("linkText", { link: markdownLink(m.name, m.id) })]),
   ];
 }

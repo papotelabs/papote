@@ -5,8 +5,10 @@
 // the first page's ratio, then at its own. When the width changes the pages follow it at once
 // (stretched) and are drawn again once it stops changing (WIDTH_SETTLE_MS). A new document (a new
 // `rev`) keeps the scroll and each page's old canvas until its own is drawn (or fails: then blank).
+// Under the node's `keep`, the scroll is kept and put back when the document is drawn again.
 
 import { Index, Show, createEffect, createMemo, createSignal, onCleanup, onMount } from "solid-js";
+import { useKeptScroll } from "../lib/keptScroll";
 import { SCROLL_FOCUS } from "../lib/scrollFocus";
 import type { PageSize, PdfDocument } from "./pdfEngine";
 import { PDF_CANVAS, PDF_COLUMN, PDF_PAGE, PDF_SCROLL, pdt } from "./pdfLook";
@@ -18,8 +20,10 @@ const NEAR_MARGIN = "100% 0px";
 
 type Watch = (near: boolean) => void;
 
-export function PdfPages(props: { doc: PdfDocument; label: string }) {
+/** `keep`: the node's name, under which the scroll (so the page read) is kept (ui/lib/keptScroll.ts). */
+export function PdfPages(props: { doc: PdfDocument; label: string; keep?: string }) {
   let scroller: HTMLDivElement | undefined;
+  const keptScroll = useKeptScroll(() => props.keep);
   let column: HTMLDivElement | undefined;
   const [width, setWidth] = createSignal(0);
   const watching = new Map<Element, Watch>();
@@ -51,7 +55,7 @@ export function PdfPages(props: { doc: PdfDocument; label: string }) {
 
   const numbers = createMemo(() => Array.from({ length: props.doc.pages }, (_, i) => i + 1));
   return (
-    <div ref={scroller} class={PDF_SCROLL} {...SCROLL_FOCUS} role="region" aria-label={props.label} data-pages={props.doc.pages}>
+    <div ref={(el) => { scroller = el; keptScroll(el); }} class={PDF_SCROLL} {...SCROLL_FOCUS} role="region" aria-label={props.label} data-pages={props.doc.pages}>
       <div ref={column} class={PDF_COLUMN}>
         <Index each={numbers()}>
           {(n) => <PdfPage doc={props.doc} n={n()} pages={props.doc.pages} width={width()} watch={watch} />}

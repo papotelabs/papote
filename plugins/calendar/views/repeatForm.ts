@@ -38,8 +38,8 @@ export interface RepeatFields {
   firstDayChanged(): void;
 }
 
-/** How it repeats: the rule, and, when it repeats, its interval and its end; each field's error is in `errors`. */
-export function repeatFields(s: Strings, draft: Draft, errors: FieldErrors): RepeatFields {
+/** How it repeats: the rule, and, when it repeats, its interval and its end; each field's error is in `errors`; `changed` hears each edit. */
+export function repeatFields(s: Strings, draft: Draft, errors: FieldErrors, changed: () => void = () => {}): RepeatFields {
   const unit = () => (draft.every === "" ? "" : s.plural(UNIT_KEY[draft.every], draft.interval ?? 1));
   /** The last day's field while it is shown: its `min` follows the first day. */
   let until: ElementNode<"ui-date-field"> | null = null;
@@ -51,6 +51,7 @@ export function repeatFields(s: Strings, draft: Draft, errors: FieldErrors): Rep
         change: ({ value }) => {
           draft.until = value;
           errors.set("until", undefined);
+          changed();
         },
       });
       return errors.shown("until", until);
@@ -60,6 +61,7 @@ export function repeatFields(s: Strings, draft: Draft, errors: FieldErrors): Rep
         change: ({ value }) => {
           draft.count = value;
           errors.set("count", undefined);
+          changed();
         },
       }));
     }
@@ -83,6 +85,7 @@ export function repeatFields(s: Strings, draft: Draft, errors: FieldErrors): Rep
           draft.interval = value;
           errors.set("interval", undefined);
           send(setProp(interval, "unit", unit()));
+          changed();
         },
       },
     ));
@@ -103,6 +106,7 @@ export function repeatFields(s: Strings, draft: Draft, errors: FieldErrors): Rep
           if (!isEnds(value) || value === draft.ends) return;
           draft.ends = value;
           endField.redraw();
+          changed();
         },
       },
     );
@@ -117,6 +121,7 @@ export function repeatFields(s: Strings, draft: Draft, errors: FieldErrors): Rep
       if (every === undefined || every === draft.every) return;
       draft.every = every;
       details.redraw();
+      changed();
     },
   });
   return {

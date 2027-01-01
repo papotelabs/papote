@@ -15,7 +15,7 @@ import { Noted, noteAttrs } from "../lib/FieldNote";
 import { notesOf } from "../lib/formModel";
 import { Link as LibLink } from "../lib/Link";
 import { RowContext } from "../lib/VirtualList";
-import { bind, flag, type Part } from "./remoteCtx";
+import { bind, flag, keepOf, type Part } from "./remoteCtx";
 import { RemoteChildren } from "./RemoteNodes";
 
 /** `small` or `large`, or none. */
@@ -84,6 +84,7 @@ export const TextArea: Part = (props) => (
     value={textOf(props.node.props.value)}
     rows={typeof props.node.props.rows === "number" ? props.node.props.rows : undefined}
     disabled={flag(props.node.props.disabled)}
+    keep={keepOf(props.node)}
     data-node={props.node.id}
     onInput={(value) => { props.ctx.rt.input(props.node.id, value); }}
     onSubmit={(value) => { props.ctx.rt.event(props.node.id, "submit", { value }); }}

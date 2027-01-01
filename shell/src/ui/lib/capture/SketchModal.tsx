@@ -2,7 +2,8 @@
 // canvas, to draw on with a pen, rectangles, ellipses, arrows and texts in four colours; Undo takes
 // the last one off, Cancel or Escape throws it all away, Copy copies a PNG of it and closes (the
 // caller says it worked: capture/copied.ts). A failed copy shows why and keeps the drawing. The canvas is pointer-only (decision 10): the tools, colours and
-// actions are labelled buttons. Annotations are a list, painted whole again on each change.
+// actions are labelled buttons. Annotations are a list, painted whole again on each change. The
+// tool and the colour chosen are kept on this machine; the marks go with the modal.
 
 import { For, Show, createEffect, createSignal, createUniqueId, onCleanup, onMount } from "solid-js";
 import {
@@ -11,6 +12,7 @@ import {
   type Annotation, type Pen, type Shape, type Stroke, type Tool,
 } from "../../../capture/annotations";
 import type { Point } from "../../../capture/area";
+import { keptRead, keptSignal } from "../../../state/kept";
 import { captureText, penName, toolName } from "../../../capture/strings";
 import { Button } from "../Button";
 import { cx } from "../native";
@@ -45,6 +47,10 @@ interface TextEdit {
 
 const px = (n: number) => `${String(n)}px`;
 
+/** The tool and the colour last chosen: preferences of this machine. The marks drawn go with the modal. */
+const keptTool = keptSignal<Tool>("lib.sketch.tool", "pen", keptRead.oneOf(TOOLS.map((t) => t.tool)));
+const keptPen = keptSignal<Pen>("lib.sketch.pen", "red", keptRead.oneOf(PENS.map((p) => p.pen)));
+
 /** Where `e` is on `canvas`, in the picture's pixels: the canvas is drawn smaller to fit. */
 function pointOn(canvas: HTMLCanvasElement, e: PointerEvent): Point {
   const r = canvas.getBoundingClientRect();
@@ -59,8 +65,8 @@ export function SketchModal(props: SketchModalProps) {
   let dialog: HTMLDialogElement | undefined;
   let canvas: HTMLCanvasElement | undefined;
   let stage: HTMLDivElement | undefined;
-  const [tool, setTool] = createSignal<Tool>("pen");
-  const [pen, setPen] = createSignal<Pen>("red");
+  const [tool, setTool] = keptTool;
+  const [pen, setPen] = keptPen;
   const [list, setList] = createSignal<readonly Annotation[]>([]);
   const [drawing, setDrawing] = createSignal<Stroke | Shape | null>(null);
   const [editing, setEditing] = createSignal<TextEdit | null>(null);

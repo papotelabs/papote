@@ -12,7 +12,7 @@ import { createStore } from "solid-js/store";
 import type { PreparedRenderResult, PreparedRunParams, PreparedStartResult } from "../../api/preparedWire";
 import { RpcFailure, codes } from "../../api/rpc";
 import { messageOf } from "../../state/client";
-import type { StartDialogRequest } from "../../state/preparedDialog";
+import type { StartDialogDraft, StartDialogRequest } from "../../state/preparedDialog";
 import { inputFaultOf, type InputFault } from "../../state/preparedRefs";
 import { prt } from "../../state/preparedStrings";
 
@@ -102,6 +102,9 @@ export interface StartModel {
   inputs: PresetInput[];
   values: Readonly<Record<string, InputValue>>;
   setValue: (name: string, value: InputValue) => void;
+  /** What was typed in a picker's search since its last choice; null: it shows the choice. */
+  query: (name: string) => string | null;
+  setQuery: (name: string, query: string | null) => void;
   env: Readonly<Record<string, string>>;
   setEnv: (name: string, value: string) => void;
   /** The env names asked a one-off value: each stays for the dialog's life once a render lacked it. */
@@ -126,6 +129,21 @@ export interface StartModel {
   starting: Accessor<boolean>;
   canStart: Accessor<boolean>;
   start: () => void;
+}
+
+/** What was typed in a dialog before (state/preparedDialog.ts), and where to keep what is typed now. */
+export interface KeptStart {
+  draft: StartDialogDraft | null;
+  keep: (draft: StartDialogDraft) => void;
+}
+
+/** A kept value, when it still fits the input: a switch's boolean, a text's string, a choice still offered; else undefined. */
+export function keptValue(input: PresetInput, value: InputValue | undefined): InputValue | undefined {
+  if (value === undefined) return undefined;
+  if (input.type === "bool") return typeof value === "boolean" ? value : undefined;
+  if (typeof value !== "string") return undefined;
+  if (input.type === "choice" && value !== "" && !(input.choices ?? []).includes(value)) return undefined;
+  return value;
 }
 
 /** The label of an input, as its control shows it. */
@@ -163,9 +181,20 @@ function valueRefused(e: unknown): boolean {
  * Call in the dialog's component: everything is dropped with it, but a start still running, whose
  * conversation `deps.lost` then names. `done` closes the dialog after a start.
  */
-export function createStartModel(request: StartDialogRequest, deps: StartDeps, done: () => void): StartModel {
+export function createStartModel(request: StartDialogRequest, deps: StartDeps, done: () => void, kept?: KeptStart): StartModel {
   const inputs = inputsOf(request);
-  const [values, setValues] = createStore<Record<string, InputValue>>(Object.fromEntries(inputs.map((i) => [i.name, initialValue(i)])));
+  const before = kept?.draft ?? null;
+  const [values, setValues] = createStore<Record<string, InputValue>>(Object.fromEntries(inputs.map((i) => [i.name, keptValue(i, before?.values[i.name]) ?? initialValue(i)])));
+  const [queries, setQueries] = createStore<Record<string, string | undefined>>(Object.fromEntries(
+    Object.entries(before?.queries ?? {}).filter(([name]) => inputs.some((i) => i.name === name && i.type === "conversation")),
+  ));
+  /** What was typed, for a reload to find; env values are never in it. */
+  const keep = () => {
+    const typed: Record<string, string> = {};
+    for (const [name, q] of Object.entries(queries)) if (q !== undefined) typed[name] = q;
+    kept?.keep({ values: { ...values }, queries: typed });
+  };
+  // The one-off env values live as long as the dialog: never kept.
   const [env, setEnvs] = createStore<Record<string, string>>({});
   const [shown, setShown] = createSignal<Shown | null>(null);
   const [waiting, setWaiting] = createSignal(true);
@@ -306,7 +335,14 @@ export function createStartModel(request: StartDialogRequest, deps: StartDeps, d
     workspace: request.workspace,
     inputs,
     values,
-    setValue: (name, value) => { setValues(name, value); },
+    setValue: (name, value) => { setValues(name, value); keep(); },
+    // Read as a property, so the store tracks it even before it is set; a name such as `constructor` reads no function.
+    query: (name) => { const q: unknown = queries[name]; return typeof q === "string" ? q : null; },
+    setQuery: (name, query) => {
+      // Back to the choice: the search is dropped (undefined removes a store's key).
+      setQueries(name, query ?? undefined);
+      keep();
+    },
     env,
     setEnv: (name, value) => { setEnvs(name, value); },
     missingEnv: askedEnv,

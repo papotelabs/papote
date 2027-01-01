@@ -9,13 +9,15 @@
 // Show them keep their nodes (props and texts set), a group whose notes stay keeps its list (its
 // rows drawn again under their keys), so the focus stays where it is. A row holds what a
 // `ui-list-item` takes: its title, `base ← head`, then texts, a badge and the time of its last mark;
-// the list moves with ↑ ↓, as it takes no keys of a view's (j and k stay the screen's).
+// the list moves with ↑ ↓, as it takes no keys of a view's (j and k stay the screen's). The chip,
+// the filter and Show them are kept (kept.ts).
 
 import { el, refill, send, setProp, setText, text, type ElementNode, type MutationRecord, type Outcome, type WireText } from "@papote/plugin/view";
 import type { StartedOk } from "../shared/review.ts";
 import type { Changes } from "../shared/types.ts";
 import type { Backend } from "./data.ts";
 import { failureOf, notLoaded } from "./failures.ts";
+import { kept } from "./kept.ts";
 import { CHOOSE_CHIPS, FILL_MAX, GROUPS, chooseList, filledOf, type ChooseChip, type ChooseData, type ChooseList, type Choice, type Filled, type Group, type Opening } from "./reviewChoose.ts";
 import { staleNote } from "./reviewPaneParts.ts";
 import { share } from "./reviewShare.ts";
@@ -55,9 +57,6 @@ interface FootLine {
 
 export class Chooser {
   private readonly host: ChooserHost;
-  private chip: ChooseChip = "all";
-  private text = "";
-  private showHidden = false;
   private started: Outcome<StartedOk> | null = null;
   private main: Outcome<Changes> | null = null;
   /** The last read of the started reviews, or of the main checkout, failed after one that came: its rows are from that one. */
@@ -78,6 +77,19 @@ export class Chooser {
 
   constructor(host: ChooserHost) {
     this.host = host;
+  }
+
+  /** The chip, the filter and Show them, kept (kept.ts). */
+  private get chip(): ChooseChip {
+    return kept().chooser.get().chip;
+  }
+
+  private get showHidden(): boolean {
+    return kept().chooser.get().showHidden;
+  }
+
+  private get text(): string {
+    return kept().chooserText.get();
   }
 
   /** Another folder or workspace: what was read of the one before is dropped, its late answers too. */
@@ -169,7 +181,7 @@ export class Chooser {
     this.forget();
     this.field = el("ui-text-field", { label: w.t("rv.ch.filter"), labelHidden: true, placeholder: w.t("rv.ch.filterPlaceholder"), value: this.text, search: true }, [], {
       input: ({ value }) => {
-        this.text = value;
+        kept().chooserText.set(value);
         this.paint();
       },
     });
@@ -226,7 +238,7 @@ export class Chooser {
     const selected = this.chip === c;
     const node = el("ui-chip", { label, selected, size: "small" }, [], {
       press: () => {
-        this.chip = c;
+        kept().chooser.set({ chip: c, showHidden: this.showHidden });
         this.paint();
       },
     });
@@ -380,7 +392,7 @@ export class Chooser {
     if (toggle === undefined) return lead;
     const button = el("ui-button", { size: "small", emphasis: "low" }, [toggle.node], {
       press: () => {
-        this.showHidden = !this.showHidden;
+        kept().chooser.set({ chip: this.chip, showHidden: !this.showHidden });
         this.paint();
       },
     });

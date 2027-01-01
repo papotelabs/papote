@@ -14,7 +14,7 @@ import { fetchPdf, type PdfCall } from "../../plugins/pdfData";
 import type { PdfDocument } from "./pdfEngine";
 import { PdfPages } from "./PdfPages";
 import { PDF_BOX, PDF_NOTE, pdt } from "./pdfLook";
-import { bind, type Part } from "./remoteCtx";
+import { bind, keepOf, type Part } from "./remoteCtx";
 
 type Failure = { code: string; message: string };
 
@@ -115,7 +115,7 @@ export const RemotePdf: Part = (props) => {
         <Match when={failure()}>
           {(f) => <p class={PDF_NOTE} role="note">{pdt("failed", { label: label() || "The document", message: f().message })}</p>}
         </Match>
-        <Match when={doc()}>{(d) => <PdfPages doc={d()} label={label()} />}</Match>
+        <Match when={doc()}>{(d) => <PdfPages doc={d()} label={label()} keep={keepOf(props.node)} />}</Match>
       </Switch>
     </div>
   );

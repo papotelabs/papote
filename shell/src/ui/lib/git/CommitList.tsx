@@ -7,6 +7,7 @@ import { For, Show, createEffect, createMemo, createSignal, on, splitProps } fro
 import type { CommitRow, CommitSelectVia } from "@papote/plugin";
 import { classes, type Native } from "../native";
 import { Time } from "../meters/Meters";
+import { useKeptScroll } from "../keptScroll";
 import { COMMITS, LANE_COLORS, LANE_W, REF_LOOK, ROW_H } from "./gitLook";
 import { graphLayout, graphWidth, shortHash, type GraphRow } from "./gitModel";
 import { GIT_WORDS } from "./gitStrings";
@@ -20,6 +21,8 @@ export interface CommitListProps extends Native<HTMLUListElement> {
   /** A press on a row (`click`) or the arrow keys, Home or End (`key`). */
   onSelect?: (hash: string, via: CommitSelectVia) => void;
   onActivate?: (hash: string) => void;
+  /** The owner's name for this list (useKept.ts): the scroll place of the region it is in is kept under it. */
+  keep?: string;
 }
 
 const colorOf = (lane: number): string => LANE_COLORS[lane % LANE_COLORS.length] ?? "text-muted";
@@ -53,7 +56,9 @@ function keyTarget(key: string, index: number, count: number): number | null {
 }
 
 export function CommitList(props: CommitListProps) {
-  const [own, rest] = splitProps(props, ["label", "commits", "graph", "selected", "empty", "onSelect", "onActivate", "class"]);
+  const [own, rest] = splitProps(props, ["label", "commits", "graph", "selected", "empty", "onSelect", "onActivate", "keep", "class"]);
+  // The list grows to its rows: the place kept is its scrolling region's.
+  const keptRef = useKeptScroll(() => own.keep, { nearest: true });
   // A press selects at once; the view's `selected` takes over when it changes.
   const [local, setLocal] = createSignal<string>();
   createEffect(on(() => own.selected, () => { setLocal(undefined); }, { defer: true }));
@@ -92,9 +97,9 @@ export function CommitList(props: CommitListProps) {
   return (
     <Show
       when={own.commits.length > 0}
-      fallback={<ul {...rest} class={classes(COMMITS.list, own.class)} aria-label={own.label}><li class={COMMITS.empty}>{own.empty ?? GIT_WORDS.noCommits}</li></ul>}
+      fallback={<ul {...rest} ref={keptRef} class={classes(COMMITS.list, own.class)} aria-label={own.label}><li class={COMMITS.empty}>{own.empty ?? GIT_WORDS.noCommits}</li></ul>}
     >
-      <ul {...rest} ref={(el) => { list = el; if (typeof rest.ref === "function") rest.ref(el); }} class={classes(COMMITS.list, own.class)} role="listbox" aria-label={own.label}>
+      <ul {...rest} ref={(el) => { list = el; keptRef(el); if (typeof rest.ref === "function") rest.ref(el); }} class={classes(COMMITS.list, own.class)} role="listbox" aria-label={own.label}>
         <For each={own.commits}>
           {(c, i) => (
             <li class={COMMITS.item} role="presentation">

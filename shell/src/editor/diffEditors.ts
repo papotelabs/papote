@@ -86,6 +86,8 @@ export interface DiffEditors {
   useAll(side: DiffSideName): void;
   /** The hunk the cursor of b is in; -1 when it is in none. */
   cursorHunk(): number;
+  /** Side a's text now: its copy, with the hunks settled by Use b. */
+  aText(): Text;
   destroy(): void;
 }
 
@@ -249,6 +251,7 @@ export function createDiffEditors(s: DiffSetup): DiffEditors {
     cursorHunk() {
       return hunkAt(chunks(), b.state.selection.main.head);
     },
+    aText,
     destroy() {
       for (const stop of stops) stop();
       // Late answers of the extension points find the views retired.

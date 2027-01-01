@@ -60,6 +60,7 @@ export class WikiTab extends WikiView {
     const created = await this.submitting(TOAST.newPage, form, () => this.backend.create({ name: form.name, dir: form.dir, description: form.description }), (reason) => w.t("createFailed", { name, reason }));
     if (created === null) return;
     if (this.newForm === form) this.newForm = null;
+    this.keepForm();
     succeeded(TOAST.newPage, w.t("created"));
     // The new page opens, to be written.
     navigate({ path: pagePath(created.id) });
@@ -70,6 +71,7 @@ export class WikiTab extends WikiView {
     const doc = this.docs().find((d) => d.id === id);
     if (!doc) return;
     this.settings = settingsForm(doc);
+    this.keepForm();
     this.render();
   }
 
@@ -86,6 +88,7 @@ export class WikiTab extends WikiView {
     const saved = await this.submitting(TOAST.settings, form, () => this.backend.update(form.id, { name: form.name, description: form.description, dir: form.dir }), (reason) => w.t("saveFailed", { name: shown, reason }));
     if (saved === null) return;
     if (this.settings === form) this.settings = null;
+    this.keepForm();
     succeeded(TOAST.settings, w.t("saved"));
     if (this.route.kind === "page") navigate({ path: pagePath(form.id), replace: true });
     await this.load();
@@ -156,6 +159,7 @@ export class WikiTab extends WikiView {
 
   addSource(): void {
     this.source = emptySource();
+    this.keepForm();
     this.render();
   }
 
@@ -183,7 +187,8 @@ export class WikiTab extends WikiView {
     const saved = await this.submitting(TOAST.sources, form, () => this.changeSources(record.id, (sources) => [...sources, added]), (reason) => w.t("sourceAddFailed", { reason }));
     if (saved === null) return;
     if (this.source === form) this.source = null;
-    this.sourcesOpen = true;
+    this.keepForm();
+    this.setSourcesOpen(record.id, true);
     succeeded(TOAST.sources, w.t("sourceAdded"));
     await this.load();
   }

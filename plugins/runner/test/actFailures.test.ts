@@ -49,8 +49,10 @@ beforeAll(async () => {
   await shell.settle();
 }, 60_000);
 
-afterEach(() => {
+// Settled, so what the view writes as it is disposed lands in its own shell, not the next test's.
+afterEach(async () => {
   shell.post({ t: "dispose" });
+  await shell.settle();
 });
 
 describe("an action that failed", () => {

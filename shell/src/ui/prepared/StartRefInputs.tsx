@@ -144,8 +144,9 @@ const WHEN = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle
 export function ConversationInput(props: RefControlProps) {
   const name = () => props.input.name;
   const chosen = () => valueOf(props.model, name());
-  /** What the person typed since the last choice; null: the field shows the chosen title. */
-  const [query, setQuery] = createSignal<string | null>(null);
+  /** What the person typed since the last choice, kept with the dialog; null: the field shows the chosen title. */
+  const query = () => props.model.query(name());
+  const setQuery = (q: string | null) => { props.model.setQuery(name(), q); };
   const conversations = () => (props.read.kind === "ready" ? props.read.snapshot.conversations : undefined);
   const options = createMemo(() => {
     const all = conversations();

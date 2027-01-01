@@ -13,7 +13,7 @@
 // workspace lend it (state/conversationPluginItems.ts).
 
 import type { Conversation } from "@bindings/Conversation";
-import { For, Show, createEffect, createSignal } from "solid-js";
+import { For, Show, createEffect, createSignal, on, untrack } from "solid-js";
 import { messageOf, resumeConversation } from "../../state/client";
 import { deleteWithUndo } from "../../state/conversationDelete";
 import { setStateWithUndo } from "../../state/conversationStateUndo";
@@ -34,8 +34,8 @@ import { STATE_ITEM, conversationLink, endItem, headEntries, toolsItem } from ".
 import { dmt } from "../../state/dockMenuStrings";
 import { usePluginItems } from "../../state/conversationPluginItems";
 import { PluginItems } from "./PluginItems";
-import { RenameConversationDialog } from "./RenameDialog";
-import { TagsDialog } from "./TagsDialog";
+import { RenameConversationDialog, renameDrafts } from "./RenameDialog";
+import { TagsDialog, tagsDrafts } from "./TagsDialog";
 import { ToolsDialog } from "./ToolsDialog";
 
 type View = "closed" | "menu" | "move" | "compact" | "rename" | "tags" | "tools";
@@ -55,7 +55,11 @@ export function ConversationMenu(props: {
   /** The header, whose right-click menu holds the shared items, Copy link and Copy id. */
   head?: HTMLElement;
 }) {
-  const [view, setView] = createSignal<View>("closed");
+  // A rename or tags dialog left with something typed in it comes back open (its draft is kept),
+  // also when this menu is reused for the next conversation shown.
+  const keptView = (id: string): View => (renameDrafts.get(id) !== null ? "rename" : tagsDrafts.get(id) !== null ? "tags" : "closed");
+  const [view, setView] = createSignal<View>(untrack(() => keptView(props.conversation.id)));
+  createEffect(on(() => props.conversation.id, (id) => { setView(untrack(() => keptView(id))); }, { defer: true }));
   const [button, setButton] = createSignal<HTMLButtonElement>();
   const outside = () => props.conversation.workspace === null;
   const ends = useEndActions(() => props.conversation);

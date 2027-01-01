@@ -17,7 +17,7 @@ import { lt } from "../lib/listStrings";
 import { rowMoveOf, rowMoveSettled, type PendingRowMove } from "../lib/rowMove";
 import { MoveAnnouncer } from "../lib/SelectListBar";
 import { smallContext } from "./RemoteList";
-import { flag, openNodeMenu, viewPoint, type Ctx, type Part } from "./remoteCtx";
+import { flag, keepOf, openNodeMenu, viewPoint, type Ctx, type Part } from "./remoteCtx";
 import { RemoteChildren } from "./RemoteNodes";
 
 const MAX_DEPTH = 64;
@@ -121,6 +121,7 @@ export const Table: Part = (props) => {
         virtual={flag(props.node.props.virtual) ? { count: rowIds().length, rows: (from, to) => <For each={rowIds().slice(from, to)}>{row}</For> } : undefined}
         reorder={reorderable() ? { target: (key, over, side) => dropTarget([order()], [key], over, side, false), drop: (key, to) => { send(key, to); } } : undefined}
         data-node={id()}
+        keep={keepOf(props.node)}
       >
         <For each={rowIds()}>{row}</For>
       </LibTable>

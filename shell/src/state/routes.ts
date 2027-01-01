@@ -264,7 +264,8 @@ function framedBy(pathname: string, search: string): string | null {
 }
 
 /**
- * `to`, with the conversation (`c`) and the worktree (`wt`) of `here` kept: when `to` leads to
+ * `to`, with the conversation (`c`), the worktree (`wt`) and the right bar's pane (`rpane`, and
+ * Activity's `plugin`, unless `to` names a right pane) of `here` kept: when `to` leads to
  * another path, and both addresses hold the panel of the same workspace (a tab or a Settings page
  * framed on it), the answer is `to` with `here`'s `c` and `wt`, each unless `to` sets it. Any other
  * link is `to` unchanged, so a move to another workspace or Home closes the conversation and drops
@@ -289,9 +290,13 @@ export function keepConversationWithin(to: string, here: { pathname: string; sea
   const frame = framedBy(here.pathname, here.search);
   if (frame === null || frame !== framedBy(target.pathname, target.search)) return to;
   let changed = false;
-  for (const key of carryWorktree ? ["c", "wt"] : ["c"]) {
+  // The right bar's pane (`rpane`, with the Activity filter `plugin`) is the frame's, as `c` is:
+  // a move to another tab leaves it open, unless `to` names a right pane itself.
+  const rightPaneSet = target.searchParams.has("rpane");
+  for (const key of carryWorktree ? ["c", "wt", "rpane", "plugin"] : ["c", "rpane", "plugin"]) {
     const value = kept.get(key);
     if (value === null || target.searchParams.has(key)) continue;
+    if ((key === "rpane" || key === "plugin") && rightPaneSet) continue;
     target.searchParams.set(key, value);
     changed = true;
   }

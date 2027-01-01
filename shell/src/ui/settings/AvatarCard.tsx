@@ -16,6 +16,7 @@ import { avatarShown, differentFigure } from "../brand/avatarChoice";
 import { avatarFromFile, type AvatarImageFailure } from "../brand/avatarImage";
 import { Button, pickFiles } from "../lib";
 import { AvatarMaker } from "./AvatarMaker";
+import { makerDrafts } from "./avatarMakerKept";
 import { MAKER_TEXT } from "./avatarMakerText";
 import { CARD, WS_ACTIONS } from "./look";
 
@@ -44,12 +45,14 @@ const ACCEPT = "image/png,image/jpeg,image/webp";
 export function AvatarCard(props: { workspace: Workspace }) {
   const [pending, setPending] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
-  const [making, setMaking] = createSignal(false);
+  const [opened, setMaking] = createSignal(false);
+  // The maker left open with a figure of its own comes back open (avatarMakerKept.ts).
+  const making = () => opened() || makerDrafts.get(props.workspace.slug) !== null;
   const stored = () => props.workspace.avatar ?? null;
 
   // The page stays mounted when `?ws=` names another workspace: an error said about the previous
-  // one is dropped.
-  createEffect(on(() => props.workspace.slug, () => { setError(null); }, { defer: true }));
+  // one is dropped, and the maker opened for it closes.
+  createEffect(on(() => props.workspace.slug, () => { setError(null); setMaking(false); }, { defer: true }));
 
   /** Sends one avatar, the actions disabled meanwhile; a refusal shows the server's message. */
   const send = async (avatar: AvatarChoice | null) => {

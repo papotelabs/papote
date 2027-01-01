@@ -44,8 +44,8 @@ export async function settled(): Promise<void> {
 }
 
 /** Opens the panel; `held`: a check is held on purpose, so only the first draw is waited for. */
-export async function open(handlers: Record<string, Handler>, config: Record<string, unknown> = {}, opts: { host?: ConfigHost; columns?: number; size?: string; hidden?: boolean; held?: boolean } = {}): Promise<void> {
-  shell = new PanelShell(handlers, opts.host);
+export async function open(handlers: Record<string, Handler>, config: Record<string, unknown> = {}, opts: { host?: ConfigHost; columns?: number; size?: string; hidden?: boolean; held?: boolean; state?: Map<string, unknown> } = {}): Promise<void> {
+  shell = new PanelShell(handlers, opts.host, opts.state);
   started.push(shell);
   shell.install();
   vi.resetModules();

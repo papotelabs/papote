@@ -6,6 +6,17 @@
 //
 // A plugin's own `test/fakeShell.ts` extends it: it says how its view is `init`ed and given its
 // `context`, and adds what only that view needs (hooks: `onMessage`, `afterRecords`, `failure`).
+//
+// It answers the view's own store (`viewState`, `keptState()`) from `kept`, a map of key to value as
+// Papote keeps it: a test preloads it before `init` (`shell.kept.set("list.sort", "date")`), reads
+// what the view wrote with `shell.kept.get(key)` (a key set to its default is removed), and makes the
+// read or every write fail with `keptReadFails` or `keptWriteFails`. A subclass whose `onMessage`
+// takes `state-get` or `state-set` answers them itself instead.
+//
+// It answers `unsavedDocuments()` (`unsaved-docs`) at once with `unsavedDocs`, empty unless a test
+// sets it before `init`, and `forgetUnsavedDocument()` (`unsaved-forget`) by removing that `doc` from
+// `unsavedDocs` and adding it to `unsavedForgotten`; a subclass whose `onMessage` takes either
+// answers it itself.
 
 export type Props = Record<string, unknown>;
 
@@ -73,6 +84,16 @@ export class FakeShell<M = unknown> {
   /** Every `config` the view saved, in order. */
   readonly configs: Record<string, unknown>[] = [];
   readonly handlers: Record<string, Handler>;
+  /** The view's own store (`viewState`) by key, as Papote keeps it: preload it, read it back. */
+  readonly kept = new Map<string, unknown>();
+  /** Each `state-get` fails, as when Papote cannot read the store. */
+  keptReadFails = false;
+  /** Each `state-set` fails and changes nothing. */
+  keptWriteFails = false;
+  /** What `unsavedDocuments()` answers: the view's documents holding unsaved edits (`UnsavedDocument`s). */
+  unsavedDocs: { doc: string; path?: string; loaded: boolean }[] = [];
+  /** Every `doc` the view dropped with `forgetUnsavedDocument()`, in order. */
+  readonly unsavedForgotten: string[] = [];
   /** What `text` puts between the pieces of text under a node. */
   protected textSeparator = " ";
   /** Whether `settle` waits for a `call`'s handler to answer (a test may hold one on purpose). */
@@ -248,6 +269,22 @@ export class FakeShell<M = unknown> {
       if (!this.onMessage(message)) this.post({ t: "result", id: message.id, ok: true, value });
       return;
     }
+    if (message.t === "state-get" || message.t === "state-set") {
+      if (!this.onMessage(message)) this.answerState(message);
+      return;
+    }
+    if (message.t === "unsaved-docs") {
+      if (!this.onMessage(message)) this.post({ t: "result", id: message.id, ok: true, value: { docs: this.unsavedDocs.map((d) => ({ ...d })) } });
+      return;
+    }
+    if (message.t === "unsaved-forget") {
+      if (this.onMessage(message)) return;
+      const doc = typeof message.doc === "string" ? message.doc : "";
+      this.unsavedDocs = this.unsavedDocs.filter((d) => d.doc !== doc);
+      this.unsavedForgotten.push(doc);
+      this.post({ t: "result", id: message.id, ok: true, value: null });
+      return;
+    }
     if (message.t !== "mutations" || !message.records) {
       this.onMessage(message);
       return;
@@ -265,6 +302,26 @@ export class FakeShell<M = unknown> {
     this.configs.push(config);
     const error = this.host(config);
     this.post(error ? { t: "result", id: m.id, ok: false, error } : { t: "result", id: m.id, ok: true, value: null });
+  }
+
+  /** Answers `state-get` and `state-set` from `kept`; a value goes as its JSON, as the shell's does. */
+  private answerState(m: Message): void {
+    const fails = m.t === "state-get" ? this.keptReadFails : this.keptWriteFails;
+    if (fails) {
+      this.post({ t: "result", id: m.id, ok: false, error: { code: "unavailable", message: "the store cannot be reached" } });
+      return;
+    }
+    if (m.t === "state-get") {
+      const keys = Array.isArray(m.keys) ? m.keys.filter((k): k is string => typeof k === "string") : [...this.kept.keys()];
+      const values = Object.fromEntries(keys.filter((k) => this.kept.has(k)).map((k) => [k, JSON.parse(JSON.stringify(this.kept.get(k))) as unknown]));
+      this.post({ t: "result", id: m.id, ok: true, value: { values } });
+      return;
+    }
+    if (typeof m.key === "string") {
+      if (m.value === null || m.value === undefined) this.kept.delete(m.key);
+      else this.kept.set(m.key, JSON.parse(JSON.stringify(m.value)) as unknown);
+    }
+    this.post({ t: "result", id: m.id, ok: true, value: null });
   }
 
   private answer(m: Message): void {

@@ -5,6 +5,8 @@
 import type { Conversation } from "@bindings/Conversation";
 import { createSignal } from "solid-js";
 import { chipState } from "./conversationQuery";
+import { keptSignal } from "./kept";
+import { isSecretId } from "./secretConversation";
 
 /** A row with the rows nested under it, in the order they came. */
 export interface ConversationNode<T> {
@@ -154,9 +156,18 @@ export function ancestorsOf(places: ReadonlyMap<string, TreePlace>, id: string):
   return out;
 }
 
-const [folded, setFolded] = createSignal<ReadonlySet<string>>(new Set());
+/** The most folds kept on this machine. */
+const FOLDS_KEPT = 500;
+/** The folded parents kept across reloads: never a secret conversation's id (secretConversation.ts). */
+const [keptFolds, setKeptFolds] = keptSignal<string[]>("dock.tree.folded", [], (v) =>
+  (Array.isArray(v) ? v.filter((id): id is string => typeof id === "string" && id.length <= 200).slice(-FOLDS_KEPT) : undefined));
+const [folded, setFoldedNow] = createSignal<ReadonlySet<string>>(new Set(keptFolds().filter((id) => !isSecretId(id))));
+function setFolded(next: ReadonlySet<string>): void {
+  setFoldedNow(next);
+  setKeptFolds([...next].filter((id) => !isSecretId(id)).slice(-FOLDS_KEPT));
+}
 
-/** The ids of the folded parents, for this session (unfolded by default). */
+/** The ids of the folded parents, kept on this machine (unfolded by default). */
 export const foldedConversations = folded;
 
 /** Folds or unfolds a parent. */

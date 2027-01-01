@@ -101,10 +101,18 @@ export interface FindDeps {
   /** Says a count in the widget's polite region (paced there). */
   say: (text: string) => void;
   locale?: () => string | undefined;
+  /** The bar to start with (kept from before: keptTerminal.ts); closed and empty when absent. */
+  initial?: FindState;
+  /** Hears every change of the bar's state (to keep it). */
+  onState?: (state: FindState) => void;
 }
 
 export function createTerminalFind(deps: FindDeps): TerminalFind {
-  const [state, setState] = createSignal<FindState>({ open: false, query: "", options: NO_MATCH_OPTIONS });
+  const [state, setStateNow] = createSignal<FindState>(deps.initial ?? { open: false, query: "", options: NO_MATCH_OPTIONS });
+  const setState = (next: FindState) => {
+    setStateNow(next);
+    deps.onState?.(next);
+  };
   const [results, setResults] = createSignal<FindResults | null>(null);
   let searcher: Searcher | null = null;
   let unsubscribe: (() => void) | null = null;

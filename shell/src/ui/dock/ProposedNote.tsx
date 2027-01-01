@@ -6,13 +6,14 @@
 import type { Conversation } from "@bindings/Conversation";
 import { Show, createEffect, untrack } from "solid-js";
 import { cvt } from "../../state/conversationStrings";
+import { keptRead, keptStore } from "../../state/kept";
 import { nameIn } from "../../state/pluginAdmin";
 import { usePlugins } from "../../state/plugins";
 import * as L from "./look";
 import { proposedTask } from "./suggestion";
 
-/** The conversations whose task was put in the box already, this session: emptied again, it stays empty. */
-const filled = new Set<string>();
+/** The conversations whose task was put in the box already, kept across reloads: emptied again, it stays empty. */
+const filled = keptStore("dock.proposed.filled", false, keptRead.boolean, { scope: "conversation" });
 
 export function ProposedNote(props: { conversation: Conversation; draft: string; onTake: (text: string) => void }) {
   const proposal = () => proposedTask(props.conversation);
@@ -24,8 +25,8 @@ export function ProposedNote(props: { conversation: Conversation; draft: string;
   createEffect(() => {
     const p = proposal();
     const id = props.conversation.id;
-    if (p === null || filled.has(id)) return;
-    filled.add(id);
+    if (p === null || untrack(() => filled.get(id))) return;
+    filled.set(id, true);
     if (props.draft.trim() === "") untrack(() => { props.onTake(p.task); });
   });
   return (

@@ -8,7 +8,7 @@ import { strings, type Strings } from "./strings.ts";
 /** The pause after the last key before the search runs (Enter runs it at once). */
 export const SEARCH_DELAY_MS = 300;
 
-/** How many recent searches a root keeps (this session only). */
+/** How many recent searches a root keeps. */
 export const RECENT_MAX = 5;
 
 /** What the last search on screen came to. */
@@ -58,19 +58,63 @@ export function regexReason(message: string): string | null {
   return why;
 }
 
-/** The recent searches of each root (its key, root.ts), newest first; kept in memory only. */
+/** The longest recent search kept: a longer one is not offered again. */
+const RECENT_CHARS = 500;
+
+/** A root's recent searches as kept, or undefined for anything else. */
+export function readRecents(v: unknown): string[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const list = [...new Set(v.filter((q): q is string => typeof q === "string" && q.trim() !== "" && q.length <= RECENT_CHARS))].slice(0, RECENT_MAX);
+  return list.length > 0 ? list : undefined;
+}
+
+/** What the recent searches are kept in: by root key. */
+export interface RecentsStore {
+  get(root: string): string[] | undefined;
+  set(root: string, list: string[]): void;
+}
+
+const memoryStore = (): RecentsStore => {
+  const byRoot = new Map<string, string[]>();
+  return { get: (root) => byRoot.get(root), set: (root, list) => { byRoot.set(root, list); } };
+};
+
+/** Match case and Regular expression. */
+export interface SearchOptions {
+  caseSensitive: boolean;
+  regex: boolean;
+}
+
+/** An options value as kept, or undefined. */
+export function readSearchOptions(v: unknown): SearchOptions | undefined {
+  const o = v as Partial<SearchOptions> | null;
+  return typeof o === "object" && o !== null && typeof o.caseSensitive === "boolean" && typeof o.regex === "boolean" ? { caseSensitive: o.caseSensitive, regex: o.regex } : undefined;
+}
+
+/** What the Search side keeps across the view's restarts (views/kept.ts): the query, the options, the recent searches; never results. */
+export interface SearchMemory {
+  query: { get(): string; set(query: string): void };
+  options: { get(): SearchOptions; set(options: SearchOptions): void };
+  recents: RecentsStore;
+}
+
+/** The recent searches of each root (its key, root.ts), newest first; in the view's kept state when given it (views/kept.ts). */
 export class Recents {
-  private readonly byRoot = new Map<string, string[]>();
+  private readonly store: RecentsStore;
+
+  constructor(store: RecentsStore = memoryStore()) {
+    this.store = store;
+  }
 
   add(root: string, query: string): void {
     const q = query.trim();
-    if (q === "") return;
-    const list = (this.byRoot.get(root) ?? []).filter((x) => x !== q);
-    this.byRoot.set(root, [q, ...list].slice(0, RECENT_MAX));
+    if (q === "" || q.length > RECENT_CHARS) return;
+    const list = (this.store.get(root) ?? []).filter((x) => x !== q);
+    this.store.set(root, [q, ...list].slice(0, RECENT_MAX));
   }
 
   of(root: string): readonly string[] {
-    return this.byRoot.get(root) ?? [];
+    return this.store.get(root) ?? [];
   }
 }
 

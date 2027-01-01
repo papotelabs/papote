@@ -16,6 +16,7 @@ import { InvestigateError } from "../InvestigateButton";
 import { createPluginReload } from "./pluginReload";
 import { RemoteView } from "./RemoteView";
 import { followNavigate } from "./viewHelpers";
+import { KeptHostScroll, pageScrollName } from "./hostScroll";
 import { TAB_PAGE, VIEW_FAILED_PAGE, VIEW_FAILED_REASON } from "./viewLook";
 
 /**
@@ -36,26 +37,32 @@ export function PluginTabPage(props: { workspace: string; workspaceName: string;
   const onNavigate = (m: NavigateMessage) => {
     followNavigate(withWorktree(m.route ?? tabAddress(m), m), m);
   };
+  // The page's scroll, kept per place inside the tab (hostScroll.tsx).
+  const owner = () => ({ workspace: props.workspace, plugin: plugin().id, view: `shell.tab:${props.entry.tab.id}` });
   return (
-    <main class={TAB_PAGE} id="work-area" data-slot="shell.tab" data-plugin={plugin().id} data-tab={props.entry.tab.id}>
-      <PageHeading text={tabt("page.heading", { title: props.entry.tab.title, workspace: props.workspaceName })} />
-      <Show
-        when={plugin().state !== "failed"}
-        fallback={<PluginFailed workspace={props.workspace} id={plugin().id} name={plugin().name} error={plugin().error} />}
-      >
-        <RemoteView
-          workspace={props.workspace}
-          plugin={plugin().id}
-          pluginName={plugin().name}
-          path={props.entry.tab.view}
-          viewId={props.entry.tab.id}
-          slot="shell.tab"
-          context={{ tab: props.entry.tab.id, path: props.path, query: props.query }}
-          onNavigate={onNavigate}
-          label={props.entry.tab.title}
-        />
-      </Show>
-    </main>
+    <KeptHostScroll owner={owner()} name={() => pageScrollName(props.path, props.query)}>
+      {(scroll) => (
+        <main ref={scroll} class={TAB_PAGE} id="work-area" data-slot="shell.tab" data-plugin={plugin().id} data-tab={props.entry.tab.id}>
+          <PageHeading text={tabt("page.heading", { title: props.entry.tab.title, workspace: props.workspaceName })} />
+          <Show
+            when={plugin().state !== "failed"}
+            fallback={<PluginFailed workspace={props.workspace} id={plugin().id} name={plugin().name} error={plugin().error} />}
+          >
+            <RemoteView
+              workspace={props.workspace}
+              plugin={plugin().id}
+              pluginName={plugin().name}
+              path={props.entry.tab.view}
+              viewId={props.entry.tab.id}
+              slot="shell.tab"
+              context={{ tab: props.entry.tab.id, path: props.path, query: props.query }}
+              onNavigate={onNavigate}
+              label={props.entry.tab.title}
+            />
+          </Show>
+        </main>
+      )}
+    </KeptHostScroll>
   );
 }
 

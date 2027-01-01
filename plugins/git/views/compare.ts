@@ -12,6 +12,7 @@ import type { Backend, Outcome } from "./data.ts";
 import { failureOf, notLoaded, tell } from "./failures.ts";
 import { FileDiff } from "./fileDiff.ts";
 import { withFolder } from "./folder.ts";
+import { kept } from "./kept.ts";
 import { compareHref, letterTone, type Place } from "./model.ts";
 import { letterBadge, letterMeaning, pageHead, type HeadBar, type Page } from "./parts.ts";
 import type { Words } from "./strings.ts";
@@ -42,7 +43,7 @@ export class CompareSection {
 
   constructor(host: CompareHost) {
     this.host = host;
-    this.diff = new FileDiff({ size: () => host.size(), redraw: () => host.redraw(), reread: () => void this.rereadFile() });
+    this.diff = new FileDiff({ size: () => host.size(), redraw: () => host.redraw(), reread: () => void this.rereadFile(), page: "compare", choices: kept().compareDiff });
   }
 
   /** Another folder is looked at: drops the old comparison and invalidates its reads under way. */

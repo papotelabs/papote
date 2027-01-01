@@ -5,12 +5,14 @@
 // the tab is elsewhere in Git, it moves the tab to its page for choosing (reviewPick.ts). The review
 // is read again on Refresh, a notice, a return to it and `onFocus` (debounced), never while only the
 // chooser shows; the chooser reads its own parts again each time it is shown. The last source picked
-// is kept in `viewState`.
+// is kept in `viewState`; the chooser or the picker left open, a pair left half filled and a commit's
+// message unfolded are kept too (kept.ts).
 
 import { ROOT_ID, el, insert, navigate, remove, send, viewState, type ElementNode, type MutationRecord, type ViewSize } from "@papote/plugin/view";
 import type { Review, ReviewOk } from "../shared/review.ts";
 import { Backend, type Outcome } from "./data.ts";
 import { failureOf, tell } from "./failures.ts";
+import { kept, type PaneMode } from "./kept.ts";
 import type { Opening } from "./reviewChoose.ts";
 import { Chooser } from "./reviewChooser.ts";
 import { FROM_HISTORY, SOURCE_KEY, defaultBase, pickHref, readKept, readTarget, reviewHref, routeOf, sameTarget, type ReviewTarget } from "./reviewModel.ts";
@@ -56,7 +58,7 @@ export class ReviewPane {
   private chooserDrawn = false;
   private chooserShape: "none" | "above" | "instead" = "none";
   /** Whether a commit's long message is unfolded, while the same commit stays. */
-  private readonly fold = new MessageFold();
+  private readonly fold = new MessageFold(kept().message);
   private root: ElementNode<"ui-stack"> | null = null;
   private asked = 0;
   private focusTimer: ReturnType<typeof setTimeout> | null = null;
@@ -143,8 +145,15 @@ export class ReviewPane {
 
   /** The kept source, then everything the pane shows (`readAll`). */
   async start(): Promise<void> {
+    // The chooser or the picker as the person left it open (kept.ts, read before the view started).
+    const mode = kept().paneMode.get();
+    if (mode === "comparing") this.comparing = true;
+    else if (mode === "choosing" && this.current.target !== null) this.choosing = true;
     this.mount();
     await Promise.all([this.restore(), this.rail.restore()]);
+    // A pair left half filled in the picker is newer than the last full one (a full pick clears it).
+    const half = kept().halfPair.get();
+    if (half !== null && !this.adopted) this.pair = half;
     // A screen already open hears the list it walks; a screen started later asks for it.
     if (this.current.target !== null) this.rail.tell();
     await this.readAll(false);
@@ -282,6 +291,8 @@ export class ReviewPane {
     if (picked === null) return;
     this.pair = picked.pair;
     this.guessed = picked.guessed;
+    // Half filled, it is kept as it is; whole, it is `review.source` (`picked`).
+    kept().halfPair.set(this.target() === null ? this.pair : null);
     this.picked();
   }
 
@@ -294,6 +305,7 @@ export class ReviewPane {
       return;
     }
     this.pair = pairOf(opening.source);
+    kept().halfPair.clear();
     this.guessed = opening.guessed;
     this.choosing = false;
     this.comparing = false;
@@ -344,6 +356,7 @@ export class ReviewPane {
   /** Takes the pair the address names and reads its review; kept as the last choice unless `keep` is false (a commit the History opened). */
   private adopt(target: ReviewTarget, keep: boolean): void {
     this.pair = pairOf(target.source);
+    if (keep) kept().halfPair.clear();
     this.guessed = false;
     this.adopted = true;
     this.choosing = false;
@@ -375,6 +388,9 @@ export class ReviewPane {
   /** The pane: the review's list, the two-sided picker (Compare two branches…, or a review that could not be read), or the chooser. */
   private rootNode(): ElementNode<"ui-stack"> {
     const w = this.w;
+    // Whether the chooser or the picker is open in place of the list: kept, to come back so.
+    const mode: PaneMode = this.comparing ? "comparing" : this.choosing ? "choosing" : "none";
+    if (kept().paneMode.get() !== mode) kept().paneMode.set(mode);
     this.rail.forget();
     this.chooser.forget();
     const state = this.inReview() ? this.reviewOk() : null;

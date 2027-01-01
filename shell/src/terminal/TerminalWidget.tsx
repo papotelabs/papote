@@ -36,6 +36,7 @@ import { binaryBytes, isCopyKey, isFindKey, isLeaveKey, isPasteKey, textBytes, z
 import { observeShown } from "../ui/plugins/viewShown";
 import { TERM, TERM_LIVE, TERM_PASTE_NOTE, TERM_SCREEN, TERM_BAR, TERM_BAR_BOTTOM, TERM_BAR_TEXT, TERM_BAR_TOP, TERM_HOST, TERM_HOST_HIDDEN, TERM_HOST_VIEWER, TERM_NOTE } from "./look";
 import { createTerminalSession, type Emit } from "./session";
+import { keepFontSize, keepTerminalFind, keptFontSize, keptTerminalFind } from "./keptTerminal";
 import { t } from "./strings";
 import { findColours, onThemeSwitch, TERM_MIN_CONTRAST, terminalTheme, tokensOf } from "./theme";
 import type { TerminalWire } from "./wire";
@@ -86,6 +87,8 @@ export interface TerminalWidgetProps {
   onApi?: (api: TerminalApi) => void;
   /** The frame element, once drawn (a view's anchor for its tooltips and menus). */
   frameRef?: (el: HTMLFieldSetElement) => void;
+  /** Where the zoom and the find bar are kept (editor/keptWidget.ts); absent or null: nowhere. Read once. */
+  keptId?: string | null;
 }
 
 const REDUCED = "(prefers-reduced-motion: reduce)";
@@ -110,12 +113,21 @@ export function TerminalWidget(props: TerminalWidgetProps) {
   let term: Terminal | null = null;
   let disposed = false;
   const [opened, setOpened] = createSignal(false);
-  const [fontSize, setFontSize] = createSignal(untrack(() => props.fontSize));
-  createEffect(on(() => props.fontSize, (size) => setFontSize(size), { defer: true }));
+  // Read once, as the session: where the zoom and the find bar are kept (keptTerminal.ts).
+  const keptId = untrack(() => props.keptId ?? null);
+  const [fontSize, setFontSize] = createSignal(untrack(() => keptFontSize(keptId, props.fontSize)));
+  // The view's size set again puts the zoom back, the kept one too.
+  createEffect(on(() => props.fontSize, (size) => { setFontSize(size); keepFontSize(keptId, size, size); }, { defer: true }));
   const reduced = reducedMotion();
   const announcer = new Announcer({ now: () => Date.now(), later: (fn, ms) => { setTimeout(fn, ms); } });
   onCleanup(() => { announcer.stop(); });
-  const find = createTerminalFind({ emit: (name, payload) => { props.emit(name, payload); }, say: (text) => { announcer.say(text, false); }, locale: () => props.locale });
+  const find = createTerminalFind({
+    emit: (name, payload) => { props.emit(name, payload); },
+    say: (text) => { announcer.say(text, false); },
+    locale: () => props.locale,
+    initial: keptTerminalFind(keptId),
+    onState: (state) => { keepTerminalFind(keptId, state); },
+  });
   onCleanup(() => { find.dispose(); });
   let findField: HTMLInputElement | undefined;
   /** The person opened find: its field takes the focus, its query selected. */
@@ -214,6 +226,7 @@ export function TerminalWidget(props: TerminalWidgetProps) {
     const next = zoomed(fontSize(), z, props.fontSize);
     if (next === fontSize()) return;
     setFontSize(next);
+    keepFontSize(keptId, next, props.fontSize);
     if (byPerson) props.emit("options", { fontSize: next });
   };
 

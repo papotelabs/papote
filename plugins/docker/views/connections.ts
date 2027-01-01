@@ -31,6 +31,8 @@ export function graphView(w: Strings, services: Svc[], links: Link[], shared: Se
       { label: w.t("conn.legendConfigured"), kind: "edge", dashed: true },
     ],
     empty: w.t("conn.noService"),
+    // Its zoom and pan, kept by the shell per project, come back when it is drawn again.
+    keep: `graph:${o.project ?? ""}`,
   }, [], {
     select: (e) => { o.select(e.id); },
     contextmenu: (e) => { if (e.key !== undefined) o.contextmenu(e.key, { x: e.x, y: e.y }); },

@@ -3,7 +3,8 @@
 // time of the periodic ones), the line saying where it runs, and Make it a manual note (on a note
 // already automated), Cancel and Save. Save checks the draft here: what is wrong is said under each
 // field wrong (several at once), and goes as soon as that field is edited. Its caller checks the
-// size, saves and approves; a refusal of theirs is a toast (views/failures.ts).
+// size, saves and approves; a refusal of theirs is a toast (views/failures.ts). Each change is
+// handed to `changed`, and the form can open on a draft left open (`start`): views/drafts.ts.
 
 import { LiveProp, agentChipValueOf, el, insert, remove, send, setProp, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import { MAX_HOURS, MAX_PROMPT, characters, draftOf, draftProblems, type Automation, type Draft, type DraftField, type Problem } from "./automation.ts";
@@ -15,6 +16,12 @@ export interface FormActions {
   cancel(): void;
   /** Make it a manual note; `null` on a note that is not automated yet. */
   manual: (() => Promise<void>) | null;
+  /** What the fields open with (a draft left open); the title's and the automation's by default. */
+  start?: Draft;
+  /** The person changed a field: what the form holds now, to keep as a draft. */
+  changed?: (draft: Draft) => void;
+  /** The `keep` of the prompt's field (its dragged height): unique in the view. */
+  keep?: string;
 }
 
 const KINDS = ["manual", "every", "start", "daily"] as const;
@@ -23,7 +30,8 @@ const KINDS = ["manual", "every", "start", "daily"] as const;
 type SayError = (error: string | null) => MutationRecord[];
 
 export function automationForm(w: Words, title: string, automation: Automation | null, act: FormActions): ElementNode {
-  const draft = draftOf(title, automation);
+  const draft = act.start ? { ...act.start, chip: { ...act.start.chip } } : draftOf(title, automation);
+  const changed = (): void => act.changed?.({ ...draft });
   let busy = false;
   /** One act at a time. */
   const run = async (what: () => Promise<void>) => {
@@ -43,14 +51,17 @@ export function automationForm(w: Words, title: string, automation: Automation |
     if (out.length > 0) send(...out);
     return Promise.resolve();
   };
-  /** The person edited `field`: what was said wrong of it goes. */
-  const edited = (field: DraftField): MutationRecord[] => fields[field]?.(null) ?? [];
+  /** The person edited `field`: what was said wrong of it goes, and the draft is kept. */
+  const edited = (field: DraftField): MutationRecord[] => {
+    changed();
+    return fields[field]?.(null) ?? [];
+  };
   const clear = (field: DraftField): void => {
     const out = edited(field);
     if (out.length > 0) send(...out);
   };
   const count = () => w.t("promptCount", { count: w.count(characters(draft.prompt)), max: w.count(MAX_PROMPT) });
-  const prompt: ElementNode<"ui-text-area"> = el("ui-text-area", { label: w.t("promptField"), value: draft.prompt, rows: 5, hint: count() }, [], {
+  const prompt: ElementNode<"ui-text-area"> = el("ui-text-area", { label: w.t("promptField"), value: draft.prompt, rows: 5, hint: count(), ...(act.keep ? { keep: act.keep } : {}) }, [], {
     input: (p) => {
       draft.prompt = p.value;
       send(setProp(prompt, "hint", count()), ...edited("prompt"));
@@ -99,6 +110,7 @@ export function automationForm(w: Words, title: string, automation: Automation |
         const kind = KINDS.find((k) => k === p.value);
         if (kind === undefined || kind === draft.kind) return;
         draft.kind = kind;
+        changed();
         const out: MutationRecord[] = detailed ? [remove(trigger, 1)] : [];
         const next = detail();
         detailed = next !== null;
@@ -111,12 +123,13 @@ export function automationForm(w: Words, title: string, automation: Automation |
   const manual = act.manual;
   return el("ui-stack", { gap: 2 }, [
     el("ui-text", { size: "small", emphasis: "low" }, [w.t("formIntro")]),
-    el("ui-text-field", { label: w.t("titleField"), value: draft.title, autoFocus: true }, [], { input: (p) => { draft.title = p.value; } }),
+    el("ui-text-field", { label: w.t("titleField"), value: draft.title, autoFocus: true }, [], { input: (p) => { draft.title = p.value; changed(); } }),
     prompt,
     el("ui-agent-chip", { value: draft.chip, label: w.t("agentField") }, [], {
       change: (p) => {
         const value = agentChipValueOf(p.value);
         if (value) draft.chip = value;
+        changed();
       },
     }),
     trigger,

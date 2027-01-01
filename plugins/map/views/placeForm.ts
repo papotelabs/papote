@@ -4,9 +4,12 @@
 // wrong is told under its field, every wrong field at once, and goes when that field is edited
 // (a name too long is told as it is typed: nothing is cut); a save the backend refuses is the
 // dialog's `error`, with the backend's words as its `cause`. The dialog stays open with what was typed.
+// What is typed is kept (views/kept.ts): the dialog opens again with it after a tab switch or a
+// restart, until it is saved or closed, and never on another place.
 
 import { el, send, setProp, type ElementNode } from "@papote/plugin/view";
 import type { Place } from "../shared/types.ts";
+import { kept } from "./kept.ts";
 import { MAX_NAME, MAX_NOTE, coordinateText, nameTooLong, readForm, type FormField, type FormText } from "./model.ts";
 import type { Strings } from "./strings.ts";
 
@@ -19,15 +22,19 @@ export interface PlaceForm {
   openAdd(lat: number, lon: number): void;
   /** Opens it on `place`. */
   openEdit(place: Place): void;
+  /** Opens it again as it was left (views/kept.ts), unless the place it edits is not among `places`: then forgets it. */
+  restore(places: readonly Place[]): void;
 }
 
 export function placeForm(s: Strings, save: FormSave): PlaceForm {
   let text: FormText = { name: "", note: "", lat: "", lon: "" };
   let editing: string | null = null;
+  const draft = kept().form;
 
-  /** The field `key` was edited: its error goes, but for a name still too long. */
+  /** The field `key` was edited: its error goes, but for a name still too long. What is typed is kept. */
   const edited = (key: FormField) => ({ value }: { value: string }) => {
     text = { ...text, [key]: value };
+    draft.set({ editing, text });
     const long = key === "name" && nameTooLong(value);
     send(setProp(fields[key], "error", long ? s.t("formNameLong", { max: MAX_NAME }) : null));
   };
@@ -44,7 +51,10 @@ export function placeForm(s: Strings, save: FormSave): PlaceForm {
     [fields.name, fields.note, el("ui-row", { gap: 2, wrap: true }, [fields.lat, fields.lon])],
     {
       submit: () => void submit(),
-      close: () => send(setProp(dialog, "open", false)),
+      close: () => {
+        draft.clear();
+        send(setProp(dialog, "open", false));
+      },
     },
   );
 
@@ -59,8 +69,12 @@ export function placeForm(s: Strings, save: FormSave): PlaceForm {
     send(setProp(dialog, "busy", true), setProp(dialog, "error", null), setProp(dialog, "cause", null));
     const refused = await save(read.fields, editing);
     send(setProp(dialog, "busy", null));
-    if (refused) send(setProp(dialog, "error", refused.error), setProp(dialog, "cause", refused.cause));
-    else send(setProp(dialog, "open", false));
+    if (refused) {
+      send(setProp(dialog, "error", refused.error), setProp(dialog, "cause", refused.cause));
+      return;
+    }
+    draft.clear();
+    send(setProp(dialog, "open", false));
   }
 
   function open(next: FormText, title: string, submitLabel: string): void {
@@ -75,19 +89,32 @@ export function placeForm(s: Strings, save: FormSave): PlaceForm {
     );
   }
 
+  const openEdit = (place: Place, start?: FormText): void => {
+    editing = place.id;
+    const own = { name: place.name, note: place.note, lat: coordinateText(place.lat), lon: coordinateText(place.lon) };
+    open(start ?? own, s.t("editTitle", { name: place.name }), s.t("save"));
+  };
+
   return {
     node: dialog,
     openAdd(la, lo) {
+      draft.clear();
       editing = null;
       open({ name: "", note: "", lat: coordinateText(la), lon: coordinateText(lo) }, s.t("addTitle"), s.t("add"));
     },
     openEdit(place) {
-      editing = place.id;
-      open(
-        { name: place.name, note: place.note, lat: coordinateText(place.lat), lon: coordinateText(place.lon) },
-        s.t("editTitle", { name: place.name }),
-        s.t("save"),
-      );
+      draft.clear();
+      openEdit(place);
+    },
+    restore(places) {
+      const left = draft.get();
+      if (left === null) return;
+      const place = left.editing === null ? null : places.find((p) => p.id === left.editing);
+      if (place === undefined) draft.clear();
+      else if (place === null) {
+        editing = null;
+        open(left.text, s.t("addTitle"), s.t("add"));
+      } else openEdit(place, left.text);
     },
   };
 }

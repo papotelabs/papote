@@ -7,7 +7,7 @@ import { MAX_FRAME_SVG } from "../../plugins/frameHost";
 import { textOf } from "../../plugins/components";
 import { DiagramViewer } from "../lib/diagrams/DiagramViewer";
 import { svgOf } from "../lib/diagrams/svgClean";
-import { bind, type Part } from "./remoteCtx";
+import { bind, keepOf, type Part } from "./remoteCtx";
 
 type Read = { ok: true; svg: SVGSVGElement } | { ok: false; why: string };
 
@@ -34,7 +34,7 @@ export const RemoteSvg: Part = (props) => {
         {/* Keyed: the viewer reads its drawing once, so a new picture must make a new viewer. Not
             keyed, Switch keeps the child while `drawnSvg()` stays truthy and the old picture stays. */}
         <Match when={drawnSvg()} keyed>
-          {(svg) => <DiagramViewer svg={svg} label={label()} fit={fit()} zoom={props.node.props.zoom !== false} />}
+          {(svg) => <DiagramViewer svg={svg} label={label()} fit={fit()} zoom={props.node.props.zoom !== false} keep={keepOf(props.node)} />}
         </Match>
         <Match when={whyNot()}>
           {(why) => <p class="ui-text" data-emphasis="low" role="note">{why()}</p>}

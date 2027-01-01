@@ -45,6 +45,7 @@ vi.mock("../src/state/router", () => ({
   route: () => ({ name: "home" }),
   withConversation: (c: string) => `/?c=${c}`,
   workspaceParam: () => null,
+  conversationParam: () => null,
 }));
 vi.mock("../src/state/toasts", () => ({
   toasts: {

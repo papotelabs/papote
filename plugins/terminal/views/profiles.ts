@@ -5,15 +5,25 @@
 // additions, Icon), checked with the core's limits before Save; Save and Cancel go back to the
 // list. One dialog, its content drawn anew at each change, dropped when closed.
 //
+// Kept (`profiles.dialog`, `keptState`): the list open, or the editor with what was typed, so the
+// tab shows it again after a tab switch, a reload or a restart (`restore`); never an environment
+// value (custom.ts `KeptDraft`). Closed, saved or cancelled, it goes; it never saves by itself.
+//
 // The person's only: these handlers are the tab's, and an agent never sees a custom profile.
 
-import { announce, call, el, fail, insert, remove, send, setProp, type ElementNode, type MutationRecord } from "@papote/plugin/view";
-import { LIMITS, commandLine, customProfilesOf, draftOf, problemsOf, profileOf, type CustomProfile, type Draft, type Field, type Problem } from "./custom.ts";
+import { announce, call, el, fail, insert, keptState, remove, send, setProp, type ElementNode, type MutationRecord } from "@papote/plugin/view";
+import {
+  LIMITS, commandLine, customProfilesOf, draftFromKept, draftOf, keptDraftOf, problemsOf, profileOf, readKeptDialog,
+  type CustomProfile, type Draft, type Field, type KeptDialog, type Problem,
+} from "./custom.ts";
 import { reasonOf } from "./model.ts";
 import type { Key, Strings } from "./strings.ts";
 
 /** The icons of the shared catalogue this view has a word for; the others show their name. */
 const LABELLED_ICONS = ["terminal", "square-terminal", "server", "cloud", "database", "container", "code", "git-branch", "monitor", "globe"] as const;
+
+/** The dialog as the person left it: written 300 ms after a keystroke, removed at once when closed. */
+const kept = keptState().field<KeptDialog | null>("profiles.dialog", null, readKeptDialog, { typed: true });
 
 export class ProfilesDialog {
   /** Where the dialog goes while open; empty while shut. */
@@ -43,7 +53,23 @@ export class ProfilesDialog {
     this.list(why);
   }
 
+  /**
+   * Shows the dialog as it was left (once the tab is drawn): the list, or the editor with what was
+   * typed. A profile removed since falls back to the list; an environment row comes back with the
+   * saved profile's value for its name, else empty.
+   */
+  async restore(): Promise<void> {
+    await keptState().load();
+    const was = kept.get();
+    if (was === null) return;
+    await this.show();
+    if (was.view !== "editor") return;
+    const profile = was.id === "" ? null : this.profiles.find((p) => p.id === was.id);
+    if (profile !== undefined) this.editor(profile, draftFromKept(was.draft, profile));
+  }
+
   close(): void {
+    kept.clear();
     if (!this.open) return;
     this.open = false;
     send(remove(this.node, 0));
@@ -58,6 +84,7 @@ export class ProfilesDialog {
   /** The list: each profile's name, its command line and folder, Edit and Remove; then Add. `error`: a failure to tell, in a toast. */
   private list(error = ""): void {
     const w = this.words;
+    kept.set({ view: "list" });
     if (error !== "") fail(error, { id: "terminal-profiles" });
     const rows = this.profiles.map((p) => {
       const line = commandLine(p);
@@ -85,15 +112,18 @@ export class ProfilesDialog {
     ], { close: () => { this.close(); } }));
   }
 
-  /** The editor of `profile`, or of a new one; Cancel and Escape go back to the list. */
-  private editor(profile: CustomProfile | null): void {
+  /** The editor of `profile`, or of a new one (`typed`: its fields as kept); Cancel and Escape go back to the list. */
+  private editor(profile: CustomProfile | null, typed?: Draft): void {
     const w = this.words;
-    const draft: Draft = draftOf(profile);
+    const draft: Draft = typed ?? draftOf(profile);
+    /** Each change is kept as a draft (never an environment value), until Save, Cancel or the close. */
+    const keep = () => { kept.set({ view: "editor", id: profile?.id ?? "", draft: keptDraftOf(draft) }); };
+    keep();
     // A failure of the backend: the line above the buttons. A problem of one field: that field's `error`.
     const back = () => { this.list(); };
     const errorSetters: Partial<Record<Field, (message: string | null) => MutationRecord>> = {};
     const field = (key: "name" | "program" | "args", label: Key, extra: { placeholder?: string; maxLength?: number; autoFocus?: boolean } = {}) => {
-      const node = el("ui-text-field", { label: w.t(label), value: draft[key], ...extra }, [], { input: (p) => { draft[key] = p.value; }, submit: () => { void save(); } });
+      const node = el("ui-text-field", { label: w.t(label), value: draft[key], ...extra }, [], { input: (p) => { draft[key] = p.value; keep(); }, submit: () => { void save(); } });
       errorSetters[key] = (message) => setProp(node, "error", message);
       return node;
     };
@@ -130,7 +160,7 @@ export class ProfilesDialog {
       }
     };
     // The folder: the shell checks a path and sends it once committed (typed and found, or chosen).
-    const cwd = el("ui-path-field", { label: w.t("custom.cwd"), mode: "folder", value: draft.cwd, placeholder: w.t("custom.cwdHint") }, [], { change: (p) => { draft.cwd = p.path; } });
+    const cwd = el("ui-path-field", { label: w.t("custom.cwd"), mode: "folder", value: draft.cwd, placeholder: w.t("custom.cwdHint") }, [], { change: (p) => { draft.cwd = p.path; keep(); } });
     const env = el(
       "ui-kv-editor",
       {
@@ -143,12 +173,12 @@ export class ProfilesDialog {
         removeUnnamedLabel: w.t("custom.envRemoveUnnamed"),
       },
       [],
-      { change: (p) => { draft.env = p.entries; } },
+      { change: (p) => { draft.env = p.entries; keep(); } },
     );
     errorSetters.env = (message) => setProp(env, "error", message);
     // The icon is one of the shared catalogue; a name a file edited by hand holds stays choosable.
     const labels = Object.fromEntries(LABELLED_ICONS.map((name) => [name, w.t(`icon.${name}`)]));
-    const icon = el("ui-icon-picker", { label: w.t("custom.icon"), value: draft.icon, labels }, [], { change: (p) => { draft.icon = p.value; } });
+    const icon = el("ui-icon-picker", { label: w.t("custom.icon"), value: draft.icon, labels }, [], { change: (p) => { draft.icon = p.value; keep(); } });
     errorSetters.icon = (message) => setProp(icon, "error", message);
     // The library's form dialog draws Save and Cancel, the busy state and the failure's line.
     // `showProblems` and `save` reach it only once it is on screen.

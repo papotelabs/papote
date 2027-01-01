@@ -6,6 +6,10 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Fixed
+
+- The **Custom profiles** dialog comes back as it was left after a tab switch, a reload or a restart: its list, or its editor with what was typed. An environment row comes back by its name only, with the saved profile's value for that name or an empty one: a value, which may be a secret, is never kept. A kept draft never saves or starts a profile; closing the dialog forgets it.
+
 ### Changed
 
 - Sizes are written as the rest of Papote writes them, 1 KB being 1,024 bytes: the **Replay buffer** setting is in KB (its key, `replayKiB`, and its values are unchanged), **Scrollback lines** says about 30 MB a session, and a custom profile's argument or variable that is too long says its limit in KB, in the editor and in the backend's refusal.

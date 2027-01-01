@@ -8,24 +8,17 @@ import { ROOT_ID, announce, el, insert, navigate, remove, send, toast, workspace
 import { NoRoom, emptySlots, movePanel, placeOf, placePanel, placed, removePanel, resizePanel, type EmptySlot, type Height, type Placed } from "../shared/layout.ts";
 import { NOTE, OWN, asHashes, configBytes, type DashboardData, type PanelData } from "../shared/types.ts";
 import { Bar } from "./bar.ts";
-import { chooser } from "./chooser.ts";
+import { ChooserPlace, type ChooserState } from "./chooserPlace.ts";
 import { feed } from "./convFeed.ts";
 import { Data, type Outcome } from "./data.ts";
 import { confirmDialog, detailsDialog, panelMenu } from "./dialogs.ts";
+import { drafts, forgetGone } from "./drafts.ts";
 import { moved, readMove, readResize, resized } from "./drop.ts";
 import { TOAST, automationToast, followReads, notLoadedPage, refusal, slowSave, tell, tellSave } from "./failures.ts";
 import { Grid, slotKey, type GridHost } from "./grid.ts";
 import { Local } from "./local.ts";
 import { deleteCounts, deleteWords, heightWord, newId, panelState, removeAsks, removeOnly, reordered, startingConfig, widthWord, type Choice } from "./model.ts";
 import { words, type Key, type Words } from "./strings.ts";
-
-/** What an open chooser was built from: rebuilt only when it changes. */
-interface ChooserState {
-  slot: EmptySlot;
-  anchor: string;
-  inputs: string;
-  list: Data["list"];
-}
 
 export class Page {
   w: Words;
@@ -39,8 +32,19 @@ export class Page {
   private bar!: Bar;
   private grid: Grid | null = null;
   private gridOf = "";
-  /** The one overlay shown; `chooser` is set when it is the chooser, with what it was built from. */
-  private overlay: { node: ElementNode; chooser: ChooserState | null } | null = null;
+  /** The one overlay shown; `chooser` is set when it is the chooser, with what it was built from; `details`: the details dialog, whose draft goes when it closes. */
+  private overlay: { node: ElementNode; chooser: ChooserState | null; details?: boolean } | null = null;
+  private readonly chooser = new ChooserPlace({
+    words: () => this.w,
+    data: this.data,
+    narrow: () => this.narrow,
+    current: () => this.current(),
+    shown: () => this.overlay?.chooser ?? null,
+    swap: (node, state) => this.swapOverlay(node, state),
+    add: (at, slot, c) => void this.add(at, slot, c),
+    close: () => this.closeOverlay(),
+    relist: () => void this.relist(true),
+  });
   private mainKey = "";
   private mainCount = 0;
   /** An empty dashboard's Add a panel button, while it is drawn: the chooser's anchor there. */
@@ -105,16 +109,26 @@ export class Page {
     this.path = path;
   }
 
-  /** Reads the file and the lent panels, then draws. */
+  /** Reads the file and the lent panels, then draws; the details dialog left open with something typed comes back on its dashboard. */
   async load(): Promise<void> {
     await Promise.all([this.data.read(), this.data.readList()]);
+    this.forget();
     this.render();
+    const left = drafts().details.get();
+    if (left !== null && left.dashboard === this.current()?.id) this.openDetails(left);
+    else drafts().details.clear();
   }
 
   /** Reads the file again and draws it; `asked`: by the person (Retry), so a failure is told again. */
   async reload(asked = false): Promise<void> {
     await this.data.read(asked);
+    this.forget();
     this.render();
+  }
+
+  /** The drafts of panels and dashboards gone are dropped, once the file was read. */
+  private forget(): void {
+    if (this.data.answer !== null && !this.data.unreadable) forgetGone(this.data.dashboards);
   }
 
   async relist(asked = false): Promise<void> {
@@ -169,7 +183,7 @@ export class Page {
         this.emptyAdd = el("ui-button", { tone: "primary", icon: "plus" }, [this.w.t("addPanel")], { press: () => this.addPanelCommand() });
         return [el("ui-empty", { title: this.w.t("emptyTitle"), text: this.w.t("firstRun"), icon: "layout-dashboard" }, this.data.writable ? [this.emptyAdd] : [])];
       };
-      return [...out, ...this.setMain(`empty:${d.id}:${this.data.writable}`, empty), ...this.refreshChooser()];
+      return [...out, ...this.setMain(`empty:${d.id}:${this.data.writable}`, empty), ...this.chooser.refresh()];
     }
     if (this.gridOf !== d.id || !this.grid) {
       const grid = new Grid(
@@ -191,7 +205,7 @@ export class Page {
     out.push(...this.grid.render({ name: d.name, panels, states, slots, open: this.open, editable: this.data.writable && !this.narrow, fold: this.narrow, keep: this.keep }));
     this.open = null;
     this.keep = null;
-    out.push(...this.refreshChooser());
+    out.push(...this.chooser.refresh());
     return out;
   }
 
@@ -231,6 +245,7 @@ export class Page {
   private swapOverlay(node: ElementNode, chooser: ChooserState | null = null): MutationRecord[] {
     const out: MutationRecord[] = [];
     if (this.overlay) out.push(remove(this.overlays, 0));
+    if (this.overlay?.details) drafts().details.clear();
     this.overlay = { node, chooser };
     out.push(insert(this.overlays, 0, node));
     return out;
@@ -240,8 +255,10 @@ export class Page {
     send(...this.swapOverlay(node));
   }
 
+  /** Closes the overlay; the details dialog closed (Cancel, saved, the dashboard left) drops what was typed in it. */
   private closeOverlay(): void {
     if (!this.overlay) return;
+    if (this.overlay.details) drafts().details.clear();
     this.overlay = null;
     send(remove(this.overlays, 0));
   }
@@ -324,32 +341,7 @@ export class Page {
   }
 
   private openChooser(slot: EmptySlot, anchor: string): void {
-    send(...this.buildChooser(slot, anchor));
-  }
-
-  /** Builds the chooser again only when what it shows changed (so a `changed` event keeps its focus). */
-  private refreshChooser(): MutationRecord[] {
-    const c = this.overlay?.chooser;
-    if (!c) return [];
-    const d = this.current();
-    if (!d) return [];
-    const { inputs } = this.chooserInputs(d);
-    if (inputs === c.inputs && this.data.list === c.list) return [];
-    return this.buildChooser(c.slot, c.anchor);
-  }
-
-  private chooserInputs(d: DashboardData): { inputs: string; full: number | null } {
-    const full = d.panels.length >= this.data.limits.maxPanels ? this.data.limits.maxPanels : null;
-    return { inputs: `${d.id}|${this.narrow}|${full}`, full };
-  }
-
-  private buildChooser(slot: EmptySlot, anchor: string): MutationRecord[] {
-    const d = this.current();
-    if (!d) return [];
-    const { inputs, full } = this.chooserInputs(d);
-    const list = this.data.list;
-    const node = chooser(this.w, { slot, anchor, narrow: this.narrow, list, full, relist: () => void this.relist(true) }, (c) => this.add(d.id, slot, c), () => this.closeOverlay());
-    return this.swapOverlay(node, { slot, anchor, inputs, list });
+    send(...this.chooser.open(slot, anchor));
   }
 
   /** Ctrl K › Add a panel, the bar's menu or an empty dashboard's button: the chooser on the last slot, the whole row after the panels. */
@@ -361,7 +353,8 @@ export class Page {
     if (slot && button) this.openChooser(slot, button.id);
   }
 
-  openDetails(): void {
+  /** The details dialog of the dashboard shown, opening on `left` (a draft left open); what is typed in it is kept until it closes. */
+  openDetails(left?: { name: string; icon: string }): void {
     const d = this.current();
     if (!d || !this.data.writable) return;
     // Saved over the dashboard as it is then, not as it was when the dialog opened; a refusal is the dialog's to show.
@@ -371,8 +364,10 @@ export class Page {
       const r = await this.write(this.data.saveDashboard({ ...now, name, icon }), null);
       return r.ok ? null : refusal(this.w, r, "detailsFailed");
     };
-    const node = detailsDialog(this.w, d, save, () => this.closeOverlay(), () => this.overlay?.node === node);
+    const keep = (name: string, icon: string): void => drafts().details.set({ dashboard: d.id, name, icon });
+    const node = detailsDialog(this.w, d, save, () => this.closeOverlay(), () => this.overlay?.node === node, left ?? d, keep);
     this.showOverlay(node);
+    if (this.overlay) this.overlay.details = true;
   }
 
   private openDelete(): void {

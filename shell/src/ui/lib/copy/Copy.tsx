@@ -9,6 +9,7 @@ import { SCROLL_FOCUS } from "../scrollFocus";
 import type { Size, Tone } from "@papote/plugin";
 import { Button, IconButton } from "../Button";
 import { cx } from "../native";
+import { useKeptScroll } from "../keptScroll";
 import { COPIED_MS, COPY_WORDS, clipboardFailed, type CopyFailure } from "./copyModel";
 
 export interface CopyButtonProps {
@@ -115,12 +116,16 @@ export interface CodeBlockProps {
   ref?: (el: HTMLElement) => void;
   onCopied?: () => void;
   onError?: (failure: CopyFailure) => void;
+  /** The owner's name for this block (useKept.ts): the code's scroll place is kept under it. */
+  keep?: string;
 }
 
 export function CodeBlock(props: CodeBlockProps) {
+  const keptRef = useKeptScroll(() => props.keep);
   return (
     <div ref={(el) => { props.ref?.(el); }} class={BLOCK} data-node={props["data-node"]}>
       <pre
+        ref={keptRef}
         class={cx(PRE, props.wrap ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "whitespace-pre")}
         role="group"
         {...SCROLL_FOCUS}

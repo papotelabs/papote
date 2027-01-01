@@ -10,7 +10,7 @@
 // first (AddPluginInstall.tsx).
 
 import type { Card } from "@bindings/Card";
-import { For, Match, Show, Switch, createSignal, createUniqueId } from "solid-js";
+import { For, Match, Show, Switch, createUniqueId } from "solid-js";
 import { RpcFailure, codes } from "../../api/rpc";
 import { messageOf, useWorkspace } from "../../state/client";
 import { addOutcomeOf, changeErrorText, lendChips, listWords, nameIn } from "../../state/pluginAdmin";
@@ -26,6 +26,7 @@ import { ACTIONS, LINE, LINE_MUTED, REQ } from "./look";
 import { AnswerError, CardHead, Settled, createAnswer } from "./parts";
 import { useAskerName, useNextAgentName } from "./askerContext";
 import { cardBadge, cw } from "./cardWords";
+import { addPluginDeclined, cardKey, forgetWhenSettled, keptDecline } from "./keptCards";
 import { cvt } from "../../state/conversationStrings";
 import { InstallLines, ListedLogo, createCardInstall } from "./AddPluginInstall";
 import { installAnswerErrorText } from "../../state/addPluginInstall";
@@ -135,19 +136,28 @@ function Pending(props: {
   const working = () => answer.busy() || installer.busy();
   // The items left unticked, by plugin: the optional ones at first (wiki: Permissions and approval
   // levels › 3, Adding and updating). What stays unticked is not granted.
-  const [declined, setDeclined] = createSignal<Declined>({
+  // Kept under the card (keptCards.ts) as the person left them; a plugin or item the card no longer
+  // names is dropped, the card's own defaults fill the rest.
+  const key = () => cardKey(props.card);
+  const defaults = (): Declined => ({
     [data().id]: defaultDeclined(data().requests),
     ...Object.fromEntries(data().requires.map((r) => [r.id, defaultDeclined(r.requests)])),
   });
+  const declined = (): Declined => {
+    const base = defaults();
+    const kept = addPluginDeclined.get(key());
+    if (kept === null) return base;
+    return Object.fromEntries(Object.keys(base).map((id) => [id, kept[id] ?? base[id] ?? []]));
+  };
   const toggleFor = (id: string) => (item: string, ticked: boolean) => {
-    setDeclined({ ...declined(), [id]: toggled(declined()[id] ?? [], item, ticked) });
+    addPluginDeclined.set(key(), { ...declined(), [id]: toggled(declined()[id] ?? [], item, ticked) });
   };
   const add = () => {
     if (data().install !== null) installer.start();
     else void answer.send({ kind: "add-plugin", choice: "add", declined: answerDeclined(declined()) });
   };
-  const [declining, setDeclining] = createSignal(false);
-  const [reason, setReason] = createSignal("");
+  const { declining, setDeclining, reason, setReason } = keptDecline(props);
+  forgetWhenSettled(props);
   const reasonId = createUniqueId();
   let reasonInput: HTMLInputElement | undefined;
   const openDecline = () => {
@@ -231,7 +241,7 @@ function Pending(props: {
             placeholder={cvt("card.reasonPlaceholder", { agent: next() })}
             maxLength={1000}
             value={reason()}
-            onInput={(v) => setReason(v)}
+            onInput={(v) => { setReason(v); }}
           />
           <Button type="submit" disabled={working()} data-action="decline">
             Decline

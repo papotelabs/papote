@@ -3,12 +3,13 @@
 // greyed ancestors, the drawer and its history, a process over an alert).
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+// First, so the test is a view's worker before processes.ts (and the kept values it declares) loads.
+import "./loadTab.ts";
 import { asAlerts, asProcesses, type Alerts, type Proc } from "../views/shared/answers.ts";
 import { alertOfFilter, alertsOn } from "../views/pages/alerts/model.ts";
 import { selectedPid } from "../views/pages/processes.ts";
 import { buildTree, commandLine, compare, kindCounts, matches, otherAsProc, othersOf, parseFilter, readQuery, visibleRows, writeQuery, type Query } from "../views/pages/processes/model.ts";
 import { FakeShell, type Handler, type Node } from "./fakeShell.ts";
-import "./loadTab.ts";
 import { ALERTS, AT, OTHERS, backend, processesAnswer } from "./fixtures.ts";
 
 const MB = 1024 ** 2;

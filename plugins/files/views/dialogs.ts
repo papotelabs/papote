@@ -7,6 +7,40 @@
 import { el, send, setProp, setText, text, type ElementNode } from "@papote/plugin/view";
 import { reason } from "./util.ts";
 
+/** Which action a path dialog is for. */
+export type PathKind = "new-file" | "new-folder" | "rename";
+
+/** What opens a path dialog again with what was typed: its action, its root (root.ts), the entry renamed. */
+export interface PathWhat {
+  kind: PathKind;
+  root: string;
+  /** The path renamed or moved; `""` for New file and New folder. */
+  subject: string;
+}
+
+/** A path dialog left open, as the view's kept state holds it (views/kept.ts). */
+export interface PathDraft extends PathWhat {
+  value: string;
+}
+
+/** The longest path a draft keeps. */
+const DRAFT_CHARS = 2000;
+
+/** A draft as kept, or undefined for anything else. */
+export function readPathDraft(v: unknown): PathDraft | undefined {
+  const d = v as Partial<PathDraft> | null;
+  if (typeof d !== "object" || d === null || (d.kind !== "new-file" && d.kind !== "new-folder" && d.kind !== "rename")) return undefined;
+  if (typeof d.root !== "string" || typeof d.subject !== "string" || typeof d.value !== "string" || d.value.length > DRAFT_CHARS) return undefined;
+  if (d.kind === "rename" && d.subject === "") return undefined;
+  return { kind: d.kind, root: d.root, subject: d.subject, value: d.value };
+}
+
+/** Where a path dialog keeps its draft: written as typed, cleared when it closes. */
+export interface PathDraftStore {
+  set(draft: PathDraft): void;
+  clear(): void;
+}
+
 /** What a path dialog shows and does. */
 export interface PathAsk {
   title: string;
@@ -15,6 +49,8 @@ export interface PathAsk {
   confirm: string;
   /** Runs the action; a throw is shown in the dialog, which stays open. */
   run: (value: string) => Promise<void>;
+  /** What brings the dialog back, typed text and all, after the view's restart (none: nothing kept). */
+  what?: PathWhat;
 }
 
 export class PathDialog {
@@ -23,12 +59,15 @@ export class PathDialog {
   private ask: PathAsk | null = null;
   private value = "";
   private busy = false;
+  private readonly drafts: PathDraftStore | null;
 
-  constructor(cancel: string) {
+  constructor(cancel: string, drafts?: PathDraftStore) {
+    this.drafts = drafts ?? null;
     // Enter in the field is the form's submit: the field itself listens only to its input.
     this.field = el("ui-text-field", { label: "" }, [], {
       input: ({ value }) => {
         this.value = value;
+        this.keep();
       },
     });
     this.node = el(
@@ -50,6 +89,13 @@ export class PathDialog {
       setProp(this.node, "error", null),
       setProp(this.node, "open", true),
     );
+    this.keep();
+  }
+
+  /** The dialog and its text are a draft while it is open. */
+  private keep(): void {
+    const what = this.ask?.what;
+    if (what !== undefined) this.drafts?.set({ ...what, value: this.value });
   }
 
   relabel(cancel: string): void {
@@ -80,7 +126,9 @@ export class PathDialog {
     this.closed();
   }
 
+  /** Done, cancelled or closed: its draft goes at once. */
   private closed(): void {
+    if (this.ask?.what !== undefined) this.drafts?.clear();
     this.ask = null;
   }
 }

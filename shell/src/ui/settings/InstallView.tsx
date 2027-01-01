@@ -16,7 +16,7 @@ import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
 import { Match, Show, Switch, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 import { installActionLabel, type Picked } from "../../state/installStrings";
 import { expiryLeftMs } from "../../state/installExpiry";
-import { expireInstall } from "../../state/pluginInstall";
+import { dropInstallPick, expireInstall } from "../../state/pluginInstall";
 import { navigate, storeHref } from "../../state/router";
 import { imageDataUrl } from "../../plugins/imageData";
 import { Button, Glyph } from "../lib";
@@ -51,6 +51,7 @@ export function InstallView(props: { result: PluginInstallPlanResult; path: stri
 
   const installed = (result: PluginInstallResult) => {
     setConfirming(false);
+    dropInstallPick();
     navigate(storeHref(result.plugin, slug()));
   };
 

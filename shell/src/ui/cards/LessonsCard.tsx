@@ -14,12 +14,13 @@ import type { Card } from "@bindings/Card";
 import type { Lesson } from "@bindings/Lesson";
 import type { LessonChoice } from "@bindings/LessonChoice";
 import type { LessonOutcome } from "@bindings/LessonOutcome";
-import { For, Index, Match, Show, Switch, createSignal } from "solid-js";
+import { For, Index, Match, Show, Switch, createSignal, untrack } from "solid-js";
 import { entryTarget, followLink } from "../../state/router";
 import { Button, Glyph, TextArea } from "../lib";
 import { cx } from "../lib/native";
 import { ACTIONS, LINE_MUTED, REQ } from "./look";
 import { AnswerError, CardTitle, Settled, createAnswer } from "./parts";
+import { cardKey, forgetWhenSettled, keptLessonsDraft, lessonsDrafts } from "./keptCards";
 
 type LessonsRecord = Extract<Card, { kind: "lessons" }>;
 
@@ -77,6 +78,7 @@ function Target(props: { lesson: Lesson }) {
 }
 
 export function LessonsCard(props: { card: LessonsRecord; workspace: string | null }) {
+  forgetWhenSettled(props);
   return (
     <Show when={props.card.status === "pending"} fallback={<Answered card={props.card} workspace={props.workspace} />}>
       <Pending card={props.card} workspace={props.workspace} />
@@ -87,10 +89,18 @@ export function LessonsCard(props: { card: LessonsRecord; workspace: string | nu
 function Pending(props: { card: LessonsRecord; workspace: string | null }) {
   const lessons = () => props.card.data.lessons;
   const answer = createAnswer(() => props.card);
-  const [choices, setChoices] = createSignal<(LessonChoice | null)[]>(lessons().map(() => null));
-  const [texts, setTexts] = createSignal<(string | null)[]>(lessons().map(() => null));
-  const [comments, setComments] = createSignal<string[]>(lessons().map(() => ""));
-  const [editing, setEditing] = createSignal<number | null>(null);
+  // The half answer comes back as left (keptCards.ts): after a conversation switch or a reload.
+  const key = untrack(() => cardKey(props.card));
+  const kept = untrack(() => keptLessonsDraft(key, lessons().length));
+  const [choices, setChoicesNow] = createSignal<(LessonChoice | null)[]>(kept?.choices ?? lessons().map(() => null));
+  const [texts, setTextsNow] = createSignal<(string | null)[]>(kept?.texts ?? lessons().map(() => null));
+  const [comments, setCommentsNow] = createSignal<string[]>(kept?.comments ?? lessons().map(() => ""));
+  const [editing, setEditingNow] = createSignal<number | null>(kept?.editing ?? null);
+  const keep = () => { lessonsDrafts.set(key, { choices: choices(), texts: texts(), comments: comments(), editing: editing() }); };
+  const setChoices = (v: (LessonChoice | null)[]) => { setChoicesNow(v); keep(); };
+  const setTexts = (v: (string | null)[]) => { setTextsNow(v); keep(); };
+  const setComments = (v: string[]) => { setCommentsNow(v); keep(); };
+  const setEditing = (v: number | null) => { setEditingNow(v); keep(); };
 
   const send = (all: LessonChoice[]) => {
     void answer.send({

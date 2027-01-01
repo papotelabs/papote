@@ -17,6 +17,7 @@ import { pluginHost } from "../../state/pluginHosts";
 import { forgetViews, pageDeps, reloadsOf, usePlugins } from "../../state/plugins";
 import { framesAvailable } from "../../state/frames";
 import { pageCodeAllowed } from "../../state/pageCode";
+import { viewStateDeps } from "../../state/viewAsks";
 import { BrowserUnavailable } from "./BrowserUnavailable";
 import { frameElement } from "./frameElement";
 import { watchFrame } from "./frameWatch";
@@ -86,6 +87,7 @@ function RunningPageView(props: PageViewProps) {
         ...pageDeps(props.workspace, props.plugin, props.path, `${props.slot}:${props.viewId}`, props.pluginName),
         navigate: (m: NavigateMessage) => props.onNavigate?.(m),
         frame: makeFrame,
+        viewState: viewStateDeps(props.workspace, props.plugin),
         ...(host ? { papote: host } : {}),
         ...(props.original ? { original: props.original } : {}),
         ...(emit ? { emit } : {}),

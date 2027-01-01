@@ -18,6 +18,7 @@ import { EMPTY_LAYOUT, buildLayout, defaultRow, mergeStable, retryHit, rowsOf, s
 import { connection } from "./client";
 import { keyPlace } from "./keymap";
 import { createPaletteResults } from "./paletteResults";
+import { keepPaletteDraft, readPaletteDraft } from "./paletteDraft";
 import { askSources, retrySource, setSearchRoute, stopSources } from "./paletteSources";
 import { currentSearch } from "./router";
 import { clearRecent, dropRecent } from "./searchRecent";
@@ -222,6 +223,26 @@ export function openPalette(): void {
   setOpen(true);
   showNew(untrack(live.next));
 }
+
+// A palette open with text when the page went comes back open with it (paletteDraft.ts), over the
+// same workspace only; restored here, as the module loads, so the first draw shows it.
+function restoreDraft(): void {
+  const restored = readPaletteDraft(here());
+  if (restored === null) return;
+  openPalette();
+  batch(() => {
+    setQueryText(restored.text);
+    setNarrowed(restored.kind);
+    askSources(restored.text, restored.kind, true);
+  });
+  setChosen(restored.row);
+}
+createRoot(() => {
+  untrack(restoreDraft);
+  createEffect(() => {
+    keepPaletteDraft(open() ? { text: query(), kind: narrowed(), row: chosen() } : null, openedOver);
+  });
+});
 
 export function closePalette(): void {
   if (!open()) return;

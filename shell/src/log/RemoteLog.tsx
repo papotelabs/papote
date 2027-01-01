@@ -4,8 +4,10 @@
 // that move the view (`reveal`, `follow`) wait for the drawing (the runtime keeps them until the
 // widget registers).
 
-import { LOG_COMMANDS, type LogToolbarControl } from "@papote/plugin";
-import { createEffect, createMemo, createSignal, onCleanup, Show } from "solid-js";
+import { LOG_COMMANDS, type LogTimestamps, type LogToolbarControl } from "@papote/plugin";
+import { createEffect, createMemo, createSignal, onCleanup, Show, untrack } from "solid-js";
+import { keptIdOf } from "../editor/keptWidget";
+import { keepLog, seedLog } from "./keptLog";
 import { textOf } from "../plugins/components";
 import { currentLocale } from "../state/locale";
 import { flag, type Part } from "../ui/plugins/remoteCtx";
@@ -34,6 +36,9 @@ function controlsOf(value: unknown): LogToolbarControl[] {
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
 const bool = (value: unknown, fallback: boolean): boolean => (value === undefined ? fallback : flag(value));
+
+/** The `timestamps` prop: `time`, `elapsed`, else `off`. */
+const timestampsOf = (v: unknown): LogTimestamps => (v === "time" || v === "elapsed" ? v : "off");
 
 type Emit = (name: string, payload: unknown) => void;
 
@@ -70,9 +75,29 @@ export const RemoteLog: Part = (props) => {
   const label = () => textOf(p().label);
   const missing = () => missingProp(logId(), label());
   const key = () => logKey(props.ctx.workspace, props.ctx.plugin, logId());
-  const entry = createMemo(() => (missing() === null ? logStore.open(key()) : null));
+  /** Whether the log follows its end, as last told (kept with its choices); null before it is known. */
+  let following: boolean | null = null;
+  const entry = createMemo(() => {
+    if (missing() !== null) return null;
+    const e = logStore.open(key());
+    // The choices kept past a reload go in before the widget reads them (keptLog.ts); a card keeps nothing.
+    untrack(() => {
+      const kept = keptIdOf(props.ctx, logId());
+      const ts = p().timestamps;
+      const explicit = { wrap: p().wrap === undefined ? undefined : flag(p().wrap), timestamps: ts === undefined ? undefined : timestampsOf(ts) };
+      following = kept === null ? null : (seedLog(e, kept, explicit) ?? null);
+      e.keep = kept === null ? null : () => { keepLog(kept, e.ui, following ?? true); };
+    });
+    return e;
+  });
   const [api, setApi] = createSignal<LogApi | null>(null);
-  const emit = (name: string, payload: unknown) => { props.ctx.rt.event(id(), name, payload); };
+  const emit = (name: string, payload: unknown) => {
+    if (name === "follow") {
+      following = (payload as { on?: unknown } | null)?.on === true;
+      entry()?.keep?.();
+    }
+    props.ctx.rt.event(id(), name, payload);
+  };
 
   // The store tells this node (errors of `feed` notices) while it shows the log.
   createEffect(() => {
@@ -139,10 +164,7 @@ export const RemoteLog: Part = (props) => {
     if (missing() !== null) onCleanup(props.ctx.rt.registerTarget(id(), command));
   });
 
-  const timestamps = () => {
-    const v = p().timestamps;
-    return v === "time" || v === "elapsed" ? v : "off";
-  };
+  const timestamps = () => timestampsOf(p().timestamps);
   return (
     <Show
       when={entry()}
@@ -167,7 +189,7 @@ export const RemoteLog: Part = (props) => {
           announce={p().announce === "summary" ? "summary" : "off"}
           ansi={bool(p().ansi, true)}
           controls={controlsOf(p().toolbar)}
-          follow={bool(p().follow, true)}
+          follow={p().follow === undefined ? (following ?? true) : flag(p().follow)}
           locale={currentLocale()}
           emit={emit}
           onApi={shown}

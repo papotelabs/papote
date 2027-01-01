@@ -50,8 +50,10 @@ const saves = () => shell.calls.filter((c) => c.handler === "save");
 /** The form's own stack: the parent of its scroll box. */
 const form = (): Node => parentOf(shell.one("ui-scroll", { label: "Fields of the script" }));
 
-afterEach(() => {
+// Settled, so what the view writes as it is disposed lands in its own shell, not the next test's.
+afterEach(async () => {
   shell.post({ t: "dispose" });
+  await shell.settle();
 });
 
 describe("the form's shape", () => {

@@ -41,6 +41,7 @@ export { SortMenu, type SortMenuProps } from "./SelectListBar";
 export { applyMove, type ReorderTarget, type SortDirection, type SortOption, type SortState } from "./listOrder";
 export { Rail, RAIL_BADGE_MAX, type RailEntry, type RailProps } from "./Rail";
 export { SplitView, Splitter, type SplitShare, type SplitterProps } from "./Splitter";
+export { KeptScopeContext, useKept, type KeptElementScope } from "./useKept";
 export { FileDialog, type FileDialogProps } from "./FileDialog";
 export { PathField, type PathFieldProps, type PathPick } from "./PathField";
 export { BrowseError, type FileBrowser, type PickMode } from "./fileBrowse";

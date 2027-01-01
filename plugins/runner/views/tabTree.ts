@@ -48,5 +48,5 @@ export function splitTree(panes: "both" | "list" | "detail" | "form", w: Strings
   const scripts = new ScriptList(hooks, w);
   if (panes === "list") return { ...none, body: scripts.node, scripts };
   const host = el("ui-stack", { gap: 0 }, []);
-  return { body: el("ui-splitter", { label: w.t("splitter"), value: 32, min: 20, max: 60 }, [scripts.node, host]), scripts, side: new Place(host), column: null };
+  return { body: el("ui-splitter", { label: w.t("splitter"), value: 32, min: 20, max: 60, keep: "scripts" }, [scripts.node, host]), scripts, side: new Place(host), column: null };
 }

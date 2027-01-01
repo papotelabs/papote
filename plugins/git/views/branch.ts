@@ -15,6 +15,7 @@
 import { onEnvironmentChange, onInit, onViewEvent, poller, watchPaths, type Poller } from "@papote/plugin/view";
 import { BranchSwitcher } from "./branchView.ts";
 import { sameFolder, setViewedFolder, viewedFolder, worktreeOf } from "./folder.ts";
+import { loadKept } from "./kept.ts";
 
 /** How often the chip reads the branches on its own without a watch: slow, since each read runs git several times. */
 export const POLL_MS = 60_000;
@@ -53,6 +54,8 @@ export function watched(slug: string | null): string[] {
 
 onInit(async (_context, init) => {
   setViewedFolder(worktreeOf(init));
+  // The sections the person unfolded in the dropdown, before it is drawn.
+  await loadKept();
   // A top-bar item's size class is the top bar's: `compact` at phone width.
   switcher = new BranchSwitcher(init.locale, init.size);
   switcher.mount();

@@ -5,13 +5,16 @@
 // page is shown in is ticked to start with. The secret stays in its field and goes with each
 // request; nothing is saved before Add. Test and Add first check the name, the ID and the address
 // (state/mcpDraftCheck.ts): each problem is said at its field, the first such field takes the
-// focus, and nothing is sent.
+// focus, and nothing is sent. The fields come back as typed until added or cancelled (mcpKept.ts):
+// never the secret, the local address confirmed, nor a Test's outcome.
 
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
-import { For, Show, untrack } from "solid-js";
+import { For, Show, createEffect, on, untrack } from "solid-js";
 import { InvestigateError } from "../../InvestigateButton";
 import { messageOf, workspaces } from "../../../state/client";
 import { createMcpAddFlow } from "../../../state/mcpAddFlow";
+import { EMPTY_FIELDS } from "../../../state/mcpLinkRules";
+import { keepFields, keptFields, mcpAddDraft } from "./mcpKept";
 import { addLink, enableLink, testDraft } from "../../../state/mcpLinks";
 import { followLink, mcpHref, navigate } from "../../../state/router";
 import { askUnlock } from "../../../state/unlockPrompt";
@@ -34,8 +37,16 @@ export function McpAdd(props: { snapshot: WorkspaceSnapshot; /** The ids of the 
     messageOf,
     taken: () => props.taken,
     problemText,
-  }, untrack(() => props.snapshot.workspace.slug));
+  }, untrack(() => props.snapshot.workspace.slug), untrack(() => ({
+    fields: keptFields(mcpAddDraft, EMPTY_FIELDS, mcpAddDraft.held()),
+    idFollowsName: mcpAddDraft.get("idTyped") === "",
+  })));
   const s = flow.state;
+  // The fields are kept as typed until added or cancelled (mcpKept.ts); the secret never is.
+  createEffect(on(() => [{ ...s.fields }, s.idFollowsName] as const, ([fields, follows]) => {
+    keepFields(mcpAddDraft, fields);
+    mcpAddDraft.set("idTyped", follows ? "" : "1");
+  }, { defer: true }));
   let root: HTMLDivElement | undefined;
   let secretEl: HTMLInputElement | undefined;
   const secret = () => secretEl?.value ?? "";
@@ -54,7 +65,9 @@ export function McpAdd(props: { snapshot: WorkspaceSnapshot; /** The ids of the 
   const add = async () => {
     if (!checked()) return;
     const link = await flow.add(secret());
-    if (link !== null) navigate(mcpHref({ page: "link", link: link.id }, slug()));
+    if (link === null) return;
+    mcpAddDraft.clear();
+    navigate(mcpHref({ page: "link", link: link.id }, slug()));
   };
 
   return (
@@ -124,7 +137,7 @@ export function McpAdd(props: { snapshot: WorkspaceSnapshot; /** The ids of the 
       </Show>
 
       <div class={FOOT}>
-        <ButtonLink emphasis="low" href={listHref()} data-action="mcp-add-cancel" onPress={(e) => { followLink(e, listHref()); }}>{mcx("add.cancel")}</ButtonLink>
+        <ButtonLink emphasis="low" href={listHref()} data-action="mcp-add-cancel" onPress={(e) => { mcpAddDraft.clear(); followLink(e, listHref()); }}>{mcx("add.cancel")}</ButtonLink>
         <Button
           tone="primary"
           disabled={!flow.canAdd()}

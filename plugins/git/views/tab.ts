@@ -11,6 +11,7 @@
 import { onContext, onEnvironmentChange, onInit, onViewEvent } from "@papote/plugin/view";
 import { setViewedFolder, worktreeOf } from "./folder.ts";
 import { GitTab } from "./gitTab.ts";
+import { loadKept } from "./kept.ts";
 import { readPlace } from "./model.ts";
 import { readOnNotices } from "./parts.ts";
 import { KEY_EVENTS, type ReviewKey } from "./reviewKeys.ts";
@@ -20,6 +21,8 @@ let tab: GitTab | null = null;
 
 onInit(async (context, init) => {
   setViewedFolder(worktreeOf(init));
+  // The person's choices (a diff's layout, the History's commit, …), as left, before the first draw.
+  await loadKept();
   tab = new GitTab(init.locale, init.size);
   tab.setPlace(readPlace(context));
   tab.render();

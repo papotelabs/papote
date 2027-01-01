@@ -30,18 +30,34 @@ export class SideTabs {
 
   private readonly words: () => Strings;
   private readonly sides: Sides;
+  /** Told the side shown after each change (the tab keeps it, views/kept.ts). */
+  private readonly changed: (side: Side) => void;
+  /** Whether `start` put a side in the box. */
+  private started = false;
 
-  constructor(words: () => Strings, sides: Sides) {
+  constructor(words: () => Strings, sides: Sides, changed: (side: Side) => void = () => undefined) {
     this.words = words;
     this.sides = sides;
+    this.changed = changed;
     const s = words();
     this.explorerTab = el("ui-tab", { key: "explorer", label: s.t("explorer"), icon: "folder", current: true });
     this.searchTab = el("ui-tab", { key: "search", label: s.t("search"), icon: "search", current: false });
     this.tabs = el("ui-tabs", { label: s.t("sideLabel") }, [this.explorerTab, this.searchTab], {
       select: ({ key }) => this.show(sideKey(key)),
     });
-    // No gap: the side's own header sits right under the tabs.
-    this.box = el("ui-stack", { gap: 0 }, [sides.explorer.mount()]);
+    // No gap: the side's own header sits right under the tabs. Empty until `start` fills it.
+    this.box = el("ui-stack", { gap: 0 }, []);
+  }
+
+  /**
+   * The records that put the side `first` (the one kept, or the Explorer) in the box, once the
+   * page holding it is in the shell: sent in the page's own batch, so no other side shows first.
+   */
+  start(first: Side): MutationRecord[] {
+    if (this.started) return [];
+    this.started = true;
+    this.side = first;
+    return [insert(this.box, 0, this.sideOf(first).mount()), ...this.tabProps()];
   }
 
   /**
@@ -75,6 +91,11 @@ export class SideTabs {
    */
   show(next: Side, focus = false): void {
     if (focus && next === "search") this.sides.search.focusField();
+    if (!this.started) {
+      // Before the page is drawn: the side is the one `start` draws first.
+      this.side = next;
+      return;
+    }
     if (next === this.side) return;
     const previous = this.side;
     this.side = next;
@@ -83,5 +104,11 @@ export class SideTabs {
     const out = remove(this.box, 0);
     gone.unmount();
     send(out, insert(this.box, 0, shown.mount()), ...this.tabProps());
+    this.changed(next);
+  }
+
+  /** The side shown (or drawn first, before `start`). */
+  get shown(): Side {
+    return this.side;
   }
 }

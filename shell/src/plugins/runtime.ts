@@ -3,6 +3,7 @@
 // which the shell relays as `plugin.call` (wiki: Remote rendering, "Calls and errors").
 // Everything the browser provides comes through `RuntimeDeps`, so tests drive it with fakes.
 
+import { VIEW_STATE_KEYS_MAX } from "@papote/plugin";
 import { createSignal, type Accessor } from "solid-js";
 import { Announcer } from "./announce";
 import { ViewLimits } from "./limits";
@@ -17,6 +18,7 @@ import { ViewActRefusal, ViewActs } from "./viewActs";
 import { ViewAsks } from "./viewAsks";
 import { answerAutomation } from "./viewAutomation";
 import { answerState } from "./viewState";
+import { answerUnsavedAsk } from "../editor/unsavedList";
 import { PONG_TIMEOUT_MS, Watchdog } from "./watchdog";
 
 export type { RuntimeDeps, WorkerLike } from "./runtimeTypes";
@@ -246,13 +248,29 @@ export class ViewRuntime {
     this.post({ t: "view-event", name, data });
   }
 
+  /**
+   * The window is being hidden, maybe to be torn down (pageHide.ts): `flush` to a running view, so
+   * it writes now what waits in a debounce, while the page still lives.
+   */
+  flush(): void {
+    if (this.state().kind === "running") this.post({ t: "flush" });
+  }
+
   /** The view goes away: `dispose`, a short grace, then the worker is stopped. */
   dispose(): void {
     if (this.ended) return;
     this.end();
     const worker = this.worker;
     if (!worker) return;
-    worker.onmessage = null;
+    // During the grace only the view's last writes to its store (its kept state's flush at
+    // dispose) are still kept, at most as many as it has keys; every other message is dropped.
+    let lastWrites = VIEW_STATE_KEYS_MAX;
+    worker.onmessage = (event) => {
+      const message = parseWorkerMessage(event.data);
+      if (message?.t !== "state-set" || lastWrites <= 0) return;
+      lastWrites -= 1;
+      answerState(message, this.deps.viewState).catch(() => undefined);
+    };
     worker.onerror = null;
     try {
       worker.postMessage({ t: "dispose" } satisfies ShellMessage);
@@ -341,6 +359,11 @@ export class ViewRuntime {
         return;
       case "automation":
         void this.answer(message.id, () => answerAutomation(message, this.deps.automation, this.acts));
+        return;
+      case "unsaved-docs":
+      case "unsaved-forget":
+        // The view's own workspace and plugin only, never named by the view (editor/unsavedList.ts).
+        void this.answer(message.id, () => answerUnsavedAsk(message, { workspace: this.deps.workspace ?? this.setup.workspace?.slug, plugin: this.setup.plugin, slot: this.setup.slot }));
         return;
       case "announce":
         this.announcer.say(message.text, message.assertive === true);

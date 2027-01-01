@@ -8,6 +8,7 @@
 
 import { el, navigate, segmentsOf, workspaceLink, type ElementNode, type ToolbarItem } from "@papote/plugin/view";
 import type { DocRecord, DocSummary, Source } from "../shared/types.ts";
+import { keepOf } from "./drafts.ts";
 import { breadcrumb, deleteAsk, type ListingActions } from "./listing.ts";
 import { sourceHref, sourceName } from "./model.ts";
 import type { Words } from "./strings.ts";
@@ -61,7 +62,7 @@ function sourcesSection(w: Words, state: PageState, actions: PageActions): Eleme
   const list =
     sources.length === 0
       ? el("ui-text", { emphasis: "low" }, [w.t("noSources")])
-      : el("ui-scroll", { label: w.t("sourcesList", { name: state.doc.name }) }, [el("ui-stack", { gap: 2 }, sources.map((source, i) => sourceRow(w, source, i, actions)))]);
+      : el("ui-scroll", { label: w.t("sourcesList", { name: state.doc.name }), keep: keepOf("sources:", state.doc.id) }, [el("ui-stack", { gap: 2 }, sources.map((source, i) => sourceRow(w, source, i, actions)))]);
   // A folded section sends no children: the rows are drawn only once it opens.
   const body = state.sourcesOpen
     ? [
@@ -112,7 +113,8 @@ export function pageBody(w: Words, state: PageState, actions: PageActions): Elem
   } else {
     const scrollTo = state.anchor !== null && !state.headingMissing ? { scrollTo: { anchor: state.anchor, seq: state.scrollSeq } } : {};
     body.push(
-      el("ui-markdown", { text: doc.documentation, path: doc.page, wikiLinks: true, ...scrollTo }, [], {
+      // `keep`: the shell brings back where this page was read, and its folds.
+      el("ui-markdown", { text: doc.documentation, path: doc.page, wikiLinks: true, keep: keepOf("page:", doc.id), ...scrollTo }, [], {
         link: ({ href, path, anchor }) => actions.markdownLink(href, path, anchor),
       }),
     );

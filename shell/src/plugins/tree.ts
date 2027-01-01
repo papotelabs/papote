@@ -6,7 +6,7 @@
 
 import { batch } from "solid-js";
 import { createStore, produce } from "solid-js/store";
-import { componentSpec, sharedPropFault, takesProp } from "./components";
+import { SHARED_PROPS, componentSpec, sharedPropFault, takesProp } from "./components";
 import { MAX_DEPTH, ROOT_ID, parseRecord, type MutationRecord, type RefusalCode, type WireNode } from "./protocol";
 
 export type TreeNode =
@@ -271,8 +271,10 @@ function nestFault(limit: number | undefined, nest: number, node: Extract<WireNo
 function elementFault(spec: NonNullable<ReturnType<typeof componentSpec>>, node: Extract<WireNode, { kind: "element" }>): Refusal | null {
   const unknown = Object.keys(node.props).find((p) => !takesProp(spec, p));
   if (unknown !== undefined) return bad("bad-prop", node.id, `${node.tag} has no prop ${unknown}.`);
-  const fault = sharedPropFault(spec, "anchor", node.props.anchor);
-  if (fault !== null) return bad("bad-prop", node.id, `${node.tag}: ${fault}`);
+  for (const name of SHARED_PROPS) {
+    const fault = sharedPropFault(spec, name, node.props[name]);
+    if (fault !== null) return bad("bad-prop", node.id, `${node.tag}: ${fault}`);
+  }
   if (!spec.children && node.children.length > 0) return bad("bad-node", node.id, `${node.tag} holds no children.`);
   const over = tooMany(node.tag, node.children.map((c) => (c.kind === "element" ? c.tag : "")));
   if (over !== null) return bad("bad-node", node.id, over);

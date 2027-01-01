@@ -8,6 +8,15 @@ import type { Key } from "./strings.ts";
 const NON_HOST_SCHEMES = new Set(["javascript", "data", "file", "blob", "view-source", "chrome", "about"]);
 
 /**
+ * Whether typed `text` may carry a user part (`user@`, `user:pw@`), a query or a fragment, where a
+ * credential or a token may sit: any `@`, `?` or `#`, whether or not the text would open (a pasted
+ * address with a space in its query is refused, yet holds its query). Such text is never kept on disk.
+ */
+export function holdsCredential(text: string): boolean {
+  return /[@?#]/.test(text);
+}
+
+/**
  * The strings.ts key of why the typed `address` can never open, or `null` when it may be tried.
  * Mirrors the backend: a scheme counts when followed by `://` (then only http and https open);
  * `localhost:1` and `example.com:8080` are host:port, not schemes.

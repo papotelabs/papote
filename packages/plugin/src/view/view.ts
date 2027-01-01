@@ -5,9 +5,11 @@
 import { ANNOUNCE_TEXT_MAX, ROOT_ID, SUGGEST_MAX, type AnnounceMessage, type CallProgress, type InitMessage, type NavigateMessage, type SuggestItem, type ViewWorkspace, type MutationRecord, type WireNode, type WorkerMessage } from "../protocol.js";
 import { pluginSettingsRoute } from "../links.js";
 import { COPY_TEXT_MAX_BYTES, copyTextBytes, httpsHref } from "../hostActs.js";
+import { createUnsavedAsks } from "./unsavedAsks.js";
 import { createAsks } from "./asks.js";
 import { createAutomationCalls } from "./automation.js";
 import { environmentOf, environmentUpdate } from "./environment.js";
+import { createInitHold } from "./initHold.js";
 import { createViewState } from "./state.js";
 import { createRecentFailures } from "./recentFailures.js";
 import { createToasts } from "./toasts.js";
@@ -54,6 +56,8 @@ export function createView(port: Port): View {
   let init: InitMessage | null = null;
   let onInit: ((context: Record<string, unknown>, init: InitMessage) => unknown) | null = null;
   const disposers: (() => unknown)[] = [];
+  /** What runs when the shell says the window is being hidden (`flush`). */
+  const flushHandlers: (() => unknown)[] = [];
   /** View-event handlers by event name, in the order added. */
   const viewEvents = new Map<string, ((data: unknown) => unknown)[]>();
   const environmentHandlers: ((environment: ViewEnvironment, changed: readonly EnvironmentChange[]) => unknown)[] = [];
@@ -66,7 +70,10 @@ export function createView(port: Port): View {
   let failed = false;
   let disposed = false;
 
-  const post = (message: WorkerMessage) => { port.postMessage(message); };
+  // The scope's `postMessage` as it is when the view is made: a view talks to the scope it was made
+  // in for its whole life, so a stand-in shell a test installs later never hears an older view.
+  const send = port.postMessage.bind(port);
+  const post = (message: WorkerMessage) => { send(message); };
 
   function failView(message: string): void {
     if (failed) return;
@@ -85,12 +92,18 @@ export function createView(port: Port): View {
     }
   }
 
+  /** What the shell says of the view's surroundings waits while `onInit` awaits before the first `send` (initHold.ts). */
+  const hold = createInitHold({ take: (tag, data) => { incoming.get(tag)?.(data); }, disposed: () => disposed });
+
   /**
    * Sends a message the shell answers with a `result` of its id, as a `call`'s (`config`,
    * `open-external`, `copy-text`, `propose`, `notify`, `automation`); resolves with its value when `keep`.
+   * With `last`, a message sent once disposed still goes (the shell keeps a `state-set` during its
+   * grace) and resolves at once: no answer will come.
    */
-  function request<T = void>(make: (id: number) => WorkerMessage, keep = false): Promise<T> {
-    if (disposed) return Promise.reject(new CallError("disposed", DISPOSED));
+  function request<T = void>(make: (id: number) => WorkerMessage, keep = false, last = false): Promise<T> {
+    if (disposed && last) post(make(++lastCall));
+    if (disposed) return last ? Promise.resolve(undefined as T) : Promise.reject(new CallError("disposed", DISPOSED));
     const id = ++lastCall;
     return new Promise<T>((resolve, reject) => {
       waiting.set(id, { resolve: (value) => { resolve((keep ? value : undefined) as T); }, reject });
@@ -100,6 +113,7 @@ export function createView(port: Port): View {
 
   const asks = createAsks({ request: (make) => request<unknown>(make, true), post, guard });
   const automation = createAutomationCalls((make) => request<unknown>(make, true));
+  const unsaved = createUnsavedAsks((make) => request<unknown>(make, true));
   /** The backend calls that just failed: the cause of a failure toast told without one. */
   const failures = createRecentFailures();
   const toasts = createToasts({ post, guard, notify: (options) => asks.notify(options), recentCause: (text) => failures.causeFor(text) });
@@ -163,7 +177,7 @@ export function createView(port: Port): View {
     context = init.context;
     const start = onInit;
     const first = init;
-    if (start) guard(() => start(first.context, first));
+    if (start) guard(() => hold.run(() => start(first.context, first)));
   }
 
   function onEventMessage(data: Incoming): void {
@@ -243,6 +257,7 @@ export function createView(port: Port): View {
     ["hidden", () => { onVisibilityMessage(false); }],
     ["visible", () => { onVisibilityMessage(true); }],
     ["focus", onFocusMessage],
+    ["flush", () => { if (init && !disposed) for (const fn of flushHandlers) guard(fn); }],
     ["toast-action", (data) => { toasts.pressed(data.id); }],
     ["turn-ended", (data) => { if (init && !disposed) asks.turnEnded(data); }],
     ["ping", () => { post({ t: "pong" }); }],
@@ -253,7 +268,7 @@ export function createView(port: Port): View {
   port.addEventListener("message", ({ data }) => {
     if (typeof data !== "object" || data === null) return;
     const tag = (data as { t?: unknown }).t;
-    if (typeof tag === "string") incoming.get(tag)?.(data as Incoming);
+    if (typeof tag === "string" && !hold.keep(tag, data as Incoming)) incoming.get(tag)?.(data as Incoming);
   });
 
   const view: View = {
@@ -306,7 +321,9 @@ export function createView(port: Port): View {
     },
 
     send(...records) {
-      if (records.length > 0) post({ t: "mutations", records });
+      if (records.length === 0) return;
+      post({ t: "mutations", records });
+      hold.sent();
     },
 
     call<T>(handler: string, args: Record<string, unknown> = {}, options: CallOptions = {}): Promise<T> {
@@ -341,16 +358,18 @@ export function createView(port: Port): View {
     startConversations: (conversations) => asks.start(conversations),
     notify: (options) => asks.notify(options),
     onTurnEnd: (fn) => asks.onTurnEnd(fn),
-    state: createViewState((make) => request<unknown>(make, true)),
+    state: createViewState((make, last) => request<unknown>(make, true, last)),
     approveAutomation: (key, hash) => automation.approve(key, hash),
     runAutomation: (key, hash) => automation.run(key, hash),
     revokeAutomation: (key) => automation.revoke(key),
+    unsavedDocuments: () => unsaved.list(),
+    forgetUnsavedDocument: (doc) => unsaved.forget(doc),
 
     onInit(fn) {
       onInit = fn;
       // `init` may already have come, if the view registered late.
       const first = init;
-      if (first) guard(() => fn(first.context, first));
+      if (first) guard(() => hold.run(() => fn(first.context, first)));
     },
 
     onViewEvent(name, fn) {
@@ -430,6 +449,10 @@ export function createView(port: Port): View {
       // An editor's `select` leaves the focus where it is unless the view asks (`focus: true`).
       if (node.tag === "ui-code-editor" && name === "select" && sent.focus === undefined) sent.focus = false;
       post({ t: "command", node: node.id, name, args: sent });
+    },
+
+    onFlush(fn) {
+      flushHandlers.push(fn);
     },
 
     onDispose(fn) {

@@ -25,8 +25,10 @@ beforeEach(async () => {
   await shell.settle();
 });
 
-afterEach(() => {
+// Settled, so what the view writes as it is disposed lands in its own shell, not the next test's.
+afterEach(async () => {
   shell.post({ t: "dispose" });
+  await shell.settle();
 });
 
 it("clears at Save the error of a field filled since, and sends nothing for a field not drawn", async () => {

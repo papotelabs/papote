@@ -385,6 +385,15 @@ export function pickOf(query: Record<string, unknown>, listing: Listing): Addres
   return { kind: "none" };
 }
 
+/**
+ * The address of script `name` as the tab shows it: `?script=`, with `view=history` in History and
+ * `run=` for the past run open there. A `run` alone (older links) opens History too.
+ */
+export function scriptAddress(name: string, view: "run" | "history", run: string | null = null): Record<string, string> {
+  if (view === "run") return { script: name };
+  return run === null ? { script: name, view } : { script: name, view, run };
+}
+
 /** How long to wait before reading the list again: soon while a run is live, to see it end. */
 export function pollDelay(listing: Listing | null): number {
   return listing?.scripts.some((e) => isLive(e.run) || e.worktreeRuns.length > 0) ? 2000 : 30_000;

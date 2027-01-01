@@ -11,7 +11,7 @@ import { Listbox as LibListbox } from "../lib/Listbox";
 import { RadioGroup as LibRadioGroup } from "../lib/RadioGroup";
 import { Rail as LibRail, type RailEntry } from "../lib/Rail";
 import { SplitView } from "../lib/Splitter";
-import { bind, flag, type Ctx, type Part } from "./remoteCtx";
+import { bind, flag, keepOf, type Ctx, type Part } from "./remoteCtx";
 import { RemoteChildren } from "./RemoteNodes";
 
 /** Shows the choice at once in the tree, then tells the view. */
@@ -112,6 +112,7 @@ export const Splitter: Part = (props) => {
       direction={props.node.props.direction === "column" ? "column" : "row"}
       share={splitShareOf(props.node.props)}
       data-node={props.node.id}
+      keep={keepOf(props.node)}
       first={region(0)}
       second={region(1)}
       onChange={(value) => {

@@ -12,18 +12,23 @@ import type { Words } from "./strings.ts";
  * The details dialog. An empty name is said under its field, until typed in. `save` answers `null`
  * once saved (the dialog closes), else why not, shown as the dialog's `error`: never a toast, which
  * would be behind the dialog. `shown`: whether the dialog is still the one open when `save` ends.
+ * `start`: what the fields open with (a draft left open); `changed` hears each change of them.
  */
-export function detailsDialog(w: Words, d: DashboardData, save: (name: string, icon: string) => Promise<string | null>, close: () => void, shown: () => boolean): ElementNode {
-  let name = d.name;
-  let icon = d.icon;
+export function detailsDialog(
+  w: Words, d: DashboardData, save: (name: string, icon: string) => Promise<string | null>, close: () => void, shown: () => boolean,
+  start: { name: string; icon: string } = d, changed: (name: string, icon: string) => void = () => undefined,
+): ElementNode {
+  let name = start.name;
+  let icon = start.icon;
   let flagged = false;
   const flag = (error: string | null) => {
     flagged = error !== null;
     send(setProp(field, "error", error));
   };
-  const field: ElementNode<"ui-text-field"> = el("ui-text-field", { label: w.t("nameField"), value: d.name, autoFocus: true }, [], {
+  const field: ElementNode<"ui-text-field"> = el("ui-text-field", { label: w.t("nameField"), value: name, autoFocus: true }, [], {
     input: (p) => {
       name = p.value;
+      changed(name, icon);
       if (flagged) flag(null);
     },
   });
@@ -38,7 +43,7 @@ export function detailsDialog(w: Words, d: DashboardData, save: (name: string, i
   const dialog: ElementNode<"ui-form-dialog"> = el(
     "ui-form-dialog",
     { open: true, title: w.t("detailsTitle"), size: "small", submitLabel: w.t("save"), cancelLabel: w.t("cancel"), tone: "primary" },
-    [el("ui-stack", { gap: 3 }, [field, el("ui-icon-picker", { label: w.t("iconField"), value: d.icon, labels }, [], { change: (p) => { icon = p.value; } })])],
+    [el("ui-stack", { gap: 3 }, [field, el("ui-icon-picker", { label: w.t("iconField"), value: icon, labels }, [], { change: (p) => { icon = p.value; changed(name, icon); } })])],
     { submit: () => void submit(), close },
   );
   return dialog;

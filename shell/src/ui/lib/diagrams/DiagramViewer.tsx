@@ -28,6 +28,10 @@ export interface DiagramViewerProps {
    * view's or a frame's SVG, cleaned) is drawn in a shadow root, where its `<style>` stays.
    */
   inPage?: boolean;
+  /** The owner's name (useKept.ts): the zoom and pan are kept under it (ZoomFigure.tsx). */
+  keep?: string;
+  /** Where in the owner the drawing is (a document's `pre2.`). */
+  keepAt?: string;
 }
 
 /** The drawing's own size, read once; its width and height set to it so the stage scales it. */
@@ -64,6 +68,8 @@ export function DiagramViewer(props: DiagramViewerProps) {
       bare={bare}
       lang={props.lang}
       attrs={{ "data-diagram": props.lang ?? "svg" }}
+      keep={props.keep}
+      keepAt={props.keepAt}
     />
   );
 }

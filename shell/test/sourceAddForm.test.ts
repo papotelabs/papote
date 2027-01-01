@@ -36,6 +36,7 @@ vi.mock("../src/ui/InvestigateButton", () => ({ InvestigateError: () => null }))
 import { codes, RpcFailure } from "../src/api/rpc";
 import { sx } from "../src/state/sourceStrings";
 import { SourceAddForm } from "../src/ui/settings/SourceAddForm";
+import { resetKept } from "./keptReset";
 
 const FP = "9d42 e1b7 0c55 31fa 6e08 1111 2222 e0b8";
 const URL_ADDRESS = "https://plugins.globex.example/papote";
@@ -71,6 +72,7 @@ afterEach(() => {
   document.body.innerHTML = "";
   handlers.clear();
   request.mockClear();
+  resetKept();
 });
 
 function mount(draw: () => JSX.Element): HTMLElement {

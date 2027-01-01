@@ -5,12 +5,13 @@
 // Save asks first when an env name looks like a secret the saved preset did not already name;
 // Test start opens the Start dialog on the form as it is, sending nothing. Saving goes back to the
 // list; so do Cancel, Escape and the frame's crumb (useSubPlace), asking first when something was
-// changed (places and inputs included).
+// changed (places and inputs included). It starts from the draft kept of it, when there is one, and
+// tells the page each change to keep (PreparedConversations.tsx, preparedKept.ts).
 
 import type { ChoiceOptions } from "@bindings/ChoiceOptions";
 import type { PreparedPreset } from "@bindings/PreparedPreset";
 import type { Workspace } from "@bindings/Workspace";
-import { For, Show, createEffect, createMemo, createSignal, createUniqueId, onCleanup, onMount, untrack } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal, createUniqueId, on, onCleanup, onMount, untrack } from "solid-js";
 import { createStore, reconcile, unwrap } from "solid-js/store";
 import type { PreparedCheckParams, PreparedCheckResult } from "../../api/preparedWire";
 import { listText } from "../../state/catalog";
@@ -73,10 +74,14 @@ export function PreparedEditor(props: {
   onCancel: () => void;
   /** Lends the page the editor's way out, which asks first when something was changed; null once it closes. */
   registerLeave?: (leave: ((then: () => void) => void) | null) => void;
+  /** The unsaved form kept from the last time, which the editor starts from: it only refills the form. */
+  draft?: PresetForm;
+  /** The form at each change, to keep as a draft; null when it is back to what was opened. */
+  onDraft?: (form: PresetForm | null) => void;
 }) {
   const initial = untrack(() => copyForm(props.initial ?? formOf(props.preset)));
   const initialKey = formKey(initial);
-  const [form, setForm] = createStore<PresetForm>(copyForm(initial));
+  const [form, setForm] = createStore<PresetForm>(copyForm(untrack(() => props.draft) ?? initial));
   const [tried, setTried] = createSignal(false);
   /** What leaving goes on to once the person discards their changes; null while not asked. */
   const [discarding, setDiscarding] = createSignal<(() => void) | null>(null);
@@ -120,6 +125,8 @@ export function PreparedEditor(props: {
     return touched ? errors()[field] : undefined;
   };
   const changed = () => formKey(unwrap(form)) !== initialKey;
+  // Each change is kept as a draft, until saved or cancelled (the page drops it then).
+  createEffect(on(() => formKey(form), (key) => { props.onDraft?.(key === initialKey ? null : copyForm(unwrap(form))); }, { defer: true }));
 
   let root: HTMLDivElement | undefined;
   let nameField: HTMLInputElement | undefined;

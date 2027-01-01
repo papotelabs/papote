@@ -3,26 +3,26 @@
 // `ui-diff` that reads its two sides itself through the backend's `side.open` and `side.read`;
 // above it: the file's counts and letter, which of its changes (staged or not), Unified | Split,
 // the whitespace option (the `whitespace` setting until the person picks one), Open in editor
-// (Files' tab on that file) and Refresh. Binary, submodule, too large (`maxDiffKB`, with Load the
+// (Files' tab on that file) and Refresh (tabDiff.ts). Binary, submodule, too large (`maxDiffKB`, with Load the
 // diff) and whitespace-only are said in place of the diff. The overview's history, a file's
 // blame and a conflict are `explore.ts`'s sections, the comparison of two refs (`?view=compare`)
 // `compare.ts`'s; the pane does the writes. Each page has one `ui-page-header` (title, letter,
 // counts, controls and actions) above its padded body.
 
-import { ROOT_ID, el, insert, navigate, remove, send, setProp, type DiffLayout, type ElementNode, type MutationRecord, type ToolbarItem, type ViewSize } from "@papote/plugin/view";
+import { ROOT_ID, el, insert, navigate, remove, send, type ElementNode, type MutationRecord, type ToolbarItem, type ViewSize } from "@papote/plugin/view";
 import type { Changes, ChangesOk, DiffSideName, FileDiff } from "../shared/types.ts";
 import { Backend, type Outcome } from "./data.ts";
 import { CompareSection } from "./compare.ts";
-import { diffControls } from "./diffControls.ts";
 import { ReviewSection } from "./reviewDiff.ts";
 import { BlameSection, ConflictSection, HistorySection, type SectionHost } from "./explore.ts";
-import { failedState, failureOf, notLoaded, notLoadedPage, repositoryNotLoaded, tell } from "./failures.ts";
-import { changesOf, defaultLayout, diffHref, diffSides, editorHref, isWhitespace, letterTone, onDisk, overviewHref, pickChange, samePage, viewHref, type Place } from "./model.ts";
+import { failedState, failureOf, notLoadedPage, repositoryNotLoaded, tell } from "./failures.ts";
+import { changesOf, diffHref, editorHref, letterTone, onDisk, overviewHref, pickChange, samePage, viewHref, type Place } from "./model.ts";
 import { branchFacts, letterMeaning, pageHead, shownLetter, stateNotice, worktreeBanner, type HeadBar, type Page } from "./parts.ts";
 import { ReferencesDialog } from "./references.ts";
 import type { ReviewKey } from "./reviewKeys.ts";
 import { shortRef } from "./reviewModel.ts";
 import type { MarkedFile, Shared } from "./reviewShare.ts";
+import { TabDiff } from "./tabDiff.ts";
 import type { WorktreeRow } from "../shared/worktrees.ts";
 import { fallBack, forgetGone, goneFolder, lookAt, viewedFolder } from "./folder.ts";
 import { rowOf } from "./worktreeModel.ts";
@@ -43,15 +43,11 @@ export class GitTab {
   private worktreeRead = false;
   /** The next load follows a change of folder: it says the worktree was gone, if it was; a later one does not. */
   private folderMoved = false;
-  /** The person's choices, kept across files; null: the default (the setting, the view's width). */
-  private whitespace: string | null = null;
-  private layout: DiffLayout | null = null;
-  /** Files over `maxDiffKB` whose diff the person asked for anyway. */
-  private readonly forced = new Set<string>();
+  /** One file's diff: its controls, the person's choices (kept) and the `ui-diff` (tabDiff.ts). */
+  private readonly fileDiff: TabDiff;
   private root: ElementNode<"ui-stack"> | null = null;
   /** The index just past the root's last node of the page: the header and the body's nodes. */
   private rootEnd = 2;
-  private diff: ElementNode<"ui-diff"> | null = null;
   /** The dialog of a diff's Find references answer, the last child of the root while it is open. */
   private readonly references = new ReferencesDialog();
   /** The address moved to a review or a comparison still being read: its header shows over a spinner, never the page left. */
@@ -76,6 +72,14 @@ export class GitTab {
     this.conflict = new ConflictSection(host);
     this.compare = new CompareSection({ ...host, size: () => this.size });
     this.review = new ReviewSection({ ...host, size: () => this.size });
+    this.fileDiff = new TabDiff({
+      ...host,
+      size: () => this.size,
+      place: () => this.place,
+      file: () => this.file,
+      reread: () => void this.loadFile(++this.asked),
+      references: (found) => { this.references.show(this.w, this.root, this.rootEnd, found); },
+    });
   }
 
   setLocale(locale: string): void {
@@ -86,7 +90,7 @@ export class GitTab {
 
   setSize(size: ViewSize): void {
     this.size = size;
-    if (this.layout === null && this.diff) send(setProp(this.diff, "layout", defaultLayout(size)));
+    this.fileDiff.resized();
     const mode = this.mode();
     if (mode === "compare") this.compare.resized();
   }
@@ -227,7 +231,7 @@ export class GitTab {
     } else if (mode === "conflict") {
       await this.conflict.load(path);
     } else if (change !== null) {
-      const read = await this.backend.file(path, change.side, change.row.from, this.whitespace);
+      const read = await this.backend.file(path, change.side, change.row.from, this.fileDiff.whitespace);
       if (seq !== this.asked) return;
       this.file = read;
       // Retry reads through `load`: the toast outlives the folder, and a read of its own would cancel the next folder's without replacing it.
@@ -248,7 +252,7 @@ export class GitTab {
   render(): void {
     const out: MutationRecord[] = [];
     if (this.root) out.push(remove(ROOT_ID, 0));
-    this.diff = null;
+    this.fileDiff.forget();
     this.references.forget();
     this.compare.forget();
     this.review.forget();
@@ -357,8 +361,8 @@ export class GitTab {
       const items: ToolbarItem[] = [{ key: "diff", label: w.t("showDiff"), icon: "file-code", show: "auto" }, ...this.editorItem(), this.refreshItem()];
       return { head: pageHead(head, facts, this.fileBar(items)), body: this.conflict.draw(path) };
     }
-    const bar = this.fileBar(this.diffActions(change.side), this.controls(found.map((f) => f.side), change.side));
-    return { head: pageHead(head, facts, bar), body: this.body() };
+    const bar = this.fileBar(this.diffActions(change.side), this.fileDiff.controls(found.map((f) => f.side), change.side));
+    return { head: pageHead(head, facts, bar), body: this.fileDiff.body() };
   }
 
   /** Open in editor, for a file that is there (a diff says when it is not). */
@@ -389,28 +393,6 @@ export class GitTab {
     };
   }
 
-  /** The diff's controls: which of the file's changes, Unified | Split, and the whitespace option. */
-  private controls(sides: DiffSideName[], side: DiffSideName): ElementNode[] {
-    return diffControls(this.w, {
-      sides,
-      side,
-      layout: this.layout ?? defaultLayout(this.size),
-      whitespace: this.whitespace ?? (this.file?.ok ? this.file.value.whitespace : "all"),
-      setSide: (picked) => {
-        this.place = { ...this.place, side: picked };
-        void this.loadFile(++this.asked);
-      },
-      setLayout: (layout) => {
-        this.layout = layout;
-        if (this.diff) send(setProp(this.diff, "layout", layout));
-      },
-      setWhitespace: (option) => {
-        this.whitespace = option;
-        void this.loadFile(++this.asked);
-      },
-    });
-  }
-
   /** The diff's actions: Open in editor, Resolve conflicts, Blame, Refresh. */
   private diffActions(side: DiffSideName): ToolbarItem[] {
     const w = this.w;
@@ -420,55 +402,5 @@ export class GitTab {
     if (side !== "untracked") actions.push({ key: "blame", label: w.t("blame"), icon: "clock", show: "auto" });
     actions.push(this.refreshItem());
     return actions;
-  }
-
-  private body(): ElementNode[] {
-    const w = this.w;
-    const path = this.place.path;
-    if (this.file === null) return [el("ui-spinner", { label: w.t("loading") })];
-    if (!this.file.ok) return [notLoaded(w, "missing.diff", () => void this.load())];
-    const f = this.file.value;
-    const option = w.t(`ws.${isWhitespace(f.whitespace) ? f.whitespace : "all"}`);
-    if (f.submodule) return [el("ui-text", { emphasis: "low" }, [w.t("submoduleFile", { path })])];
-    if (f.binary) return [el("ui-text", { emphasis: "low" }, [w.t("binaryFile", { path })])];
-    if (f.noChange) {
-      return [
-        el("ui-text", {}, [w.t("noChangeWs", { path, option })]),
-        el("ui-row", {}, [
-          el("ui-button", { size: "small" }, [w.t("showAll")], {
-            press: () => {
-              this.whitespace = "all";
-              void this.loadFile(++this.asked);
-            },
-          }),
-        ]),
-      ];
-    }
-    if (f.tooLarge && !this.forced.has(path)) {
-      return [
-        el("ui-text", {}, [w.t("tooLarge", { path, limit: f.maxDiffKB })]),
-        el("ui-row", {}, [
-          el("ui-button", { size: "small" }, [w.t("loadDiff")], {
-            press: () => {
-              this.forced.add(path);
-              this.render();
-            },
-          }),
-        ]),
-      ];
-    }
-    return [this.diffNode(f)];
-  }
-
-  /** The diff: ui-diff draws its own count of changes, their previous and next, and its failures. */
-  private diffNode(f: FileDiff): ElementNode<"ui-diff"> {
-    const w = this.w;
-    const { a, b } = diffSides(f, { a: w.t(`label.${f.a.ref}`), b: w.t(`label.${f.b.ref}`) });
-    this.diff = el("ui-diff", { path: f.path, layout: this.layout ?? defaultLayout(this.size), a, b, mode: "view", whitespace: isWhitespace(f.whitespace) ? f.whitespace : "all" }, [], {
-      // The IDE layer of the working copy found a place: Files' tab opens it, as the editor's own does.
-      navigate: ({ path, line }) => { navigate({ route: editorHref(path, line) }); },
-      references: (found) => { this.references.show(this.w, this.root, this.rootEnd, found); },
-    });
-    return this.diff;
   }
 }

@@ -57,8 +57,10 @@ function running(): FakeBackend {
 
 const out = (text: string, ts = 1) => ({ stream: "stdout", ts, text });
 
-afterEach(() => {
+// Settled, so what the view writes as it is disposed lands in its own shell, not the next test's.
+afterEach(async () => {
   shell.post({ t: "dispose" });
+  await shell.settle();
 });
 
 describe("the run's log", () => {
@@ -66,9 +68,11 @@ describe("the run's log", () => {
     await start(running());
     const log = shell.one("ui-log");
     expect(log.props).toMatchObject({
-      log: "run:x_7", ansi: true, detectLevel: true, follow: true, cwd: "web",
+      log: "run:x_7", ansi: true, detectLevel: true, cwd: "web",
       toolbar: ["find", "filter", "levels", "time", "wrap", "follow", "copy"],
     });
+    // Following is the widget's default, so the person's choice, kept by the shell per log, comes back.
+    expect(log.props.follow).toBeUndefined();
     // Named by when it started, never by the run's id.
     expect(log.props.label).toMatch(/^Log of build, run started \d+:\d\d/);
     expect(shell.text()).not.toMatch(/x_7|pid/);

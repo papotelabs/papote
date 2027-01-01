@@ -15,8 +15,9 @@ import type { ElementNode } from "../../plugins/tree";
 import { VirtualList, type RowInfo } from "../lib/VirtualList";
 import { countOf } from "../lib/virtual";
 import { marksOf } from "../lib/marks";
+import { useKept } from "../lib/useKept";
 import { RemoteChildren } from "./RemoteNodes";
-import { flag, openNodeMenu, scopeOf, viewPoint, type Part } from "./remoteCtx";
+import { flag, keepOf, openNodeMenu, scopeOf, viewPoint, type Part } from "./remoteCtx";
 import { WandHosted } from "./NodeWand";
 
 /** A `menuContext` over this many bytes of JSON (UTF-8) is not passed on (the spec's 1 KB). */
@@ -50,6 +51,9 @@ export function decorationOf(value: unknown): RowInfo["decoration"] {
   const title = typeof v.title === "string" && v.title !== "" ? v.title.slice(0, 200) : undefined;
   return { letter, tone: rowToneOf(v.tone) ?? "neutral", title };
 }
+
+/** A kept row key: a string of 1 to 1024 characters. */
+const readRowKey = (value: unknown): string | undefined => (typeof value === "string" && value.length > 0 && value.length <= 1024 ? value : undefined);
 
 const keysOf = (value: unknown): string[] => (Array.isArray(value) ? value.filter((k): k is string => typeof k === "string") : []);
 
@@ -109,6 +113,9 @@ export const List: Part = (props) => {
   };
 
   let rangeSeq = 0;
+  // Under the node's `keep`, the row the person last focused comes back focused when the list is
+  // drawn again, unless the view names one; a key no row has any more is passed over by the list.
+  const [keptFocus, setKeptFocus] = useKept(() => keepOf(props.node), "focusKey", "", readRowKey);
 
   const onMenu = (r: RowRef | null, at: { x: number; y: number }, via: "mouse" | "key", from: HTMLElement | null) => {
     const menuProps = { menu: props.node.props.menu, menuContext: r ? smallContext(item(r.index)?.props.menuContext) : undefined };
@@ -142,8 +149,9 @@ export const List: Part = (props) => {
         multiselect={flag(props.node.props.multiselect)}
         typeahead={flag(props.node.props.typeahead)}
         selected={keysOf(props.node.props.selected)}
-        focusKey={textOf(props.node.props.focusKey) || undefined}
+        focusKey={textOf(props.node.props.focusKey) || keptFocus() || undefined}
         scrollTo={scrollToOf(props.node.props.scrollTo)}
+        keep={keepOf(props.node)}
         domId={`${props.ctx.domId}-${props.node.id}`}
         row={row}
         indexOfKey={(key) => held().byKey.get(key)}
@@ -158,7 +166,11 @@ export const List: Part = (props) => {
         }}
         onRange={(from, to) => { rangeSeq += 1; rt().event(id(), "range", { from, to, seq: rangeSeq }); }}
         onSelect={(selected, r, mods, anchor, via) => { rt().select(id(), selected, { ...r, via, mods, ...(anchor === undefined ? {} : { anchor }) }); }}
-        onFocusKey={(key) => { if (key !== "") rt().tree.local(id(), "focusKey", key); }}
+        onFocusKey={(key) => {
+          if (key === "") return;
+          rt().tree.local(id(), "focusKey", key);
+          setKeptFocus(key);
+        }}
         onActivate={(r) => { rt().event(id(), "activate", r); }}
         onToggle={(r, expanded) => { rt().event(id(), "toggle", { ...r, expanded }); }}
         onMenu={onMenu}

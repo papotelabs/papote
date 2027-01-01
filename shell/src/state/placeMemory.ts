@@ -6,6 +6,7 @@
 
 import { isRecord } from "../api/patch";
 import { readStored, readStoredJson, tabStorage, writeStored } from "./browserStorage";
+import { forgetKeptWorkspace } from "./kept";
 import { addressWithoutSecret } from "./secretConversation";
 import { SLUG, keepTab, workspaceHref } from "./routes";
 
@@ -79,7 +80,10 @@ export function dropStaleRestore(): boolean {
     writeStored(LAST_PLACE_KEY, "/"); // restore ignores "/"
     // The workspace is gone: its own last place goes too.
     const slug = workspaceOfAddress(restored);
-    if (slug !== null) forgetWorkspacePlace(slug);
+    if (slug !== null) {
+      forgetWorkspacePlace(slug);
+      forgetKeptWorkspace(slug);
+    }
   }
   return stale;
 }

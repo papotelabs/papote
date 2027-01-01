@@ -7,7 +7,8 @@
 // document's text"), so the pane (filePane.ts) asks the backend for it and says when unsaved
 // edits are not shown. Pure: no call, no node.
 
-import { moved, within } from "./address.ts";
+import type { KeptMap } from "@papote/plugin/view";
+import { FileMap } from "./keptFiles.ts";
 import type { Mode } from "./mode.ts";
 
 /** The extensions shown Rendered or as Text, compared without case. */
@@ -47,25 +48,41 @@ export function modeFor(hints: ModeHints, remembered: Mode | undefined, fallback
   return remembered ?? fallback;
 }
 
-/** The mode of each Markdown file the person opened this session. */
+/** A mode as kept, or undefined. */
+export const readMode = (v: unknown): Mode | undefined => (v === "text" || v === "rendered" ? v : undefined);
+
+/**
+ * The mode of each Markdown or SVG file the person opened, per root (keptFiles.ts): in the view's
+ * kept state (`files.modes`, views/kept.ts) when given it, so it outlives the view's worker.
+ */
 export class ModeMemory {
-  private readonly modes = new Map<string, Mode>();
+  private readonly modes: FileMap<Mode>;
+
+  constructor(kept?: KeptMap<Mode>) {
+    this.modes = new FileMap(kept);
+  }
 
   get(path: string): Mode | undefined {
     return this.modes.get(path);
   }
 
   set(path: string, mode: Mode): void {
-    this.modes.set(path, mode);
+    if (this.modes.get(path) !== mode) this.modes.set(path, mode);
   }
 
-  /** A file or folder was renamed or moved: its files keep their modes under the new paths. */
-  moved(from: string, to: string): void {
-    for (const [path, mode] of [...this.modes]) {
-      if (!within(path, from)) continue;
-      this.modes.delete(path);
-      this.modes.set(moved(path, from, to), mode);
-    }
+  /** The tab shows the root `to`. */
+  showRoot(to: string): void {
+    this.modes.showRoot(to);
+  }
+
+  /** The root `key` is gone. */
+  forgetRoot(key: string): void {
+    this.modes.forgetRoot(key);
+  }
+
+  /** A file or folder (of the root `key`, the one shown by default) was renamed or moved: its files keep their modes under the new paths. */
+  moved(from: string, to: string, key?: string): void {
+    this.modes.renamed(from, to, key);
   }
 }
 

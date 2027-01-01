@@ -1,12 +1,36 @@
 // Parts of the Browser tab (tab.ts) that need no more than what they are given: the window's
 // elements, made once the locale is known, and the share dialog's opening.
 
-import { el, insert, remove, send, type ElementNode, type MutationRecord } from "@papote/plugin/view";
+import { call, el, insert, remove, send, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import { messageOf } from "./model.ts";
 import { shareDialog } from "./shareDialog.ts";
 import { slot, slotsOf } from "./slot.ts";
 import type { Words } from "./strings.ts";
-import { candidates, shareParams, type Candidate, type Tab, type Tabs } from "./tabsModel.ts";
+import { agentName, candidates, listFailure, readCandidates, shareParams, type Candidate, type Tab, type Tabs } from "./tabsModel.ts";
+
+/** The conversations' titles, by id, as `page.conversations` last listed them, and an agent's name from them. */
+export function conversationNames(w: () => Words): {
+  known(): Candidate[];
+  nameOf(conversation: string): string;
+  /** Reads them again: `null`, or why none were listed, in words (a backend that lists none leaves the tabs' own). */
+  read(): Promise<string | null>;
+} {
+  let known: Candidate[] = [];
+  return {
+    known: () => known,
+    nameOf: (conversation) => agentName(conversation, new Map(known.map((c) => [c.id, c.title])), (id) => w().t("conversationFallback", { id })),
+    read: async () => {
+      try {
+        known = readCandidates(await call("page.conversations"));
+        return null;
+      } catch (error) {
+        // Not listed: the dialog offers the conversations the tabs know, and says why it has no titles.
+        const message = messageOf(error);
+        return listFailure(message) === "denied" ? w().t("shNamesDenied") : w().t("shNamesFailed", { reason: message });
+      }
+    },
+  };
+}
 
 /** What the window's elements do when the person uses them. */
 export interface WindowHandlers {

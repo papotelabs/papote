@@ -56,6 +56,7 @@ import {
   REASON_FORM,
 } from "./look";
 import { AnswerError, Settled, createAnswer } from "./parts";
+import { forgetWhenSettled, keptDecline } from "./keptCards";
 import { EXPLAIN_IN_ROW, ExplainHere } from "../ExplainButton";
 import { Button, Glyph, TextField } from "../lib";
 import { SEPARATOR, contextMenu } from "../lib/contextMenu";
@@ -175,8 +176,10 @@ function Pending(props: { card: ConfirmationRecord; workspaceName: string }) {
     const w = want();
     void answer.send(w !== undefined && w !== "" ? { kind: "confirmation", choice: "confirm", typed: typed() } : { kind: "confirmation", choice: "confirm" });
   };
-  const [declining, setDeclining] = createSignal(false);
-  const [reason, setReason] = createSignal("");
+  // The decline field and its reason come back as left (keptCards.ts); the answer never does.
+  const { declining, setDeclining, reason, setReason } = keptDecline(props);
+  // Forgotten once answered (the card's own drafts; the answer is never kept).
+  forgetWhenSettled(props);
   const reasonId = createUniqueId();
   const titleId = createUniqueId();
   let reasonInput: HTMLInputElement | undefined;
@@ -307,7 +310,7 @@ function Pending(props: { card: ConfirmationRecord; workspaceName: string }) {
           placeholder={cvt("card.reasonPlaceholder", { agent: told() })}
           maxLength={1000}
           value={reason()}
-          onInput={(v) => setReason(v)}
+          onInput={(v) => { setReason(v); }}
         />
         <Button type="submit" disabled={answer.busy()} data-action={large() ? "decline-reason" : "decline"}>
           {large() ? cvt("card.grantDenyWithReason") : "Decline"}

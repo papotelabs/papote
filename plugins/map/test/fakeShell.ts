@@ -16,8 +16,17 @@ export interface Toast {
 }
 
 export class FakeShell extends CommonFakeShell {
+  /** The shell installed last: the view of the test running talks to it. */
+  static installed: FakeShell | null = null;
   /** The `route` of each `navigate` the view sent, in order. */
   readonly navigations: string[] = [];
+  /** The `query` of each `navigate` that changes the view's own address (no route), in order. */
+  readonly queries: Record<string, unknown>[] = [];
+
+  override install(): void {
+    super.install();
+    FakeShell.installed = this;
+  }
 
   /** The `args` the shell would fetch each `ui-image` with: recorded after every batch of mutations, when they changed. */
   readonly imageFetches: Record<string, unknown>[] = [];
@@ -62,7 +71,8 @@ export class FakeShell extends CommonFakeShell {
 
   protected override onMessage(m: Message): boolean {
     if (m.t === "navigate") {
-      this.navigations.push(String(m.route ?? ""));
+      if (m.route === undefined) this.queries.push((m.query ?? {}) as Record<string, unknown>);
+      else this.navigations.push(String(m.route));
       return true;
     }
     return false;

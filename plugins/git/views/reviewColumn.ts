@@ -9,6 +9,7 @@ import { el, refill, send, text, type ElementNode, type Outcome, type WireText }
 import type { ReviewFile, ReviewFolded, ReviewRefused, ReviewRow } from "../shared/review.ts";
 import { failureOf, notLoaded } from "./failures.ts";
 import type { FileDiff } from "./fileDiff.ts";
+import { keepName } from "./kept.ts";
 import type { ReviewTarget } from "./reviewModel.ts";
 import { bottomBar, changeText, navLine, refillAt } from "./reviewFile.ts";
 import { foldedNote } from "./reviewFolded.ts";
@@ -147,7 +148,7 @@ export class FileColumn {
     const w = this.host.words();
     const path = this.host.current();
     const read = this.host.file();
-    const padded = (nodes: ElementNode[]): ElementNode => el("ui-scroll", { label: w.t("rv.file.area") }, [el("ui-stack", { gap: 2, pad: 3 }, nodes)]);
+    const padded = (nodes: ElementNode[]): ElementNode => el("ui-scroll", { label: w.t("rv.file.area"), keep: keepName("review-file", path ?? "") }, [el("ui-stack", { gap: 2, pad: 3 }, nodes)]);
     this.hasDiff = false;
     this.hunk = null;
     if (path === null) return padded([]);

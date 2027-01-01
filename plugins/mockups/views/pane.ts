@@ -6,7 +6,7 @@
 
 import { FolderTreePane, folderKeyOf, type TreeFacts } from "@papote/plugin-common/foldertree";
 import { runPane, tabRoutePath } from "@papote/plugin-common/hosting";
-import { ReadTeller, el, workspaceLink, type ElementNode } from "@papote/plugin/view";
+import { ReadTeller, el, keptState, workspaceLink, type ElementNode } from "@papote/plugin/view";
 import type { Listing } from "../shared/types.ts";
 import { bindLocale } from "./bind.ts";
 import type { Backend } from "./data.ts";
@@ -18,6 +18,9 @@ const MAX_RESULTS = 50;
 
 /** The key of a mockup's row in the tree: this and its id. */
 const MOCKUP_KEY = "mockup:";
+
+/** The filter typed in the pane, kept across the end of its worker (typed text: written after a pause). */
+const keptFilter = keptState().field("pane.filter", "", (v) => (typeof v === "string" && v.length <= 500 ? v : undefined), { typed: true });
 
 class MockupsPane extends FolderTreePane<Words, Backend, Listing> {
   private query = "";
@@ -36,7 +39,12 @@ class MockupsPane extends FolderTreePane<Words, Backend, Listing> {
     this.openDownTo(folder);
   }
 
+  protected override restore(): void {
+    this.query = keptFilter.get();
+  }
+
   async load(asked = false): Promise<void> {
+    await this.kept();
     await this.readListing(asked, again(this.w, () => void this.load(true)));
     this.render();
   }
@@ -46,6 +54,7 @@ class MockupsPane extends FolderTreePane<Words, Backend, Listing> {
     const field = el("ui-text-field", { label: w.t("filter"), placeholder: w.t("filterPlaceholder"), value: this.query, search: true, labelHidden: true }, [], {
       input: ({ value }) => {
         this.query = value;
+        keptFilter.set(value);
         this.render();
       },
     });

@@ -6,6 +6,7 @@
 import { Show, createMemo, createSignal } from "solid-js";
 import { messageOf, startConversation, workspaces } from "../state/client";
 import { ASSISTANT } from "../state/pame";
+import { keptRead, keptSignal } from "../state/kept";
 import { homeHref, navigate } from "../state/router";
 import { createStartChoice } from "../state/startChoice";
 import { AgentChip } from "./dock/AgentChip";
@@ -34,11 +35,16 @@ const PROMPT = cx(
   "@max-regular:[&_.ui-text-area]:min-inline-0 @max-regular:[&_.ui-text-area]:text-[16px]",
 );
 
-// The In chip's choice "stays" (the spec): kept while the app runs, across visits to Home.
-const [inChoice, setInChoice] = createSignal<string | null>(null);
-
 /** The picker's value for "No workspace": a slug is never empty. */
 const NONE = "";
+
+// The In chip's choice "stays" (the spec), on this machine: NONE is "No workspace"; a kept slug
+// whose workspace is gone shows No workspace (`chosen` below).
+const [inKept, setInKept] = keptSignal("frame.home.in", NONE, keptRead.text(200));
+const inChoice = () => (inKept() === NONE ? null : inKept());
+const setInChoice = (slug: string | null) => { setInKept(slug ?? NONE); };
+/** The text typed and not asked yet: a draft, removed when asked. */
+const [promptDraft, setPromptDraft] = keptSignal("frame.home.prompt", "", keptRead.text(100_000), { draft: true });
 
 /** A workspace's mark, or No workspace's, before its name. */
 function WorkspaceMark(props: { slug: string | null }) {
@@ -50,7 +56,8 @@ function WorkspaceMark(props: { slug: string | null }) {
 }
 
 export function HomePrompt() {
-  const [text, setText] = createSignal("");
+  const text = promptDraft;
+  const setText = setPromptDraft;
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
   const [menu, setMenu] = createSignal(false);
@@ -60,7 +67,7 @@ export function HomePrompt() {
     const slug = inChoice();
     return slug === null ? null : workspaces.list.find((w) => w.slug === slug) ?? null;
   });
-  const pame = createStartChoice(() => chosen()?.slug ?? null);
+  const pame = createStartChoice(() => chosen()?.slug ?? null, "home-prompt");
   const places = createMemo((): FullChoice[] => [
     { value: NONE, label: "No workspace", detail: "only the Assistant" },
     ...workspaces.list.map((w) => ({ value: w.slug, label: w.name, detail: "with its plugins" })),
@@ -93,7 +100,7 @@ export function HomePrompt() {
         rows={2}
         grow={0.4}
         value={text()}
-        onInput={(value) => setText(value)}
+        onInput={(value) => { setText(value); }}
         onKeyDown={(e) => {
           // Enter asks, as the composer sends (Ctrl+Enter too); Shift+Enter is a new line.
           if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {

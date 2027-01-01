@@ -4,18 +4,20 @@
 // pointer, a click near a pin selects it and a click elsewhere adds a place there; the header's
 // actions do the same from the keyboard (a place is then added where the cross in the middle
 // stands). The address `/w/<ws>/map?place=<id>` (the Dashboard panel's link) centres the map on a
-// place. What fails (the places or the map not read, a place not deleted) is told in a toast, never
+// place, and says which place is selected. Where the map stands and the form left open are kept
+// (views/kept.ts), read before the first draw. What fails (the places or the map not read, a place not deleted) is told in a toast, never
 // drawn here (failures.ts); a place not saved is told in its form. The credit to OpenStreetMap is
 // drawn in the image by the backend; under the map, a link to its licence. Bundled into
 // dist/views/tab.js by `pnpm build`.
 
 import {
-  ROOT_ID, ReadTeller, call, el, insert, onContext, onEnvironmentChange, onInit, onViewEvent, remove, send, setProp, tellWrite, toast,
+  ROOT_ID, ReadTeller, call, el, insert, navigate, onContext, onEnvironmentChange, onInit, onViewEvent, remove, send, setProp, tellWrite, toast,
   reason, type ElementNode, type MutationRecord, type ToolbarItem, type WireElement,
 } from "@papote/plugin/view";
 import { CHANGED, PLACE_QUERY, type Place } from "../shared/types.ts";
 import { TOAST, again, notLoadedPage } from "./failures.ts";
 import { frame, pan, panStep, pinAt, pointAt, zoomAround, type Camera } from "./geo.ts";
+import { kept } from "./kept.ts";
 import { imageArgs, mapSize, placesRev, readPlaces, shortCoordinate, zoomBy } from "./model.ts";
 import { placeForm } from "./placeForm.ts";
 import { strings, type Strings } from "./strings.ts";
@@ -41,6 +43,10 @@ let mapAsks = 0;
 /** The map now asked for is the person's Retry: its failure is told again. */
 let mapAsked = false;
 let toDelete: Place | null = null;
+/** The map stands where it was kept: the first read does not frame the places. */
+let cameraKept = false;
+/** The place of the address as last sent or heard (null: none). */
+let addressSent: string | null = null;
 let page: ReturnType<typeof build> | null = null;
 const placesRead = new ReadTeller(TOAST.places);
 const mapRead = new ReadTeller(TOAST.image);
@@ -159,6 +165,17 @@ function drawMap(): void {
     setProp(page.image, "label", label),
     setProp(page.header, "meta", centreText(camera)),
   );
+  keepNow();
+}
+
+/** Keeps where the map stands and the place selected (views/kept.ts), once the map stands somewhere of the person's; the place selected goes in the address. */
+function keepNow(): void {
+  if (!loaded && !cameraKept) return;
+  const next = { ...camera, place: selected };
+  if (JSON.stringify(kept().camera.get()) !== JSON.stringify(next)) kept().camera.set(next);
+  if (!loaded || selected === addressSent) return;
+  addressSent = selected;
+  navigate({ query: selected === null ? {} : { [PLACE_QUERY]: selected }, replace: true });
 }
 
 function placeRow(p: Place): WireElement {
@@ -183,6 +200,7 @@ function listParts(): WireElement[] {
   const table = el("ui-table", {
     label: s.t("places"),
     selectable: true,
+    keep: "places",
     ...(selected ? { selected } : {}),
     columns: [{ label: s.t("colName") }, { label: s.t("colWhere") }, { label: s.t("colActions"), align: "end" }],
   }, places.map(placeRow), { select: ({ key }) => focus(key) });
@@ -250,11 +268,15 @@ async function refresh(asked = false): Promise<void> {
   places = answer.places;
   file = answer.file;
   if (selected && !places.some((p) => p.id === selected)) selected = null;
-  if (!loaded) {
+  const first = !loaded;
+  if (first) {
     loaded = true;
-    camera = frame(places, mapSize(size).width, mapSize(size).height, WORLD);
+    // The map stands where it was left; the first time, where it shows every place.
+    if (!cameraKept) camera = frame(places, mapSize(size).width, mapSize(size).height, WORLD);
   }
   drawList();
+  // The form left open comes back with what was typed, unless its place is gone.
+  if (first) page?.form.restore(places);
   if (wanted) {
     const id = wanted;
     wanted = null;
@@ -311,13 +333,39 @@ async function deletePlace(): Promise<void> {
   }
 }
 
-/** The address's `?place=<id>`: centre on it, now or once the places are read. */
-function useContext(context: Record<string, unknown>): void {
+/** The address's `?place=<id>`, or null. */
+function placeOf(context: Record<string, unknown>): string | null {
   const query = context.query;
   const id = typeof query === "object" && query !== null ? (query as Record<string, unknown>)[PLACE_QUERY] : undefined;
-  if (typeof id !== "string" || id === "") return;
+  return typeof id === "string" && id !== "" ? id : null;
+}
+
+/** The address's `?place=<id>`: centre on it, now or once the places are read. The tab's own address, heard back, changes nothing. */
+function useContext(context: Record<string, unknown>): void {
+  const id = placeOf(context);
+  if (id === null || id === addressSent) return;
+  addressSent = id;
   if (loaded) focus(id);
   else wanted = id;
+}
+
+/**
+ * At the start: the map stands where it was kept. The place the address names is selected where the
+ * map was left when it is the one selected then (the tab shown again); another (a link) is centred on.
+ */
+function takeKept(context: Record<string, unknown>): void {
+  const left = kept().camera.get();
+  const id = placeOf(context);
+  if (left === null) {
+    useContext(context);
+    return;
+  }
+  camera = { lat: left.lat, lon: left.lon, zoom: left.zoom };
+  cameraKept = true;
+  if (id !== null && id === left.place) {
+    selected = id;
+    addressSent = id;
+  } else useContext(context);
 }
 
 onViewEvent(CHANGED, () => refresh());
@@ -337,7 +385,9 @@ onEnvironmentChange(({ locale, size: next }, changed) => {
 onInit(async (context, init) => {
   s = strings(init.locale);
   size = init.size;
-  useContext(context);
+  // What was kept comes back before the first draw.
+  await kept().kept.load();
+  takeKept(context);
   send(...drawPage());
   drawList();
   await refresh();

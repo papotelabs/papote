@@ -121,7 +121,8 @@ describe("the Security panel", () => {
     expect(text).toContain("out of date");
     expect(shell.all("ui-list-item").map((n) => n.props.label).filter(Boolean)).toEqual(["SEMGREP", "OSV"]);
     expect(shell.all("ui-badge").map((n) => n.props.tone)).toEqual(["neutral", "danger", "danger"]);
-    expect(hrefs()).toEqual(["papote:security", "papote:security", "papote:security", "papote:security", "papote:security"]);
+    // Each section opens the tab on itself; the footer opens the tab.
+    expect(hrefs()).toEqual(["papote:security", "papote:security?section=dependencies", "papote:security?section=code", "papote:security?section=infrastructure", "papote:security"]);
   });
 
   it("says when nothing is open, when every scanner has read the commit, and the leak checks not run", async () => {

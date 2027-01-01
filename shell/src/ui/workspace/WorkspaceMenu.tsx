@@ -7,7 +7,7 @@
 // (wiki: Slot gaps, row 19, as the conversation rows').
 
 import type { Workspace } from "@bindings/Workspace";
-import { Show, createMemo } from "solid-js";
+import { Show, createEffect, createMemo, untrack } from "solid-js";
 import { workspaces } from "../../state/client";
 import { framedWorkspace, navigate, settingsHref, workspaceHref } from "../../state/router";
 import { workspaceReturnHref } from "../../state/placeMemory";
@@ -18,6 +18,7 @@ import { wt } from "../../state/workspaceStrings";
 import { Menu, MenuDivider, MenuItem } from "../lib";
 import { menuTriggers } from "../lib/contextMenu";
 import { DeleteWorkspaceDialog, RenameWorkspaceDialog } from "./WorkspaceDialogs";
+import { clearRenameDraft, renameDraftOf } from "./renameDraft";
 
 /** The toasts' owner: Copy link's own. */
 const OWNER = {};
@@ -55,6 +56,22 @@ export function createWorkspaceMenu(options: {
     if (t === null) return undefined;
     return workspaces.list.find((w) => w.slug === t.slug) ?? (prev?.slug === t.slug ? prev : undefined);
   });
+  // A Rename left open with a name typed opens again, once the list says the workspace still exists.
+  let restoring = renameDraftOf(options.id) !== null;
+  createEffect(() => {
+    if (!restoring || workspaces.status !== "ready") return;
+    restoring = false;
+    const kept = renameDraftOf(options.id);
+    if (kept === null) return;
+    if (!workspaces.list.some((w) => w.slug === kept.slug)) {
+      clearRenameDraft(options.id);
+      return;
+    }
+    untrack(() => {
+      model.open({ slug: kept.slug, at: { x: 0, y: 0 }, from: document.body });
+      model.show("rename");
+    });
+  });
   const go = (href: string) => {
     options.onLeave?.();
     navigate(href);
@@ -87,7 +104,7 @@ export function createWorkspaceMenu(options: {
             <MenuItem icon="pencil" label={wt("menu.rename")} data-action="rename" aria-haspopup="dialog" onSelect={() => { model.show("rename"); }} />
             <MenuItem icon="trash-2" label={wt("menu.delete")} danger data-action="delete" aria-haspopup="dialog" onSelect={() => { model.show("delete"); }} />
           </Menu>
-          <RenameWorkspaceDialog open={model.view() === "rename"} workspace={ws()} onClose={() => { model.close(); }} />
+          <RenameWorkspaceDialog open={model.view() === "rename"} workspace={ws()} menu={options.id} onClose={() => { model.close(); }} />
           <DeleteWorkspaceDialog
             open={model.view() === "delete"}
             workspace={ws()}

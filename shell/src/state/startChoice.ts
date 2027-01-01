@@ -12,8 +12,11 @@ import type { PluginsSnapshot } from "@bindings/PluginsSnapshot";
 import type { WorkspaceSettings } from "@bindings/WorkspaceSettings";
 import { createEffect, createSignal, on, onCleanup } from "solid-js";
 import { pluginViews } from "../plugins/slots";
-import { choices, listAgentDefaults } from "./choices";
-import { ASSISTANT, applyPatch, defaults, diffPatch, fromResolved, type Pame } from "./pame";
+import { isRecord } from "../api/patch";
+import { choices, listAgentDefaults, workspaceAgents } from "./choices";
+import { keptRead, keptStore } from "./kept";
+import { ASSISTANT, EFFORTS, applyPatch, defaults, diffPatch, fromResolved, modelOf, type Pame } from "./pame";
+import { keptPlaceStore } from "./placeKept";
 
 export interface StartChoice {
   /** The chip's values; null while they are not known yet. */
@@ -24,9 +27,39 @@ export interface StartChoice {
   patch: () => ChoicePatch | undefined;
 }
 
-/** Call in a component: `where` is the workspace the form starts in, null outside any. */
-export function createStartChoice(where: () => string | null): StartChoice {
-  const [chosen, setChosen] = createSignal<Pame | null>(null);
+/** A kept choice as stored: the four values, or undefined. Whether they are still offered is checked at use. */
+export function readPame(v: unknown): Pame | undefined {
+  if (!isRecord(v)) return undefined;
+  const { agent, provider, model, effort } = v;
+  if (typeof agent !== "string" || typeof provider !== "string" || typeof model !== "string") return undefined;
+  const level = EFFORTS.find((e) => e === effort);
+  if (effort !== null && level === undefined) return undefined;
+  return { agent, provider, model, effort: level ?? null };
+}
+
+/** The chip's choice, per form (`form`) and the workspace it starts in (Home: none), on this machine. */
+const keptChoice = keptPlaceStore<Pame | null>("dock.start.choice", null, readPame);
+
+/**
+ * A kept choice still valid: its provider offers its model, its agent is offered in `workspace`
+ * (or that workspace's list is not known yet); else null, and the default shows.
+ */
+export function stillOffered(value: Pame | null, workspace: string | null): Pame | null {
+  const options = choices.options;
+  if (value === null || options === null || modelOf(options, value.provider, value.model) === undefined) return null;
+  if (value.agent === ASSISTANT || workspace === null) return value;
+  const listed = workspaceAgents[workspace];
+  return listed === undefined || listed.some((a) => a.name === value.agent) ? value : null;
+}
+
+/**
+ * Call in a component: `where` is the workspace the form starts in, null outside any. `form` names
+ * the form, so each keeps its own choice per workspace across reloads; none: nothing is kept.
+ */
+export function createStartChoice(where: () => string | null, form?: string): StartChoice {
+  const [memory, setMemory] = createSignal<Pame | null>(null);
+  const chosen = (): Pame | null => (form === undefined ? memory() : stillOffered(keptChoice.get(where(), form), where()));
+  const setChosen = (value: Pame) => { if (form === undefined) setMemory(value); else keptChoice.set(where(), value, form); };
   /** The Assistant's resolved default in a workspace, with the workspace it is of. */
   const [resolved, setResolved] = createSignal<{ workspace: string; value: Pame | null } | null>(null);
 
@@ -82,6 +115,9 @@ export function fillsWorkingFolder(snapshot: PluginsSnapshot | undefined): boole
   return snapshot !== undefined && pluginViews(snapshot).some((p) => (p.workingFolder?.length ?? 0) > 0);
 }
 
+/** The Own working folder switch as the person set it, per workspace; null: its default. */
+const ownFolderKept = keptStore<boolean | null>("dock.start.ownFolder", null, keptRead.boolean, { scope: "workspace" });
+
 export interface OwnFolderChoice {
   /** Whether the switch shows: the workspace has a filler. */
   offered: () => boolean;
@@ -96,19 +132,21 @@ export interface OwnFolderChoice {
 
 /**
  * The **Own working folder** switch of the new-conversation form (wiki: Git plugin › Whether a
- * conversation gets one): from the workspace's plugins and settings. A change of workspace
- * forgets the person's choice: the switch shows the new workspace's default.
+ * conversation gets one): from the workspace's plugins and settings. The person's choice holds in
+ * the workspace it was made in, kept across reloads; another workspace shows its own, or its default.
  */
 export function createOwnFolderChoice(
   where: () => string | null,
   plugins: () => PluginsSnapshot | undefined,
   settings: () => WorkspaceSettings | undefined,
 ): OwnFolderChoice {
-  /** The person's choice, with the workspace it was made in: it holds there only. */
-  const [picked, setPicked] = createSignal<{ workspace: string | null; on: boolean } | null>(null);
+  /** The person's choice in the workspace it was made in (kept per workspace); null: none. */
   const chosen = (): boolean | null => {
-    const p = picked();
-    return p !== null && p.workspace === where() ? p.on : null;
+    const workspace = where();
+    return workspace === null ? null : ownFolderKept.get(workspace);
+  };
+  const setPicked = ({ workspace, on }: { workspace: string | null; on: boolean }) => {
+    if (workspace !== null) ownFolderKept.set(workspace, on);
   };
   const offered = () => where() !== null && fillsWorkingFolder(plugins());
   const byDefault = () => settings()?.ownWorkingFolderByDefault ?? null;
@@ -117,7 +155,7 @@ export function createOwnFolderChoice(
     offered,
     byDefault,
     on: isOn,
-    set: (value) => setPicked({ workspace: where(), on: value }),
+    set: (value) => { setPicked({ workspace: where(), on: value }); },
     value: () => (offered() ? (chosen() ?? byDefault() ?? undefined) : undefined),
   };
 }

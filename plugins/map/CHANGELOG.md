@@ -4,6 +4,10 @@ All notable changes to the Map plugin are listed here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Changed
+
+- The map keeps where you left it (its centre and zoom) and the place selected, which is now in the tab's address, when you switch tabs, reload or restart Papote; the Add or Edit place form left open comes back with what you typed, and is dropped when the place it edits is gone.
+
 ## [0.1.5] - 2026-12-30
 
 ### Changed

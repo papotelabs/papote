@@ -6,14 +6,15 @@
 // server): a current one lists it as a derived local-folder row.
 //
 // Add a source opens its form under the list (SourceAddForm); once added, a line names the new
-// source until dismissed, and its row comes with `plugin.sourcesChanged`.
+// source until dismissed, and its row comes with `plugin.sourcesChanged`. The form comes back open,
+// as typed, until added or cancelled (sourceAddKept.ts).
 //
 // Departures from the mockup: the notes "Not
 // sources: Built in, From a file" and a row's own words about its plugins ("Below the Papote
 // catalogue…") are left out, as nothing feeds them yet.
 
 import type { SourceView } from "@bindings/SourceView";
-import { For, Match, Show, Switch, createEffect, createSignal, on, onCleanup } from "solid-js";
+import { For, Match, Show, Switch, createEffect, createSignal, on, onCleanup, untrack } from "solid-js";
 import { InvestigateError } from "../InvestigateButton";
 import { dismissRemoved, loadSources, sourcesState, watchSources } from "../../state/pluginSources";
 import { pluginUpdatesOn, remoteOn } from "../../state/experimental";
@@ -26,6 +27,7 @@ import { ExperimentalNote } from "./ExperimentalNote";
 import { LocalFolderRow } from "./LocalFolderRow";
 import { PluginUpdatesSection } from "./PluginUpdatesSection";
 import { SourceAddForm } from "./SourceAddForm";
+import { sourceAddDraft, sourceEditDraft } from "./sourceAddKept";
 import { SourceEditDialog } from "./SourceEditDialog";
 import { SourceRemoveDialog } from "./SourceRemoveDialog";
 import { SourceRow } from "./SourceRow";
@@ -52,7 +54,9 @@ export function MarketplaceAdvanced(props: {
   const now = createNow();
   const [removing, setRemoving] = createSignal<SourceView | null>(null);
   const [editing, setEditing] = createSignal<SourceView | null>(null);
-  const [addOpen, setAddOpen] = createSignal(false);
+  // Whether Add a source is open is kept with its fields (sourceAddKept.ts): closing it drops them.
+  const addOpen = () => sourceAddDraft.get("open") === "1";
+  const setAddOpen = (open: boolean) => { if (open) sourceAddDraft.set("open", "1"); else sourceAddDraft.clear(); };
   const [added, setAdded] = createSignal<string | null>(null);
   let addButton: HTMLButtonElement | undefined;
   const closeAdd = () => {
@@ -63,6 +67,13 @@ export function MarketplaceAdvanced(props: {
     setAdded(view.kind === "local-folder" ? sx("add.doneLocal", { name: view.name }) : sx("add.done", { name: view.name }));
     closeAdd();
   };
+  // An Edit dialog left half typed comes back open on its source; a source gone takes its draft with it.
+  createEffect(() => {
+    const id = sourceEditDraft.get("source");
+    if (id === "" || editing() !== null || sourcesState.load.status !== "ready") return;
+    const view = sourcesState.sources.find((s) => s.id === id);
+    untrack(() => { if (view === undefined) sourceEditDraft.clear(); else setEditing(view); });
+  });
   // A flag turned off under an open form: its kinds may no longer be on offer, so it closes.
   createEffect(on(remoteOn, (remote) => { if (!remote) setAddOpen(false); }, { defer: true }));
   const ready = () => sourcesState.load.status === "ready";

@@ -96,7 +96,7 @@ afterEach(async () => {
 describe("a PDF in the Files tab", () => {
   it("opens as ui-pdf fed by file.pdf, with its facts and no editor, switch or Save", async () => {
     await open(["docs", "a.pdf"]);
-    expect(pdf().props).toEqual({ label: "a.pdf", source: "file.pdf", args: { path: "docs/a.pdf" }, rev: "d1" });
+    expect(pdf().props).toEqual({ label: "a.pdf", source: "file.pdf", args: { path: "docs/a.pdf" }, rev: "d1", keep: "pdf:docs/a.pdf" });
     const save = shell.all("ui-button").some((n) => shell.text(n) === s.t("save"));
     expect([has("ui-code-editor"), has("ui-segmented"), save]).toEqual([false, false, false]);
     expect(facts()).toBe(plain);

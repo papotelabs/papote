@@ -76,9 +76,11 @@ beforeEach(() => {
   vi.useFakeTimers({ now: new Date(2026, 11, 6, 12, 0), toFake: ["Date"] });
 });
 
-afterEach(() => {
+// Settled, so what the view writes as it is disposed lands in its own shell, not the next test's.
+afterEach(async () => {
   vi.useRealTimers();
   shell.post({ t: "dispose" });
+  await shell.settle();
 });
 
 describe("the list", () => {

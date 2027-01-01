@@ -47,6 +47,10 @@ export interface LinkCardDeps {
   /** A locked secret store: the caller opens the unlock prompt. Answers whether the error was that. */
   locked: (error: unknown) => boolean;
   messageOf: (error: unknown) => string;
+  /** The sign-in kind the person picked before (kept by the caller); none: the card's guess. */
+  keptAuth?: LinkAuth | null;
+  /** Told each sign-in kind the person picks, to keep it. */
+  onAuth?: (auth: LinkAuth) => void;
 }
 
 /** The outcome of a `link-mcp` card, read; null for another shape. */
@@ -93,7 +97,7 @@ export function createLinkCard(data: () => LinkMcpData, deps: LinkCardDeps) {
   const first = data();
   const [state, setState] = createStore<LinkCardState>({
     // The agent's guess is where the choice starts; only what the person leaves picked counts.
-    auth: first.auth,
+    auth: deps.keptAuth ?? first.auth,
     headerName: "",
     localConfirmed: false,
     asked: null,
@@ -116,6 +120,7 @@ export function createLinkCard(data: () => LinkMcpData, deps: LinkCardDeps) {
       stale(s);
       s.errors = {};
     }));
+    deps.onAuth?.(auth);
   }
 
   function setHeaderName(name: string): void {

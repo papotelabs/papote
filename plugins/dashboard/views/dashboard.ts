@@ -7,6 +7,7 @@
 
 import { onContext, onEnvironmentChange, onInit, onViewEvent, onVisibilityChange } from "@papote/plugin/view";
 import { feed } from "./convFeed.ts";
+import { loadDrafts } from "./drafts.ts";
 import { Page } from "./page.ts";
 
 let page: Page | null = null;
@@ -17,6 +18,8 @@ function pathOf(context: Record<string, unknown>): string[] {
 }
 
 onInit(async (context, init) => {
+  // The drafts left open (views/drafts.ts) come back before the first draw.
+  await loadDrafts();
   page = new Page(init.locale, init.size);
   page.setPath(pathOf(context));
   page.mount();

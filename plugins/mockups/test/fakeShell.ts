@@ -3,6 +3,7 @@
 // does not wait for a call a test holds, so overlapping loads can be ordered by hand.
 
 import { FakeShell as CommonFakeShell, type Node } from "@papote/plugin-common/testing";
+import { afterEach, vi } from "vitest";
 
 export type { Handler, Node } from "@papote/plugin-common/testing";
 
@@ -17,6 +18,13 @@ export interface Toast {
 
 export class FakeShell extends CommonFakeShell {
   protected override settleWaitsForCalls = false;
+  /** The shell installed last: its view runs until the test ends (below). */
+  static last: FakeShell | null = null;
+
+  override install(): void {
+    FakeShell.last = this;
+    super.install();
+  }
 
   /** The toasts the view sent, in order: a failure is in the danger tone, a start neutral; one with the `id` of an earlier one replaces it on screen. */
   toasts(): Toast[] {
@@ -62,3 +70,17 @@ export class FakeShell extends CommonFakeShell {
     this.sendContext({ tab: "mockups", path, query: {} });
   }
 }
+
+// Each test's view ends with the test, as the shell ends a worker, while its shell is still the
+// worker scope. Left running, its late writes (a typed draft's, 300 ms on) reached the next test's
+// shell, whose answers, numbered from 1 as that view's calls are, answered one of them (a `get`
+// failed, and the open mockup's header was drawn half).
+afterEach(async () => {
+  const last = FakeShell.last;
+  FakeShell.last = null;
+  if (last === null) return;
+  // A test on fake timers is over: the dispose goes by the real ones.
+  if (vi.isFakeTimers()) vi.useRealTimers();
+  last.post({ t: "dispose" });
+  await last.settle();
+});

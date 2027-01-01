@@ -3,11 +3,13 @@
 // takes one needs it typed again (the server refuses the update without). A local address the
 // server met is asked about beside the address, and Save sends it confirmed. On an OAuth link, a
 // new address, kind or client id signs it out (the server clears its tokens): its note says so.
-// Save first checks the name and the address as the add form does (state/mcpDraftCheck.ts).
+// Save first checks the name and the address as the add form does (state/mcpDraftCheck.ts). What is
+// typed is kept for this link until saved or cancelled, and the form comes back open with it
+// (mcpKept.ts, McpDetail.tsx); the secret never is.
 
 import type { LocalAddress } from "@bindings/LocalAddress";
 import type { McpLinkView } from "@bindings/McpLinkView";
-import { Show, createSignal, untrack } from "solid-js";
+import { Show, createEffect, createSignal, on, untrack } from "solid-js";
 import { InvestigateError } from "../../InvestigateButton";
 import { createStore } from "solid-js/store";
 import { messageOf } from "../../../state/client";
@@ -20,6 +22,7 @@ import { DraftForm, focusDraftField, type SavedSecret } from "./DraftForm";
 import { lockedOpensPrompt, mcpErrorText } from "./McpParts";
 import { FOOT } from "./look";
 import { mcx, problemText } from "./mcpStrings";
+import { keepFields, keptFields, mcpEditDraft } from "./mcpKept";
 
 /** The page's anchor for Edit: the row menu's Edit and Set token… lead there. */
 export const MCP_EDIT_ANCHOR = "mcp-edit";
@@ -33,8 +36,18 @@ export function savedSecret(link: McpLinkView): SavedSecret {
 }
 
 export function McpEdit(props: { link: McpLinkView; workspaceName: string; onDone: () => void }) {
-  // A copy: the link is a live proxy of the topic, and the form starts from it as it is now.
-  const [fields, setFields] = createStore<DraftFields>({ ...fieldsOf(untrack(() => props.link)) });
+  // A copy: the link is a live proxy of the topic, and the form starts from it as it is now, or from
+  // what was typed for this link and kept (mcpKept.ts): never the secret nor the local address confirmed.
+  const saved = () => fieldsOf(props.link);
+  const [fields, setFields] = createStore<DraftFields>(untrack(() => keptFields(mcpEditDraft, saved(), mcpEditDraft.get("link") === props.link.id)));
+  createEffect(on(() => ({ ...fields }), (now) => {
+    const base = saved();
+    if (JSON.stringify({ ...now, localAddress: null }) === JSON.stringify({ ...base, localAddress: null })) { mcpEditDraft.clear(); return; }
+    mcpEditDraft.set("link", props.link.id);
+    keepFields(mcpEditDraft, now);
+  }, { defer: true }));
+  /** Saved or cancelled: the draft goes. */
+  const done = () => { mcpEditDraft.clear(); props.onDone(); };
   const [errors, setErrors] = createStore<Partial<Record<DraftField | "form", string>>>({});
   const [busy, setBusy] = createSignal(false);
   const [confirm, setConfirm] = createSignal<LocalAddress | null>(null);
@@ -69,7 +82,7 @@ export function McpEdit(props: { link: McpLinkView; workspaceName: string; onDon
       await updateLink(draftOf(fields, secretEl?.value ?? ""));
       if (secretEl) secretEl.value = "";
       setConfirm(null);
-      props.onDone();
+      done();
     } catch (err) {
       const refusal = mcpRefusalOf(err);
       if (refusal?.reason === "needs-confirmation") {
@@ -105,7 +118,7 @@ export function McpEdit(props: { link: McpLinkView; workspaceName: string; onDon
         {(m) => <><p class="m-0 text-sm text-bad-text" role="alert"><Glyph name="circle-alert" /> {m()}</p><InvestigateError surface="settings" area="MCP servers: edit a link" message={m()} details={{ Link: props.link.id }} /></>}
       </Show>
       <div class={FOOT}>
-        <Button emphasis="low" disabled={busy()} data-action="mcp-edit-cancel" onPress={() => { props.onDone(); }}>{mcx("add.cancel")}</Button>
+        <Button emphasis="low" disabled={busy()} data-action="mcp-edit-cancel" onPress={done}>{mcx("add.cancel")}</Button>
         <Button tone="primary" disabled={busy()} aria-busy={busy()} data-action="mcp-edit-save" onPress={() => void save()}>
           {busy() ? mcx("detail.saving") : mcx("detail.save")}
         </Button>

@@ -6,7 +6,8 @@
 // the totals, so each tile says its bytes.
 
 import type { UsageWindow } from "@bindings/UsageWindow";
-import { For, Match, Switch, createResource, createSignal } from "solid-js";
+import { For, Match, Switch, createResource } from "solid-js";
+import { keptRead, keptSignal } from "../../state/kept";
 import { InvestigateError } from "../InvestigateButton";
 import { activityHref } from "../../state/bellLinks";
 import { messageOf } from "../../state/client";
@@ -20,9 +21,11 @@ import { LOADING_LINE } from "../look";
 import { MP_SEC, MP_TILE, MP_TILE_B, MP_TILE_K, MP_TILE_V, MP_TILES, MP_USE_FOOT, MP_USE_HEAD } from "./storeLook";
 
 const WINDOW_LABEL = { "24h": "use.24h", "7d": "use.7d", all: "use.all" } as const;
+/** The span the tiles count over, kept on this machine for every plugin's page. */
+const usageSpan = keptSignal<UsageWindow>("settings.store.usageSpan", "24h", keptRead.oneOf(["24h", "7d", "all"]));
 
 export function StoreUsage(props: { plugin: string; name: string; workspace: string; workspaceName: string }) {
-  const [span, setSpan] = createSignal<UsageWindow>("24h");
+  const [span, setSpan] = usageSpan;
   const [usage, { refetch }] = createResource(
     () => ({ workspace: props.workspace, plugin: props.plugin, window: span() }),
     (k) => loadUsage(k.workspace, k.plugin, k.window),

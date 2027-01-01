@@ -1,6 +1,7 @@
 // `ui-number-field`: a field for a number, typed or stepped with ↑ ↓. The text stays as typed until
 // the field is left or Enter is pressed; then it is read, kept within the bounds and given to
-// `onChange` (`null` for an empty field). The caller owns `value` and sets it back.
+// `onChange` (`null` for an empty field). The caller owns `value` and sets it back. With `keep`,
+// the text typed and not yet committed is kept.
 
 import { Show, createEffect, createSignal, createUniqueId, on, splitProps, untrack } from "solid-js";
 import { autoFocusField } from "./autoFocus";
@@ -9,6 +10,8 @@ import { fieldLabel } from "./fieldLabel";
 import { FIELD_BARE, FIELD_BOX } from "./fieldLook";
 import { numberText, parseNumber } from "./formModel";
 import { classes, type Native } from "./native";
+import { keptRead } from "../../state/kept";
+import { useKept } from "./useKept";
 
 export interface NumberFieldProps extends Notes, Omit<Native<HTMLInputElement>, "onInput" | "onKeyDown" | "ref"> {
   label: string;
@@ -25,13 +28,21 @@ export interface NumberFieldProps extends Notes, Omit<Native<HTMLInputElement>, 
   focusRoot?: () => Element | undefined;
   onChange?: (value: number | null) => void;
   ref?: (el: HTMLInputElement) => void;
+  /** The owner's name (useKept.ts): the text typed and not yet committed is kept under it. */
+  keep?: string;
 }
 
 export function NumberField(props: NumberFieldProps) {
-  const [own, rest] = splitProps(props, ["label", "labelHidden", "value", "min", "max", "step", "placeholder", "unit", "disabled", "autoFocus", "focusRoot", "hint", "error", "onChange", "ref", "class"]);
+  const [own, rest] = splitProps(props, ["label", "labelHidden", "value", "min", "max", "step", "placeholder", "unit", "disabled", "autoFocus", "focusRoot", "hint", "error", "onChange", "ref", "keep", "class"]);
   const id = createUniqueId();
-  // The value when the field is made is where its text starts; later values come by the effect below.
-  const [text, setText] = createSignal(untrack(() => numberText(own.value)));
+  // Typed and not committed: kept under `keep`, found again when drawn anew.
+  const [draft, setDraft] = useKept<string | null>(() => own.keep, "draft", null, keptRead.text(200), { continuous: true });
+  // The value when the field is made is where its text starts (a kept draft first); later values come by the effect below.
+  const [text, setShown] = createSignal(untrack(() => draft() ?? numberText(own.value)));
+  const setText = (t: string, typed = false) => {
+    setShown(t);
+    setDraft(typed ? t : null);
+  };
   const bounds = () => ({ min: own.min, max: own.max });
   /**
    * The number last given to `onChange`, until the person types or the value changes: Enter then
@@ -77,7 +88,7 @@ export function NumberField(props: NumberFieldProps) {
           {...noteAttrs(`${id}-note`, own)}
           onInput={(e) => {
             sent = undefined;
-            setText(e.currentTarget.value);
+            setText(e.currentTarget.value, true);
           }}
           // Leaving the field commits (the native `change` would only repeat it), and so does Enter.
           onBlur={(e) => { commit(e.currentTarget.value); }}

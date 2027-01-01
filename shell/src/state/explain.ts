@@ -9,6 +9,7 @@ import { explainCard, messageOf } from "./client";
 import type { ToolResult } from "./command";
 import { exs, type ExplainKey } from "./explainStrings";
 import { argsText, code, cut, fenced, pluginOfTool } from "./investigate";
+import { keptRead, keptStore } from "./kept";
 
 /** The card text sent is cut to this many characters (the server refuses more). */
 export const CARD_MAX = 16000;
@@ -155,7 +156,7 @@ export interface ExplainCache {
  * A cache over `ask`, holding the last `max` entries (the oldest are dropped, never one that
  * loads). One request per entry whatever the clicks; a failure is kept as `failed` until a retry.
  */
-export function createExplainCache(ask: ExplainRequest, max = CACHE_MAX): ExplainCache {
+export function createExplainCache(ask: ExplainRequest, max = CACHE_MAX, kept?: ExplainKept): ExplainCache {
   const entries = new Map<string, ExplainState>();
   const listeners = new Set<() => void>();
   const [rev, bump] = createSignal(0);
@@ -173,15 +174,28 @@ export function createExplainCache(ask: ExplainRequest, max = CACHE_MAX): Explai
     }
     changed();
   };
-  const run = async (conversation: string, key: string, text: () => string): Promise<void> => {
+  /** The entry held, else the answer kept from an earlier session, held from now on. */
+  const held = (conversation: string, key: string): ExplainState | undefined => {
     const id = idOf(conversation, key);
     const existing = entries.get(id);
+    if (existing !== undefined) return existing;
+    const answer = kept?.read(conversation, key);
+    if (answer === undefined) return undefined;
+    const done: ExplainState = { state: "done", text: answer };
+    entries.set(id, done);
+    return done;
+  };
+  const run = async (conversation: string, key: string, text: () => string): Promise<void> => {
+    const id = idOf(conversation, key);
+    const existing = held(conversation, key);
     if (existing !== undefined && existing.state !== "failed") return;
     const mine: ExplainState = { state: "loading" };
     set(id, mine);
     try {
       const answer = await ask(conversation, text());
-      if (entries.get(id) === mine) set(id, { state: "done", text: answer });
+      if (entries.get(id) !== mine) return;
+      set(id, { state: "done", text: answer });
+      kept?.write(conversation, key, answer);
     } catch (err) {
       if (entries.get(id) === mine) set(id, { state: "failed", message: messageOf(err) });
     }
@@ -189,7 +203,7 @@ export function createExplainCache(ask: ExplainRequest, max = CACHE_MAX): Explai
   return {
     get(conversation, key) {
       rev();
-      return entries.get(idOf(conversation, key));
+      return held(conversation, key);
     },
     explain: run,
     retry(conversation, key, text) {
@@ -205,5 +219,25 @@ export function createExplainCache(ask: ExplainRequest, max = CACHE_MAX): Explai
   };
 }
 
-/** The shell's cache of explanations, over `card.explain`. */
-export const explains = createExplainCache(explainCard);
+/** Where a cache keeps its answers across sessions, and reads them back. */
+export interface ExplainKept {
+  read(conversation: string, key: string): string | undefined;
+  write(conversation: string, key: string, text: string): void;
+}
+
+/** An answer kept is at most this long; a longer one is asked again in a later session. */
+export const KEPT_ANSWER_MAX = 8000;
+/** Answers kept at most, the least recently written dropped first. */
+export const KEPT_ANSWERS = 40;
+
+// Per conversation (a secret one's never reach storage): `<conversation>/<key>`.
+const answers = keptStore("frame.explain.answer", "", keptRead.text(KEPT_ANSWER_MAX), { scope: "conversation", max: KEPT_ANSWERS });
+
+/** The shell's cache of explanations, over `card.explain`; its answers kept (`frame.explain.answer`). */
+export const explains = createExplainCache(explainCard, CACHE_MAX, {
+  read: (conversation, key) => {
+    const text = answers.get(`${conversation}/${key}`);
+    return text === "" ? undefined : text;
+  },
+  write: (conversation, key, text) => { if (text.length <= KEPT_ANSWER_MAX) answers.set(`${conversation}/${key}`, text); },
+});

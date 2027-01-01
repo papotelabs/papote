@@ -281,7 +281,12 @@ describe("the week", () => {
 describe("the tab before its first read ends", () => {
   it("says it is reading the events, then draws them in its place", async () => {
     backend = new FakeBackend(EVENTS.map((e) => ({ ...e })));
-    shell = new FakeShell({ ...backend.handlers(), list: () => new Promise(() => undefined) });
+    const handlers = backend.handlers();
+    let answer = (): void => undefined;
+    const list: typeof handlers.list = (args) => new Promise((resolve) => {
+      answer = () => resolve(handlers.list?.(args));
+    });
+    shell = new FakeShell({ ...handlers, list });
     shell.install();
     vi.resetModules();
     await import("../views/tab.ts");
@@ -289,5 +294,9 @@ describe("the tab before its first read ends", () => {
     await vi.waitFor(() => expect(shell.all("ui-empty")).toHaveLength(1));
     expect(shell.one("ui-empty").props.title).toBe("Reading the events…");
     expect(shell.one("ui-spinner").props.label).toBe("Reading the events…");
+    // The read ends, so the view can be stopped once the test is over.
+    answer();
+    await shell.settle();
+    expect(shell.all("ui-spinner")).toEqual([]);
   });
 });

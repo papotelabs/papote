@@ -4,9 +4,31 @@
 import { el, type ElementNode } from "@papote/plugin/view";
 import { stopSharingSeveral } from "./banner.ts";
 import type { Words } from "./strings.ts";
-import type { Tab } from "./tabsModel.ts";
+import type { Tab, Tabs } from "./tabsModel.ts";
 
 export type TabAction = "reload" | "duplicate" | "share" | "unshare" | "close" | "closeOthers";
+
+/** What a menu's action needs from the window. */
+export interface TabActionDeps {
+  reload(id: string): Promise<void>;
+  /** A call that answers the tab list (tab.ts `act`). */
+  act(handler: string, args: Record<string, unknown>): Promise<void>;
+  share(t: Tab): Promise<void>;
+  tabs(): Tabs | null;
+}
+
+/** Does `action` of the menu on tab `t`. Close other tabs closes the person's others, one at a time, and activates `t`. */
+export async function runTabAction(t: Tab, action: TabAction, d: TabActionDeps): Promise<void> {
+  if (action === "reload") await d.reload(t.id);
+  else if (action === "duplicate") await d.act("page.tab_duplicate", { tab: t.id });
+  else if (action === "share") await d.share(t);
+  else if (action === "unshare") await d.act("page.unshare", { tab: t.id });
+  else if (action === "close") await d.act("page.tab_close", { tab: t.id });
+  else {
+    for (const other of d.tabs()?.tabs ?? []) if (other.agent === null && other.id !== t.id) await d.act("page.tab_close", { tab: other.id });
+    if (t.agent === null && d.tabs()?.active !== t.id) await d.act("page.tab_activate", { tab: t.id });
+  }
+}
 
 export interface TabMenuOptions {
   w: Words;

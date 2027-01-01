@@ -4,8 +4,9 @@
 // `Splitter` is the bar alone, for a layout that sizes its regions itself (the frame's grid);
 // `SplitView` is `ui-splitter`: two regions and the bar, the first region's share in percent.
 
-import { Show, createSignal, splitProps, type JSX } from "solid-js";
+import { Show, children, createEffect, createSignal, on, splitProps, untrack, type JSX } from "solid-js";
 import { percentText } from "./libStrings";
+import { useKept } from "./useKept";
 import { classes, cx, type Native } from "./native";
 import { DRAG_SLOP, clampTo, splitterDrag, splitterKey, type Orientation } from "./roving";
 
@@ -145,9 +146,17 @@ export interface SplitViewProps extends Native<HTMLDivElement> {
   share: SplitShare;
   /** A drag ended or a key moved the bar: the first region's share, in percent. */
   onChange?: (value: number) => void;
+  /**
+   * The owner's name for this splitter (useKept.ts): the share the person set is kept under it and
+   * wins over `share.value` when drawn again; a later `share.value` of the owner wins over it.
+   */
+  keep?: string;
   first: JSX.Element;
   second?: JSX.Element;
 }
+
+/** A kept share: a percent. */
+const readShare = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 100 ? v : undefined);
 
 /**
  * A region: a column that scrolls. A `ui-scroll` in it fills it, uncapped (not displayLook's 24rem):
@@ -169,10 +178,24 @@ const REGION = cx(
  * while it moves. Each region is a column, so a child that grows (a plugin tab's, TAB_PAGE) fills it.
  */
 export function SplitView(props: SplitViewProps) {
-  const [own, rest] = splitProps(props, ["label", "direction", "share", "onChange", "first", "second", "class"]);
+  const [own, rest] = splitProps(props, ["label", "direction", "share", "onChange", "keep", "first", "second", "class"]);
   const [moving, setMoving] = createSignal<number | null>(null);
-  const value = () => clampTo(own.share, moving() ?? own.share.value);
+  // The share the person set: kept under `keep`, else for as long as this is drawn.
+  const [kept, setKept] = useKept<number | null>(() => own.keep, "share", null, readShare);
+  // The owner's value as last seen, and the share last committed (which the owner may echo back).
+  let owners = untrack(() => own.share.value);
+  let committed: number | null = null;
+  createEffect(on(() => own.share.value, (next) => {
+    if (next === owners) return;
+    owners = next;
+    // The owner set another share itself: it wins, and replaces the kept one.
+    if (next !== committed) setKept(null);
+  }, { defer: true }));
+  const value = () => clampTo(own.share, moving() ?? kept() ?? own.share.value);
   const row = () => (own.direction ?? "row") === "row";
+  // Built once: `second` is made anew each time it is read, and it is read twice below (whether
+  // there is one, then to draw it). Read bare, everything in it existed twice, one copy off screen.
+  const second = children(() => own.second);
   let box: HTMLDivElement | undefined;
   /** Percent per pixel: the box's length along the bar's axis. */
   const perPixel = () => {
@@ -194,11 +217,14 @@ export function SplitView(props: SplitViewProps) {
         onMove={setMoving}
         onCommit={(v) => {
           setMoving(null);
-          own.onChange?.(Math.round(v * 10) / 10);
+          const share = Math.round(v * 10) / 10;
+          committed = share;
+          setKept(share);
+          own.onChange?.(share);
         }}
       />
-      <Show when={own.second}>
-        <div class={cx(REGION, "flex-[1_1_0]")}>{own.second}</div>
+      <Show when={second()}>
+        <div class={cx(REGION, "flex-[1_1_0]")}>{second()}</div>
       </Show>
     </div>
   );

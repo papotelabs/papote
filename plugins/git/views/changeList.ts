@@ -15,6 +15,7 @@ import { Region, el, insert, navigate, remove, send, setProp, viewState, virtual
 import type { ChangesOk } from "../shared/types.ts";
 import { everyChange, groupTarget, treeRows, type TreeRow } from "./changeTree.ts";
 import type { EditTarget } from "./data.ts";
+import { COLLAPSED_MAX, keepName, kept, ofRoot, rootId } from "./kept.ts";
 import { fileMenu, listMenu } from "./menu.ts";
 import { diffHref, editorHref, letterTone, viewHref } from "./model.ts";
 import { letterBadge } from "./parts.ts";
@@ -57,9 +58,8 @@ function rowIcon(r: TreeRow): { icon?: string } {
 export class ChangeList {
   private readonly hooks: ListHooks;
   private changes: ChangesOk | null = null;
-  /** The tree's visible rows; the keys of the groups and folders the person closed. */
+  /** The tree's visible rows; the groups and folders the person closed are kept per folder (`collapsed`). */
   private rows: TreeRow[] = [];
-  private readonly collapsed = new Set<string>();
   private sel: Selection = { keys: [], anchor: null };
   /** The selection the shell shows, as far as this view knows: its last `select`, or what this set. */
   private shown: string[] = [];
@@ -77,6 +77,26 @@ export class ChangeList {
 
   constructor(hooks: ListHooks) {
     this.hooks = hooks;
+  }
+
+  /** The keys of the groups and folders closed in the folder looked at, as kept (kept.ts). */
+  private collapsed(): Set<string> {
+    return new Set(ofRoot(kept().collapsed));
+  }
+
+  /** Opens (`open`) or closes the rows `keys`, and keeps what is closed; whether anything changed. */
+  private fold(keys: readonly string[], open: boolean): boolean {
+    const closed = this.collapsed();
+    const before = closed.size;
+    for (const key of keys) {
+      if (open) closed.delete(key);
+      else closed.add(key);
+    }
+    if (closed.size === before) return false;
+    const list = [...closed].slice(-COLLAPSED_MAX);
+    if (list.length === 0) kept().collapsed.delete(rootId());
+    else kept().collapsed.set(rootId(), list);
+    return true;
   }
 
   /** Reads the kept Compact folders choice, once the list is made; a read after the person's own toggle is dropped. Never rejects. */
@@ -140,7 +160,7 @@ export class ChangeList {
     this.shown = this.display();
     const node = el(
       "ui-tree",
-      { count: this.rows.length, label: this.hooks.words().t("treeLabel"), density: "compact", typeahead: true, multiselect: true, keys: [SELECT_ALL, ESCAPE], selected: this.shown },
+      { keep: keepName("changes-tree"), count: this.rows.length, label: this.hooks.words().t("treeLabel"), density: "compact", typeahead: true, multiselect: true, keys: [SELECT_ALL, ESCAPE], selected: this.shown },
       [],
       {
         range: ({ from, to }) => send(...rows.range(from, to)),
@@ -188,7 +208,7 @@ export class ChangeList {
     if (changes === null) return;
     const w = this.hooks.words();
     const labels = { conflict: w.t("group.conflict"), staged: w.t("group.staged"), unstaged: w.t("group.unstaged"), untracked: w.t("group.untracked") };
-    this.rows = treeRows(changes, this.collapsed, labels, w.locale, this.compact);
+    this.rows = treeRows(changes, this.collapsed(), labels, w.locale, this.compact);
     this.sel = { keys: prune(this.sel.keys, this.rows), anchor: this.sel.anchor };
   }
 
@@ -297,7 +317,7 @@ export class ChangeList {
     const row = this.rows.find((r) => r.key === p.key);
     const next = afterSelect(this.sel, p, this.rows);
     let rowsChanged = false;
-    for (const key of next.show) rowsChanged = this.collapsed.delete(key) || rowsChanged;
+    rowsChanged = this.fold(next.show, true) || rowsChanged;
     this.sel = { keys: next.keys, anchor: next.anchor };
     // A click acts at once, as the links did; the arrows only move, Enter acts.
     if (p.via === "click" && row && this.clicked(row, p, next.keys)) rowsChanged = true;
@@ -316,8 +336,7 @@ export class ChangeList {
       return false;
     }
     if (p.mods.ctrl || p.mods.shift) return false;
-    if (row.expanded) this.collapsed.add(row.key);
-    else this.collapsed.delete(row.key);
+    this.fold([row.key], !row.expanded);
     return true;
   }
 
@@ -334,8 +353,7 @@ export class ChangeList {
   }
 
   private setOpen(key: string, open: boolean): void {
-    if (open) this.collapsed.delete(key);
-    else this.collapsed.add(key);
+    this.fold([key], open);
     this.rebuild();
     this.sync(true);
   }

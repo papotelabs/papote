@@ -10,6 +10,16 @@ export class FakeShell extends CommonFakeShell {
     this.initView("shell.tab", { tab: "security", path: [], query: {} }, size, locale);
   }
 
+  /** Starts the tab at the address `query`. */
+  initAt(query: Record<string, string>, size = "wide"): void {
+    this.initView("shell.tab", { tab: "security", path: [], query }, size, "en");
+  }
+
+  /** The address moved (Back, a link). */
+  address(query: Record<string, string>): void {
+    this.sendContext({ tab: "security", path: [], query });
+  }
+
   /** The shell tells the view it was hidden or shown again. */
   visibility(visible: boolean): void {
     this.post({ t: visible ? "visible" : "hidden" });

@@ -6,7 +6,13 @@ import { FakeShell as CommonFakeShell } from "@papote/plugin-common/testing";
 export type { Handler, Message, Node } from "@papote/plugin-common/testing";
 
 export class FakeShell extends CommonFakeShell {
-  init(size = "wide"): void {
-    this.initView("shell.tab", { tab: "docker", path: [], query: {} }, size);
+  /** Starts the tab at the address `path` and `query`. */
+  init(size = "wide", path: string[] = [], query: Record<string, string> = {}): void {
+    this.initView("shell.tab", { tab: "docker", path, query }, size);
+  }
+
+  /** The address moved (Back, a link). */
+  address(path: string[], query: Record<string, string> = {}): void {
+    this.sendContext({ tab: "docker", path, query });
   }
 }

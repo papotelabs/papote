@@ -16,7 +16,7 @@ import { MarkedText } from "../lib/MarkedText";
 import { SelectList } from "../lib/SelectList";
 import type { SortOption, SortState } from "../lib/listOrder";
 import { cx } from "../lib/native";
-import { flag, type Ctx, type Part } from "./remoteCtx";
+import { flag, keepOf, type Ctx, type Part } from "./remoteCtx";
 import { RemoteChildren } from "./RemoteNodes";
 
 const elementsOf = (ctx: Ctx, ids: readonly string[], tag: string): ElementNode[] =>
@@ -88,6 +88,7 @@ export const Findings: Part = (props) => {
       label={textOf(props.node.props.label)}
       groups={groups()}
       empty={textOf(props.node.props.empty) || undefined}
+      keep={keepOf(props.node)}
       onOpen={(key, group) => { props.ctx.rt.event(props.node.id, "open", { key, group }); }}
     />
   );
@@ -147,6 +148,7 @@ export const ItemList: Part = (props) => {
       <Show when={rows().length > 0} fallback={<Show when={textOf(props.node.props.empty)}>{(e) => <p class={ITEM_LIST.empty}>{e()}</p>}</Show>}>
         <SelectList
           label={textOf(props.node.props.label)}
+          keep={keepOf(props.node)}
           items={rows()}
           itemKey={(r) => r.key}
           multiple={flag(props.node.props.multiselect)}

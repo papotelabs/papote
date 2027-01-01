@@ -15,12 +15,12 @@ import { createLogAppender, type LogAppender, type LogAppenderOptions } from "./
 import { askWith, type Outcome } from "./ask.js";
 import { createBackground, type Background } from "./background.js";
 import { createHost, type Host } from "./host.js";
+import { workerView as view } from "./current.js";
 import { createPoller, type Poller, type PollerOptions } from "./poller.js";
 import type { InitMessage, MutationRecord, SuggestItem, ViewWorkspace, WireElement, WireText } from "../protocol.js";
 import type { NotifyOptions, ProposeOptions, ProposeResult, StartConversation, StartResult, TurnEnd } from "../viewAsks.js";
-import type { ViewStateStore } from "../viewState.js";
+import type { UnsavedDocument } from "../editor.js";
 import {
-  createView,
   type CallOptions,
   type Child,
   type ElementNode,
@@ -32,7 +32,6 @@ import {
   type Parent,
   type StartedOptions,
   type ToastOptions,
-  type View,
   type ViewEnvironment,
 } from "./view.js";
 
@@ -91,20 +90,9 @@ export { askWith, type Caller, type Outcome } from "./ask.js";
 export { createPoller, type Poller, type PollerOptions, type PollTimers } from "./poller.js";
 export { createHost, FS_CHANGED, WATCH_MAX_PATHS, WATCH_MAX_WATCHES, type Host, type HostLink, type PathWatch } from "./host.js";
 export { createBackground, type Background, type BackgroundLink, type BackgroundTask } from "./background.js";
+export { KEPT_TYPED_MS, createKeptState, type KeptField, type KeptHost, type KeptMap, type KeptRead, type KeptState, type KeptStatus } from "./kept.js";
 
-let current: View | null = null;
-
-/** The worker's view, made on first use: it listens to the shell from then on. */
-function view(): View {
-  if (!current) {
-    const scope = globalThis as { postMessage?: unknown; addEventListener?: unknown };
-    if (typeof scope.postMessage !== "function" || typeof scope.addEventListener !== "function") {
-      throw new TypeError("@papote/plugin/view runs in a Papote view's Web Worker");
-    }
-    current = createView(globalThis);
-  }
-  return current;
-}
+export { keptState, viewState } from "./stateApi.js";
 
 /** A text node; keep it to change its text with `setText`. */
 export function text(data: string | number): WireText {
@@ -352,17 +340,24 @@ export function onTurnEnd(handler: (end: TurnEnd) => unknown): () => void {
 }
 
 /**
- * The view's own small store, kept by Papote for its plugin in its workspace across restarts (a
- * sort, a collapsed group, a last filter): `get(key)`, `getAll(keys?)`, `set(key, value)` with
- * `null` removing it. Keys are 1 to 64 characters of `[A-Za-z0-9._-]`; a value is JSON of at most
- * 16 KiB; at most 200 keys and 256 KiB in all. Every view of the plugin in the workspace shares
- * it. See {@link View.state}.
+ * The documents of this view's workspace and plugin that hold unsaved edits, by `doc` id:
+ * `{ doc, path?, loaded }`, `loaded: false` for a buffer kept over a reload or a restart that no
+ * editor has opened again yet. Ask it at start to mark unsaved tabs before their editors open.
+ * Never the text; never rejects but with `disposed`. See {@link View.unsavedDocuments}.
  */
-export const viewState: ViewStateStore = {
-  get: <T>(key: string) => view().state.get<T>(key),
-  getAll: (keys) => view().state.getAll(keys),
-  set: (key, value) => view().state.set(key, value),
-};
+export function unsavedDocuments(): Promise<UnsavedDocument[]> {
+  return view().unsavedDocuments();
+}
+
+/**
+ * Drops this view's document `doc` and its unsaved edits, loaded or only kept over a restart (its
+ * file gone, no editor to send `doc.close` to). The text is lost: only after the person chose not to
+ * save it. Refused while an editor shows it (send that node `doc.close`). Never rejects but with
+ * `disposed`. See {@link View.forgetUnsavedDocument}.
+ */
+export function forgetUnsavedDocument(doc: string): Promise<void> {
+  return view().forgetUnsavedDocument(doc);
+}
 
 /**
  * Approves the automation `key` of this view's plugin on this computer, as the panel showed it
@@ -423,6 +418,11 @@ export function command<T extends CommandTag, N extends keyof WidgetCommands[T] 
  */
 export function logAppender(node: ElementNode<"ui-log">, options?: LogAppenderOptions): LogAppender {
   return createLogAppender((args) => { view().command(node, "append", args); }, options);
+}
+
+/** Runs `fn` each time the window is being hidden (maybe to be torn down): write what waits. See {@link View.onFlush}. */
+export function onFlush(fn: () => unknown): void {
+  view().onFlush(fn);
 }
 
 /** Runs `fn` when the view goes away. */

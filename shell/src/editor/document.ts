@@ -27,6 +27,14 @@ export const pageLoad = Annotation.define<boolean>();
 /** What the widget adds to a document's state while it shows it (language, keys, theme…). */
 export const widgetCompartment = new Compartment();
 
+/** Hears every document's text change and base move (unsaved.ts keeps unsaved buffers by it). */
+let changeHook: ((doc: EditorDocument) => void) | null = null;
+
+/** Sets (or, with null, drops) what hears every document's text change and base move. */
+export function onDocumentChanged(hook: ((doc: EditorDocument) => void) | null): void {
+  changeHook = hook;
+}
+
 export type DocPhase =
   | { kind: "loading"; progress: number | null }
   | { kind: "ready" }
@@ -259,6 +267,7 @@ export class EditorDocument {
       if (this.saving) this.saving.since = this.saving.since.compose(tr.changes);
     }
     this.checkDirty();
+    changeHook?.(this);
   }
 
   /** Changes the state: through the drawn view when there is one, so it redraws. */
@@ -400,6 +409,7 @@ export class EditorDocument {
 
   private baseMoved(): void {
     for (const hear of this.baseObservers) hear();
+    changeHook?.(this);
   }
 
   /** Whether the buffer differs from the base text; tells the view when it flips. */

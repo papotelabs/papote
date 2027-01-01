@@ -9,7 +9,7 @@ import { body, loggedRun, type DetailActions, type DetailState } from "./detail.
 import { message } from "./errors.ts";
 import { HistoryPane } from "./historyPane.ts";
 import { RETRY_MS, asTail, type TailLine } from "./logModel.ts";
-import { keyOf, type Run } from "./model.ts";
+import { keyOf, scriptAddress, type Run } from "./model.ts";
 import type { Place } from "@papote/plugin-common/place";
 import { RunLog } from "./runLog.ts";
 import type { Strings } from "./strings.ts";
@@ -104,7 +104,7 @@ export class RunPane {
           toRun: () => actions.view("run"),
           opened: (id) => {
             this.chosen = id;
-            navigate({ query: id === null ? { script: name } : { script: name, run: id } });
+            navigate({ query: scriptAddress(name, "history", id) });
           },
           stop: (id) => actions.stop(id, name),
         });

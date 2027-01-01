@@ -5,7 +5,7 @@
 // open findings" only once the leak checks and every scanner that is on have read the repository
 // as it is now (`allRead`, the tab's rule); before, a neutral state says why (not run yet,
 // running, failed, cut short, some scanners not looked) and what to do. Each section opens the Security
-// tab (it has no section in its address); with every scanner off it says so and links the
+// tab on that section (`?section=`, its address); with every scanner off it says so and links the
 // plugin's settings. Bundled into dist/views/panel/findings.js; the Dashboard hosts it in a worker
 // and draws its frame and title.
 //
@@ -43,7 +43,7 @@ const reads = new ReadTeller(TOAST.panel);
 let started = false;
 let drawn: string | null = null;
 function sectionRow(s: SectionCount): ElementNode {
-  const parts: ElementNode[] = [el("ui-link", { href: securityLink() }, [w.t(s.section)])];
+  const parts: ElementNode[] = [el("ui-link", { href: securityLink(s.section) }, [w.t(s.section)])];
   if (s.open > 0) parts.push(el("ui-badge", { tone: s.severity === null ? "neutral" : severityTone(s.severity) }, [w.plural("open", s.open)]));
   if (s.open > 0 && s.severity !== null) parts.push(el("ui-badge", { tone: severityTone(s.severity), mark: true }, [w.t(s.severity)]));
   return el("ui-list-item", { key: s.section, icon: "shield", dim: s.open === 0 }, parts);

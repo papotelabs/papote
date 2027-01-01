@@ -7,7 +7,8 @@
 // for the Rust side).
 
 import type { Workspace } from "@bindings/Workspace";
-import { For, Match, Show, Switch, createSignal } from "solid-js";
+import { For, Match, Show, Switch } from "solid-js";
+import { keptRead, keptSignal } from "../../state/kept";
 import { InvestigateError } from "../InvestigateButton";
 import { pl, plCount } from "../../state/pluginLifeStrings";
 import { pluginList, usePlugins } from "../../state/plugins";
@@ -93,11 +94,14 @@ export function IdleStop(props: { workspace: Workspace }) {
   );
 }
 
+/** Whether the plugins' list is open, kept on this machine. */
+const statesOpen = keptSignal("settings.idleStop.listOpen", false, keptRead.boolean);
+
 /** The workspace's added plugins and their processes now, folded until opened: the list can be long. */
 function PluginStates(props: { workspace: Workspace }) {
   const plugins = usePlugins(() => props.workspace.slug);
   const added = () => pluginList(plugins().data).filter((p) => p.added !== null);
-  const [open, setOpen] = createSignal(false);
+  const [open, setOpen] = statesOpen;
   return (
     <Disclosure
       label={pl("idle.listH", { workspace: props.workspace.name })}

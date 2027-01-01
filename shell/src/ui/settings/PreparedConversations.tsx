@@ -5,7 +5,8 @@
 // workspace lacks; the changes of presets no plugin ships now, dimmed; each place's switch (the
 // wand's; the New menu's ▾ part); the empty state with "Start from an example"; and the editor, in
 // place of the list, opened from a row, from New, from the example, or from the Start dialog's
-// "Edit this prepared conversation" (preparedDialog.ts `takePresetEdit`).
+// "Edit this prepared conversation" (preparedDialog.ts `takePresetEdit`). The open editor is in the
+// address (`?preset=<id>` or `new`), its unsaved form and the list's filter are kept (preparedKept.ts).
 //
 // The list is preparedPresets.ts's (`prepared.list`, asked again on each change of the person's
 // presets or the workspace's plugins); each write answers the whole list, which replaces it.
@@ -39,9 +40,11 @@ import { PC_ERR, PC_GROUP, PC_GROUP_NAME, PC_LIST, PC_NOTE, PC_SPACER } from "./
 import { ScopeBadge } from "./SettingsHead";
 import { pageLabel } from "./settingsViewStrings";
 import { WorkspaceScope } from "./WorkspaceScope";
+import { showParam, useKeptParam } from "./keptPlace";
+import { NEW_PRESET, PRESET_PARAM, draftIdOf, presetDrafts, presetFilter, presetShown } from "./preparedKept";
 
-/** Which preset the editor holds: a preset's id, or a new one of the person's own (the example's form, or the default one). */
-type Editing = { id: string } | { id: null; initial?: PresetForm };
+/** Which preset the editor holds: a preset's id, or null for a new one of the person's own. */
+interface Editing { id: string | null }
 /**
  * The removal the person is asked to confirm: the preset as they read it in the question, and
  * `was`, the whole entry then (an id can be taken again), which it must still be when confirmed.
@@ -72,8 +75,22 @@ export function PreparedConversations(props: { snapshot: WorkspaceSnapshot }) {
     );
   }));
 
-  const [editing, setEditing] = createSignal<Editing | null>(null);
-  const [filter, setFilter] = createSignal<PresetFilter>({ kind: "all" });
+  // The open editor is the address's (`?preset=<id>` or `new`), brought back when the page opens again.
+  const shownParam = useKeptParam(PRESET_PARAM, presetShown, () => ws().slug);
+  const editing = createMemo((): Editing | null => {
+    const p = shownParam();
+    return p === null || p === "" ? null : { id: p === NEW_PRESET ? null : p };
+  }, undefined, { equals: (a, b) => a?.id === b?.id });
+  /** The example's form, while the new editor opened from it is on screen: Cancel asks nothing until it is changed. */
+  const [started, setStarted] = createSignal<PresetForm | undefined>(undefined);
+  const draftId = () => { const e = editing(); return e === null ? null : draftIdOf(ws().slug, e.id); };
+  const keptFilter = () => presetFilter.get(ws().slug);
+  /** The kept filter, or all when it names a place no preset shows at now. */
+  const filter = (): PresetFilter => {
+    const f = keptFilter();
+    return f.kind !== "place" || list() === undefined || presets().some((p) => matchesFilter(p, f)) ? f : { kind: "all" };
+  };
+  const setFilter = (f: PresetFilter) => { presetFilter.set(ws().slug, f); };
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
   /** Why the editor closed on its own (its preset went away meanwhile). */
@@ -84,14 +101,18 @@ export function PreparedConversations(props: { snapshot: WorkspaceSnapshot }) {
   // Another workspace picked: its own list, from the top, no write of the last one pending here.
   createEffect(on(() => ws().slug, () => {
     shownFor += 1;
-    setEditing(null); setFilter({ kind: "all" }); setError(null); setNotice(null); setAsking(null); setBusy(false);
+    setError(null); setNotice(null); setAsking(null); setBusy(false);
   }, { defer: true }));
   /** The open editor's way out, asking first when it holds changes (PreparedEditor `registerLeave`). */
   let leaveEditor: ((then: () => void) => void) | null = null;
 
   let heading: HTMLHeadingElement | undefined;
-  const backToList = () => {
-    setEditing(null);
+  /** Closes the editor, its draft dropped (saved, cancelled, or its preset gone); `replace`: not the person's step. */
+  const backToList = (replace = false) => {
+    const id = draftId();
+    if (id !== null) presetDrafts.forget(id);
+    setStarted(undefined);
+    showParam(PRESET_PARAM, null, replace);
     setError(null);
     queueMicrotask(() => { heading?.focus(); });
   };
@@ -128,13 +149,30 @@ export function PreparedConversations(props: { snapshot: WorkspaceSnapshot }) {
   };
   // The preset being edited left the list (deleted or reset in another window, its plugin
   // removed): back to the list, saying so, rather than an editor waiting for it.
+  // An editor brought back from the address whose preset is gone closes silently.
+  let editorShown: string | null = null;
   createEffect(() => {
     const e = editing();
-    if (e === null || e.id === null || list() === undefined || edited() !== null) return;
-    backToList();
-    setNotice(pst("edit.gone"));
+    if (e === null || e.id === null || list() === undefined) return;
+    if (edited() !== null) { editorShown = e.id; return; }
+    const said = editorShown === e.id;
+    backToList(true);
+    if (said) setNotice(pst("edit.gone"));
   });
-  const edit = (next: Editing) => { setError(null); setNotice(null); setEditing(next); };
+  // The drafts of presets gone from this workspace's list go too (another window deleted one).
+  createEffect(() => {
+    const l = list();
+    if (l === undefined || l.error != null) return;
+    const slug = ws().slug;
+    const ids = new Set(l.presets.map((p) => draftIdOf(slug, p.id)));
+    untrack(() => { presetDrafts.prune((id) => !id.startsWith(`${slug}/`) || id === draftIdOf(slug, null) || ids.has(id)); });
+  });
+  const edit = (next: Editing, start?: PresetForm) => {
+    setError(null); setNotice(null);
+    setStarted(start);
+    if (start !== undefined) presetDrafts.set(draftIdOf(ws().slug, null), start);
+    showParam(PRESET_PARAM, next.id ?? NEW_PRESET);
+  };
   // The Start dialog's "Edit this prepared conversation": taken once the list is here, for this
   // workspace only. The same preset already open stays open; another editor open asks before its
   // changes go, as leaving it does.
@@ -227,7 +265,7 @@ export function PreparedConversations(props: { snapshot: WorkspaceSnapshot }) {
                   </div>
                 </Match>
                 <Match when={presets().length === 0 && (list()?.gone.length ?? 0) === 0}>
-                  <PresetsEmpty workspace={ws().name} onAdd={() => { edit({ id: null }); }} onExample={() => { edit({ id: null, initial: exampleForm() }); }} />
+                  <PresetsEmpty workspace={ws().name} onAdd={() => { edit({ id: null }); }} onExample={() => { edit({ id: null }, exampleForm()); }} />
                 </Match>
                 <Match when={true}>
                   <Show when={shown().length === 0 && presets().length > 0}>
@@ -301,7 +339,9 @@ export function PreparedConversations(props: { snapshot: WorkspaceSnapshot }) {
           <Show when={e.id === null || edited() !== null} fallback={<output class={LOADING_LINE}>{pst("loading")}</output>}>
             <PreparedEditor
               preset={edited()}
-              initial={e.id === null ? e.initial : undefined}
+              initial={e.id === null ? started() : undefined}
+              draft={presetDrafts.get(draftIdOf(ws().slug, e.id)) ?? undefined}
+              onDraft={(form) => { const id = draftId(); if (id === null) return; if (form === null) presetDrafts.forget(id); else presetDrafts.set(id, form); }}
               workspace={ws()}
               places={editorPlaces()}
               pluginName={(() => { const p = edited(); return p === null || p.plugin === OWN ? null : pluginName(p.plugin); })()}
@@ -312,7 +352,7 @@ export function PreparedConversations(props: { snapshot: WorkspaceSnapshot }) {
               check={(params) => connection.request("prepared.check", params)}
               onSave={(form) => { void save(form); }}
               onReset={() => { const p = edited(); if (p !== null) void reset(p.id).then((ok) => { if (ok) backToList(); }); }}
-              onCancel={backToList}
+              onCancel={() => { backToList(); }}
               registerLeave={(leave) => { leaveEditor = leave; }}
             />
           </Show>

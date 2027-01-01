@@ -105,6 +105,18 @@ export function docId(path: string, of: string | null = slug): string {
   return of === null ? path : `wt:${of}:${path}`;
 }
 
+/**
+ * The root key and path of an editor document id ({@link docId}): `wt:<slug>:<path>` is the
+ * worktree's (a slug holds no `:`), any other id the main checkout's path (a path has no `:` on
+ * Windows, and `wt:` is no folder Files names). Null for an id that names no file.
+ */
+export function docPlace(doc: string): { root: string; path: string } | null {
+  if (!doc.startsWith("wt:")) return doc === "" ? null : { root: MAIN, path: doc };
+  const cut = doc.indexOf(":", 3);
+  if (cut <= 3 || cut === doc.length - 1) return null;
+  return { root: doc.slice(3, cut), path: doc.slice(cut + 1) };
+}
+
 /** A path of the root shown (`.` for the root) as Papote's watches name it: from the workspace folder. */
 export function watchPath(path: string): string {
   if (slug === null) return path;

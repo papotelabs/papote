@@ -87,6 +87,11 @@ export function parseWorkerMessage(data: unknown): ReceivedMessage | null {
     case "automation":
       // As an ask: a malformed one with an id is answered `invalid`.
       return parseAutomation(data);
+    case "unsaved-docs":
+      return isId(data.id) ? { t: "unsaved-docs", id: data.id } : null;
+    case "unsaved-forget":
+      // A bad `doc` is refused by the answer (editor/unsavedList.ts), so the view hears back.
+      return isId(data.id) ? { t: "unsaved-forget", id: data.id, doc: typeof data.doc === "string" ? data.doc : "" } : null;
     default:
       return null;
   }

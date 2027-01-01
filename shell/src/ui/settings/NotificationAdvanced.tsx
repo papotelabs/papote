@@ -69,7 +69,7 @@ function SwitchRow(props: { label: string; detail?: string; badge: string; setti
 export function NotificationAdvanced(props: { change: (fn: (p: NotificationPrefs) => void) => void }) {
   const p = notificationPrefs;
   return (
-    <Advanced id="notifications-advanced" hint={ns("adv.hint")}>
+    <Advanced id="notifications-advanced" keep="notifications" hint={ns("adv.hint")}>
       <AdvancedSection id="nt-position" title={ns("adv.position")}>
         <RadioGroup
           label={ns("adv.position")}

@@ -78,7 +78,7 @@ afterEach(() => {
 describe("a manual note", () => {
   it("draws its text with wiki and http links on, a pencil for it and the agent's form in its menu, and asks nothing of the core", async () => {
     await start(new FakeBackend(dash([note("p_n", { text: "See [[wiki:Plan]] and http://example.test" })])));
-    expect(shell.one("ui-markdown").props).toEqual({ text: "See [[wiki:Plan]] and http://example.test", wikiLinks: true, httpLinks: true });
+    expect(shell.one("ui-markdown").props).toEqual({ text: "See [[wiki:Plan]] and http://example.test", wikiLinks: true, httpLinks: true, keep: "note:p_n" });
     expect(button("Edit text").props).toMatchObject({ icon: "pencil", label: "Edit text of Markets" });
     await press(button(PENCIL));
     expect(shell.all("ui-menu-item", { label: AUTOMATE, icon: "bot" })).toHaveLength(1);

@@ -64,7 +64,8 @@ describe("turning TruffleHog on", () => {
     await askToTurnOn();
     await act(shell.one("ui-confirm"), "close", { reason: "cancel" });
     expect(shell.all("ui-confirm")).toEqual([]);
-    expect(shell.sent("navigate")).toEqual([]);
+    // Only the address moved, to the row selected: no page was opened.
+    expect(shell.sent("navigate").filter((m) => m.route !== undefined)).toEqual([]);
   });
 
   it("opens TruffleHog's own setting and closes, without turning the scanner on", async () => {
@@ -72,7 +73,7 @@ describe("turning TruffleHog on", () => {
     await askToTurnOn();
     const before = calls.length;
     await act(shell.one("ui-confirm"), "confirm");
-    expect(shell.sent("navigate").map((m) => m.route)).toEqual(["papote:settings/plugins/security#setting-trufflehog"]);
+    expect(shell.sent("navigate").filter((m) => m.route !== undefined).map((m) => m.route)).toEqual(["papote:settings/plugins/security#setting-trufflehog"]);
     expect(shell.all("ui-confirm")).toEqual([]);
     expect(calls.slice(before)).toEqual([]);
   });

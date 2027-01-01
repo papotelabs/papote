@@ -2,7 +2,8 @@
 // plugin › The tab): in Text, the editor's place and selection; in Rendered, the document's place.
 // A clean document is closed when the pane leaves it, so no stale text stays in the shell's store
 // when an agent changes the file; this memory is what brings its place back. An unsaved one is
-// kept by the shell with its exact place, so its editor needs none of this.
+// kept by the shell with its exact place, so its editor needs none of this, but for the first time
+// it is shown after a reload or a restart: the shell then kept its text alone (paneMarks.ts, `cold`).
 //
 // No drawing: the pane (filePane.ts) records the editor's `scroll` and `selection` events and the
 // rendered document's `scroll`, sends a new editor the steps `restoreSteps` answers at its
@@ -17,9 +18,8 @@
 // last one that scrolls (`reveal`) decides. The rendered document's `{ block, top }` is exact for
 // the same text; when the file changed meanwhile, its last heading above the edge is the way back.
 
-import type { LineCol, RevealAlign } from "@papote/plugin/view";
-import { moved, within } from "./address.ts";
-import { PerRoot } from "./perRoot.ts";
+import type { KeptMap, LineCol, RevealAlign } from "@papote/plugin/view";
+import { FileMap } from "./keptFiles.ts";
 
 /** Where a rendered document was: its `scroll` event, and the text it was of (`textKey`). */
 export interface RenderedPlace {
@@ -57,19 +57,53 @@ export function textKey(text: string): string {
   return `${text.length}:${(hash >>> 0).toString(36)}`;
 }
 
-/** The view state of each open file, by path, for the root shown (root.ts); the other roots' kept aside. */
+/** A rendered place as kept, or undefined. */
+function readRendered(v: unknown): RenderedPlace | undefined {
+  const p = typeof v === "object" && v !== null ? (v as Record<string, unknown>) : {};
+  if (!finite(p.block) || !finite(p.top) || typeof p.key !== "string") return undefined;
+  const place: RenderedPlace = { block: p.block, top: p.top, key: p.key };
+  if (typeof p.anchor === "string" && p.anchor !== "") place.anchor = p.anchor;
+  return place;
+}
+
+/** A file's place as the view's kept state holds it (views/kept.ts), or undefined for anything else. */
+export function readViewState(v: unknown): ViewState | undefined {
+  if (typeof v !== "object" || v === null || Array.isArray(v)) return undefined;
+  const s = v as Record<string, unknown>;
+  const out: ViewState = {};
+  if (finite(s.first)) {
+    out.first = s.first;
+    out.top = finite(s.top) ? s.top : 0;
+  }
+  if (isLineCol(s.anchor) && isLineCol(s.head)) {
+    out.anchor = { line: s.anchor.line, col: s.anchor.col };
+    out.head = { line: s.head.line, col: s.head.col };
+  }
+  const rendered = readRendered(s.rendered);
+  if (rendered) out.rendered = rendered;
+  return Object.keys(out).length === 0 ? undefined : out;
+}
+
+/**
+ * The view state of each open file, by path, for the root shown (root.ts); the other roots' kept
+ * aside. Held in the view's kept state (`files.places`, views/kept.ts) when given it, so a file comes
+ * back at its place after a tab switch, a reload or a restart, not only while the worker runs.
+ */
 export class ViewMemory {
-  private states = new Map<string, ViewState>();
-  private readonly roots = new PerRoot(() => new Map<string, ViewState>());
+  private readonly states: FileMap<ViewState>;
+
+  constructor(kept?: KeptMap<ViewState>) {
+    this.states = new FileMap(kept);
+  }
 
   /** The tab shows the root `to` instead of `from` (root keys): each keeps its own files' places. */
-  showRoot(from: string, to: string): void {
-    this.states = this.roots.swap(from, this.states, to);
+  showRoot(_from: string, to: string): void {
+    this.states.showRoot(to);
   }
 
   /** A root not shown is gone: its files' places are forgotten. */
   forgetRoot(key: string): void {
-    this.roots.forget(key);
+    this.states.forgetRoot(key);
   }
 
   get(path: string): ViewState | undefined {
@@ -104,20 +138,12 @@ export class ViewMemory {
 
   /** A file or folder was renamed or moved: the files in it keep their places. */
   renamed(from: string, to: string): void {
-    renameStates(this.states, from, to);
+    this.states.renamed(from, to);
   }
 
   /** The same for the root `key`, not shown. */
   renamedAt(key: string, from: string, to: string): void {
-    this.roots.update(key, (states) => { renameStates(states, from, to); });
-  }
-}
-
-function renameStates(states: Map<string, ViewState>, from: string, to: string): void {
-  for (const [path, state] of [...states]) {
-    if (!within(path, from)) continue;
-    states.delete(path);
-    states.set(moved(path, from, to), state);
+    this.states.renamed(from, to, key);
   }
 }
 

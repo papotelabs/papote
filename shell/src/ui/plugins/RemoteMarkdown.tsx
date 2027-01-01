@@ -17,7 +17,7 @@ import { useLinkScope } from "../links/LinkChip";
 import { Markdown } from "../lib/Markdown";
 import { markdownScrollToOf } from "../lib/markdownScroll";
 import { useGrantCodeCopy } from "./RemoteCopy";
-import { bind, type Part } from "./remoteCtx";
+import { bind, keepOf, type Part } from "./remoteCtx";
 
 /** A `path` prop as text within the file selectors' cap; none otherwise. */
 function documentPath(value: unknown): string | undefined {
@@ -40,6 +40,7 @@ export const RemoteMarkdown: Part = (props) => {
       httpLinks={props.node.props.httpLinks === true}
       linkScheme={pluginScheme(scope.plugins(), props.ctx.plugin)}
       scrollTo={markdownScrollToOf(props.node.props.scrollTo)}
+      keep={keepOf(props.node)}
       onPlace={props.ctx.rt.tree.listens(props.node.id, "scroll")
         ? (place) => {
             const payload: MarkdownScroll = place;

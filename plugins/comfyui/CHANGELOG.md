@@ -6,6 +6,10 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Fixed
+
+- The ComfyUI tab comes back as it was left after a tab switch, a reload or a restart: the Change folder dialog with the path typed, and an Agent workflows dialog (Add, Replace file, Edit, Add input) with what was typed, until saved or cancelled; Remove's confirmation is never kept. The image shown among a run's images is in the address. The zoom of an image and the folds ("What the model received", "What the model reads") are kept by Papote, in a card per conversation; a card keeps nothing in the workspace.
+
 ## [0.1.0] - 2026-12-31
 
 ### Added

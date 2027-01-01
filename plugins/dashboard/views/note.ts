@@ -12,12 +12,16 @@
 // the backend, the approval the press's one act (`approveAutomation`), of the hash the save answered
 // for what it saved. A save that outlasts the press leaves the note saved and not approved, and the
 // panel offers Run here. A save refused is a toast (views/failures.ts), and the editor stays open.
+//
+// An editor open is kept with what it holds (views/drafts.ts, by the panel's id): the panel comes
+// back with it after a tab switch or a restart, until it is saved or closed.
 
 import { LiveText, el, insert, remove, send, setProp, toast, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import { configBytes, noteText, type PanelData } from "../shared/types.ts";
 import { AutomatedBody } from "./automated.ts";
-import { automationFrom, automationOf, type Draft } from "./automation.ts";
+import { automationFrom, automationOf, draftOf, type Draft } from "./automation.ts";
 import { automationForm } from "./automationForm.ts";
+import { drafts, type NoteDraft } from "./drafts.ts";
 import { automationToast, tellSave } from "./failures.ts";
 import type { PanelHost } from "./frame.ts";
 
@@ -33,7 +37,10 @@ export class NoteBody {
   readonly head: ElementNode<"ui-row">;
   private mode: Mode;
   private panel: PanelData;
-  private draft = { title: "", text: "" };
+  /** What the text editor holds. */
+  private draft: NoteDraft = { title: "", text: "" };
+  /** What the automation form opens with: a draft left open; `null`: the panel's own values. */
+  private formDraft: Draft | null;
   /** The automated note as shown; `null` for a manual note, and while a form is open. */
   private auto: AutomatedBody | null = null;
   /** A manual note's pencil, kept while the head holds it (an editor disables it): it holds the keyboard's focus. */
@@ -53,7 +60,15 @@ export class NoteBody {
   constructor(host: PanelHost, panel: PanelData, open: boolean) {
     this.host = host;
     this.panel = panel;
-    this.mode = open && automationOf(panel.config) === null ? "text" : "shown";
+    // An editor left open comes back with what it held (views/drafts.ts); a text editor only on a note still written by hand.
+    const manual = automationOf(panel.config) === null;
+    const { notes, automations } = drafts();
+    const text = manual ? notes.get(panel.id) : undefined;
+    if (!manual) notes.delete(panel.id);
+    this.formDraft = automations.get(panel.id) ?? null;
+    this.mode = this.formDraft ? "form" : text || (open && manual) ? "text" : "shown";
+    this.draft = text ? { ...text } : { title: panel.title, text: noteText(panel.config) };
+    if (this.mode === "text" && !text) notes.set(panel.id, { ...this.draft });
     const body = this.build();
     const buttons = this.buttons(false);
     this.headCount = buttons.length;
@@ -101,7 +116,23 @@ export class NoteBody {
     this.focused = false;
     this.mode = mode;
     this.generation += 1;
+    this.keepOpen();
     send(...this.swap(back));
+  }
+
+  /** The editor just opened is kept open with the panel's values; closed, what it held is forgotten. */
+  private keepOpen(): void {
+    const id = this.panel.id;
+    this.formDraft = null;
+    const { notes, automations } = drafts();
+    notes.delete(id);
+    automations.delete(id);
+    if (this.mode === "text") {
+      this.draft = { title: this.panel.title, text: noteText(this.panel.config) };
+      notes.set(id, { ...this.draft });
+    } else if (this.mode === "form") {
+      automations.set(id, draftOf(this.panel.title, automationOf(this.panel.config)));
+    }
   }
 
   /** Whether the editor of `generation` is still the one open in a panel still shown. */
@@ -152,10 +183,14 @@ export class NoteBody {
     const w = this.host.w;
     const automation = automationOf(this.panel.config);
     if (this.mode === "form") {
+      const id = this.panel.id;
       return automationForm(w, this.panel.title, automation, {
         save: (draft) => this.saveAutomation(draft),
         cancel: () => this.open("shown"),
         manual: automation ? () => this.makeManual() : null,
+        ...(this.formDraft ? { start: this.formDraft } : {}),
+        changed: (draft) => drafts().automations.set(id, { ...draft }),
+        keep: `note.prompt:${id}`,
       });
     }
     const body = noteText(this.panel.config);
@@ -164,16 +199,17 @@ export class NoteBody {
         this.auto = new AutomatedBody(this.host, this.panel, automation);
         return this.auto.node;
       }
-      if (body.trim() !== "") return el("ui-markdown", { text: body, wikiLinks: true, httpLinks: true });
+      if (body.trim() !== "") return el("ui-markdown", { text: body, wikiLinks: true, httpLinks: true, keep: `note:${this.panel.id}` });
       return el("ui-empty", { title: w.t("noteEmpty"), icon: "file-text" }, [el("ui-button", { tone: "primary", icon: "pencil" }, [w.t("noteWrite")], { press: () => this.open("text") })]);
     }
-    this.draft = { title: this.panel.title, text: body };
-    const size = new LiveText(this.sizeWords(body));
+    const typed = (): void => drafts().notes.set(this.panel.id, { ...this.draft });
+    const size = new LiveText(this.sizeWords(this.draft.text));
     // Focused when the editor opens: the button pressed for it may be gone (an empty note's, the chooser's).
-    const title = el("ui-text-field", { label: w.t("titleField"), value: this.draft.title, autoFocus: true }, [], { input: (p) => { this.draft.title = p.value; } });
-    const area = el("ui-text-area", { label: w.t("textField"), value: body, rows: 8 }, [], {
+    const title = el("ui-text-field", { label: w.t("titleField"), value: this.draft.title, autoFocus: true }, [], { input: (p) => { this.draft.title = p.value; typed(); } });
+    const area = el("ui-text-area", { label: w.t("textField"), value: this.draft.text, rows: 8, keep: `note.text:${this.panel.id}` }, [], {
       input: (p) => {
         this.draft.text = p.value;
+        typed();
         const out = size.set(this.sizeWords(p.value));
         if (out.length > 0) send(...out);
       },

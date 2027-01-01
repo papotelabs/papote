@@ -5,6 +5,7 @@
 import { Match, Show, Switch, createEffect, createMemo, createSignal, onCleanup, onMount, untrack, type Accessor } from "solid-js";
 import type { ViewEnvironment, ViewState } from "../../plugins/runtime";
 import type { ViewEventTarget } from "../../plugins/viewEvents";
+import { onPageHide } from "../../plugins/pageHide";
 import { currentLocale } from "../../state/locale";
 import { listenToViewEvents } from "../../state/plugins";
 import { viewWorktree } from "../../state/router";
@@ -71,6 +72,8 @@ interface RunningView extends ViewEventTarget {
   setEnvironment(next: Partial<ViewEnvironment>): void;
   setVisible(visible: boolean): void;
   setContext(context: Record<string, unknown>): void;
+  /** The window is being hidden: write what waits (a worker view's `flush`). */
+  flush?(): void;
 }
 
 /**
@@ -94,7 +97,9 @@ export function useRuntimeSession(
       void rt.start();
       return stop;
     });
+    const unhide = onPageHide(() => { rt.flush?.(); });
     onCleanup(() => {
+      unhide();
       unlisten();
       rt.dispose();
       onEnd?.();

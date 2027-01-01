@@ -13,9 +13,10 @@ import { announce, el, insert, remove, send, setProp, virtualRows, watchPaths, t
 import { isListing, isMade, isRenamed } from "../shared/types.ts";
 import { dirOf, nameOf, within } from "./address.ts";
 import { Decorations } from "./decorations.ts";
-import type { PathDialog } from "./dialogs.ts";
 import { HeaderButtons, SettingsMenu } from "./explorerHeader.ts";
+import { ROW_MENU, keepKept, reopenKept, type ExplorerHooks, type ExplorerUi } from "./explorerParts.ts";
 import { rowNode } from "./explorerRows.ts";
+import { keepName } from "./keptFiles.ts";
 import type { Strings } from "./strings.ts";
 import { FileTree, ancestors, type Row } from "./tree.ts";
 import { TreeOptions } from "./treeOptions.ts";
@@ -24,40 +25,10 @@ import { call, callAt, fromWatch, rootKey, slugOf, watchPath, worktree } from ".
 import { TreeWatch } from "./treeWatch.ts";
 import { reason } from "./util.ts";
 
-/** The `shell.menu` place of a row. */
-export const ROW_MENU = "files.tree-row";
+export { ROW_MENU, type ExplorerHooks } from "./explorerParts.ts";
 
 /** How long a refusal stays in the tree's note line. */
 const NOTE_MS = 8000;
-
-/** What the Explorer needs from the tab. */
-export interface ExplorerHooks {
-  strings(): Strings;
-  /** Opens a file (a click, Enter, a new file). */
-  open(path: string): unknown;
-  /** The file shown in the main area (none: nothing to reveal). */
-  shown(): string | null;
-  /** Files with unsaved edits, marked in the tree; a rename of one is refused. */
-  dirty(): ReadonlySet<string>;
-  /** `from` became `to` on disk. */
-  renamed(from: string, to: string): unknown;
-  /** `from` became `to` on disk in the root `key`, which is not the one shown now (root.ts): its saved tabs, marks and places follow. */
-  renamedAt(key: string, from: string, to: string): unknown;
-  /** Sends `path` (a file or a folder) to the trash: the Delete key. */
-  delete(path: string): unknown;
-  dialog: PathDialog;
-}
-
-/** The Explorer's nodes while it is shown: built afresh each time (see `mount`). */
-interface ExplorerUi {
-  list: ElementNode<"ui-tree">;
-  rows: VirtualRows;
-  /** The side's header: its title, the note as its meta line, and its toolbar. */
-  header: ElementNode<"ui-page-header">;
-  toolbar: ElementNode<"ui-page-toolbar">;
-  buttons: HeaderButtons;
-  menu: SettingsMenu;
-}
 
 export class Explorer {
   private tree: FileTree;
@@ -130,6 +101,8 @@ export class Explorer {
         typeahead: true,
         menu: ROW_MENU,
         keys: ["F2", "Delete", "Mod+C", "Mod+V"],
+        // Its scroll, kept by the shell for this root's tree.
+        keep: keepName("tree:", rootKey()),
         ...(this.selected !== null && index >= 0
           ? { selected: [this.selected], focusKey: this.selected, scrollTo: { index, align: "nearest" as const, seq: ++this.scrolls } }
           : {}),
@@ -143,6 +116,7 @@ export class Explorer {
         // (`activate`) open a file, or open or close a folder; its chevron does on one click (`toggle`).
         select: ({ key, via, mods }) => {
           this.selected = this.tree.isEntry(key) ? key : null;
+          this.keepTree();
           if (via === "click" && !mods.ctrl && !mods.shift && this.tree.isFile(key) && key !== this.hooks.shown()) this.open(key);
         },
         activate: ({ key }) => {
@@ -217,6 +191,7 @@ export class Explorer {
     if (note !== undefined) this.noteText = note;
     // Every change of the open folders ends in a draw: the watch follows them (nothing is asked when they are the same).
     if (this.loaded) this.watch.update(this.openFolders());
+    this.keepTree();
     const ui = this.ui;
     if (!ui) return;
     send(setProp(ui.list, "count", this.tree.rows().length), ...ui.rows.refresh(), ...(note !== undefined ? [setProp(ui.header, "meta", note || null)] : []), ...more(ui));
@@ -269,10 +244,38 @@ export class Explorer {
     const tree = this.tree;
     try {
       await this.listFolder("", tree);
-      if (!this.left(tree)) this.draw(tree.rows().length === 0 ? this.s.t("empty") : "");
+      const selected = await this.reopen(tree);
+      if (this.left(tree)) return;
+      this.selected = selected;
+      const index = selected === null ? -1 : tree.indexOf(selected);
+      const shown = selected === null || index < 0 ? [] : [selected];
+      this.draw(tree.rows().length === 0 ? this.s.t("empty") : "", (ui) => (shown.length === 0 ? [] : [
+        setProp(ui.list, "selected", shown), setProp(ui.list, "scrollTo", { index, align: "nearest" as const, seq: ++this.scrolls }),
+      ]));
     } catch (error) {
       if (!this.left(tree)) this.draw(this.s.t("listFailed", { path: this.s.t("workspace"), reason: reason(error) }));
     }
+  }
+
+  /** The trees whose kept folders were opened again: only theirs are written (a tree not read yet would write over what is kept). */
+  private readonly reopened = new WeakSet<FileTree>();
+  /** What was last written of the tree shown, as JSON: a draw that changed nothing writes nothing. */
+  private keptJson = "";
+
+  /** Opens again the folders kept for the root of `tree` (explorerParts.ts); answers the row kept as selected, still there. */
+  private async reopen(tree: FileTree): Promise<string | null> {
+    const kept = this.reopened.has(tree) ? undefined : this.hooks.trees?.get(rootKey());
+    try {
+      return await reopenKept(tree, kept, (dir) => this.listFolder(dir, tree), () => this.left(tree));
+    } finally {
+      this.reopened.add(tree);
+    }
+  }
+
+  /** The open folders and the selected row of the tree shown go to the kept state when they changed. */
+  private keepTree(): void {
+    if (this.hooks.trees === undefined || !this.reopened.has(this.tree)) return;
+    this.keptJson = keepKept(this.hooks.trees, rootKey(), this.openFolders(), this.selected, this.keptJson);
   }
 
   /**
@@ -292,9 +295,10 @@ export class Explorer {
     else await this.load();
   }
 
-  /** Forgets the tree of a root that is gone. */
+  /** Forgets the tree of a root that is gone, and what was kept of it. */
   forgetRoot(key: string): void {
     this.trees.forget(key);
+    this.hooks.trees?.delete(key);
   }
 
   /** Lists again the folders already listed among `dirs`, outermost first, and redraws. */
@@ -376,14 +380,15 @@ export class Explorer {
     ]);
   }
 
-  /** New file or New folder, in the folder of row `at` (its own folder for a file; none: the workspace folder): asks the name, makes it, shows it. */
-  create(folder: boolean, at: string | null): void {
+  /** New file or New folder, in the folder of row `at` (its own folder for a file; none: the workspace folder): asks the name (`typed`: a draft kept of it), makes it, shows it. */
+  create(folder: boolean, at: string | null, typed?: string): void {
     const s = this.s;
     const base = this.tree.folderAt(at);
     this.hooks.dialog.open({
       title: s.t(folder ? "newFolderTitle" : "newFileTitle"),
       label: s.t("pathLabel"),
-      value: base === "" ? "" : `${base}/`,
+      value: typed ?? (base === "" ? "" : `${base}/`),
+      what: { kind: folder ? "new-folder" : "new-file", root: rootKey(), subject: "" },
       confirm: s.t("create"),
       run: async (value) => {
         const tree = this.tree;
@@ -445,8 +450,8 @@ export class Explorer {
     }, NOTE_MS);
   }
 
-  /** Rename or move `path`: asks the new path; refused while it holds unsaved edits. */
-  rename(path: string): void {
+  /** Rename or move `path`: asks the new path (`typed`: a draft kept of it); refused while it holds unsaved edits. */
+  rename(path: string, typed?: string): void {
     const s = this.s;
     const unsaved = [...this.hooks.dirty()].find((d) => within(d, path));
     if (unsaved !== undefined) {
@@ -456,7 +461,8 @@ export class Explorer {
     this.hooks.dialog.open({
       title: s.t("renameTitle"),
       label: s.t("pathLabel"),
-      value: path,
+      value: typed ?? path,
+      what: { kind: "rename", root: rootKey(), subject: path },
       confirm: s.t("rename"),
       run: async (value) => {
         const tree = this.tree;

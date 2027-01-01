@@ -20,6 +20,7 @@ import type { TextMark } from "./marks";
 import { MarkedText } from "./MarkedText";
 import { MOVE_KEYS, RowGrip } from "./RowGrip";
 import { MoveAnnouncer } from "./SelectListBar";
+import { useKeptScroll } from "./keptScroll";
 import { ROW_HEIGHT, alignOf, drawnIndexes, listKeyAction, parentIndex, type ListKeyAction, scrollTopFor, selectionAfter, typeaheadAmong, windowOf } from "./virtual";
 
 /** What the list draws of a row the caller holds. */
@@ -90,6 +91,8 @@ export interface VirtualListProps {
   onReorder?: (row: RowRef, to: number) => void;
   /** The focusable list element. */
   ref?: (el: HTMLDivElement) => void;
+  /** The owner's name for this list (useKept.ts): its scroll place is kept under it; a `scrollTo` wins. */
+  keep?: string;
 }
 
 /**
@@ -125,6 +128,7 @@ function expandedAttr(tree: boolean, expanded: boolean | null): "true" | "false"
 
 export function VirtualList(props: VirtualListProps) {
   let list: HTMLDivElement | undefined;
+  const keptRef = useKeptScroll(() => props.keep);
   const rowHeight = () => ROW_HEIGHT[props.density];
   const [scrollTop, setScrollTop] = createSignal(0);
   const [viewport, setViewport] = createSignal(0);
@@ -189,7 +193,9 @@ export function VirtualList(props: VirtualListProps) {
   // A `scrollTo` is followed once per `seq`.
   createEffect(on(() => props.scrollTo?.seq, () => {
     const to = props.scrollTo;
-    if (to && Number.isInteger(to.index)) reveal(Math.min(Math.max(0, to.index), Math.max(0, props.count - 1)), alignOf(to.align));
+    if (!to || !Number.isInteger(to.index)) return;
+    keptRef.stop(); // The owner's place wins over the kept one.
+    reveal(Math.min(Math.max(0, to.index), Math.max(0, props.count - 1)), alignOf(to.align));
   }));
   // Focus stays within the list when it shrinks.
   createEffect(() => { if (focusIndex() >= props.count) setFocusIndex(props.count - 1); });
@@ -375,7 +381,7 @@ export function VirtualList(props: VirtualListProps) {
   return (
     <>
     <div
-      ref={(el) => { list = el; props.ref?.(el); }}
+      ref={(el) => { list = el; keptRef(el); props.ref?.(el); }}
       class={LIST}
       role={props.tree ? "tree" : "listbox"}
       aria-label={props.label}

@@ -186,6 +186,52 @@ function envRowProblem(key: string, value: string, n: number, kept: Record<strin
   return null;
 }
 
+/**
+ * The editor's fields as the view keeps them across a tab switch, a reload or a restart: as typed,
+ * but the environment rows by their names alone. A value may be a secret: it is never kept.
+ */
+export interface KeptDraft {
+  name: string;
+  program: string;
+  args: string;
+  cwd: string;
+  envNames: string[];
+  icon: string;
+}
+
+/** The profiles dialog as kept: its list open, or the editor of profile `id` (`""`: a new one) with what was typed. */
+export type KeptDialog = { view: "list" } | { view: "editor"; id: string; draft: KeptDraft };
+
+/** The longest text kept in a field (the JSON stays within the store's 16 KiB). */
+const KEPT_TEXT = 2048;
+const keptText = (v: unknown, max = KEPT_TEXT): v is string => typeof v === "string" && v.length <= max;
+
+/** What `draft` keeps: its fields, and its environment rows' names, never their values. */
+export function keptDraftOf(draft: Draft): KeptDraft {
+  const cut = (s: string) => s.slice(0, KEPT_TEXT);
+  return {
+    name: cut(draft.name), program: cut(draft.program), args: cut(draft.args), cwd: cut(draft.cwd),
+    envNames: draft.env.map((e) => e.name.slice(0, 256)).slice(0, LIMITS.env), icon: draft.icon.slice(0, LIMITS.icon),
+  };
+}
+
+/** The editor's fields from what was kept: a row's value is the saved profile's for that name, else empty (the person types it again). */
+export function draftFromKept(kept: KeptDraft, profile: CustomProfile | null): Draft {
+  const env = kept.envNames.map((name) => ({ name, value: profile !== null && Object.hasOwn(profile.env, name) ? (profile.env[name] ?? "") : "" }));
+  return { name: kept.name, program: kept.program, args: kept.args, cwd: kept.cwd, env, icon: kept.icon };
+}
+
+/** The dialog as kept, checked; undefined for anything else. */
+export function readKeptDialog(v: unknown): KeptDialog | undefined {
+  if (!isObject(v)) return undefined;
+  if (v.view === "list") return { view: "list" };
+  const d = v.draft;
+  if (v.view !== "editor" || !keptText(v.id, 200) || (v.id !== "" && !v.id.startsWith("custom:")) || !isObject(d)) return undefined;
+  if (!keptText(d.name) || !keptText(d.program) || !keptText(d.args) || !keptText(d.cwd) || !keptText(d.icon, LIMITS.icon)) return undefined;
+  if (!Array.isArray(d.envNames) || d.envNames.length > LIMITS.env || !d.envNames.every((n) => keptText(n, 256))) return undefined;
+  return { view: "editor", id: v.id, draft: { name: d.name, program: d.program, args: d.args, cwd: d.cwd, envNames: d.envNames as string[], icon: d.icon } };
+}
+
 /** A profile's line in the list: its program and arguments. */
 export function commandLine(profile: CustomProfile): string {
   return [profile.program, joinArgs(profile.args)].filter((s) => s !== "").join(" ");
