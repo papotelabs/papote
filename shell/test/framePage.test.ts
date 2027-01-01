@@ -86,8 +86,10 @@ async function mount(...nodes: Wire[]): Promise<HTMLElement> {
 
 /** A custom variant's condition, as tailwind.css writes it, as a selector of the page. */
 function variant(name: string): string {
-  const found = new RegExp(`@custom-variant ${name} \\((.*)\\);`).exec(tailwindCss)?.[1];
-  if (found === undefined) throw new Error(`no ${name} variant`);
+  const head = `@custom-variant ${name} (`;
+  const line = tailwindCss.split("\n").find((l) => l.trim().startsWith(head) && l.trim().endsWith(");"));
+  if (line === undefined) throw new Error(`no ${name} variant`);
+  const found = line.trim().slice(head.length, -");".length);
   return found.replace(/^&/, "*");
 }
 const framed = (page: HTMLElement) => page.matches(variant("framed"));
