@@ -35,6 +35,7 @@ Plugins keep their own release notes in their folders (for example `plugins/file
 - The top bar shows a branch name such as `feature/one` whole in a 1280px window, and `main` beside **Publish**.
 - Accessibility: the diff can be scrolled from the keyboard, Dashboard lists whose rows hold links are read as such, and "Grant again" buttons are named by their visible words.
 - A new workspace with the name of a deleted one no longer opens the deleted workspace's ended terminals, pointing at its old folder. Deleting a workspace now also removes what its plugins kept for it on this computer (Terminal's tabs and custom profiles, Runner's history and script approvals, each plugin's data and cache); what earlier deletions left is removed when a workspace of the same name is created. Its conversations are still kept, moved to No workspace.
+- With **Ollama**, the model no longer forgets the earlier turns of a conversation. Ollama ran every call with its small default context (4,096 tokens on a 16 GB GPU) and silently dropped the start of anything longer. Papote now gives each call a context large enough for the conversation and the answer, up to the model's own maximum, and keeps that size so the model is not reloaded between turns. A conversation too long for the model now stops with "context full", where you can compact it or switch model, instead of being cut without a word. A large context takes more memory: a model that no longer fits on the GPU runs partly on the processor, slower.
 
 ## [0.2.1] - 2026-12-30
 

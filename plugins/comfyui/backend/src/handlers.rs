@@ -215,7 +215,8 @@ impl ComfyUi {
     fn job_cancel(&mut self, params: &Value, out: &mut Outbox) -> Result<Value, RpcError> {
         let j = self.job_of(params)?;
         let id = self.jobs[j].id.clone();
-        let done = self.cancel_job(&id).map_err(RpcError::failed)?;
+        let deadline = self.host.now_ms() + crate::generate::CANCEL_BUDGET_MS;
+        let done = self.cancel_job(&id, deadline).map_err(RpcError::failed)?;
         let now = self.host.now_ms();
         let summary = self.summary(j, now);
         out.event("jobs", json!({ "jobs": [summary.clone()] }));

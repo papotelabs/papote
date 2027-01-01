@@ -5,6 +5,8 @@
 // shell's `ui-browser` from the core's stream. A tab with no address shows the new-tab page.
 // Control is shared: an agent that controls the tab never locks the person out of it.
 //
+// A web link the person clicked in Papote arrives as `?open=` with the shell's `clickedLink` and
+// loads at once in a tab of theirs (clicks.ts); any other `?open=` waits in the bar for Enter.
 // The backend (`page.*`, which asks the core) is polled, as it pushes nothing: while the tab is
 // shown the tab list is read every second, and so is the active page's history (so the bar
 // follows links clicked in the page). Words come from strings.ts, in the view's locale.
@@ -17,18 +19,17 @@ import {
 import { bodyOf } from "./body.ts";
 import { navButtons, stripTabs } from "./chromeModel.ts";
 import { drivable, errorPageOf, loadProblem, openFailed, refusalStale } from "./loadError.ts";
-import { barOf, failed, finished, initial, linkAsk, messageOf, moved, offered, refusedTyped, started, stopped, typed, type History, type TabState } from "./model.ts";
+import { clickedLinks } from "./clicks.ts";
+import { barOf, clickedOpen, failed, finished, initial, linkAsk, messageOf, moved, offered, refusedTyped, started, stopped, typed, type History, type TabState } from "./model.ts";
 import type { slot } from "./slot.ts";
 import { noteOf, stripOf, type Note } from "./tabDraws.ts";
-import { buildWindow, openShareDialog, type Window } from "./tabParts.ts";
+import { buildWindow, type Window } from "./tabParts.ts";
+import { tabShares } from "./tabShares.ts";
 import { words, type Words } from "./strings.ts";
 import { addressRefusal } from "./typedAddress.ts";
 import { tabMenu, type TabAction } from "./tabMenu.ts";
 import { RecentStore } from "./recentStore.ts";
-import {
-  agentName, isNewTab, listFailure, readCandidates, readTabs, recentSites, sameTabs,
-  type Candidate, type Tab, type Tabs,
-} from "./tabsModel.ts";
+import { isNewTab, readTabs, recentSites, sameTabs, type Tab, type Tabs } from "./tabsModel.ts";
 import { loadEnded, restored, tabStates } from "./tabStates.ts";
 import { whoParts } from "./who.ts";
 
@@ -40,8 +41,6 @@ let s: TabState = initial();
 let tabs: Tabs | null = null;
 /** An agent's tab the person looks at (`null`: their own active tab). */
 let viewing: string | null = null;
-/** The conversations' titles, by id, as `page.conversations` last listed them. */
-let known: Candidate[] = [];
 /** The addresses the tabs went to and the hosts the person removed: the new-tab page's recent sites, kept per workspace. */
 const recent = new RecentStore(() => { draw(); });
 /** The tab list's failure the note shows, which the next good read clears and Retry reads again; `null`: none. */
@@ -69,8 +68,9 @@ let dialogSlot!: ReturnType<typeof slot>;
 let who!: ReturnType<typeof whoParts>;
 let stripDraw!: ReturnType<typeof stripOf>;
 let noteDraw!: ReturnType<typeof noteOf>;
-/** Whether a first tab was already asked for while the person had none. */
+/** Whether a first tab was already asked for while the person had none; `firstTab` its call while it runs. */
 let emptyHandled = false;
+let firstTab: Promise<void> | null = null;
 
 const shown = (): Tab | undefined => tabs?.tabs.find((t) => t.id === (viewing ?? tabs?.active));
 const own = (t: Tab | undefined): t is Tab => t !== undefined && t.agent === null;
@@ -84,8 +84,8 @@ const setState = (id: string | null, next: TabState): void => {
   if (id === shownId) s = next;
   else if (id !== null) others.keep(id, { ...next, unread: next.error }); // a hidden tab's error is a call's: it waits for the tab's return
 };
-const nameOf = (conversation: string): string =>
-  agentName(conversation, new Map(known.map((c) => [c.id, c.title])), (id) => w.t("conversationFallback", { id }));
+/** The conversations the tabs are shared with: their titles, the share dialog, the upgrade to control (tabShares.ts). */
+const { nameOf, readNames, openShare, allowControl } = tabShares({ words: () => w, tabs: () => tabs, dialogSlot: () => dialogSlot, applyTabs, act });
 
 function build(): void {
   const made = buildWindow(
@@ -207,7 +207,7 @@ function setTabs(next: Tabs): void {
   if (!next.tabs.some((t) => t.agent === null)) {
     if (!emptyHandled) {
       emptyHandled = true;
-      void act("page.tab_new", {});
+      firstTab = act("page.tab_new", {}).then(() => { firstTab = null; });
     }
   } else emptyHandled = false;
   others.only(new Set(next.tabs.map((t) => t.id))); // a closed tab's state and calls go with it
@@ -307,12 +307,17 @@ function open(address: string): Promise<void> {
     s = refusedTyped(s, w.t(refusal, { text: url })); draw();
     return Promise.resolve();
   }
-  // The open answers while the page may still load: its end, or its failure, comes with the tab list.
-  const on = shown()?.id ?? null;
-  const args = tabArg();
   const blank = barOf(url) === ""; // about:blank is the new-tab page: the bar empties, and holds nothing while it loads
   if (blank) s = { ...s, editing: false, address: "" };
-  else recent.opened(url); // a site the person removed and opens again is a recent site again
+  return load(url, shown()?.id ?? null, tabArg(), blank);
+}
+
+/**
+ * Opens `url` in tab `on` (`args` names it to the backend), typed in the bar or a link clicked in Papote.
+ * The open answers while the page may still load: its end, or its failure, comes with the tab list.
+ */
+function load(url: string, on: string | null, args: Record<string, string>, blank = false): Promise<void> {
+  if (barOf(url) !== "") recent.opened(url); // a site the person removed and opens again is a recent site again (never about:blank)
   return run(async () => {
     await call("page.open", { url, ...args });
     await refresh();
@@ -392,37 +397,6 @@ async function choose(t: Tab, action: TabAction): Promise<void> {
   }
 }
 
-/** Reads the conversations the backend lists for the share dialog; a backend that lists none leaves the tabs' own. */
-async function readNames(): Promise<string | null> {
-  try {
-    known = readCandidates(await call("page.conversations"));
-    return null;
-  } catch (error) {
-    // Not listed: the dialog offers the conversations the tabs know, and says why it has no titles.
-    const message = messageOf(error);
-    return listFailure(message) === "denied" ? w.t("shNamesDenied") : w.t("shNamesFailed", { reason: message });
-  }
-}
-
-function openShare(t: Tab): Promise<void> {
-  return openShareDialog(t, {
-    w,
-    dialogSlot,
-    readKnown: async () => { const problem = await readNames(); return { conversations: known, problem }; },
-    tabs: () => tabs,
-    nameOf,
-    applyTabs,
-    share: (params) => call("page.share", params),
-  });
-}
-
-/** Gives `conversation`, which reads tab `id`, control of it (the person's upgrade), keeping its share's duration. */
-async function allowControl(id: string, conversation: string): Promise<void> {
-  const sh = tabs?.tabs.find((x) => x.id === id)?.shares.find((x) => x.conversation === conversation);
-  if (sh === undefined) return;
-  await act("page.share", { tab: id, conversation, level: "control", duration: sh.duration });
-}
-
 /** Reads the tab list and follows the page every FOLLOW_MS: the poller waits while the tab is hidden and reads at once when it is shown again. */
 const watcher = poller<void>({
   read: async () => {
@@ -439,10 +413,19 @@ onVisibilityChange((visible) => {
 });
 onDispose(() => { watcher.stop(); });
 
+/** Web links the person clicked in Papote (clicks.ts): each loads at once, in the new-tab page shown or a new tab. */
+const openClicked = clickedLinks({
+  tabs: () => tabs, refresh, firstTab: () => firstTab, newTab: () => call("page.tab_new", {}),
+  busy: (id) => { const st = stateOf(id); return st.busy || st.opening !== null; },
+  show: async (id) => { if (viewing === null && tabs?.active === id) draw(); else await select(id); },
+  load: (url, id) => load(url, id, { tab: id }),
+  failed: (url, message) => { s = { ...offered(s, url), error: message ?? s.error ?? w.t("tabsFailed", { reason: "page.tab_new: no new tab" }) }; draw(); },
+});
+
 /**
- * A `browser:` link's arrival: the route's query asks for an address (it goes in the bar and opens
- * on the person's Enter) or an agent's page (its tab is shown). The query is cleared at once, so a
- * reload does not ask again.
+ * A `browser:` link's arrival: the route's query asks for an address or an agent's page (its tab is
+ * shown). An address the person clicked in Papote (the shell's `clickedLink`) loads at once in a tab of
+ * theirs; any other goes in the bar and opens on their Enter. The query is cleared at once: a reload asks nothing.
  */
 async function arrive(context: Record<string, unknown>): Promise<void> {
   const raw = typeof context.query === "object" && context.query !== null ? (context.query as Record<string, unknown>) : {};
@@ -452,6 +435,7 @@ async function arrive(context: Record<string, unknown>): Promise<void> {
   navigate({ query: {}, replace: true });
   if (ask.kind === "open") {
     viewing = null;
+    if (clickedOpen(context, query)) return openClicked(ask.url);
     draw();
     s = offered(s, ask.url);
     draw();

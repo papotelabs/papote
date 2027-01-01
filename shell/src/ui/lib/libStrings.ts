@@ -7,7 +7,7 @@ import { fill } from "../../state/catalog";
 const EN = {
   "dialog.close": "Close",
   "link.unresolved": "Papote cannot open this link yet",
-  "link.outside": "(opens outside Papote)",
+  "link.outside": "(opens in a browser)",
   /** A rail item's name when it carries a badge (a count). */
   "rail.badge": "{label}: {badge}",
   /** A tree row's chevron in a table. */

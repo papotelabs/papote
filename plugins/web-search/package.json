@@ -1,7 +1,7 @@
 {
   "name": "papote-plugin-web-search",
   "private": true,
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Papote's Web search plugin: a `search` tool for agents over the Brave Search API with the person's own key; its backend a WebAssembly component in Rust.",
   "license": "BUSL-1.1",
   "type": "module",

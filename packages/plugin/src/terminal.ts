@@ -73,8 +73,9 @@ export interface TerminalMatchOptions {
 }
 
 /**
- * A link the person activated (Ctrl or Cmd click). A URL is opened outside Papote by the shell as
- * well; a path is only reported, and the view opens it. `at` is the buffer's line, from 1.
+ * A link the person activated (Ctrl or Cmd click). A URL is opened by the shell as well, in the
+ * Browser tab when the workspace has the Browser plugin (Shift held too: the system's browser), else
+ * in the system's browser; a path is only reported, and the view opens it. `at` is the buffer's line, from 1.
  */
 export type TerminalLinkEvent =
   | { kind: "url"; href: string; at: number }

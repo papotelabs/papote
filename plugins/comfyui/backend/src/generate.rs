@@ -5,8 +5,8 @@
 //! still going, with its id for `status`: the model is never left without an answer, and the
 //! card in the conversation follows the run by itself.
 
-use crate::jobs::{By, Job, new_job_id, parse_run_ref};
-use crate::plugin::ComfyUi;
+use crate::jobs::{By, Job, Look, State, new_job_id, parse_run_ref};
+use crate::plugin::{ComfyUi, ask_in};
 use crate::tools::{MAX_COUNT, WAIT_S};
 use crate::workflow::{BUILTIN_ID, MAX_TEXT_INPUT, check_value};
 use crate::{api, comfy, words};
@@ -19,6 +19,10 @@ pub struct Stopped {
     pub stopped: usize,
     pub unsure: usize,
 }
+
+/// How long a cancel may ask ComfyUI, one run's or every run of a conversation: within a
+/// handler's 15 s.
+pub const CANCEL_BUDGET_MS: u64 = 10_000;
 
 /// How often a waiting tool asks ComfyUI again.
 const POLL_MS: u64 = 500;
@@ -140,7 +144,7 @@ impl ComfyUi {
             revision: Some(wf.revision()),
         };
         // A run the plugin could not keep is refused before ComfyUI is asked or started.
-        crate::store::admit(&mut self.jobs, &job)?;
+        crate::store::room_for(&self.jobs, &job)?;
         let up = self.ensure_running()?;
         job.created = self.host.now_ms();
         let id = job.id.clone();
@@ -241,9 +245,11 @@ impl ComfyUi {
             Some(run) => vec![self.own_run(run, mine)?],
             None => self.jobs.iter().filter(|j| !j.is_final() && j.is_of(mine)).map(|j| j.id.clone()).collect(),
         };
+        // One time for every run: what is not reached in it is unsure, never stopped.
+        let end = self.host.now_ms() + CANCEL_BUDGET_MS;
         let mut done = Stopped::default();
         for id in &ids {
-            let one = self.cancel_job(id)?;
+            let one = self.cancel_job(id, end)?;
             done.stopped += one.stopped;
             done.unsure += one.unsure;
         }
@@ -262,100 +268,105 @@ impl ComfyUi {
     }
 
     /// Cancels the images of run `id` not yet over, each by its own prompt id: ComfyUI stops
-    /// only that prompt, running or waiting. Those stopped before a cancel that failed are kept as
-    /// stopped.
-    pub fn cancel_job(&mut self, id: &str) -> Result<Stopped, String> {
-        use crate::jobs::State;
+    /// only that prompt, running or waiting. No request to ComfyUI starts after `deadline`: an
+    /// image not reached by then is marked to stop and counted as unsure, and the pump cancels it
+    /// when ComfyUI shows it. Those stopped before a cancel that failed are kept as stopped.
+    pub fn cancel_job(&mut self, id: &str, deadline: u64) -> Result<Stopped, String> {
         let Some(j) = self.job_index(id) else { return Ok(Stopped::default()) };
+        let outer = self.deadline.replace(self.deadline.map_or(deadline, |d| d.min(deadline)));
         let now = self.host.now_ms();
+        let before = self.jobs[j].clone();
         let mut done = Stopped::default();
         let mut failure = None;
-        let mut changed = false;
+        let mut made = Vec::new();
         for n in 0..self.jobs[j].images.len() {
-            let image = self.jobs[j].images[n].clone();
-            let cancelled = match image.state {
-                State::Waiting => true,
-                State::Queued | State::Running => {
-                    let url = format!("{}/api/jobs/{}/cancel", api::BASE, image.prompt_id);
-                    match self.host.post(&url, &json!({}), crate::plugin::QUICK) {
-                        Ok((200, body)) if serde_json::from_slice::<Value>(&body).ok().and_then(|v| v["cancelled"].as_bool()) == Some(true) => true,
-                        // `false`: ComfyUI holds it neither waiting nor running. Another has just
-                        // ended, as the pump reads; one sent with no answer may have, or never
-                        // reached ComfyUI: its history tells.
-                        Ok((200, _)) if image.sent.is_some() => {
-                            changed = true;
-                            match self.settle_unsent(j, n, now) {
-                                Some(stopped) => stopped,
-                                None => {
-                                    done.unsure += 1;
-                                    false
-                                }
-                            }
-                        }
-                        Ok((200, _)) => false,
-                        Ok((code, _)) => {
-                            failure = Some(format!("ComfyUI answered HTTP {code} to the cancel; the image may still be made."));
-                            break;
-                        }
-                        Err(e) => {
-                            failure = Some(format!("Could not reach ComfyUI to cancel ({e}); the image may still be made."));
-                            break;
-                        }
-                    }
+            match self.cancel_image(j, n, now, &mut made) {
+                Cancel::Stopped => done.stopped += 1,
+                Cancel::Unsure => done.unsure += 1,
+                Cancel::Not => {}
+                Cancel::Failed(why) => {
+                    failure = Some(why);
+                    break;
                 }
-                _ => false,
-            };
-            if cancelled {
-                let image = &mut self.jobs[j].images[n];
-                image.state = State::Cancelled;
-                image.ended = Some(now);
-                image.ahead = None;
-                image.sent = None;
-                done.stopped += 1;
             }
         }
-        if changed {
+        if self.jobs[j] != before {
             // An image found made keeps its folder, and a Test its outcome, as the pump's would.
-            self.stamp_dir(j);
+            self.stamp_dirs(&made);
             self.record_test(j, now);
-        }
-        if done.stopped > 0 || changed {
             self.save_jobs();
         }
-        match failure {
-            Some(why) => Err(why),
-            None => Ok(done),
-        }
+        self.deadline = outer;
+        failure.map_or(Ok(done), Err)
     }
 
-    /// Image `n` of run `j`, sent with no answer, that ComfyUI's cancel found in no queue: its
-    /// history says whether it was made (taken as such), or ComfyUI holds it nowhere (`Some(true)`:
-    /// stopped). `None` when the history does not answer: it is never sent again, and the pump
-    /// reads how it ends.
-    fn settle_unsent(&mut self, j: usize, n: usize, now: u64) -> Option<bool> {
-        use crate::jobs::Look;
-        let id = self.jobs[j].images[n].prompt_id.clone();
-        let look = match self.host.get(&format!("{}/api/history/{id}", api::BASE), api::MAX_BODY, crate::plugin::QUICK) {
-            Ok((200, body)) => match api::parse_history(&body, &id) {
+    /// Cancels image `n` of run `j` within the deadline in progress; `made` gets it when its
+    /// history says it was made meanwhile.
+    pub(crate) fn cancel_image(&mut self, j: usize, n: usize, now: u64, made: &mut Vec<(usize, usize)>) -> Cancel {
+        let image = self.jobs[j].images[n].clone();
+        match image.state {
+            State::Waiting => {}
+            State::Queued | State::Running => {
+                let url = format!("{}/api/jobs/{}/cancel", api::BASE, image.prompt_id);
+                match ask_in(self.host.as_mut(), self.deadline, |h, t| h.post(&url, &json!({}), t)) {
+                    // Not asked: no time left.
+                    None => {
+                        self.jobs[j].images[n].stop = true;
+                        return Cancel::Unsure;
+                    }
+                    Some(Ok((200, body))) if serde_json::from_slice::<Value>(&body).ok().and_then(|v| v["cancelled"].as_bool()) == Some(true) => {}
+                    // `false`: ComfyUI holds it neither waiting nor running. Another has just
+                    // ended, as the pump reads; one sent with no answer may have, or never
+                    // reached ComfyUI: its history tells.
+                    Some(Ok((200, _))) if image.sent.is_some() => match self.history_of(&image.prompt_id) {
+                        Look::Ended(ended) => {
+                            self.jobs[j].images[n].take_ended(ended, now);
+                            made.push((j, n));
+                            return Cancel::Not;
+                        }
+                        Look::Absent => {}
+                        _ => {
+                            self.jobs[j].images[n].stop = true;
+                            return Cancel::Unsure;
+                        }
+                    },
+                    Some(Ok((200, _))) => return Cancel::Not,
+                    Some(Ok((code, _))) => return Cancel::Failed(format!("ComfyUI answered HTTP {code} to the cancel; the image may still be made.")),
+                    Some(Err(e)) => return Cancel::Failed(format!("Could not reach ComfyUI to cancel ({e}); the image may still be made.")),
+                }
+            }
+            _ => return Cancel::Not,
+        }
+        let image = &mut self.jobs[j].images[n];
+        image.state = State::Cancelled;
+        image.ended = Some(now);
+        image.ahead = None;
+        image.sent = None;
+        Cancel::Stopped
+    }
+
+    /// What ComfyUI's history says of prompt `id`, within the deadline in progress.
+    fn history_of(&mut self, id: &str) -> Look {
+        match ask_in(self.host.as_mut(), self.deadline, |h, t| h.get(&format!("{}/api/history/{id}", api::BASE), api::MAX_BODY, t)) {
+            None => Look::Later,
+            Some(Ok((200, body))) => match api::parse_history(&body, id) {
                 Ok(Some(ended)) => Look::Ended(ended),
                 Ok(None) => Look::Absent,
                 Err(_) => Look::Unread,
             },
-            _ => Look::Unread,
-        };
-        let image = &mut self.jobs[j].images[n];
-        match look {
-            Look::Ended(ended) => {
-                image.take_ended(ended, now);
-                Some(false)
-            }
-            Look::Absent => Some(true),
-            _ => {
-                image.stop = true;
-                None
-            }
+            Some(_) => Look::Unread,
         }
     }
+}
+
+/// How one image's cancel went.
+pub(crate) enum Cancel {
+    Stopped,
+    /// Not known to be stopped: not reached in time, or its history did not answer. Marked to stop.
+    Unsure,
+    /// Over already, or ending: nothing to stop.
+    Not,
+    Failed(String),
 }
 
 #[cfg(test)]

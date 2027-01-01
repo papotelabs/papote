@@ -257,8 +257,28 @@ fn the_teacher_does_not_learn_from_a_secret_conversation() {
     assert!(refused.is_err());
 }
 
+#[test]
+fn ending_a_secret_conversation_writes_no_activity_even_through_record_state() {
+    let w = secret_world();
+    let conv = w.create();
+    let done = block_on(w.engine.set_state(&conv.id, ConversationState::Ended)).unwrap();
+    // The server's handler logs the header that came back, after the store let it go.
+    w.engine.record_state(&done);
+    assert!(w.sink.activities().is_empty(), "{:?}", w.sink.activities());
+
+    // A plain conversation still is logged the same way.
+    let plain = block_on(
+        w.engine
+            .create_conversation(Some(&w.slug), &ChoicePatch::default()),
+    )
+    .unwrap();
+    let done = block_on(w.engine.set_state(&plain.id, ConversationState::Ended)).unwrap();
+    w.engine.record_state(&done);
+    assert_eq!(w.sink.activities().len(), 1);
+}
+
 /// A secret conversation over a fake CLI agent, beside the database's store.
-fn on_cli() -> (
+pub(super) fn on_cli() -> (
     Engine,
     Arc<FakeAgent>,
     WorkspaceSlug,
@@ -330,4 +350,30 @@ fn a_secret_turn_on_a_cli_never_resumes_and_sends_the_whole_history() {
         requests[1].prompt.contains("First question."),
         "the history is sent again"
     );
+}
+
+#[test]
+fn a_side_call_of_a_secret_conversation_refuses_an_agent_that_keeps_its_session() {
+    let (engine, agent, slug, _store) = on_cli();
+    agent.no_session.store(true, Ordering::SeqCst);
+    let conv = block_on(engine.create_conversation_with_secret(
+        Some(&slug),
+        &ChoicePatch::default(),
+        None,
+        true,
+    ))
+    .unwrap();
+    agent.script(vec![Do::Text("An answer."), Do::Finish]);
+    let run = block_on(engine.send(&conv.id, "A question.")).unwrap();
+    block_on(engine.drive(&run)).unwrap();
+    // The agent that would write the summary cannot turn its session saving off.
+    agent.no_session.store(false, Ordering::SeqCst);
+
+    let refused = block_on(engine.compact(&conv.id, None));
+
+    assert!(
+        matches!(refused, Err(crate::engine::EngineError::Invalid(ref why)) if why.contains("side call")),
+        "{refused:?}"
+    );
+    assert_eq!(agent.requests().len(), 1, "the history was sent nowhere");
 }

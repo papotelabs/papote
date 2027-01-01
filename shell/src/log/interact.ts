@@ -1,5 +1,5 @@
 // What a person's act on a log's text does (wiki: Log widget, "Links" and "Selection and copy"):
-// a link found from its element and activated (a URL opened outside Papote and reported, a path
+// a link found from its element and activated (a URL opened, log/open.ts, and reported, a path
 // reported for the view to resolve), and the text a copy of one line takes. No Solid state.
 
 import type { LogLinkEvent } from "@papote/plugin";
@@ -50,7 +50,7 @@ export interface LinkRoute {
   say: (text: string) => void;
 }
 
-/** Activates `link` of line `n`: a URL opens outside Papote; both are reported to the view. */
+/** Activates `link` of line `n`: a URL opens (the Browser tab when the workspace has it, else the system browser); both are reported to the view. */
 export function activateLink(route: LinkRoute, n: number, link: LinkSpan): void {
   const event = linkEvent(link, drawnText(route.buffer, n, route.ansi), n, route.cwd);
   if (link.kind === "url") {

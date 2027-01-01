@@ -6,6 +6,10 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Changed
+
+- **A web link the person clicks in Papote opens in the Browser tab at once.** When the shell's context carries `clickedLink`, the same address as the route's `?open=`, the tab loads it in a new tab of the person's and shows it (the active tab is reused only while it is still the new-tab page, shared with no agent and loading nothing); it never replaces a page the person has, nor touches an agent's or a shared tab. Two links clicked quickly open two tabs; the same click arriving again while it opens, a reload or a poll opens nothing more. A failure (the limit on tabs, no browser found, a page that does not load) shows the tab's usual message with the address kept in the bar. An `?open=` with no matching `clickedLink` still only fills the bar and waits for Enter.
+
 ### Fixed
 
 - The Browser tab no longer stays stuck on "The tabs could not be read: plugin timed out" after an address that does not answer (e.g. `192.168.0.1`): the open gives up after 10 s, under the 15 s the tab waits for, so the tab's next calls (tab list, Stop, new tab) go through.
@@ -21,7 +25,7 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 - The tab's menu says "Stop sharing with both conversations" (or "with all N conversations") when the tab is shared with several, as the banner does: it ends every share.
 - **Other hosts agents may open** is checked when saved (`"format": "host"`): Papote refuses an entry that is not a host. An entry with a port above 65535 is left out of what `status` lists, as Papote's rules leave it out.
 - In a narrow window the share chip leaves the toolbar (the banner still names who shares the tab), and at other widths it is cut past 16 rem: the address bar keeps its room.
-- **The recent sites survive a reload of Papote's page.** The new-tab page's recent sites and the ones removed with **Remove** are kept for the workspace (the view's own store), so a removed site no longer comes back, and the sites of tabs closed since are still listed. At most 30 addresses are kept, without their user name, query or fragment, and never an agent's page; a site removed and then opened again (typed in the bar, or reached by a link from another site) is listed again. A store that cannot be read is never written over.
+- **The recent sites survive a reload of Papote's page.** The new-tab page's recent sites and the ones removed with **Remove** are kept for the workspace (the view's own store), so a removed site no longer comes back, and the sites of tabs closed since are still listed. At most 30 addresses are kept, without their user name, query or fragment, and never an agent's page; a site removed and then opened again (typed in the bar, a web link clicked in Papote, or reached by a link from another site) is listed again. A store that cannot be read is never written over.
 - A tab shared with one conversation shows its eye or robot alone in the strip, as a tab shared with several shows their count: the conversation's name in the mark cut the tab's title to "Ex…". The tab's name, the chip and the banner say who.
 - The **URL check** panel no longer says "Leads to http://localhost:60311/" for the address `http://localhost:60311`: the slash the browser adds to an empty path, a host's case or a default port is the same page. Another path, host, scheme, port or query still shows.
 - Sharing a tab with control while another conversation controls it says so in the share dialog, in a plain sentence naming that conversation and what to do ("QA one controls this tab. Stop its share first, or share read only."), rather than the core's words for agents.

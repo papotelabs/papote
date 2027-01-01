@@ -155,7 +155,12 @@ impl Engine {
             }
         };
         // Still held: the record and the new title are saved and published together.
-        let (title, title_cost) = self.title_after_compaction(&conv, &record, &history).await;
+        // A secret conversation's summary is never sent to the title model.
+        let (title, title_cost) = if conv.secret {
+            (None, 0)
+        } else {
+            self.title_after_compaction(&conv, &record, &history).await
+        };
         if let Some(title) = title {
             conv.title = title;
             // A first message's title not asked for yet would be the older of the two. One

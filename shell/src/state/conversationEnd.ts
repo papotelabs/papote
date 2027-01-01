@@ -266,7 +266,7 @@ export function endOutcome(result: Pick<ConversationEndResult, "message" | "link
 
 /**
  * The plugin's words once it ended, in a toast: its message and warnings, if any; with a `link`
- * (the pull request it opened), the toast's action is that link, opened in the system browser.
+ * (the pull request it opened), the toast's action is that link, opened as a web link (the Browser tab or the system browser).
  */
 export function endedToast(result: ConversationEndResult): void {
   const link = result.link;

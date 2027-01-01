@@ -110,17 +110,37 @@ export async function settled(): Promise<void> {
 }
 
 /**
- * Starts the tab against `handlers`; `state`: the views' store a tab before it kept (Papote's page
- * reloaded); `before`: what to set on the shell before the tab starts (a store that fails).
+ * How a tab starts: `extra`, more of the context beside the route (the shell's `clickedLink`);
+ * `state`, the views' store a tab before it kept (Papote's page reloaded); `before`, what to set on
+ * the shell before the tab starts (a store that fails).
  */
-export async function start(handlers: Record<string, Handler>, query: Record<string, unknown> = {}, state?: Map<string, unknown>, before?: (s: FakeShell) => void): Promise<void> {
-  shell = new FakeShell(handlers, undefined, state);
-  before?.(shell);
+export interface Launch {
+  extra?: Record<string, unknown>;
+  state?: Map<string, unknown>;
+  before?: (s: FakeShell) => void;
+}
+
+/** Starts the tab and sends `init`, without waiting for it: a test that holds a call of the start uses it. */
+export async function launch(handlers: Record<string, Handler>, query: Record<string, unknown> = {}, how: Launch = {}): Promise<void> {
+  shell = new FakeShell(handlers, undefined, how.state);
+  how.before?.(shell);
   started.push(shell);
   shell.install();
   vi.resetModules();
   await import("../views/tab.ts");
-  shell.init(query);
+  shell.init(query, how.extra);
+}
+
+/** {@link launch} with `extra` context fields. */
+export const boot = (handlers: Record<string, Handler>, query: Record<string, unknown> = {}, extra: Record<string, unknown> = {}): Promise<void> =>
+  launch(handlers, query, { extra });
+
+/**
+ * Starts the tab and waits for its start. The third argument is the views' store (a `Map`, with
+ * `before`) or `extra` context fields (a plain object), as both kinds of test call it.
+ */
+export async function start(handlers: Record<string, Handler>, query: Record<string, unknown> = {}, third?: Map<string, unknown> | Record<string, unknown>, before?: (s: FakeShell) => void): Promise<void> {
+  await launch(handlers, query, third instanceof Map ? { state: third, before } : { extra: third, before });
   await settled();
   expect(shell.refused).toEqual([]);
 }

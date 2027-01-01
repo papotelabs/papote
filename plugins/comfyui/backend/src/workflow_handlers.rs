@@ -287,7 +287,7 @@ impl ComfyUi {
             revision: Some(wf.revision()),
         };
         // A run the plugin could not keep is refused before ComfyUI is asked.
-        crate::store::admit(&mut self.jobs, &job).map_err(failed)?;
+        crate::store::room_for(&self.jobs, &job).map_err(failed)?;
         if comfy::stats(self.host.as_mut()).is_err() {
             return Err(failed("ComfyUI is not running: start it first.".into()));
         }

@@ -4,7 +4,8 @@
 // most three, then "+N" naming the rest in its tooltip; a long label ends in an ellipsis. The
 // tooltip is the item's title, else its label and state.
 //
-// A click on a pill with an address opens it in the browser (`openExternal`) and is the pill's
+// A click on a pill with an address opens it (`openExternal`: the Browser tab when the workspace on
+// screen has it, the system browser otherwise or on a Ctrl/Cmd or Shift click) and is the pill's
 // alone: it neither selects nor opens the row, and the keyboard reaches the pill (Tab, Enter). A
 // pill with actions but no address is a menu button: a click, Enter or Space opens its menu, and
 // is the pill's alone too. A pill with neither is only text: a click on it falls through to the
@@ -17,7 +18,7 @@ import type { MetaItem } from "@bindings/MetaItem";
 import { For, Show } from "solid-js";
 import { cmt } from "../../state/conversationMetaStrings";
 import { META_SHOWN, metaCommand, metaName, metaSplit, metaTone, metaTooltip, runMetaAction, type MetaTone } from "../../state/conversationMeta";
-import { openExternal } from "../../state/external";
+import { openExternal, wantsSystemBrowser } from "../../state/external";
 import { usePlugins } from "../../state/plugins";
 import { contextMenu } from "../lib/contextMenu";
 import { openMenuFor } from "../lib/contextMenuListener";
@@ -89,7 +90,8 @@ function Pills(props: { workspace: string | null; items: readonly MetaItem[]; cl
     }
     e.stopPropagation();
     if (e.type === "dblclick") return;
-    if (hasUrl(item)) void openExternal(item.url, { http: true });
+    // A Ctrl/Cmd or Shift click: the system browser, past the Browser tab.
+    if (hasUrl(item)) void openExternal(item.url, e instanceof MouseEvent && wantsSystemBrowser(e) ? { http: true, system: true } : { http: true });
     else openPillMenu(e.currentTarget, e instanceof KeyboardEvent ? "key" : "mouse");
   };
   return (

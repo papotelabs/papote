@@ -25,7 +25,7 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 
-const { isSecret, isSecretId, markSecret, setSecretLookup, addressWithoutSecret, withoutSecret } = await import("../src/state/secretConversation");
+const { isSecret, isSecretId, markSecret, setSecretLookup, addressWithoutSecret, withoutSecret, secretStatus, conversationOfAddress } = await import("../src/state/secretConversation");
 const { flushDrafts, draftOf, setDraft } = await import("../src/state/drafts");
 const { LAST_PLACE_KEY, WORKSPACE_PLACES_KEY, rememberPlace } = await import("../src/state/placeMemory");
 const { ORDER_KEY, moveConversations } = await import("../src/state/conversationOrder");
@@ -36,8 +36,8 @@ const conversation = (id: string, secret?: boolean): Conversation => ({ id, titl
 
 describe("knowing a conversation is secret", () => {
   it("reads the header, an id marked at creation, and the lists' lookup", () => {
-    expect(isSecret(conversation("a", true))).toBe(true);
-    expect(isSecret(conversation("a"))).toBe(false);
+    expect(isSecret(conversation("s_a", true))).toBe(true);
+    expect(isSecret(conversation("s_b"))).toBe(false);
     expect(isSecret(undefined)).toBe(false);
     expect(isSecretId("c_unknown")).toBe(false);
     markSecret("c_marked");
@@ -45,7 +45,7 @@ describe("knowing a conversation is secret", () => {
     setSecretLookup((id) => id === "c_listed");
     expect(isSecretId("c_listed")).toBe(true);
     setSecretLookup(() => false);
-    expect(withoutSecret([conversation("a", true), conversation("b")]).map((c) => c.id)).toEqual(["b"]);
+    expect(withoutSecret([conversation("s_c", true), conversation("b")]).map((c) => c.id)).toEqual(["b"]);
   });
 });
 
@@ -70,6 +70,50 @@ describe("what is kept in storage", () => {
     expect(store.getItem(LAST_PLACE_KEY)).toBe("/w/dev/files?c=c_open");
     expect(addressWithoutSecret("/w/dev/files?tab=1&c=c_sp")).toBe("/w/dev/files?tab=1");
     expect(addressWithoutSecret("/w/dev/files")).toBe("/w/dev/files");
+  });
+
+  it("filters the /c/<id> entry form too, with its fragment", () => {
+    markSecret("c_entry");
+    expect(addressWithoutSecret("/c/c_entry#m_1")).toBe("/");
+    expect(addressWithoutSecret("/c/c_other#m_1")).toBe("/c/c_other#m_1");
+    rememberPlace("/c/c_entry#m_1");
+    expect(store.dump()).not.toContain("c_entry");
+  });
+
+  it("keeps a conversation address out of storage until its secret status is known", () => {
+    setSecretLookup((id) => (id === "c_known" ? false : undefined));
+    try {
+      expect(secretStatus("c_pending")).toBeUndefined();
+      rememberPlace("/w/dev?c=c_pending#m_7");
+      expect(store.getItem(LAST_PLACE_KEY)).toBe("/w/dev");
+      rememberPlace("/c/c_pending");
+      expect(store.getItem(LAST_PLACE_KEY)).toBe("/");
+      rememberPlace("/w/dev?c=c_known");
+      expect(store.getItem(LAST_PLACE_KEY)).toBe("/w/dev?c=c_known");
+      expect(store.dump()).not.toContain("c_pending");
+      expect(conversationOfAddress("/w/dev/x?c=c_a")).toBe("c_a");
+      expect(conversationOfAddress("/c/c%5Fb/")).toBe("c_b");
+      expect(conversationOfAddress("/c/%E0%A4%A")).toBe("%E0%A4%A");
+      expect(conversationOfAddress("/w/dev")).toBeNull();
+    } finally {
+      setSecretLookup(() => false);
+    }
+  });
+
+  it("keeps a secret id excluded from the order after its header disappears", () => {
+    let listed = true;
+    setSecretLookup((id) => (id === "c_seen" ? (listed ? true : undefined) : false));
+    try {
+      expect(isSecretId("c_seen")).toBe(true);
+      listed = false;
+      expect(isSecretId("c_seen")).toBe(true);
+      expect(withoutSecret([conversation("c_hdr", true)])).toEqual([]);
+      const rows = ["a", "c_hdr", "b"].map((id) => conversation(id));
+      moveConversations([{ slug: null, name: "Outside", rows }] as never, ["b"], { group: 0, index: 0, before: "a" });
+      expect(store.getItem(ORDER_KEY) ?? "").not.toContain("c_hdr");
+    } finally {
+      setSecretLookup(() => false);
+    }
   });
 
   it("leaves a secret conversation's id out of the stored own order", () => {

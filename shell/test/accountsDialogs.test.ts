@@ -28,7 +28,7 @@ vi.mock("../src/state/accounts", () => ({
   clearClient: fake.clearClient,
 }));
 vi.mock("../src/state/unlockPrompt", () => ({ askUnlock: fake.unlock }));
-vi.mock("../src/state/external", () => ({ openExternal: vi.fn() }));
+vi.mock("../src/state/external", () => ({ openExternal: vi.fn(), openInSystemBrowser: vi.fn() }));
 vi.mock("../src/state/client", () => ({
   // Any `on…` the stores subscribe with at import answers a stop function.
   connection: new Proxy<Record<string, unknown>>({ request: () => Promise.reject(new Error("no answer")) }, {

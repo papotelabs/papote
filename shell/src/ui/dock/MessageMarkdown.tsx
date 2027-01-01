@@ -1,5 +1,5 @@
 // A text block of an agent's reply, drawn as Markdown from the safe tree of state/markdown.ts
-// (messageMarkdown), never from HTML. `https:` links open outside Papote; a plugin's links
+// (messageMarkdown), never from HTML. `https:` links open as web links (state/external.ts); a plugin's links
 // (`[[file:src/main.rs]]`, `[words](file:src/main.rs)`) are link chips, which the message asks for
 // in one go (MessageView.tsx); fenced blocks of a language a plugin draws (`shell.fence`) are drawn once settled.
 // Once settled too, an image that is a file of the workspace is loaded (its path read from the
