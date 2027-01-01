@@ -1,17 +1,12 @@
-// The tabs' model (views/tabsModel.ts, views/chromeModel.ts): the list is checked at the boundary,
-// and the strip, the site mark and the share's params follow from it.
+// The tabs' model (views/tabsModel.ts): the list is checked at the boundary, and the site's kind,
+// the recent sites and the share's params follow from it. The strip and the toolbar: chromeModel.test.ts.
 
 import { describe, expect, it } from "vitest";
-import { navButtons, siteMark, stripTabs } from "../views/chromeModel.ts";
-import { words } from "../views/strings.ts";
 import {
   activeOf, agentName, candidates, controllerOf, isNewTab, listFailure, pageProp, readCandidates, readTab, readTabs, recentSites, remember, sameTabs, securityOf, shareParams, sharedWith, tabTitle,
   type Tab,
 } from "../views/tabsModel.ts";
-import { agentPage, person } from "./harness.ts";
-
-const tab = (over: Partial<Tab> = {}): Tab => ({ id: "t1", page: { tab: 1 }, agent: null, url: "http://localhost:5173/", title: "", loading: false, closed: false, shares: [], loadError: null, ...over });
-const w = words("en");
+import { agentPage, modelTab as tab, person } from "./harness.ts";
 
 describe("the tab list", () => {
   it("is read from the backend's answer, with the active tab only when it is the person's", () => {
@@ -100,10 +95,6 @@ describe("the site mark", () => {
     expect(securityOf("about:blank")).toBe("none");
     expect(securityOf("")).toBe("none");
     expect(securityOf("javascript:alert(1)")).toBe("none");
-    expect(siteMark("secure")).toMatchObject({ icon: "lock", word: "siteSecure" });
-    expect(siteMark("insecure").tone).toBe("warning");
-    expect(siteMark("local").word).toBe("siteLocal");
-    expect(siteMark("none").word).toBe("siteNone");
   });
 });
 
@@ -159,26 +150,5 @@ describe("sharing", () => {
     expect(readCandidates({ conversations: [{ id: "c_a", title: "A" }, { id: "c_b" }, { title: "x" }, 3] })).toEqual([{ id: "c_a", title: "A" }, { id: "c_b", title: "" }]);
     expect(readCandidates(null)).toEqual([]);
     expect(readCandidates({ conversations: 3 })).toEqual([]);
-  });
-});
-
-describe("the strip and the toolbar", () => {
-  const name = (c: string) => `@${c}`;
-
-  it("gives a loading tab a spinner, an agent's page a robot badge, a shared tab its badge", () => {
-    const tabs = [tab({ loading: true }), tab({ id: "c_a", agent: "c_a", url: "https://x.test/" }), tab({ id: "t3", shares: [{ conversation: "c_r", level: "read", site: "", duration: "turn" }] }), tab({ id: "t4", shares: [{ conversation: "c_c", level: "control", site: "", duration: "turn" }] })];
-    const out = stripTabs(tabs, "t3", w, name);
-    expect(out.map((t) => t.icon)).toEqual(["loader-circle", "bot", "globe", "globe"]);
-    expect(out.map((t) => t.current)).toEqual([false, false, true, false]);
-    expect(out[1]?.mark).toEqual({ icon: "bot", text: "@c_a", label: "Opened by an agent: @c_a" });
-    expect(out[2]?.mark).toMatchObject({ icon: "eye", text: "@c_r" });
-    expect(out[3]?.mark).toMatchObject({ icon: "bot", label: "@c_c can control this tab" });
-    expect(out[0]?.mark).toBeUndefined();
-  });
-
-  it("turns Reload into Stop while busy, and turns each button off when the page cannot go there", () => {
-    const busy = navButtons(w, { canBack: true, canForward: false, canReload: true, busy: true });
-    expect(busy).toEqual({ back: { disabled: false }, forward: { disabled: true }, reload: { disabled: false, icon: "x", label: "Stop" } });
-    expect(navButtons(w, { canBack: false, canForward: false, canReload: false, busy: false }).reload).toEqual({ disabled: true, icon: "rotate-cw", label: "Reload" });
   });
 });

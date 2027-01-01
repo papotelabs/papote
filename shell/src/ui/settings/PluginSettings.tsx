@@ -32,7 +32,7 @@ import { InvestigateError } from "../InvestigateButton";
 import { Advanced } from "./Advanced";
 import { FolderGrantDialog } from "./FolderGrantDialog";
 import { CARD, NOTE_LINE, SETTINGS_MAIN } from "./look";
-import { createPluginSaves } from "./pluginSettingSaves";
+import { createPluginSaves, type PluginPlace } from "./pluginSettingSaves";
 import { settingsCount, st } from "./pluginSettingsStrings";
 import { PluginGrants } from "./PluginGrants";
 import { PluginLends, PluginLog } from "./PluginLends";
@@ -55,10 +55,11 @@ export function PluginSettingsPage(props: { plugin: string; snapshot: WorkspaceS
   const [load, setLoad] = createSignal<Load>({ status: "loading" });
   const details = usePluginDetails(() => props.plugin, slug);
   /** The grant a machine folder's save waits on (FolderGrantDialog), and what answers it. */
-  const [grantAsk, setGrantAsk] = createSignal<{ ask: FolderGrantAsk; answer: (yes: boolean) => void } | null>(null);
+  const [grantAsk, setGrantAsk] = createSignal<{ ask: FolderGrantAsk; place: PluginPlace; answer: (yes: boolean) => void } | null>(null);
   /** Bumped after a grant, so What it may touch reads its lists again. */
   const [granted, setGranted] = createSignal(0);
-  const confirmGrant = (ask: FolderGrantAsk) => new Promise<boolean>((answer) => { setGrantAsk({ ask, answer }); });
+  /** The dialog names the workspace and plugin the save is for, whatever the page shows by then. */
+  const confirmGrant = (ask: FolderGrantAsk, place: PluginPlace) => new Promise<boolean>((answer) => { setGrantAsk({ ask, place, answer }); });
   const answerGrant = (yes: boolean) => {
     const waiting = grantAsk();
     setGrantAsk(null);
@@ -150,6 +151,7 @@ export function PluginSettingsPage(props: { plugin: string; snapshot: WorkspaceS
               setting={key}
               schema={schema()}
               draft={saves.draft(key) ?? draftOf(fieldKindOf(schema()), shown()[key])}
+              inUse={draftOf(fieldKindOf(schema()), shown()[key])}
               overridden={settings()?.overridden.includes(key) ?? false}
               issue={settings()?.issues.find((i) => i.key === key && i.kind !== "unknown")}
               error={saves.error(key)}
@@ -224,7 +226,7 @@ export function PluginSettingsPage(props: { plugin: string; snapshot: WorkspaceS
           )}
         </Match>
       </Switch>
-      <FolderGrantDialog ask={grantAsk()?.ask ?? null} plugin={name()} workspace={ws().name} onAnswer={answerGrant} />
+      <FolderGrantDialog ask={grantAsk()?.ask ?? null} plugin={grantAsk()?.place.pluginName ?? name()} workspace={grantAsk()?.place.workspaceName ?? ws().name} onAnswer={answerGrant} />
       <Show when={view()?.added}>
         {(grant) => (
           <>

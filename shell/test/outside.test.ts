@@ -29,7 +29,7 @@ const claudeFirst: ChoiceOptions = {
 };
 
 const session = (over: Partial<OutsideSession> = {}): OutsideSession => ({
-  provider: "claude-code", sessionId: "6f1c…", model: "claude-opus-5-5", synced: null, plan: null, notice: null, ...over,
+  provider: "claude-code", sessionId: "6f1c…", model: "claude-opus-5-5", synced: null, plan: null, planMicros: 0, planCostMicros: 0, notice: null, ...over,
 });
 
 describe("kinds", () => {

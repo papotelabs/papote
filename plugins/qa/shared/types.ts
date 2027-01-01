@@ -155,6 +155,8 @@ export interface Run {
   autoStoppedAt?: number;
   /** When its agent last acted on it (begin_run, add_finding, mark_fixed). */
   agentAt?: number;
+  /** Begun by an agent (`begin_run { scenario }`) from its own worktree, playing that worktree's copy of the scenario: the worktree (`.papote/work/<name>`). Absent: the main checkout's copy, as every run the tab made. A scenario only in a worktree is listed by the tab once the branch is merged. */
+  worktree?: string;
 }
 
 /** A run as `runs` lists it: `findingCount` its own findings, `knownCount` the known ones it met again (absent from an older backend, read as 0). */

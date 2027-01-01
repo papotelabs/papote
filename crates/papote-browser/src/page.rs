@@ -18,11 +18,20 @@ use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
 /// The most loads remembered, to tell an `open` its document has loaded.
 const MAX_LOADS: usize = 16;
+
+/// The command that sets a page's viewport.
+const SET_METRICS: &str = "Emulation.setDeviceMetricsOverride";
+
+/// [`SET_METRICS`]'s params for `size`, in CSS pixels at scale 1.
+fn metrics_of(size: Size) -> Value {
+    json!({ "width": size.width, "height": size.height, "deviceScaleFactor": 1, "mobile": false })
+}
 
 /// The main frame's navigations, as its events tell: how many started (a new document, or a
 /// move within the document), and whether a document is loading. `click` reads it to tell
@@ -322,13 +331,24 @@ impl Page {
 
     /// Sets the page's size (its viewport, in CSS pixels at scale 1). No reload.
     pub(crate) async fn resize(&mut self, size: Size) -> Result<(), BrowserFailure> {
-        self.call(
-            "Emulation.setDeviceMetricsOverride",
-            json!({ "width": size.width, "height": size.height, "deviceScaleFactor": 1, "mobile": false }),
-        )
-        .await?;
+        self.call(SET_METRICS, metrics_of(size)).await?;
         self.size = size;
         Ok(())
+    }
+
+    /// [`Page::resize`] for a viewer's box, waiting no longer than `wait`. While a navigation
+    /// to another site is pending the browser answers only once it commits or fails (20 s and
+    /// more for an address that never answers), and the caller holds the tab meanwhile: past
+    /// `wait` the size is taken as set, since the browser applies it then. Other failures
+    /// leave the size as it was.
+    pub(crate) async fn follow_size(&mut self, size: Size, wait: Duration) {
+        let session = Some(self.session.as_str());
+        let set = self
+            .client
+            .call(session, SET_METRICS, metrics_of(size), wait);
+        if let Ok(_) | Err(CdpError::Timeout { .. }) = set.await {
+            self.size = size;
+        }
     }
 
     /// Closes the page in the engine.

@@ -25,7 +25,7 @@ const EN = {
   "lists.block": "Block",
   "lists.blockLabel": "Block {item}",
   "lists.available": "Asked by the plugin, not granted",
-  "lists.availableLede": "Its manifest asks for these and the grant no longer holds them (you removed them): it asks, or is refused, by the approval level meanwhile.",
+  "lists.availableLede": "Its manifest asks for these and the grant does not hold them (you removed them, or never granted them): it asks, or is refused, by the approval level meanwhile.",
   "lists.availableSays": "{says}. Not granted.",
   "lists.grantAgain": "Grant again",
   "lists.grantAgainLabel": "Grant {item} again",

@@ -34,9 +34,10 @@ pub struct ClaudeStatus {
     /// `reportedAt` always set; `null` before any turn ran on Claude Code.
     pub plan: Option<PlanUsage>,
     /// `true` while a reading of the plan (`claude -p /usage`, or the refresh's Detect it
-    /// follows) is still running past what this answer could wait: `plan` is what was known
-    /// before it, and asking again later gets its result. Absent once nothing runs, a reading
-    /// that ended without a plan included.
+    /// follows) is still running as this answers, not waited for since a plan was known or
+    /// past what this answer could wait: `plan` is what was known before it, and asking again
+    /// later gets its result. Absent once nothing runs, a reading that ended without a plan
+    /// included.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(as = "Option<bool>", optional)]
     pub plan_pending: bool,
@@ -166,7 +167,8 @@ pub trait ClaudeStatusSource: Send + Sync {
     /// Detect first (joining one already running) and answers its result; that Detect also
     /// chooses the default provider again and replaces the engine's set, as Settings' Detect
     /// does. Either way the source may read the plan anew (the server: `claude -p /usage`,
-    /// at most every two minutes); a reading slower than the answer can wait is reported with
+    /// at most every two minutes); a reading not waited for (the server waits only while no
+    /// plan is known) or slower than the answer can wait is reported with
     /// [`ClaudeStatus::plan_pending`] and goes on, for a later call.
     async fn status(&self, refresh: bool) -> Result<ClaudeStatus, ClaudeStatusUnavailable>;
 

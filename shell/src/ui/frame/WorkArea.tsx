@@ -79,8 +79,11 @@ export function WorkArea(props: { slug: string; name: string }) {
 
   // The page stays mounted while the same tab is shown; another tab starts its own view.
   const keyOf = (t: PluginTab) => `${t.plugin.id}/${t.tab.id}`;
-  /** Whether any plugin is in the workspace (a refused folder, `folder:<name>`, is not one). */
-  const hasPlugins = createMemo(() => Object.keys(plugins().data?.plugins ?? {}).some((id) => !id.startsWith("folder:")));
+  /**
+   * Whether any plugin is added to the workspace: the snapshot lists every plugin found, with
+   * `added: null` for those not added (a refused folder, `folder:<name>`, is never added).
+   */
+  const hasPlugins = createMemo(() => Object.entries(plugins().data?.plugins ?? {}).some(([id, p]) => !id.startsWith("folder:") && p !== null && p.added !== null));
   const askButton = (tone: "primary" | "neutral") => (
     <Button tone={tone} size="large" onPress={startNewConversation} data-action="ask-assistant">
       {et("work.ask")}

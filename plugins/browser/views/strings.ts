@@ -30,6 +30,10 @@ const EN = {
   openedBy: "Opened by an agent: {name}",
   sharedRead: "Shared with {name}, read only",
   sharedControl: "{name} can control this tab",
+  // A tab shared with several conversations: its mark is a count, its name says each share.
+  sharedMany: "Shared with {count} conversations: {list}",
+  sharedManyControl: "{name}, control",
+  sharedManyRead: "{name}, read only",
   // The tab's menu (right-click, and the toolbar's menu).
   menu: "Tab actions",
   mReload: "Reload",
@@ -43,20 +47,28 @@ const EN = {
   siteSecure: "Secure",
   siteInsecure: "Not secure",
   siteNone: "No page",
-  chipRead: "Shared · read only",
+  // A page whose certificate failed: never "Secure".
+  siteCertificate: "Certificate not valid",
+  // The share chip names each conversation with its level.
+  chipRead: "{name} · read only",
   chipControl: "{name} · control",
   chipLabel: "Who may use this tab",
   // The banner under the toolbar.
   bannerReadTitle: "Shared with {name}",
   bannerRead: "{name} sees this page, read only, {duration}. It cannot click or type.",
+  bannerReadMany: "{names} see this page, read only. They cannot click or type.",
   bannerControlTitle: "{name} can control this page",
   bannerControl: "On {site}, {duration}. You can keep using the page: your clicks and keys are never blocked.",
+  bannerAlsoRead: "{names} can also see it, read only.",
   bannerAgentTitle: "{name}'s page",
   bannerAgent: "An agent opened this page. You watch it; the agent drives it.",
   untilStopped: "until you stop sharing",
   thisTurn: "for this turn",
-  allowControl: "Allow control",
-  stopSharing: "Stop sharing",
+  // The banner's buttons say whom they act for.
+  allowControlFor: "Allow {name} to control",
+  stopSharingWith: "Stop sharing with {name}",
+  stopSharingBoth: "Stop sharing with both conversations",
+  stopSharingAll: "Stop sharing with all {count} conversations",
   // The new-tab page.
   ntTitle: "New tab",
   ntText: "Type an address in the bar above, or choose a recent site.",

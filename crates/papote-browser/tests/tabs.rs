@@ -4,7 +4,7 @@
 
 use crate::common;
 
-use common::{Route, browser};
+use common::{Route, browser, load_error_becomes, title_becomes, wait_for_tabs};
 use papote_browser::Browser;
 use papote_core::ids::ConversationId;
 use papote_core::plugin::browser::screencast::relay::RelayInput;
@@ -85,7 +85,9 @@ async fn tabs_open_activate_duplicate_and_close() {
     )
     .await
     .expect("opened");
-    let list = tabs(&browser).await;
+    // The person's `open` answers while the page may still load: the list shows the title
+    // once it has.
+    let list = title_becomes(&browser, "t1", "One").await;
     assert_eq!(list.active.as_deref(), Some("t1"));
     assert_eq!(list.tabs.len(), 1);
     assert_eq!(list.tabs[0].title, "One");
@@ -99,10 +101,8 @@ async fn tabs_open_activate_duplicate_and_close() {
         json!({ "url": format!("{site}/two") }),
     )
     .await;
-    assert_eq!(
-        (second.id.as_str(), second.title.as_str(), second.active),
-        ("t2", "Two", true)
-    );
+    assert_eq!((second.id.as_str(), second.active), ("t2", true));
+    title_becomes(&browser, "t2", "Two").await;
     let read = |owner: PageOwner| ask(&browser, owner, "browser.read", json!({}));
     let BrowserAnswer::Read(on_first) = read(PageOwner::Tab(TabId(1))).await.expect("read") else {
         panic!("a read")
@@ -125,7 +125,8 @@ async fn tabs_open_activate_duplicate_and_close() {
     .expect("activated");
     assert!(matches!(activated, BrowserAnswer::Tabs(l) if l.active.as_deref() == Some("t1")));
     let copy = tab_answer(&browser, "browser.tab_duplicate", json!({ "tab": "t1" })).await;
-    assert_eq!((copy.id.as_str(), copy.title.as_str()), ("t3", "One"));
+    assert_eq!(copy.id, "t3");
+    title_becomes(&browser, "t3", "One").await;
     let order: Vec<String> = tabs(&browser)
         .await
         .tabs
@@ -170,19 +171,6 @@ async fn tabs_open_activate_duplicate_and_close() {
     assert!(matches!(bad, Err(BrowserFailure::Invalid(_))));
 }
 
-/// Waits until the first tab is done loading with `want` as its `loadError`: a call answers
-/// before the engine commits the document it leads to.
-async fn load_error_becomes(browser: &Browser, want: Option<&str>) {
-    for _ in 0..150 {
-        let first = tabs(browser).await.tabs.remove(0);
-        if !first.loading && first.load_error.as_deref() == want {
-            return;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    }
-    panic!("never {want:?}: {:?}", tabs(browser).await.tabs);
-}
-
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_tab_says_when_it_shows_the_engines_error_page() {
     const REFUSED: Option<&str> = Some("net::ERR_CONNECTION_REFUSED");
@@ -205,8 +193,9 @@ async fn a_tab_says_when_it_shows_the_engines_error_page() {
     open(format!("{site}/one")).await.expect("opened");
     load_error_becomes(&browser, None).await;
 
-    // Nothing answers: the open fails, and the tab says which error page it shows.
-    open(dead.clone()).await.expect_err("refused");
+    // Nothing answers: the open fails (at once, or past the person's settle time, which a
+    // refusal on Windows' loopback can take), and the tab says which error page it shows.
+    let _ = open(dead.clone()).await;
     load_error_becomes(&browser, REFUSED).await;
     // Back to the document that loaded clears it; Forward to the dead address sets it again.
     let back = json!({ "action": "back" });
@@ -218,8 +207,13 @@ async fn a_tab_says_when_it_shows_the_engines_error_page() {
 
     // A document that loads clears it, whatever its image and its frame fail to load.
     open(format!("{site}/broken")).await.expect("opened");
-    let first = tabs(&browser).await.tabs.remove(0);
-    assert_eq!((first.title.as_str(), first.load_error), ("Broken", None));
+    let list = wait_for_tabs(&browser, "the broken page loaded", |l| {
+        l.tabs
+            .first()
+            .is_some_and(|t| t.title == "Broken" && !t.loading)
+    })
+    .await;
+    assert_eq!(list.tabs[0].load_error, None);
 }
 
 /// An agent's local page moving its main frame by itself (a link, `location.href`) to a host
@@ -301,6 +295,7 @@ async fn the_person_wins_when_both_act_on_one_field() {
     )
     .await
     .expect("opened");
+    title_becomes(&browser, "t1", "Form").await;
     // The agent acts on the person's tab (lent to it), and focuses the name field.
     let lent = |request: &str, params: Value| {
         let request = BrowserRequest::parse(request, &params).expect("a request");

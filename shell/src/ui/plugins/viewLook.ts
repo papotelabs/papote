@@ -87,6 +87,23 @@ const WIDE_FALLBACK = cx(
 );
 
 /**
+ * A headed page whose body is what scrolls (`pinned`, tailwind.css): the column from the page to
+ * the header's parent takes the page's height (`page-column`), and the body after the header takes
+ * the room left and scrolls (`page-body`), so the header stays still above it and the scroll bar
+ * runs from the header's bottom edge to the pane's, at its right edge. The body's `min-block-0`
+ * beats TAB_PAGE's `ui-grid-fixed` rule (its selector is the more specific): the grid's own stacks
+ * inside keep their height and the body scrolls them. In a page that fills, the widget inside takes
+ * the body's room as it took the page's, and the body scrolls only when even its minimum leaves no
+ * room. What takes the focus in it is scrolled into the body, below the header, by the browser
+ * alone. The column passes no `--pad-inline` on: a body with no padding of its own under a padded
+ * stack would else run its Markdown or list out past its own edges, where it clips them.
+ */
+export const PINNED = cx(
+  "pinned:page-column:flex pinned:page-column:min-block-0 pinned:page-column:flex-[1_1_0] pinned:page-column:flex-col pinned:page-column:[--pad-inline:0px]",
+  "pinned:page-body:min-block-0 pinned:page-body:flex-[1_1_0] pinned:page-body:overflow-auto",
+);
+
+/**
  * A plugin's tab page (`shell.tab`): a column that scrolls. A view sized by its content (text,
  * forms) takes the page's whole width, inside its padding, and the page scrolls. A view that holds a widget
  * sized by its container (`fills`: a splitter, the code editor, a list or tree, a Markdown
@@ -108,20 +125,24 @@ const WIDE_FALLBACK = cx(
  * fold is a short box among the content (FOLD). A box with a width of its own (a live mockup) is
  * cut to the room left when taller, so its sideways bar stays in view (WIDE_PAGE).
  *
- * That header (`page-head`, tailwind.css) sticks to the top of the page when the page is what
- * scrolls (a dashboard): on the page's background, above what scrolls under it (a grid's layers go
- * up to 21) and under the overlays (60). Where the page does not scroll (a view that fills) it
- * stays where it was. What the keyboard focuses is scrolled clear of it, not under it (the page's
- * scroll padding: a header's one row and a little, 3.5rem). A header sticks only inside its
- * parent, so that stack must be as tall as what scrolls. In a page with a stack that `fills` (a
- * Note's Markdown or an empty state in a panel makes a dashboard's stacks so), the stacks shrink
- * to the page's height and the header would go once the page has scrolled that far: a stack that
- * holds a `fixedRows` grid (`ui-grid-fixed`) keeps its content's height there. Such a grid never
- * shrinks, so that page scrolls whatever its stacks do.
+ * Where the page would scroll under that header (a dashboard, a long content view, a page that
+ * fills squeezed in a short window), the body under it scrolls instead, the header staying still
+ * above it, so the scroll bar starts at the header's bottom edge (PINNED), in the shapes `pinned`
+ * names (tailwind.css): the header and one body in their parent, then only dialogs, through
+ * only-child stacks. In any other shape (more than one node after the
+ * header), the page scrolls and the header (`page-head`) sticks to its top: on the page's
+ * background, above what scrolls under it (a grid's layers go up to 21) and under the overlays
+ * (60), and what the keyboard focuses is scrolled clear of it, not under it (the page's scroll
+ * padding: a header's one row and a little, 3.5rem). Where the page does not scroll (a view that
+ * fills) the header stays where it was. In a page with a stack that `fills` (a Note's Markdown or
+ * an empty state in a panel makes a dashboard's stacks so), the stacks shrink to the room they
+ * have: a stack that holds a `fixedRows` grid (`ui-grid-fixed`) keeps its content's height there,
+ * as such a grid never shrinks, so that page (or its pinned body) scrolls whatever its stacks do.
  */
 export const TAB_PAGE = cx(
   "flex min-block-0 flex-1 flex-col overflow-auto p-5 fills:p-0 headed:p-0",
   "page-head:sticky page-head:inset-bs-0 page-head:z-30 page-head:bg-bg headed:[scroll-padding-block-start:3.5rem]",
+  PINNED,
   "[&_.ui-stack:has(.ui-grid-fixed)]:fills:min-block-[auto]",
   "fills:[&>.remote-view]:flex fills:[&>.remote-view]:min-block-0 fills:[&>.remote-view]:flex-[1_1_0] fills:[&>.remote-view]:flex-col",
   "fills:[&>.remote-view>.remote-root]:flex fills:[&>.remote-view>.remote-root]:min-block-0 fills:[&>.remote-view>.remote-root]:flex-[1_1_0] fills:[&>.remote-view>.remote-root]:flex-col",

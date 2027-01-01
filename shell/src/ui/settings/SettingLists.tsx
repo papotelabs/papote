@@ -2,12 +2,13 @@
 // (a glob list when its format is `glob`: one removable entry each, an add field, Browse… and a
 // note on globs) and a list of paths (one PathField per entry). Each change of the list is saved at
 // once: an entry added (Enter, Add, a pick, or text left in the add field when the focus leaves the
-// list), removed, or a path committed. Escape in the add field empties it. Browse… lists the
+// list), removed, or a path committed; a change refused is not drawn (the list shows what is saved),
+// and an entry refused goes back to the add field. Escape in the add field empties it. Browse… lists the
 // plugin's own granted folders only, and adds the pick relative to the workspace folder (wiki: File
 // selector, "The first plugin use: plugin settings"). The path fields save as they commit
 // (PathField's `saveAtOnce`), Escape putting the path in use back.
 
-import { For, Show, createSignal } from "solid-js";
+import { For, Show, createEffect, createSignal, on } from "solid-js";
 import { shellBrowser } from "../../state/fs";
 import { OUTSIDE_WORKSPACE, globEntryOf, pathValueOf, withEntry } from "../../state/pluginSettings";
 import { Button, FileDialog, IconButton, PathField, TextField, type FileBrowser, type PickMode } from "../lib";
@@ -39,6 +40,8 @@ export function StringList(props: {
   setting: string;
   title: string;
   items: readonly string[];
+  /** The entries the core refused, for the add field one after the other: the list shows only what is saved. */
+  returned?: readonly string[];
   glob: boolean;
   disabled: boolean;
   browse?: ListBrowse;
@@ -48,6 +51,27 @@ export function StringList(props: {
   const [flash, setFlash] = createSignal<number | null>(null);
   const [note, setNote] = createSignal<string | null>(null);
   const [open, setOpen] = createSignal(false);
+  // Each refusal (a save clears the last one as it starts) puts its entry back, unless something else was typed since.
+  // Several refused at once come back one after the other: the next takes the field once the last was added.
+  const [waiting, setWaiting] = createSignal<readonly string[]>([]);
+  createEffect(on(() => props.returned, (texts) => {
+    const fresh = (texts ?? []).filter((text) => text !== adding() && !waiting().includes(text));
+    if (fresh.length === 0) return;
+    if (adding().trim() !== "") {
+      // Something is in the field: the refused entries wait behind it.
+      setWaiting([...waiting(), ...fresh]);
+      return;
+    }
+    setFlash(null);
+    setAdding(fresh[0] ?? "");
+    setWaiting([...waiting(), ...fresh.slice(1)]);
+  }));
+  /** The add field once its text was taken: the next refused entry, else empty. */
+  const emptied = () => {
+    const [next, ...rest] = waiting();
+    setWaiting(rest);
+    setAdding(next ?? "");
+  };
 
   /** Adds `entry`, or marks the row that already holds it. */
   const add = (entry: string) => {
@@ -72,7 +96,7 @@ export function StringList(props: {
     if (!(e.target instanceof HTMLInputElement) || (next instanceof Node && e.currentTarget.contains(next))) return;
     if (adding().trim() === "" || props.disabled) return;
     add(adding());
-    setAdding("");
+    emptied();
   };
 
   return (
@@ -105,7 +129,7 @@ export function StringList(props: {
               // Empties the field only: a panel or dialog around keeps Escape for the next press.
               e.preventDefault();
               e.stopPropagation();
-              setAdding("");
+              emptied();
               setNote(null);
               return;
             }
@@ -113,10 +137,10 @@ export function StringList(props: {
             // Enter adds the entry, saved at once; it does not submit the form.
             e.preventDefault();
             add(adding());
-            setAdding("");
+            emptied();
           }}
         />
-        <IconButton icon="plus" label={st("list.add")} disabled={props.disabled || adding().trim() === ""} data-action="add-entry" onPress={() => { add(adding()); setAdding(""); }} />
+        <IconButton icon="plus" label={st("list.add")} disabled={props.disabled || adding().trim() === ""} data-action="add-entry" onPress={() => { add(adding()); emptied(); }} />
         <Show when={props.browse}>
           {(b) => (
             <Button

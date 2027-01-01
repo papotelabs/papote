@@ -98,7 +98,8 @@ pub struct SettingSchema {
     pub items: Option<Box<SettingSchema>>,
     /// A hint for the form, as written (`glob` draws a glob list). `path` is checked: only on
     /// a string or a list of strings, whose values are paths relative to the workspace folder
-    /// ([`super::path_format`]).
+    /// ([`super::path_format`]). `host`: only on a list of strings, each a host as the origin
+    /// rules read it, checked when saved ([`super::host_format`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub format: Option<String>,
@@ -212,6 +213,9 @@ pub fn parse_all(
             schema
                 .check(default)
                 .map_err(|e| at(format!("its default: {e}")))?;
+            // Saved from the form, the default would be refused otherwise.
+            super::host_format::check_saved(&schema, key, default, None)
+                .map_err(|e| at(format!("its default: {e}")))?;
         }
         out.insert(key.clone(), schema);
     }
@@ -227,6 +231,7 @@ fn check_schema(schema: &SettingSchema, item: bool) -> Result<(), String> {
     check_items(schema)?;
     check_values(schema, item)?;
     path_format::check_keywords(schema)?;
+    super::host_format::check_keywords(schema)?;
     folder::check_keywords(schema, item)?;
     check_choices(schema)
 }

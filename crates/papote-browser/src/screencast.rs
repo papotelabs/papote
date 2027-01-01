@@ -21,7 +21,7 @@ use papote_core::plugin::browser::screencast::{
 use papote_core::plugin::browser::{BrowserFailure, PageOwner, Size};
 use serde_json::{Value, json};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc;
 use tokio::time::Instant;
@@ -280,6 +280,24 @@ pub(crate) struct Casts {
     /// The agents' pages the person holds (piece 13), and the stream that took each over.
     taken: Mutex<HashMap<PageOwner, StreamId>>,
     next: AtomicU64,
+    /// How many size changes of a viewer's box hold a tab's slot now ([`Casts::resizing`]).
+    resizing: Arc<AtomicUsize>,
+}
+
+/// A size change holding a slot: counted until it is dropped.
+struct Resizing(Arc<AtomicUsize>);
+
+impl Resizing {
+    fn start(count: &Arc<AtomicUsize>) -> Self {
+        count.fetch_add(1, Ordering::SeqCst);
+        Self(count.clone())
+    }
+}
+
+impl Drop for Resizing {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
 }
 
 impl Casts {
@@ -292,7 +310,16 @@ impl Casts {
             streams: Mutex::new(HashMap::new()),
             taken: Mutex::new(HashMap::new()),
             next: AtomicU64::new(1),
+            resizing: Arc::new(AtomicUsize::new(0)),
         }
+    }
+
+    /// How many size changes of a viewer's box are in flight: each holds its tab's slot, asking
+    /// the browser to resize a page, until the browser answers or [`crate::ops::PERSON_SETTLE`]
+    /// passes. What a test reads to know the slot
+    /// is held before it measures the calls that must not wait on it.
+    pub(crate) fn resizing(&self) -> usize {
+        self.resizing.load(Ordering::SeqCst)
     }
 
     /// `from`'s page goes on as `to`'s (a conversation's page adopted as a tab): its cast, its
@@ -348,14 +375,18 @@ impl Casts {
             return;
         }
         let slot = lock(&self.slots).entry(owner.clone()).or_default().clone();
+        let resizing = self.resizing.clone();
         tokio::spawn(async move {
             let mut slot = slot.lock().await;
             slot.size = size;
             if let Some(page) = slot.open_page()
                 && page.size != size
             {
-                // A page that closed meanwhile is dropped with its stream's end.
-                let _ = page.resize(size).await;
+                // Bounded: a page that is loading another site holds the size until it commits,
+                // and every call of the tab (its close too) waits on this slot meanwhile. A page
+                // that closed meanwhile is dropped with its stream's end.
+                let _counted = Resizing::start(&resizing);
+                page.follow_size(size, crate::ops::PERSON_SETTLE).await;
             }
         });
     }

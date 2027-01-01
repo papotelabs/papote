@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import { asConversationList, dayStart, normalTag, panelTag, paramsOf, queryKey, rowsOf, spendBy, spendOf, weekStart, type ConvList, type Listed } from "../views/convModel.ts";
-import { whyWaits } from "../views/convViews.ts";
+import { spentText, turnWords, whyWaits } from "../views/convViews.ts";
 import { words } from "../views/strings.ts";
 
 /** Wednesday 16 December 2026, 15:00 local time. */
@@ -101,17 +101,63 @@ describe("the spend", () => {
     expect(s.todayMicros).toBe(2_250_000);
     expect(s.weekMicros).toBe(3_300_000);
     expect(s.top.map((l) => l.key)).toEqual(["c_b", "c_a", "c_c", "c_h", "c_g"]);
-    expect(s.top[1]).toEqual({ key: "c_a", label: "A", conversation: "c_a", todayMicros: 250_000, weekMicros: 1_250_000 });
+    expect(s.top[1]).toEqual({ key: "c_a", label: "A", conversation: "c_a", todayMicros: 250_000, weekMicros: 1_250_000, todayPlanMicros: 0, weekPlanMicros: 0 });
     expect(s.partial).toBe(true);
   });
 
   it("ranks the agents, each conversation's spend added to its agent's", () => {
     const s = spendOf(spent, "agent", NOW);
     expect(s.top).toEqual([
-      { key: "agent:rust.writer", label: "rust.writer", todayMicros: 2_000_000, weekMicros: 2_000_000 },
-      { key: "agent:assistant", label: "assistant", todayMicros: 250_000, weekMicros: 1_300_000 },
+      { key: "agent:rust.writer", label: "rust.writer", todayMicros: 2_000_000, weekMicros: 2_000_000, todayPlanMicros: 0, weekPlanMicros: 0 },
+      { key: "agent:assistant", label: "assistant", todayMicros: 250_000, weekMicros: 1_300_000, todayPlanMicros: 0, weekPlanMicros: 0 },
     ]);
-    expect(spendOf(list([row("c_z")]), "agent", NOW)).toEqual({ todayMicros: 0, weekMicros: 0, top: [], partial: false });
+    expect(spendOf(list([row("c_z")]), "agent", NOW)).toEqual({ todayMicros: 0, weekMicros: 0, todayPlanMicros: 0, weekPlanMicros: 0, top: [], partial: false });
+  });
+
+  it("counts a plan turn in percent of the window, apart from the dollars: its estimate is never added", () => {
+    const mixed = list([
+      row("c_p", { title: "P", spend: [{ startedAt: NOW - HOUR, costMicros: 9_000_000, planMicros: 5_000_000 }, { startedAt: NOW - 2 * DAY, costMicros: 8_000_000, planMicros: 2_500_000 }, { startedAt: NOW - HOUR, costMicros: 500_000 }] }),
+      row("c_q", { title: "Q", spend: [{ startedAt: NOW - HOUR, costMicros: 100_000 }] }),
+      row("c_r", { title: "R", spend: [{ startedAt: NOW - HOUR, costMicros: 1_000_000, planMicros: 0 }] }),
+    ]);
+    const s = spendOf(mixed, "conversation", NOW);
+    expect(s).toMatchObject({ todayMicros: 600_000, weekMicros: 600_000, todayPlanMicros: 5_000_000, weekPlanMicros: 7_500_000 });
+    expect(s.top.map((l) => l.key)).toEqual(["c_p", "c_q"]);
+    expect(s.top[0]).toMatchObject({ weekMicros: 500_000, weekPlanMicros: 7_500_000, todayPlanMicros: 5_000_000 });
+  });
+
+  it("keeps the plan fields of a row and a turn when they are numbers, and leaves them out otherwise", () => {
+    const checked = asConversationList({
+      conversations: [
+        { id: "c_1", state: "working", planMicros: 5_000_000, planCostMicros: 2_000_000, turn: { status: "running", planMicros: 1_000_000 }, spend: [{ startedAt: 1, costMicros: 2, planMicros: 3 }, { startedAt: 2, costMicros: 4, planMicros: "x" }] },
+        { id: "c_2", state: "working", planMicros: -1, planCostMicros: "no" },
+      ],
+    });
+    expect(checked?.conversations[0]).toMatchObject({ planMicros: 5_000_000, planCostMicros: 2_000_000, turn: { planMicros: 1_000_000 }, spend: [{ startedAt: 1, costMicros: 2, planMicros: 3 }, { startedAt: 2, costMicros: 4 }] });
+    expect(checked?.conversations[0]?.spend?.[1]).not.toHaveProperty("planMicros");
+    expect(checked?.conversations[1]).not.toHaveProperty("planMicros");
+    expect(checked?.conversations[1]).not.toHaveProperty("planCostMicros");
+  });
+
+  it("writes a share of the plan's window from micros", () => {
+    const w = words("en");
+    expect(w.plan(5_000_000)).toBe("5 %");
+    expect(w.plan(2_500_000)).toBe("2.5 %");
+    expect(w.plan(12_400_000)).toBe("12 %");
+    expect(w.plan(40_000)).toBe("<0.1 %");
+    expect(w.plan(0)).toBe("0 %");
+    expect(spentText(w, 0, 0)).toBe("$0.00");
+    expect(spentText(w, 1_250_000, 0)).toBe("$1.25");
+    expect(spentText(w, 0, 5_000_000)).toBe("5 %");
+    expect(spentText(w, 1_250_000, 5_000_000)).toBe("$1.25 · 5 %");
+  });
+
+  it("words a running turn's cost against its allowance in the turn's own unit", () => {
+    const w = words("en");
+    const turn = { running: true, steps: 2, stepAllowance: 0, costMicros: 420_000, costAllowanceMicros: 2_000_000 };
+    expect(turnWords(w, row("c_t", { turn }))).toBe("Assistant · 2 steps · $0.42 of $2.00");
+    expect(turnWords(w, row("c_t", { turn: { ...turn, planMicros: 1_500_000, costAllowanceMicros: 5_000_000 } }))).toBe("Assistant · 2 steps · 1.5 % of 5 %");
+    expect(turnWords(w, row("c_t", { turn: { ...turn, planMicros: 1_500_000, costAllowanceMicros: 0 } }))).toBe("Assistant · 2 steps · 1.5 %");
   });
 
   it("writes dollars from micros, a third digit under a dollar", () => {

@@ -5,6 +5,9 @@ import { FakeShell as CommonFakeShell } from "@papote/plugin-common/testing";
 
 export type { Handler, Message, Node } from "@papote/plugin-common/testing";
 
+/** Turns of the timer queue: `settle` would wait for a call that is held on purpose. */
+export const turns = async (): Promise<void> => { for (let i = 0; i < 10; i += 1) await new Promise((r) => setTimeout(r, 0)); };
+
 export class FakeShell extends CommonFakeShell {
   init(query: Record<string, unknown> = {}): void {
     this.initView("shell.tab", { tab: "browser", path: [], query }, "wide");

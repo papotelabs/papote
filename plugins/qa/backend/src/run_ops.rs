@@ -12,6 +12,7 @@ use crate::plugin::Qa;
 use crate::prompt::{LABEL, label, task};
 use crate::run_watch::{AGENT_AT, caller_ref, resumable};
 use crate::scenario::{MAX_NAME, Scenario};
+use crate::worktree::{Here, WORKTREE};
 use papote_plugin_sdk::{Args, Outbox};
 use serde_json::{Value, json};
 
@@ -243,9 +244,18 @@ impl Qa {
     /// The tool `begin_run`: turns the pending run `runId` running, or, given a `scenario`
     /// instead, creates a run of it and begins it. `caller` is the conversation the host says
     /// calls (`_meta["papote/conversation"]`), kept as `begunIn`: its turn is the run's life.
-    pub(crate) fn begin_run(&mut self, args: &Value, caller: &Value, out: &mut Outbox) -> Done {
+    /// A pending run is the tab's: it plays the main checkout's copy, and the call's worktree is
+    /// not looked at. Given a `scenario` from a worktree, the worktree's copy wins and the run
+    /// notes it in [`WORKTREE`]. The run is kept in the main checkout either way.
+    pub(crate) fn begin_run(
+        &mut self,
+        args: &Value,
+        caller: &Value,
+        here: &Here,
+        out: &mut Outbox,
+    ) -> Done {
         let begin = Begin::from_args(args)?;
-        let mut run = match (&begin.run_id, &begin.scenario) {
+        let (mut run, wt) = match (&begin.run_id, &begin.scenario) {
             (Some(id), _) => {
                 check_run_id(id)?;
                 let run = self.fresh(self.store.run(id)?)?;
@@ -255,11 +265,18 @@ impl Qa {
                         str_of(&run, "state")
                     ));
                 }
-                run
+                (run, None)
             }
             (None, Some(id)) => {
-                let scenario = self.store.scenario(id)?.ok_or_else(|| no_scenario(id))?;
-                self.new_pending(&scenario, None)?
+                let wt = here.worktree()?;
+                let shelf = self.shelf(wt.as_ref());
+                let (scenario, found_in) = shelf.located(id)?.ok_or_else(|| shelf.missing(id))?;
+                let found_in = found_in.map(str::to_owned);
+                let mut run = self.new_pending(&scenario, None)?;
+                if let Some(rel) = found_in {
+                    run[WORKTREE] = json!(rel);
+                }
+                (run, wt)
             }
             (None, None) => return Err("runId or scenario is required".into()),
         };
@@ -277,17 +294,18 @@ impl Qa {
             eprintln!("{e}");
         }
         Self::changed(out);
-        let mut answer = json!({ "runId": str_of(&run, "id") });
+        let run_id = str_of(&run, "id");
+        let mut answer = json!({ "runId": run_id });
         // The steps in hand right away (best effort: the run is begun), when they fit an answer.
         let id = str_of(&run, "scenario");
-        match self.store.scenario(id) {
+        match self.shelf(wt.as_ref()).scenario(id) {
             Ok(Some(scenario)) => answer["scenario"] = scenario.to_json(),
             Ok(None) => {}
             Err(e) => answer["scenarioError"] = json!(label(&e, LABEL)),
         }
         if json_len(&answer) > PAGE {
             answer["scenario"] = json!(format!(
-                "The scenario {id:?} is too long for this answer: read it whole with qa.read_scenario {{ id: {id:?} }}, in parts (from set to its next until next is null), before you play it."
+                "The scenario {id:?} is too long for this answer: read it whole with qa.read_scenario {{ id: {id:?}, runId: {run_id:?} }}, in parts (from set to its next until next is null), before you play it."
             ));
         }
         Ok(answer)

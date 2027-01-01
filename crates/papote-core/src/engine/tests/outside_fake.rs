@@ -36,6 +36,9 @@ pub(super) enum Do {
     Ask(&'static str),
     /// A plan report with this status.
     Plan(&'static str),
+    /// A plan report of the five-hour window: its utilization (0 to 1) and when it resets, in
+    /// Unix seconds.
+    FiveHour(f64, u64),
     /// A predicted next message.
     Suggest(&'static str),
     Fail(ProviderErrorKind),
@@ -239,6 +242,20 @@ impl SegmentStream for Stream {
                 limit_type: None,
                 resets_at: None,
                 five_hour: None,
+                seven_day: None,
+                seven_day_overage: None,
+                models: None,
+                using_overage: false,
+                reported_at: None,
+            }),
+            Do::FiveHour(utilization, resets_at) => SegmentEvent::Plan(crate::outside::PlanUsage {
+                status: "allowed".into(),
+                limit_type: Some("five_hour".into()),
+                resets_at: Some(resets_at),
+                five_hour: Some(crate::outside::PlanWindow {
+                    utilization,
+                    resets_at: Some(resets_at),
+                }),
                 seven_day: None,
                 seven_day_overage: None,
                 models: None,

@@ -1,7 +1,7 @@
 // A failed unwrap here is a failing test.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use super::{BROWSER_CHECK, CHECK_TIMEOUT_MS, KEPT, Thumbnails, kind_of};
+use super::{BROWSER_CHECK, CHECK_TIMEOUT_MS, KEPT, MAX_URL, Thumbnails, kind_of};
 use crate::plugin::{Browser, Core};
 use papote_plugin_sdk::{Outbox, Plugin};
 use serde_json::{Value, json};
@@ -118,6 +118,101 @@ fn only_web_addresses_are_checked_and_the_core_is_not_asked_otherwise() {
         assert_eq!(error.code, -32602, "{url}");
     }
     assert!(seen.borrow().requests.is_empty());
+}
+
+/// An `http` address of exactly `chars` characters, its path made of `fill`.
+fn address_of_length(chars: usize, fill: char) -> String {
+    let head = "http://h/";
+    format!("{head}{}", fill.to_string().repeat(chars - head.len()))
+}
+
+#[test]
+fn a_url_of_2048_characters_is_checked_and_one_more_is_not() {
+    for fill in ['a', 'é', '日'] {
+        let (mut b, seen) = browser(Ok(checked(None)));
+        let longest = address_of_length(MAX_URL, fill);
+        assert!(b.check(&json!({ "url": longest })).is_ok(), "{fill}");
+        assert_eq!(seen.borrow().requests[0].1["url"], longest);
+        let error = b.check(&json!({ "url": address_of_length(MAX_URL + 1, fill) })).unwrap_err();
+        assert_eq!(error.code, -32602, "{fill}");
+        assert!(error.message.contains("at most 2048 characters"), "{}", error.message);
+        assert_eq!(seen.borrow().requests.len(), 1);
+    }
+}
+
+#[test]
+fn the_spaces_around_a_url_do_not_count_toward_its_length() {
+    let (mut b, seen) = browser(Ok(checked(None)));
+    let longest = address_of_length(MAX_URL, 'a');
+    assert!(b.check(&json!({ "url": format!("   {longest}\t") })).is_ok());
+    assert_eq!(seen.borrow().requests[0].1["url"], longest);
+}
+
+#[test]
+fn a_web_scheme_is_read_whatever_its_case_and_nothing_else_is() {
+    let (mut b, seen) = browser(Ok(checked(None)));
+    for url in ["HTTP://localhost/", "Https://localhost/"] {
+        assert!(b.check(&json!({ "url": url })).is_ok(), "{url}");
+    }
+    for url in ["localhost:5173", "http:/localhost", "ws://localhost/", "about:blank", " ", "http://a\tb/", "http://a/\u{9f}"] {
+        assert_eq!(b.check(&json!({ "url": url })).unwrap_err().code, -32602, "{url:?}");
+    }
+    assert!(b.check(&json!({})).is_err());
+    assert_eq!(seen.borrow().requests.len(), 2);
+}
+
+#[test]
+fn each_kind_of_refusal_reaches_the_panel_in_the_data() {
+    for (why, kind) in [
+        ("browser.check: another check of this plugin runs now; try again once it ends", "busy"),
+        ("browser.check: 10.0.0.1 is a private network address", "host"),
+        ("browser.check: http://localhost:9/ did not answer within 10000 ms", "timeout"),
+        ("browser.check: net::ERR_CONNECTION_REFUSED", "failed"),
+        ("", "failed"),
+    ] {
+        let (mut b, _) = browser(Err(why));
+        let error = b.check(&json!({ "url": "http://localhost:9/" })).unwrap_err();
+        assert_eq!(error.code, -32002, "{kind}");
+        assert_eq!(error.data, Some(json!({ "kind": kind, "message": why })), "{kind}");
+    }
+}
+
+#[test]
+fn a_core_answer_that_is_not_json_is_a_failed_check() {
+    let seen = Rc::new(RefCell::new(Seen { answer: Some(Ok("not json".into())), ..Seen::default() }));
+    let mut b = Browser::with_core(Box::new(FakeCore(seen)));
+    let error = b.check(&json!({ "url": "http://localhost/" })).unwrap_err();
+    assert_eq!(error.code, -32002);
+    assert!(error.message.starts_with("browser.check: the core's answer is not JSON"), "{}", error.message);
+    assert_eq!(error.data.unwrap()["kind"], "failed");
+}
+
+#[test]
+fn a_malformed_picture_is_not_kept() {
+    for thumbnail in [
+        json!({ "mimeType": "image/png", "data": "", "width": 1, "height": 1 }),
+        json!({ "mimeType": "image/png", "data": "AA==", "width": -1, "height": 1 }),
+        json!({ "mimeType": "image/png", "data": "AA==", "width": 1 }),
+        json!({ "data": "AA==", "width": 1, "height": 1 }),
+        json!("iVBORw0KGgo="),
+    ] {
+        let (mut b, _) = browser(Ok(checked(Some(thumbnail.clone()))));
+        let url = json!({ "url": "http://localhost/" });
+        assert!(b.check(&url).unwrap().get("thumbnail").is_none(), "{thumbnail}");
+        assert!(b.thumbnail(&url).is_err(), "{thumbnail}");
+    }
+}
+
+#[test]
+fn a_thumbnail_is_found_by_its_url_trimmed_and_never_without_one() {
+    let (mut b, _) = browser(Ok(checked(Some(picture()))));
+    b.check(&json!({ "url": "http://localhost/" })).unwrap();
+    assert!(b.thumbnail(&json!({ "url": " http://localhost/ " })).is_ok());
+    for params in [json!({}), json!({ "url": 5 }), json!({ "url": "http://localhost" })] {
+        let error = b.thumbnail(&params).unwrap_err();
+        assert_eq!(error.code, -32002, "{params}");
+        assert!(error.message.contains("check it again"), "{}", error.message);
+    }
 }
 
 #[test]

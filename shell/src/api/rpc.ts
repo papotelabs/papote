@@ -94,7 +94,10 @@ import type { PluginAssetResult } from "@bindings/PluginAssetResult";
 import type { PluginCallParams } from "@bindings/PluginCallParams";
 import type { PluginCallResult } from "@bindings/PluginCallResult";
 import type { PluginDetailsParams } from "@bindings/PluginDetailsParams";
+import type { PluginDismissNewParams } from "@bindings/PluginDismissNewParams";
 import type { PluginGrantNewParams } from "@bindings/PluginGrantNewParams";
+import type { PluginUngrantedParams } from "@bindings/PluginUngrantedParams";
+import type { PluginUngrantedResult } from "@bindings/PluginUngrantedResult";
 import type { PluginInstallParams } from "@bindings/PluginInstallParams";
 import type { PluginInstallPlanParams } from "@bindings/PluginInstallPlanParams";
 import type { PluginInstallPlanResult } from "@bindings/PluginInstallPlanResult";
@@ -318,6 +321,10 @@ export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMeth
   "plugin.reload": { params: PluginReloadParams; result: PluginReloadResult };
   /** Grants in one workspace exactly what `plugin.reload` said is new there; `-32002` `changed`, `-32003` busy. Answers `{}`. */
   "plugin.grantNew": { params: PluginGrantNewParams; result: unknown };
+  /** What the added plugins' manifests, as read at start, ask for beyond their grants, in `plugin.reload`'s shape; changes nothing. */
+  "plugin.ungranted": { params: PluginUngrantedParams; result: PluginUngrantedResult };
+  /** The card that showed `permissions` closed without granting them: not asked again. Answers `{}`. */
+  "plugin.dismissNew": { params: PluginDismissNewParams; result: unknown };
   /** A plugin's store page, from its manifest; instance-wide, so no workspace. */
   "plugin.details": { params: PluginDetailsParams; result: PluginDetailsResult };
   /** One image its manifest declared (logo, screenshots, `aboutImages`), base64. */

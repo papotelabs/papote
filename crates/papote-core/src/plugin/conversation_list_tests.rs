@@ -26,6 +26,8 @@ fn turn(n: u8, status: TurnStatus, started: i64, cost: u64, nested: bool) -> Tur
         step_allowance: 10,
         cost_micros: cost,
         cost_allowance_micros: 0,
+        plan_micros: None,
+        plan_mark: None,
         interrupted: false,
         started_at: Timestamp(started),
         ended_at: None,
@@ -167,6 +169,49 @@ fn a_row_holds_the_headers_facts_and_no_content() {
         wire,
         json!({ "id": "c_01JD3X9A2K0000000000000001", "title": "Chat 1", "state": "needs-you",
             "tags": ["bug"], "agent": "assistant", "createdAt": 10, "lastActiveAt": 100,
-            "costMicros": 1_500, "waitingOn": "question", "spend": [] })
+            "costMicros": 1_500, "planMicros": 0, "planCostMicros": 0,
+            "waitingOn": "question", "spend": [] })
+    );
+}
+
+#[test]
+fn a_plan_turn_carries_its_percent_apart_from_its_dollars() {
+    let mut on_plan = turn(1, TurnStatus::Running, 10, 2_000, false);
+    on_plan.plan_micros = Some(5_000_000);
+    let mut nested = turn(2, TurnStatus::Running, 20, 500, true);
+    nested.plan_micros = Some(1_000_000);
+    let turns = [on_plan, nested];
+    let now = turn_now(&turns).unwrap_or_else(|| panic!("no turn in progress"));
+    assert_eq!((now.cost_micros, now.plan_micros), (2_500, Some(6_000_000)));
+    let spend = spend_since(&turns, Timestamp(0));
+    assert_eq!(
+        (spend[0].cost_micros, spend[0].plan_micros),
+        (2_000, Some(5_000_000))
+    );
+    let wire = serde_json::to_value(&spend[0]).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(wire["planMicros"], 5_000_000);
+
+    // A turn on dollars leaves the field out, so the view shows dollars.
+    let dollars = [turn(3, TurnStatus::Running, 30, 700, false)];
+    let wire =
+        serde_json::to_value(spend_since(&dollars, Timestamp(0))).unwrap_or_else(|e| panic!("{e}"));
+    assert!(wire[0].get("planMicros").is_none(), "{wire}");
+
+    // The conversation's row holds its session's totals.
+    let mut c = conv(1, 100, &[]);
+    c.outside_session = Some(Box::new(crate::outside::OutsideSession {
+        provider: "claude-code".into(),
+        session_id: "s".into(),
+        model: None,
+        synced: None,
+        plan: None,
+        plan_micros: 8_000_000,
+        plan_cost_micros: 1_000,
+        notice: None,
+    }));
+    let listed = row(c, NeedsYou, None, None, None);
+    assert_eq!(
+        (listed.plan_micros, listed.plan_cost_micros),
+        (8_000_000, 1_000)
     );
 }

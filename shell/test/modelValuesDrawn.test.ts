@@ -130,19 +130,26 @@ describe("the agent panel's effort", () => {
     onChoose: () => Promise.resolve(), onLeave: () => undefined,
   }));
 
-  it("says the level an unset effort runs at, as Not set (High)", () => {
+  const auto = (host: HTMLElement) => host.querySelector<HTMLButtonElement>('[data-pp-choices="effort"] [data-value="auto"]');
+
+  it("names the level an unset effort runs at on Auto, pressed", () => {
     ready();
-    expect(panel(null, "claude-opus-5-5").querySelector('[data-pp="effort-unset"]')?.textContent).toBe("Not set (High)");
+    const button = auto(panel(null, "claude-opus-5-5"));
+    expect([button?.textContent, button?.getAttribute("aria-pressed")]).toEqual(["Auto (High)", "true"]);
   });
 
-  it("says nothing of an unset effort once one is pressed", () => {
+  it("leaves Auto unpressed once an effort is set", () => {
     ready();
-    expect(panel("low", "claude-opus-5-5").querySelector('[data-pp="effort-unset"]')).toBeNull();
+    const host = panel("low", "claude-opus-5-5");
+    expect(auto(host)?.getAttribute("aria-pressed")).toBe("false");
+    expect(host.querySelector('[data-pp-choices="effort"] [data-value="low"]')?.getAttribute("aria-pressed")).toBe("true");
   });
 
-  it("says nothing of it for a model that takes no effort", () => {
+  it("greys Effort for a model that takes none, Auto unnamed, and says why", () => {
     ready();
-    expect(panel(null, "demo", "demo").querySelector('[data-pp="effort-unset"]')).toBeNull();
+    const host = panel(null, "demo", "demo");
+    expect([auto(host)?.textContent, auto(host)?.disabled]).toEqual(["Auto", true]);
+    expect(host.querySelector('[data-pp="effort-off"]')?.textContent).toBe("This model has no effort setting.");
   });
 });
 

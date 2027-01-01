@@ -27,6 +27,7 @@ import { markAnswered } from "./reviewMarking.ts";
 import { reconcileRow, recount, reviewHref, sameTarget, type ReviewTarget } from "./reviewModel.ts";
 import { PaneList } from "./reviewPaneList.ts";
 import { PickPage } from "./reviewPick.ts";
+import { rowAfterReread } from "./reviewReread.ts";
 import { sameReview, share, tagOf, type MarkedFile, type Shared } from "./reviewShare.ts";
 import { shownCommit } from "./reviewTitle.ts";
 import { allViewed, firstShown, isViewed, neighbour, nextUnviewed } from "./reviewTreeModel.ts";
@@ -107,6 +108,7 @@ export class ReviewSection {
     this.file = null;
     this.current = null;
     this.loaded = null;
+    this.column.newReview();
     this.marking.clear();
     this.pickPage.reset();
   }
@@ -128,13 +130,14 @@ export class ReviewSection {
   }
 
   /**
-   * Reads the review the address names, then the file to show: the one a new address asked for
-   * (`told`), else the one shown (Refresh, a notice), else the first not viewed. Another review
-   * asks the pane for its list.
+   * Reads the review the address names, then the file to show: the one a new address asked for (`told`), else the one shown
+   * (Refresh, a notice), else the first not viewed. Another review asks the pane for its list. A failed read of the review shown
+   * keeps it and its file (told only when `asked`). True when a notice's read repainted in place (`repaintInPlace`).
    */
-  async load(place: Place): Promise<void> {
+  async load(place: Place, asked = true): Promise<boolean> {
     const seq = ++this.loads;
     const before = this.place;
+    const wasActive = this.active;
     this.place = place;
     this.active = true;
     await this.restoreOptions();
@@ -142,29 +145,60 @@ export class ReviewSection {
     if (target === null) {
       this.review = null;
       await this.pickPage.load();
-      return;
+      return false;
     }
-    if (!sameTarget(target, before.review ?? null)) {
+    const again = sameTarget(target, before.review ?? null);
+    if (!again) {
       this.review = null;
       this.current = null;
+      this.column.newReview();
       this.askPane(true);
     }
+    const kept = this.review?.ok === true;
     const read = await this.host.backend().reviewOpen(target.source, target.folder, this.asked ?? this.current);
-    if (seq !== this.loads) return;
+    if (seq !== this.loads) return false;
+    const w = this.host.words();
+    const why = failureOf(w, read);
+    if (why !== null && (asked || !again)) tell(w, "git-review", w.t("rv.failed", { reason: why }), () => this.host.reload());
+    // A review read before stays as it was, with its file: a notice's timeout does not wipe the diff.
+    if (why !== null && kept) return true;
     // A file the address named and the review lacks stays said until the person moves: no read swaps it for
     // another. Looked at once the review is read: the person may have picked a file while it was.
     const missing = this.ok() !== null && this.current !== null && this.row(this.current) === undefined ? this.current : null;
+    const old = this.row(this.current);
+    // Only a notice repaints in place: Refresh, Retry and an address read the file and draw the page again.
+    const drawn = !asked && wasActive && this.column.drawn() && this.ok() !== null;
     this.review = read;
-    this.file = null;
-    const w = this.host.words();
-    const why = failureOf(w, read);
-    if (why !== null) tell(w, "git-review", w.t("rv.failed", { reason: why }), () => this.host.reload());
     const state = this.ok();
-    if (state === null) return;
+    const row = rowAfterReread(old, this.row(this.current));
+    if (drawn && row !== null && (this.asked === null || this.asked === this.current)) {
+      this.asked = null;
+      this.follow();
+      return this.repaintInPlace(row === "same");
+    }
+    this.file = null;
+    if (state === null) return false;
     this.current = firstShown(state.files, this.order(), this.asked ?? missing, this.current);
     this.asked = null;
     this.follow();
     await this.readFile(++this.reads);
+    return false;
+  }
+
+  /** The review was read again and the file shown is still listed: the line, the bar and the Viewed switch follow; its diff is read again only when its row changed. */
+  private async repaintInPlace(same: boolean): Promise<true> {
+    // A diff on screen says nothing of the row's new id: not markable until it is read again.
+    const [seq, loads] = [same ? this.reads : ++this.reads, this.loads];
+    if (!same) this.file = null;
+    this.syncSwitch();
+    this.column.paintChrome();
+    if (same) return true;
+    await this.readFile(seq);
+    if (seq === this.reads && loads === this.loads) {
+      this.paintFile();
+      this.column.paintChrome();
+    }
+    return true;
   }
 
   /** The address takes the file shown, so that a link to any file of this review, the one it first opened on too, is another address. Not once the tab left this screen. */

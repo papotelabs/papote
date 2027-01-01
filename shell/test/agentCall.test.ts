@@ -72,6 +72,9 @@ describe("agentCallFigures", () => {
     expect(f?.cost).toBe("$0.21");
     expect(f?.duration).toBe(formatDuration(65));
   });
+  it("shows a turn on a plan as its share of the 5-hour window, not its dollar estimate", () => {
+    expect(agentCallFigures(turn({ planMicros: 5_000_000 }), 1_012_000)?.cost).toBe("5 %");
+  });
   it("counts a live turn up to now", () => {
     expect(agentCallFigures(turn(), 1_012_000)?.duration).toBe(formatDuration(12));
   });

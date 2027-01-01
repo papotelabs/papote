@@ -83,6 +83,7 @@ export class ReviewPane {
       open: (path) => this.openFile(path),
       stale: () => this.stale,
       reread: () => void this.load(true),
+      rerender: () => this.render(),
       mark: (path, viewed, id) => {
         const target = this.opened;
         return target === null ? Promise.resolve({ ok: false as const, reason: "" }) : this.backend.reviewMark(target.source, target.folder, path, viewed, id);

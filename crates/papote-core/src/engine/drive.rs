@@ -384,6 +384,8 @@ impl Engine {
         self.turn_ended(&run.conv, &run.turn);
         self.end_turn_lends(run);
         if run.conv.state == ConversationState::Ended {
+            // Its folder may be removed while it is ended: a reopen asks `resolve` again.
+            self.forget_folder(&run.conv.id);
             self.end_page(&run.conv.id).await;
         }
         if run.conv.state == ConversationState::YourTurn {
@@ -460,7 +462,9 @@ impl Engine {
 pub(super) fn cap_reached(turn: &Turn) -> Option<TurnCap> {
     if turn.step_allowance != 0 && turn.steps >= turn.step_allowance {
         Some(TurnCap::Steps)
-    } else if turn.cost_allowance_micros != 0 && turn.cost_micros >= turn.cost_allowance_micros {
+    } else if turn.cost_allowance_micros != 0
+        && turn.cap_spent_micros() >= turn.cost_allowance_micros
+    {
         Some(TurnCap::Cost)
     } else {
         None

@@ -186,6 +186,10 @@ impl Engine {
         if top {
             self.end_mark_saved(&conv.id, cleared);
         }
+        if conv.state == ConversationState::Ended {
+            // Its folder may be removed while it is ended: a reopen asks `resolve` again.
+            self.forget_folder(&conv.id);
+        }
         for m in &messages {
             self.publish_message(m);
         }
