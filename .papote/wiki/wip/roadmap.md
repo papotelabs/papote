@@ -67,6 +67,8 @@ Each needs one rule, written on the page that owns it.
 - **Claude.** Sign-in from the plugin and an opt-in usage endpoint.
 - **Rust and TypeScript.** Semantic colouring in the editor through a Files slot, `rename` and `call_hierarchy` tools, one language server for all workspaces.
 - **Browser.** Page tabs in the tab, lending `ui-browser` to other plugins, deleting a conversation's screenshots with it; run the engine on macOS and Linux.
+- **Browser, known limits** (from the plugin's review on 2026-12-31). An agent's `open`, `wait_for` or `request_access` can hold up the plugin's other calls; click errors from [locate.rs](file:crates/papote-browser/src/locate.rs) quote the page's text without the untrusted marking; Escape does nothing in the address bar; on two occasions a tab whose page failed to load kept its spinner for 10 to 15 s, cause not confirmed; the plugin has its own copy of the marking helpers, which the SDK should share.
+- **QA scenarios.** Very long typed text in the Conversations, Diagrams, JSON editor, Dashboard and QA error scenarios can freeze a QA run.
 - **Terminal.** An agent tool for `share` (agents already open, type into, read and close sessions), and Activity entries for create, write and close.
 - **Security.** The leak watch raising a bell entry, **Investigate…** on one finding (only **Investigate all findings** exists), a scanner settings dialog.
 - **Docker, Screenshot, Mockups, Diagrams.** Try Docker against a real engine; Screenshot capture on macOS and Linux; a Mockups viewer; a Diagrams SVG export.

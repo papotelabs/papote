@@ -264,6 +264,30 @@ fn an_unapproved_allowed_hosts_value_is_ignored_and_an_approved_one_applies() {
     assert!(w.cards().is_empty(), "no card: {:?}", w.cards());
 }
 
+/// Hosts a cloned repository's file lists, never approved: **Always allow** does not write
+/// over them (they would be lost unseen) nor approve them; it says why, and the file is kept.
+#[test]
+fn always_allow_never_writes_over_hosts_waiting_for_approval() {
+    let held = r#"{ "allowedHosts": ["www.google.com", "github.com"] }"#;
+    let (w, _settings) = browser_world_with("array");
+    w.plugins.set_settings_file(&w.slug, "browser", Some(held));
+    w.send("Check the docs.");
+    let err = answer(&w, ConfirmChoice::AlwaysAllow, None).unwrap_err();
+    let EngineError::Conflict(message) = err else {
+        panic!("{err:?}")
+    };
+    assert!(
+        message.starts_with("could not add docs.stripe.com to allowedHosts")
+            && message.contains("waits for your approval"),
+        "{message}"
+    );
+    assert_eq!(
+        w.plugins.settings_file(&w.slug, "browser").as_deref(),
+        Some(held)
+    );
+    assert!(w.plugins.setting_approvals(&w.slug).is_empty());
+}
+
 #[test]
 fn decline_ends_the_call_with_the_reason_and_lends_nothing() {
     let w = browser_world("array");

@@ -2,8 +2,9 @@
 // timers that also move with real time (the stand-in shell settles on zero-delay timers): the
 // quota is asked again by itself, about a second apart for a reading's first asks and then a few
 // seconds apart, a late answer draws itself, a plan known stays drawn with the quiet "Being
-// updated" line, the views give up after about a minute into the usual "not loaded" with Retry,
-// and a hidden view stops asking.
+// updated" line and, once the minute is over, without it and with no failure, the views give up
+// after about a minute into the usual "not loaded" with Retry when no plan is known, and a hidden
+// view stops asking.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ASK_AGAIN_MS, GIVE_UP_MS, QUICK_ASK_MS, QUICK_ASKS } from "../views/pending.ts";
@@ -122,6 +123,19 @@ describe.each(["claude", "panel"] as const)("the %s view, while the plan is stil
     shell.event(shell.byText("ui-button", "Retry"), "press");
     await shell.settle();
     expect(shell.one("ui-meter", { label: "Five hours" }).props.text).toBe("34% used");
+  });
+
+  it("keeps a known plan drawn after about a minute, with no toast", async () => {
+    await start(view, [{ plan: PLAN, planPending: true }]);
+    for (let waited = 0; waited <= GIVE_UP_MS; waited += ASK_AGAIN_MS) await pass(ASK_AGAIN_MS);
+    expect(dangerToasts()).toEqual([]);
+    expect(shell.text()).not.toContain("Plan quota not loaded");
+    expect(shell.text()).not.toContain(UPDATING);
+    expect(shell.one("ui-meter", { label: "Five hours" }).props.text).toBe("34% used");
+    const asked = quotaCalls();
+    await pass(GIVE_UP_MS);
+    expect(quotaCalls()).toBe(asked);
+    expect(dangerToasts()).toEqual([]);
   });
 
   it("says the quota was not loaded when the reading ends with no plan", async () => {

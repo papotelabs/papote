@@ -77,7 +77,12 @@ impl Fixture {
         self.call_with(name, arguments, meta).unwrap()
     }
 
-    fn call_with(&mut self, name: &str, arguments: Value, meta: Value) -> Result<Value, String> {
+    pub(super) fn call_with(
+        &mut self,
+        name: &str,
+        arguments: Value,
+        meta: Value,
+    ) -> Result<Value, String> {
         let r = self.result(
             "tools/call",
             json!({ "name": name, "arguments": arguments, "_meta": meta }),
@@ -390,3 +395,9 @@ mod tester_agent_tests;
 
 #[path = "batch_page_tests.rs"]
 mod batch_page_tests;
+
+#[path = "worktree_call_tests.rs"]
+mod worktree_calls;
+
+#[path = "worktree_tab_tests.rs"]
+mod worktree_tab;

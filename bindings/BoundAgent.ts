@@ -2,8 +2,9 @@
 import type { BoundTools } from "./BoundTools";
 
 /**
- * An agent whose tools bound a conversation's for good
- * ([`crate::conversation::Conversation::tool_bound`]).
+ * An agent whose tools bound a conversation's
+ * ([`crate::conversation::Conversation::tool_bound`]): for good, but for a task prepared with
+ * `new` that the person sends themselves ([`lift_on_send`]).
  */
 export type BoundAgent = { 
 /**

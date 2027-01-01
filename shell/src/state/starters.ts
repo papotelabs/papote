@@ -1,15 +1,18 @@
-// The starter plugins the New workspace dialog offers (Files, Git, Terminal): what each row of its
-// "Start with" shows, from `plugin.details` and the Folder field. A plugin that needs the
-// workspace's folder is told from what it asks (a `wasm` backend with a `${workspace}` file root,
-// the roots the core flags `noFolder` without a folder, or the `terminal` capability), never from
-// a list of ids; after the
-// workspace is created, the core's plan judges again (state/starterAdd.ts). Pure.
+// The starter plugins the New workspace dialog offers (Dashboard, Files, Git, Terminal): what each
+// row of its "Start with" shows, from `plugin.details` and the Folder field. A plugin that needs
+// the workspace's folder is told from what it asks (a `wasm` backend with a `${workspace}` file
+// root, as the Dashboard's `${workspace}/.papote/dashboard`, the roots the core flags `noFolder`
+// without a folder, or the `terminal` capability), never from a list of ids; after the workspace
+// is created, the core's plan judges again (state/starterAdd.ts). Pure.
 
 import type { PluginDetails } from "@bindings/PluginDetails";
 import { RpcFailure, codes } from "../api/rpc";
 
-/** The plugins offered, in the order shown. */
-export const STARTERS = ["files", "git", "terminal"] as const;
+/**
+ * The plugins offered, in the order shown and added: the default tab order's (plugins/slots.ts,
+ * CORE_TAB_PLUGINS), so the list reads as the tabs the workspace opens with, Dashboard first.
+ */
+export const STARTERS = ["dashboard", "files", "git", "terminal"] as const;
 export type StarterId = (typeof STARTERS)[number];
 
 /** What `plugin.details` answered for one starter. */
@@ -94,5 +97,5 @@ export function chosenDetails(rows: readonly StarterRow[], reads: Readonly<Recor
 
 /** Every starter still loading: how each opening begins. */
 export function loadingReads(): Record<StarterId, StarterRead> {
-  return { files: { status: "loading" }, git: { status: "loading" }, terminal: { status: "loading" } };
+  return { dashboard: { status: "loading" }, files: { status: "loading" }, git: { status: "loading" }, terminal: { status: "loading" } };
 }

@@ -51,8 +51,10 @@ vi.mock("../src/ui/settings/PluginGrants", async () => {
 });
 vi.mock("../src/ui/InvestigateButton", () => ({ InvestigateError: () => null }));
 
+import { RpcFailure, codes } from "../src/api/rpc";
 import { st } from "../src/ui/settings/pluginSettingsStrings";
 import { PluginSettingsPage } from "../src/ui/settings/PluginSettings";
+import { leave } from "./fieldKeys";
 
 const snapshot = { workspace: { slug: "w1", name: "Docs", folder: "/work/docs" } } as unknown as WorkspaceSnapshot;
 const SCHEMA: Record<string, SettingSchema> = {
@@ -266,6 +268,93 @@ describe("Reset to default and Approve", () => {
     await vi.waitFor(() => { expect(sent("plugin.settings.approve")).toHaveLength(1); });
     expect(sent("plugin.settings.approve")[0]).toEqual({ workspace: "w1", plugin: "demo", key: "title", value: "rm -rf" });
     await vi.waitFor(() => { expect(host.querySelector('[data-action="approve-setting"]')).toBeNull(); });
+  });
+
+  it("locks a field whose file value waits for approval, and Discard resets it", async () => {
+    handlers.set("plugin.settings", () => page({ issues: [{ key: "title", kind: "needsApproval", reason: "r", value: "rm -rf" }] }));
+    handlers.set("plugin.settings.reset", () => page({ values: { limit: 5, mode: "fast" } }));
+    const host = open();
+    await loaded(host);
+    expect(input(host, "title").disabled).toBe(true);
+    expect(input(host, "limit").disabled).toBe(false);
+    q(host, '[data-setting="title"] [data-action="discard-setting"]').click();
+    await vi.waitFor(() => { expect(sent("plugin.settings.reset")).toHaveLength(1); });
+    expect(sent("plugin.settings.reset")[0]).toEqual({ workspace: "w1", plugin: "demo", key: "title" });
+    expect(sent("plugin.settings.approve")).toHaveLength(0);
+    await vi.waitFor(() => { expect(input(host, "title").disabled).toBe(false); });
+  });
+
+  it("says on the field that the core refused to save over a value waiting for approval", async () => {
+    handlers.set("plugin.settings.set", () => {
+      throw new RpcFailure({ code: codes.conflict, message: "waits", data: { reason: "awaiting-approval" } });
+    });
+    const host = open();
+    await loaded(host);
+    type(input(host, "title"), "Mine");
+    leave(input(host, "title"));
+    await vi.waitFor(() => { expect(text(host, '[data-setting="title"] [role="alert"]')).toBe(st("field.awaitingApproval")); });
+    expect(sent("plugin.settings.set")).toHaveLength(1);
+  });
+
+  it("draws a list as saved: an entry the core refuses is no chip, and its text goes back to the add field", async () => {
+    const hosts: SettingSchema = { type: "array", title: "Allowed hosts", items: { type: "string", format: "host" } } as unknown as SettingSchema;
+    const saved = (list: string[]) => page({ schema: { hosts }, values: { hosts: list } });
+    handlers.set("plugin.settings", () => saved(["docs.rs"]));
+    handlers.set("plugin.settings.set", (p) => {
+      const list = p.value as string[];
+      if (list.some((entry) => entry === "https://x.com/a")) throw new RpcFailure({ code: codes.invalidParams, message: "Allowed hosts: \"https://x.com/a\" is not a host." });
+      return saved(list);
+    });
+    const host = open();
+    await loaded(host);
+    const chips = () => [...host.querySelectorAll('[data-list="hosts"] [data-entry]')].map((e) => e.getAttribute("data-entry"));
+    const field = () => q<HTMLInputElement>(host, '[data-setting="hosts"] [data-part="add-entry"]');
+    const enter = () => { field().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); };
+    type(field(), "https://x.com/a");
+    enter();
+    await vi.waitFor(() => { expect(text(host, '[data-setting="hosts"] [role="alert"]')).toContain("is not a host"); });
+    expect(chips()).toEqual(["docs.rs"]);
+    expect(field().value).toBe("https://x.com/a");
+    // Refused again, it is put back again; the entry put right is saved and drawn.
+    enter();
+    await vi.waitFor(() => { expect(sent("plugin.settings.set")).toHaveLength(2); });
+    await vi.waitFor(() => { expect(field().value).toBe("https://x.com/a"); });
+    expect(chips()).toEqual(["docs.rs"]);
+    type(field(), "x.com");
+    enter();
+    await vi.waitFor(() => { expect(chips()).toEqual(["docs.rs", "x.com"]); });
+    expect(host.querySelector('[data-setting="hosts"] [role="alert"]')).toBeNull();
+    expect(field().value).toBe("");
+  });
+
+  it("gives back every entry refused together, one after the other in the add field", async () => {
+    const hosts: SettingSchema = { type: "array", title: "Allowed hosts", items: { type: "string", format: "host" } } as unknown as SettingSchema;
+    const saved = (list: string[]) => page({ schema: { hosts }, values: { hosts: list } });
+    const url = "https://x.com/a";
+    let release: () => void = () => { /* set below */ };
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    handlers.set("plugin.settings", () => saved(["docs.rs"]));
+    handlers.set("plugin.settings.set", async (p) => {
+      await gate;
+      const list = p.value as string[];
+      if (list.some((entry) => entry === url)) throw new RpcFailure({ code: codes.invalidParams, message: "Allowed hosts: refused." });
+      return saved(list);
+    });
+    const host = open();
+    await loaded(host);
+    const chips = () => [...host.querySelectorAll('[data-list="hosts"] [data-entry]')].map((e) => e.getAttribute("data-entry"));
+    const field = () => q<HTMLInputElement>(host, '[data-setting="hosts"] [data-part="add-entry"]');
+    const enter = () => { field().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); };
+    type(field(), url);
+    enter();
+    type(field(), "example.org");
+    enter();
+    release();
+    await vi.waitFor(() => { expect(host.querySelector('[data-setting="hosts"] [role="alert"]')).not.toBeNull(); });
+    expect(chips()).toEqual(["docs.rs"]);
+    await vi.waitFor(() => { expect(field().value).toBe(url); });
+    enter();
+    await vi.waitFor(() => { expect(field().value).toBe("example.org"); });
   });
 
   it("says why a value of the file is ignored", async () => {

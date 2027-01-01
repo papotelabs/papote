@@ -11,7 +11,8 @@ import { bt, btCount, type BulkStringKey } from "../../state/bulkStrings";
 import type { BulkOffer, BulkOffers, BulkStateOffer } from "../../state/conversationBulk";
 import type { StateAction } from "../../state/conversationMenu";
 import { Button, Dialog, DialogFooter, MenuDivider, MenuItem, Popover } from "../lib";
-import { STATE_ITEM, WorkspaceChoices } from "./ConversationMenu";
+import { STATE_ITEM } from "./ConversationMenu";
+import { WorkspaceChoices } from "./ConversationPickers";
 import * as L from "./look";
 
 /** What each bulk state item's label says, by count, and with none to apply to. */

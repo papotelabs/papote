@@ -9,13 +9,17 @@ impl SettingSchema {
     /// Like [`SettingSchema::check`], but the error is a sentence for the person, naming the
     /// field by its `title` (the `key` when it has none).
     pub fn check_labeled(&self, key: &str, value: &Value) -> Result<(), String> {
-        let label = self
-            .title
-            .as_deref()
-            .filter(|t| !t.is_empty())
-            .unwrap_or(key);
+        let label = self.label(key);
         self.check(value)
             .map_err(|why| self.sentence(label, value, why))
+    }
+
+    /// The field's name for the person: its `title`, else `key`.
+    pub(crate) fn label<'a>(&'a self, key: &'a str) -> &'a str {
+        self.title
+            .as_deref()
+            .filter(|t| !t.is_empty())
+            .unwrap_or(key)
     }
 
     fn sentence(&self, label: &str, value: &Value, why: String) -> String {

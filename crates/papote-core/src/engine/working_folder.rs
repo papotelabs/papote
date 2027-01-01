@@ -1,11 +1,18 @@
 //! A conversation's working folder (the `conversation.workingFolder` slot, part 1): made by the
-//! plugin that fills the slot **before the first turn**, found again after a restart, and
+//! plugin that fills the slot **before the first turn**, found again at **each turn**, and
 //! handed to every tool call (wiki: Core slot handlers, `conversation.workingFolder`).
 //!
 //! The choice is made when the conversation is created ([`Conversation::own_working_folder`]);
 //! the folder is made when its first turn is driven, so the title the first message gave is
 //! known. A failure, or a folder found gone, **raises a `working-folder-failed` card and the
 //! turn does not start**; nothing is written in the workspace folder before the person chooses.
+//!
+//! `resolve` is asked once per turn, not once a session: the folder can be removed while the
+//! server runs (a `git worktree remove` run outside the filler), and a turn started in a folder
+//! that is gone fails at the provider, whose program cannot start there. The resumes of one
+//! turn after its cards ask nothing more; the **Retry** of a `turn-failed` card asks again
+//! ([`Engine::recheck_folder`]). Once the folder was found in this session, a `resolve` that
+//! fails (a filler busy or restarting) lets the turn go on, as before: only `gone` stops it.
 //!
 //! A conversation may also work in a folder made for another one, which it never owns: one an
 //! agent prepared with `workingFolder: "caller"` ([`super::call_new`]) or a plugin proposed
@@ -20,7 +27,7 @@ use super::{Engine, EngineError};
 use crate::card::{CardBody, CardStatus, Choice, WorkingFolderChoice, WorkingFolderFailedData};
 use crate::card_answer::CardOutcome;
 use crate::conversation::{Conversation, WorkingFolder};
-use crate::ids::ConversationId;
+use crate::ids::{ConversationId, RunId};
 use crate::plugin::names::PluginId;
 use crate::plugin::working_folder::{self as filler_calls, Resolved, check_path, join};
 use crate::store::ChangeSet;
@@ -81,9 +88,9 @@ impl Engine {
     }
 
     /// Makes `run`'s conversation its own working folder when it is to have one and has none, or
-    /// finds it again (once a session) when it has: `Ok(true)` when the turn may go on, `Ok(false)`
-    /// when it did not: a `working-folder-failed` card is raised and the turn waits on it, or
-    /// the person stopped the turn meanwhile.
+    /// finds it again (once per turn) when it has: `Ok(true)` when the turn may go on,
+    /// `Ok(false)` when it did not: a `working-folder-failed` card is raised and the turn waits
+    /// on it, or the person stopped the turn meanwhile.
     pub(super) async fn prepare_working_folder(
         &self,
         run: &mut Run,
@@ -95,9 +102,11 @@ impl Engine {
         if !run.conv.own_working_folder {
             return self.shared_folder_still_owned(run, &slug).await;
         }
-        if self.folder_known(&run.conv.id) {
+        if self.folder_checked_in(&run.conv.id, &run.turn.id) {
             return Ok(true);
         }
+        // Found earlier in this session: a filler that cannot answer now does not stop the turn.
+        let found_before = self.folder_known(&run.conv.id);
         let added: Vec<PluginId> = (self.added_in_force(&slug).await?.into_iter())
             .map(|g| g.plugin)
             .collect();
@@ -165,7 +174,7 @@ impl Engine {
                     .filter(|id| added.contains(id))
                     .and_then(|id| filler_calls::filler_of(&id, &found));
                 let Some(filler) = filler else {
-                    self.remember_folder(&run.conv.id);
+                    self.remember_folder(&run.conv.id, &run.turn.id);
                     return Ok(true);
                 };
                 // In turn with the creates: a resolve sent behind one would spend its time
@@ -189,7 +198,7 @@ impl Engine {
                             }));
                             self.save_working_folder(run).await?;
                         } else {
-                            self.remember_folder(&run.conv.id);
+                            self.remember_folder(&run.conv.id, &run.turn.id);
                         }
                         Ok(true)
                     }
@@ -198,6 +207,12 @@ impl Engine {
                         self.working_folder_failed(run, &saved.plugin, why, true)
                             .await?;
                         Ok(false)
+                    }
+                    // Not checked this time, but found before: the turn goes on, as it did when
+                    // `resolve` was asked once a session; the next turn asks again.
+                    Some(Err(_)) if found_before => {
+                        self.remember_folder(&run.conv.id, &run.turn.id);
+                        Ok(true)
                     }
                     Some(Err(why)) => {
                         self.working_folder_failed(run, &saved.plugin, why, false)
@@ -246,7 +261,7 @@ impl Engine {
     }
 
     /// Saves `run`'s conversation with its new working folder, publishes it, and keeps the
-    /// answer for the session.
+    /// answer for its turn.
     async fn save_working_folder(&self, run: &mut Run) -> Result<(), EngineError> {
         run.conv.updated_at = self.ports.clock.now();
         run.sync_choice();
@@ -256,7 +271,7 @@ impl Engine {
         })
         .await?;
         self.publish_conversation(&run.conv);
-        self.remember_folder(&run.conv.id);
+        self.remember_folder(&run.conv.id, &run.turn.id);
         Ok(())
     }
 
@@ -316,21 +331,47 @@ impl Engine {
         )
     }
 
-    /// Whether this session already made or found the folder of `id`.
+    /// Whether this session already made or found the folder of `id`, in any turn.
     pub(super) fn folder_known(&self, id: &ConversationId) -> bool {
         self.folders_known
             .lock()
             .unwrap_or_else(|p| p.into_inner())
-            .contains(id)
+            .contains_key(id)
     }
 
-    pub(super) fn remember_folder(&self, id: &ConversationId) {
+    /// Whether the folder of `id` was made or found for `turn` already: a resume of that turn
+    /// after a card asks the filler nothing more.
+    pub(super) fn folder_checked_in(&self, id: &ConversationId, turn: &RunId) -> bool {
         self.folders_known
             .lock()
             .unwrap_or_else(|p| p.into_inner())
-            .insert(id.clone());
+            .get(id)
+            .is_some_and(|checked| checked.as_ref() == Some(turn))
     }
 
+    /// The folder of `id` was made or found for `turn`.
+    pub(super) fn remember_folder(&self, id: &ConversationId, turn: &RunId) {
+        self.folders_known
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .insert(id.clone(), Some(turn.clone()));
+    }
+
+    /// The next drive of `id`'s turn asks `resolve` again, even within the same turn (the
+    /// **Retry** of a `turn-failed` card: the failure may be the folder's), while keeping that
+    /// it was found in this session.
+    pub(super) fn recheck_folder(&self, id: &ConversationId) {
+        if let Some(checked) = self
+            .folders_known
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .get_mut(id)
+        {
+            *checked = None;
+        }
+    }
+
+    /// Forgets the folder of `id` for the session: the next turn asks as the first one does.
     pub(super) fn forget_folder(&self, id: &ConversationId) {
         self.folders_known
             .lock()

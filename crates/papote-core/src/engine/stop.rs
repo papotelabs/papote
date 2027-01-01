@@ -6,8 +6,12 @@
 //! the streaming answer is marked `stopped` and emptied (partial text is not kept, as after a
 //! crash), a tool call left without a result gets one saying the person stopped it, pending
 //! cards of the turn expire, the turn is `stopped` and the conversation is back to `your-turn`,
-//! all saved in one transaction, then published.
+//! all saved in one transaction, then published. `papote.stop_conversation` stops a started
+//! conversation the same way ([`Engine::stop_by`]); its direct parent's stop is told to nobody
+//! ([`super::child_notice`]).
 
+use super::child_notice::started_parent;
+use super::signal::RunSignals;
 use super::{Engine, EngineError};
 use crate::call_agent::AgentCallEnd;
 use crate::card::CardStatus;
@@ -25,11 +29,24 @@ impl Engine {
     /// answer) holds it at that moment: try again. Of two stops of one driven turn at once,
     /// the first to reach its loop reports the turn and the other `None`: nothing left to stop.
     pub async fn stop(&self, id: &ConversationId) -> Result<Option<RunId>, EngineError> {
-        self.conversation(id).await?;
+        self.stop_by(id, None).await
+    }
+
+    /// [`Engine::stop`] made by the conversation `stopper` (`papote.stop_conversation`), or by
+    /// the person (`None`). A stop by the direct parent of a started conversation is its own
+    /// act: the save of the turn it stops tells it nothing ([`super::child_notice`]), when
+    /// this call is the one that stops it.
+    pub(super) async fn stop_by(
+        &self,
+        id: &ConversationId,
+        stopper: Option<&ConversationId>,
+    ) -> Result<Option<RunId>, EngineError> {
+        let conv = self.conversation(id).await?;
+        let own = stopper.is_some_and(|s| started_parent(&conv) == Some(s));
         let driven = {
             let map = self.busy.lock().unwrap_or_else(|p| p.into_inner());
             match map.get(id).map(|held| &held.signals) {
-                Some(Some(signals)) => Some((signals.clone(), signals.stop.raise())),
+                Some(Some(signals)) => Some((signals.clone(), self.raise_stop(id, signals, own))),
                 Some(None) => return Err(EngineError::Busy),
                 None => None,
             }
@@ -46,8 +63,30 @@ impl Engine {
         // Waiting on a card, or saved but not yet driven: end it here.
         let conv = self.conversation(id).await?;
         let run = turn.id.clone();
-        self.end_stopped(turn, conv).await?;
+        if own {
+            self.child_notes.note_own_stop(id, &run);
+        }
+        let ended = self.end_stopped(turn, conv).await;
+        // Saved, its save took the note; failed, nothing was stopped.
+        self.child_notes.drop_own_stop(id, &run);
+        ended?;
         Ok(Some(run))
+    }
+
+    /// Raises the stop of the turn a loop drives in `id`, under the map of holders; `true`
+    /// when this call raised it. An `own` stop (the direct parent's) is noted first, so the
+    /// loop cannot save the stopped turn unseen, and only when nobody raised it before.
+    fn raise_stop(&self, id: &ConversationId, signals: &RunSignals, own: bool) -> bool {
+        if !own || signals.stop.is_raised() {
+            return signals.stop.raise();
+        }
+        self.child_notes.note_own_stop(id, &signals.run);
+        let first = signals.stop.raise();
+        if !first {
+            // Raised meanwhile from outside the map's lock (the shutdown): not this stop's.
+            self.child_notes.drop_own_stop(id, &signals.run);
+        }
+        first
     }
 
     /// The rest of [`Engine::stop`] for a turn a loop was driving, its stop already raised
@@ -185,6 +224,10 @@ impl Engine {
         .await?;
         if top {
             self.end_mark_saved(&conv.id, cleared);
+        }
+        if conv.state == ConversationState::Ended {
+            // Its folder may be removed while it is ended: a reopen asks `resolve` again.
+            self.forget_folder(&conv.id);
         }
         for m in &messages {
             self.publish_message(m);

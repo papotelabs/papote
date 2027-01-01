@@ -457,11 +457,7 @@ fn check_target(target: &LinkTarget) -> Result<(), String> {
 
 /// A result's icon is data: a Lucide name only, never a file of the plugin.
 fn check_lucide(icon: &str) -> Result<(), String> {
-    let ok = (1..=64).contains(&icon.len())
-        && icon
-            .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
-    if ok {
+    if super::names::is_lucide_name(icon) {
         Ok(())
     } else {
         Err(format!("`icon` {icon:?} is not a Lucide name"))

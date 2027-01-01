@@ -318,7 +318,9 @@ impl Inner {
         tokio::task::spawn_blocking(move || {
             // One write at a time: two saves never interleave their read and rename.
             let _writing = lock(&host.writing);
-            write_file(folder.as_deref(), &m, &key, value)?;
+            // Read under the lock: an approval given meanwhile counts for this write.
+            let approved = host.approved(&ws2, m.id.as_str());
+            write_file(folder.as_deref(), &m, &key, value, &approved)?;
             host.reread_settings(&ws2, &m);
             Ok::<_, SettingsError>(())
         })
@@ -329,12 +331,15 @@ impl Inner {
 }
 
 /// Sets `key` in the file of `m` under `folder`: written through a fresh temporary file and a
-/// rename, or deleted when no override is left; never through a link ([`settings_file`]).
+/// rename, or deleted when no override is left; never through a link ([`settings_file`]). The
+/// file's text is read here, so a `sensitive` value waiting for approval in it (by `approved`)
+/// is refused over as the file holds it now, a hand edit of a moment ago included.
 fn write_file(
     folder: Option<&Path>,
     m: &Manifest,
     key: &str,
     value: Option<Value>,
+    approved: &BTreeMap<String, String>,
 ) -> Result<(), SettingsError> {
     let plugin = m.id.as_str();
     let seen = look(folder, plugin);
@@ -361,7 +366,7 @@ fn write_file(
     })?;
     let path = settings_file::file_of(folder, plugin);
     let io = |e: std::io::Error| SettingsError::Io(format!("{}: {e}", path.display()));
-    match set_value(&m.settings, text.as_deref(), key, value)? {
+    match set_value(&m.settings, text.as_deref(), key, value, approved)? {
         None => settings_file::remove(folder, plugin).map_err(io),
         Some(new) => settings_file::write(folder, plugin, &new).map_err(io),
     }

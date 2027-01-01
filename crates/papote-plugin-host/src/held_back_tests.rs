@@ -80,7 +80,9 @@ fn another_folders_copy_of_the_id_is_held_back_and_listed_failed_with_why() {
         "still listed as added, so it can be removed"
     );
     assert!(view.tabs.is_empty() && view.commands.is_empty());
-    assert!(host.grant_now(&ws, "notes").is_none());
+    // Whether the grant is in force, waiting for the list: `grant_now` answers none while another
+    // thread holds it, so it could not tell.
+    assert!(!host.inner.is_added(&ws, "notes"));
 }
 
 #[test]
@@ -94,7 +96,7 @@ fn the_folder_it_was_given_to_runs_as_before() {
     let snapshot = host.snapshot_of(&ws);
     let view = snapshot.plugins["notes"].as_ref().unwrap();
     assert_eq!(view.error, None);
-    assert!(host.grant_now(&ws, "notes").is_some());
+    assert!(host.inner.is_added(&ws, "notes"));
 }
 
 #[tokio::test]
@@ -113,7 +115,7 @@ async fn the_same_folder_read_again_with_changed_code_runs_as_before() {
     assert_eq!(host.found().get("notes").unwrap().version, "1.0.1");
     assert_eq!(host.place_of("notes"), Some(folder(&a)));
     assert!(host.inner.slot(&ws, "notes").is_ok());
-    assert!(host.grant_now(&ws, "notes").is_some());
+    assert!(host.inner.is_added(&ws, "notes"));
 }
 
 #[tokio::test]

@@ -23,6 +23,7 @@ mod screencast;
 mod screencast_cost;
 mod shared_logs;
 mod tabs;
+mod tabs_slow;
 mod temp_profile;
 mod webrtc;
 mod worker_origin;

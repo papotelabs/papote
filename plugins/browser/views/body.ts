@@ -14,6 +14,8 @@ export interface BodyState {
   w: Words;
   tab: Tab | undefined;
   problem: LoadProblem | null;
+  /** The tab loads an address the person opened: a blank tab shows its page, not the new-tab page. */
+  opening: boolean;
   sites: readonly { host: string; url: string }[];
 }
 
@@ -42,10 +44,10 @@ export function bodyOf(slot: Slot, h: BodyHandlers): { draw(b: BodyState): Mutat
   };
   return {
     again: () => { key = ""; },
-    draw({ w, tab, problem, sites }) {
+    draw({ w, tab, problem, opening, sites }) {
       const person = tab === undefined || tab.agent === null;
       if (problem !== null) return stand(`error:${tab?.id ?? ""}:${JSON.stringify(problem)}`, () => errorPage(w, problem, person ? () => { h.retry(problem); } : null));
-      if (isNewTab(tab)) return stand(`new:${JSON.stringify(sites)}`, () => newTabPage(w, sites, h.open, h.forget));
+      if (isNewTab(tab) && !opening) return stand(`new:${JSON.stringify(sites)}`, () => newTabPage(w, sites, h.open, h.forget));
       const out: MutationRecord[] = [];
       const label = w.t(person ? "page" : "agentPage");
       if (page === null) {

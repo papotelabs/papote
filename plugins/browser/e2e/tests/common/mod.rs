@@ -7,10 +7,11 @@
 use papote_browser::Browser;
 use papote_core::fakes::RecordingSink;
 use papote_core::ids::{ConversationId, WorkspaceSlug};
-use papote_core::plugin::PluginHost;
 use papote_core::plugin::added::PluginGrant;
 use papote_core::plugin::mcp::ToolOutcome;
 use papote_core::plugin::names::PluginId;
+use papote_core::plugin::view_ref::ViewRef;
+use papote_core::plugin::{PluginError, PluginHost};
 use papote_core::time::Timestamp;
 use papote_plugin_host::{BrowserLink, Catalog, Host, Sandbox, Timeouts};
 use serde_json::Value;
@@ -94,6 +95,20 @@ pub async fn serve() -> String {
     address
 }
 
+/// An address on 127.0.0.1 that takes every connection and never answers on it: a page sent
+/// there goes on loading until its caller gives up.
+pub async fn stalled() -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        let mut held = Vec::new();
+        while let Ok((socket, _)) = listener.accept().await {
+            held.push(socket);
+        }
+    });
+    address
+}
+
 fn sha256_hex(path: &Path) -> String {
     Sha256::digest(std::fs::read(path).unwrap())
         .iter()
@@ -169,6 +184,29 @@ pub fn ws() -> WorkspaceSlug {
 pub struct Agent {
     pub host: Host,
     pub conversation: ConversationId,
+}
+
+/// `handler` of the plugin called as its view `view` calls it (`plugin.call`, `shell.tab:browser`
+/// for the Browser tab, which acts for the person): its answer, or the plugin's error.
+pub async fn view(
+    host: &Host,
+    view: &str,
+    handler: &str,
+    args: Value,
+) -> Result<Value, PluginError> {
+    let (view, ws) = (ViewRef::parse(view).unwrap(), ws());
+    let call = host.call_view(&ws, "browser", Some(&view), handler, args);
+    tokio::time::timeout(Duration::from_secs(60), call)
+        .await
+        .expect("the view's call answered in time")
+}
+
+/// The `-32002` error's `data` of a view call that failed: the plugin's words for the panel.
+pub fn error_data(answer: Result<Value, PluginError>) -> Value {
+    match answer {
+        Err(PluginError::Remote { data, .. }) => data.unwrap_or(Value::Null),
+        other => panic!("not the plugin's error: {other:?}"),
+    }
 }
 
 impl Agent {

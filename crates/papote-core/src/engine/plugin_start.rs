@@ -205,7 +205,8 @@ impl Engine {
         task: &str,
     ) -> Result<crate::ids::RunId, EngineError> {
         let _hold = self.hold(&conv.id)?;
-        self.start_turn_in(conv.clone(), task, &[], None).await
+        let by = crate::tool_bound::SentBy::Papote;
+        self.start_turn_in(conv.clone(), task, &[], None, by).await
     }
 
     /// Deletes a conversation whose first turn did not start, the person's own way (hidden,

@@ -5,14 +5,13 @@
 // state/providerStrings.ts, the logic in state/outside.ts.
 
 import type { PlanUsage } from "@bindings/PlanUsage";
-import type { ProviderStatus } from "@bindings/ProviderStatus";
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
 import { choices } from "../../state/choices";
 import { providerDot } from "../../state/pame";
 import { costEstimated, demoNotice, noticeLine, planParts, type ProviderOf } from "../../state/outside";
-import { loadProviderRows, providerRows, unusableNotice, whyUnusable } from "../../state/providerRows";
+import { loadProviderRows, providerRows, unusableNotice } from "../../state/providerRows";
 import { pt, ptParts } from "../../state/providerStrings";
-import { followLink, settingsHref } from "../../state/router";
+import { settingsHref } from "../../state/router";
 import { useSecrets } from "../../state/secrets";
 import { Link } from "../lib";
 import { cx } from "../lib/native";
@@ -81,29 +80,6 @@ export function UnusableStrip(props: { provider: string; id?: string; /** Its pl
           </p>
         </div>
       )}
-    </Show>
-  );
-}
-
-/** The Provider row's notes in the chip's panel: each provider not set up with why, and the way to set it up. */
-export function UnusableNotes(props: { rows: readonly ProviderStatus[]; onLeave: () => void }) {
-  return (
-    <Show when={props.rows.length > 0}>
-      <div data-pp="provider-unusable">
-        <For each={props.rows}>
-          {(row) => <p class={L.PP_WHY} data-unusable={row.id}>{pt("unusable.note", { provider: row.label, why: whyUnusable(row) })}</p>}
-        </For>
-        <p class={L.PP_WHY}>
-          <a
-            class={L.TOOL_LINK}
-            href={settingsHref("agents/providers")}
-            data-action="provider-setup"
-            onClick={(e) => { followLink(e, settingsHref("agents/providers")); props.onLeave(); }}
-          >
-            {pt("unusable.setup")}
-          </a>
-        </p>
-      </div>
     </Show>
   );
 }

@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { base64Bytes, encodeAvatar, splitDataUrl } from "../src/ui/brand/avatarChoice";
 import { agentIconOf } from "../src/ui/brand/avatarFace";
-import { pluginAgentLookOf, roleGlyphOf } from "../src/ui/brand/pluginLook";
+import { agentLookOf, agentRoleOf, type MarkedPlugins } from "../src/ui/brand/agentLook";
 import { layout } from "../src/ui/lib/diagrams/graphLayout";
 import { MAX_ZOOM, MIN_ZOOM, naturalSize, panBy, zoomAt } from "../src/ui/lib/diagrams/zoom";
 
@@ -131,26 +131,29 @@ describe("brand: avatars and plugin looks", () => {
     expect(encodeAvatar((mime) => dataUrl(mime === "image/webp" || mime === "image/png" ? "image/png" : "image/gif", "QUJD"))).toEqual({ kind: "image", mime: "image/png", data: "QUJD" });
   });
 
-  it("finds a role's icon and glyph by own name only", () => {
-    for (const name of ["__proto__", "constructor", "toString", "hasOwnProperty", "x.__proto__", "x.CONSTRUCTOR", ""]) {
+  it("finds a role's icon by own name only", () => {
+    for (const name of ["__proto__", "constructor", "toString", "hasOwnProperty", "x.__proto__", "x.CONSTRUCTOR", "a-toString", ""]) {
       expect(typeof agentIconOf(name)).toBe("string");
-      expect(roleGlyphOf(name)).toBeNull();
+      expect(agentRoleOf(name)).toBeNull();
+      expect(agentLookOf(name, null).icon).toBe("bot");
     }
     expect(agentIconOf("plugin.Writer")).toBe("pencil");
-    expect(roleGlyphOf("p.INVESTIGATOR")).not.toBeNull();
+    expect(agentRoleOf("p.INVESTIGATOR")).toBe("investigator");
   });
 
-  it("resolves a plugin's look only for plugins it is given, whatever they are called", () => {
-    const mark = { pieces: [] } as unknown as NonNullable<Parameters<typeof pluginAgentLookOf>[1]>[string];
-    const plugins = Object.assign(Object.create(null) as Record<string, unknown>, { good: mark, nothing: null, plain: {} }) as Parameters<typeof pluginAgentLookOf>[1];
-    expect(pluginAgentLookOf("good.writer", { good: { mark: {} as never } })?.plugin).toBe("good");
-    for (const name of ["toString.writer", "__proto__.writer", "constructor.writer", ".writer", "writer", "nothing.writer", "plain.writer", "ghost.writer", "a.b.c"]) {
-      expect(pluginAgentLookOf(name, plugins)).toBeNull();
+  it("resolves an agent's field only from plugins it is given, whatever they are called", () => {
+    const mark = { pieces: [] } as unknown as NonNullable<MarkedPlugins[string]>;
+    const plugins = Object.assign(Object.create(null) as Record<string, unknown>, { good: mark, nothing: null, plain: {} }) as MarkedPlugins;
+    expect(agentLookOf("good.writer", { good: { mark: { colouring: "iris", pieces: [] } } })).toMatchObject({ field: "good", colouring: "iris" });
+    for (const name of ["toString.writer", "__proto__.writer", "constructor.writer", ".writer", "writer", "ghost.writer", "a.b.c", "constructor-writer"]) {
+      expect(agentLookOf(name, plugins), name).toMatchObject({ field: null, colouring: "neutral", badge: null });
     }
-    expect(pluginAgentLookOf("good.writer", null)).toBeNull();
-    expect(pluginAgentLookOf("good.writer", undefined)).toBeNull();
+    // A plugin with no mark, or none at all, is a field with no colouring of its own.
+    for (const name of ["nothing.writer", "plain.writer", "good.writer"]) expect(agentLookOf(name, plugins), name).toMatchObject({ colouring: "neutral", badge: null });
+    expect(agentLookOf("good.writer", null).field).toBeNull();
+    expect(agentLookOf("good.writer", undefined).field).toBeNull();
     // A plugin named by JSON, so with an own `__proto__` key, is found like any other.
-    const parsed = JSON.parse('{"__proto__": {"mark": {}}}') as Parameters<typeof pluginAgentLookOf>[1];
-    expect(pluginAgentLookOf("__proto__.writer", parsed)?.plugin).toBe("__proto__");
+    const parsed = JSON.parse('{"__proto__": {"mark": {"colouring": "fig", "pieces": []}}}') as MarkedPlugins;
+    expect(agentLookOf("__proto__.writer", parsed)).toMatchObject({ field: "__proto__", colouring: "fig" });
   });
 });

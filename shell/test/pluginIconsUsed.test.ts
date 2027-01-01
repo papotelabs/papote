@@ -1,9 +1,11 @@
-// Every icon name the shipped plugins use is drawn by the shell (ui/lib/Icon.tsx), not its
-// placeholder square: the names in plugins/*/plugin.json and in their views (test/iconUses.ts says
-// what it reads), and the terminal profiles' icons the Terminal crate and plugin assign.
+// Every icon name the shipped plugins use is drawn by the shell at once (ui/lib/Icon.tsx's own
+// drawings, with no wait for the whole library's chunk), not its placeholder square: the names in
+// plugins/*/plugin.json and in their views (test/iconUses.ts says what it reads), and the terminal
+// profiles' icons the Terminal crate and plugin assign.
 //
 // Not found here, as they are not literals in those files: a dashboard's or custom profile's
-// icon the person chose (the picker offers ICON_CATALOGUE, held in forms.test.ts), names a backend
+// icon the person chose (the picker offers ICON_CATALOGUE, the library's chunk drawing each:
+// lucideLibrary.test.ts), names a backend
 // sends at run time other than the profiles' (a card's or tool's answer), and a map read by a
 // computed key whose map is not named with ICON.
 
@@ -15,8 +17,12 @@ const placeholder = iconFor("no-such-icon");
 
 // The files as text (Vite inlines them; its options must be written out at each call).
 const MANIFESTS = import.meta.glob<string>("../../plugins/*/plugin.json", { eager: true, query: "?raw", import: "default" });
+// lucideNames.ts: the whole library's names (the catalogue), not names a plugin draws.
 const SOURCES = import.meta.glob<string>(
-  ["../../plugins/*/views/**/*.ts", "../../plugins/*/shared/**/*.ts", "../../packages/plugin/src/**/*.ts", "!**/node_modules/**", "!**/dist/**"],
+  [
+    "../../plugins/*/views/**/*.ts", "../../plugins/*/shared/**/*.ts", "../../packages/plugin/src/**/*.ts", "!**/node_modules/**", "!**/dist/**",
+    "!../../packages/plugin/src/lucideNames.ts",
+  ],
   { eager: true, query: "?raw", import: "default" },
 );
 // The shells the Terminal crate detects (PowerShell, cmd, Git Bash, WSL, developer shells, the

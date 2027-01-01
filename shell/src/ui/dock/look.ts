@@ -160,21 +160,12 @@ export const PK_EFFORT = "flex-none";
 export const PK_APPROVAL = "flex min-inline-0 flex-[0_100000_auto] items-center gap-[inherit] overflow-hidden";
 export const PK_APPROVAL_TEXT = "min-inline-0 truncate";
 
-/** A section of the panel; the next ones are ruled off from the one above. */
-export const PP_SEC = "flex flex-col gap-[2px]";
-export const PP_SEC_NEXT = "flex flex-col gap-[2px] mbs-1 border-bs border-border pbs-2";
-/** A section that does not apply: its heading and choices greyed (a line says why). */
-export const PP_LABEL_OFF = cx(POP_LABEL, "opacity-50");
+/* The panel's own looks are agentPanelLook.ts's; these are shared with the tools list (ToolsSection.tsx). */
 export const PP_SEGMENTED = "mx-2 mbe-1";
-export const PP_SEGMENTED_OFF = "mx-2 mbe-1 opacity-50";
 export const PP_WHY = "m-0 px-2 pbe-1 text-xs text-muted";
-export const PP_BUTTON = "mx-2 mbe-1 self-start";
 export const PP_ERROR = "mx-2 mbs-1";
 /** Investigate under an error of the panel, inset as the error is. */
 export const PP_INVESTIGATE = "inline-flex flex-wrap items-center gap-2 mx-2 mbs-1";
-export const PP_CACHE = "m-0 mbs-1 border-bs border-border px-2 pbs-2 pbe-1 text-xs text-muted";
-export const PP_FOOT = "mbs-1 border-bs border-border px-2 pbs-2 pbe-1 text-xs";
-export const PP_FOOT_WHY = "m-0 text-xs text-muted";
 
 /* ---------- Messages ---------- */
 
@@ -395,9 +386,6 @@ export const PREPARED_NOTE_LINES = "m-0 flex min-inline-0 flex-1 flex-col gap-1 
 /** The messages' region while the review stands in its place: out of the layout, still in the page, so its scroll following stays attached. */
 export const MESSAGES_AWAY = "hidden";
 
-/** The agent chip panel's agents (AgentList.tsx): about 8 rows, then they scroll, Provider and Model staying in reach. */
-export const PP_AGENTS = "max-block-[16.5rem] overflow-y-auto";
-export const PP_FILTER = "mx-2 mbe-1";
 /** The panel: the conversation's body under its head, scrolled when the task is long. */
 export const REVIEW = "flex min-block-0 flex-1 flex-col gap-3 overflow-auto p-4 @max-[26rem]/dock:p-3";
 export const REVIEW_TITLE = "m-0 text-md font-semibold";

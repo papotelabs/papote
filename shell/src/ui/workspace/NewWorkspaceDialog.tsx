@@ -2,8 +2,8 @@
 // optional Folder, an existing folder on this computer as a full path, typed or chosen with Browse…
 // (Papote's own folder browser, as Settings › This workspace › Folder has: wiki, File selector),
 // which opens at the folder last chosen, else the home folder: pressed before the settings that say
-// where that is are read, it waits for them in its loading state. Then "Start with": Files, Git
-// and Terminal, ticked (StarterPicker.tsx). A name left empty is the dialog's own check: said under
+// where that is are read, it waits for them in its loading state. Then "Start with": Dashboard,
+// Files, Git and Terminal, ticked (StarterPicker.tsx). A name left empty is the dialog's own check: said under
 // the Name field, which takes the focus, without Investigate. `workspace.create` derives the slug.
 // Its refusal of one field (`data.field`, name or folder) is the person's input too: said under
 // that field on the first step (the folder's through PathField's `error`), which is marked invalid

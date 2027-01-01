@@ -176,13 +176,16 @@ preparedBy?: PreparedBy,
  */
 presetTitle?: string, 
 /**
- * The agents whose tools bound this conversation's, for good and across all its turns,
- * first first: the agent that made it (`papote.call_agent` in mode `new` or `start`) and
- * each agent a handoff left, each with the tools it had then (its own and those of every
- * agent bounding it: a nested run's callers, the conversation's own agent), recorded when
- * the bound was set. Whatever agent runs a turn here is offered only the tools each of
- * them allows too (`Engine::turn_agent`), so a conversation never gets a tool its caller
- * lacked, and an agent file edited later never widens it. Absent: unbound.
+ * The agents whose tools bound this conversation's, across all its turns, first first: the
+ * agent that made it (`papote.call_agent` in mode `new` or `start`) and each agent a
+ * handoff left, each with the tools it had then (its own and those of every agent bounding
+ * it: a nested run's callers, the conversation's own agent), recorded when the bound was
+ * set. Whatever agent runs a turn here is offered only the tools each of them allows too
+ * (`Engine::turn_agent`), so a conversation never gets a tool its caller lacked, and an
+ * agent file edited later never widens it. Kept for good, with one exception: a task
+ * prepared with `new` that the person sends themselves is theirs, and their send of its
+ * first message clears it ([`crate::tool_bound::lift_on_send`]); one an agent sent first
+ * keeps it. Absent: unbound.
  */
 toolBound?: Array<BoundAgent>, 
 /**

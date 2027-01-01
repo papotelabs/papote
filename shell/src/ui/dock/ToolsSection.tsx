@@ -1,8 +1,8 @@
-// The agent chip panel's Tools entry, under Approval (wiki: Conversations and agents › Tools of a
-// conversation): `Tools · 2 changed`, opening the tools the conversation has, grouped by plugin,
-// with Remove, and the workspace's tools it lacks, with Add (disabled, with why, where the level
-// denies calls of one). "Also in the agent's file" is offered only where that file can be written.
-// An open conversation's only: not part of PAME, so not in the New-conversation form.
+// The tools of a conversation (wiki: Conversations and agents › Tools of a conversation), as
+// "Tools…" in its ⋯ menu shows them (ToolsDialog.tsx): the tools it has, grouped by plugin, with
+// Remove, and the workspace's tools it lacks, with Add (disabled, with why, where the level denies
+// calls of one). "Also in the agent's file" is offered only where that file can be written. An open
+// conversation's only: not part of PAME, so not in the New-conversation form.
 
 import type { Conversation } from "@bindings/Conversation";
 import type { ConversationTools } from "@bindings/ConversationTools";
@@ -18,7 +18,6 @@ import {
   listTools,
   originLine,
   toolGroups,
-  toolsEntryLabel,
   type ToolsCalls,
   type ToolsScope,
 } from "../../state/conversationTools";
@@ -47,31 +46,10 @@ const LINE = "block truncate text-xs text-muted";
 const SIZE = "flex-none rounded-pill bg-surface-2 px-[0.4rem] text-[0.7rem] text-muted";
 const OWNER = "m-0 px-2 pbs-1 text-[0.7rem] font-bold uppercase tracking-wide text-muted";
 const GROUP = "m-0 px-2 pbs-2 text-xs font-bold";
-const LIST = "max-bs-[22rem] overflow-y-auto";
+/** The two groups scroll under the search, so the dialog's Close stays in view. */
+const LIST = "max-block-[min(22rem,50dvh)] overflow-y-auto overscroll-contain";
 
-export function ToolsSection(props: { id: string; conversation: Conversation }) {
-  const [open, setOpen] = createSignal(false);
-  return (
-    <div class={L.PP_SEC_NEXT} data-pp="tools">
-      <Button
-        emphasis="low"
-        class={L.PP_BUTTON}
-        icon={open() ? "chevron-down" : "chevron-right"}
-        aria-expanded={open()}
-        aria-controls={`${props.id}-tools`}
-        data-action="tools-toggle"
-        onPress={() => setOpen(!open())}
-      >
-        <span data-tools-label>{toolsEntryLabel(props.conversation.toolChanges)}</span>
-      </Button>
-      <Show when={open()}>
-        <ToolsList id={`${props.id}-tools`} conversation={props.conversation} />
-      </Show>
-    </div>
-  );
-}
-
-function ToolsList(props: { id: string; conversation: Conversation }) {
+export function ToolsList(props: { id: string; conversation: Conversation }) {
   const [view, setView] = createSignal<ConversationTools | null>(null);
   const [error, setError] = createSignal<string | null>(null);
   const [busy, setBusy] = createSignal(false);

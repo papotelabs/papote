@@ -124,7 +124,7 @@ impl Engine {
             let notice = replaced.clone();
             match self.segment(run, provider.as_ref(), stop, notice).await? {
                 // Messages the agent did not read before it finished: the next segment's.
-                SegmentEnd::Done if self.read_queued(run).await? => {}
+                SegmentEnd::Done if self.read_queued_at_end(run).await? => {}
                 SegmentEnd::Done => {
                     self.complete(run).await?;
                     return Ok(Driven::Ended);

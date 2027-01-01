@@ -16,7 +16,7 @@ use crate::store::Store;
 use serde_json::json;
 
 #[test]
-fn after_a_restart_resolve_is_asked_once_a_session_before_the_next_turn() {
+fn after_a_restart_resolve_is_asked_before_each_turn() {
     let w = with_filler();
     w.plugins.push_handler(Ok(made(".papote/work/a")));
     w.provider.push_text("one");
@@ -43,11 +43,14 @@ fn after_a_restart_resolve_is_asked_once_a_session_before_the_next_turn() {
     );
     assert_eq!(folder.details.as_deref(), Some("Based on **main**"));
 
-    // Kept for the session: the third turn asks nothing.
+    // The third turn asks again, with the path saved last.
+    w.plugins
+        .push_handler(Ok(json!({ "path": ".papote/work/b", "label": "moved" })));
     w.provider.push_text("three");
     let run = block_on(engine.send(&w.conv, "Again.")).unwrap();
     block_on(engine.drive(&run)).unwrap();
-    assert_eq!(w.plugins.handler_calls().len(), 2);
+    assert_eq!(w.plugins.handler_calls().len(), 3);
+    assert_eq!(w.plugins.handler_calls()[2].2["path"], ".papote/work/b");
 }
 
 #[test]

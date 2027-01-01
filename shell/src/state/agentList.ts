@@ -1,23 +1,15 @@
 // The agents of a workspace for Settings › Agents (wiki: Agent protocol, Settings › Agents): the
 // topic `workspace/<slug>/agents`, and Show me, which opens a workspace agent's file through the
-// owner of `file:` links (the Files tab), as a link chip does. The pure part is agentEntries.ts.
+// owner of `file:` links (the Files tab), as a link chip does. The pure part is agentEntries.ts; the
+// topic's hook is agentsTopic.ts's, shared with the avatars.
 
-import type { AgentsSnapshot } from "@bindings/AgentsSnapshot";
-import type { Accessor } from "solid-js";
-import type { TopicState } from "../api/topics";
 import { at } from "./agentStrings";
-import { connection, useTopic } from "./client";
+import { connection } from "./client";
 import { openResolved } from "./links";
 import { fileLink } from "./agentEntries";
 import { statusLinkRoute } from "./statusLink";
 
-/** Subscribes to a workspace's agents while the caller lives. */
-export function useAgents(slug: Accessor<string | null>): Accessor<TopicState<AgentsSnapshot>> {
-  return useTopic<AgentsSnapshot>(() => {
-    const s = slug();
-    return s === null ? null : `workspace/${s}/agents`;
-  });
-}
+export { useAgents } from "./agentsTopic";
 
 /**
  * Opens agent `name`'s file in the Files tab: its own, or its override, which the server writes

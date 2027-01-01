@@ -8,6 +8,13 @@ use serde_json::{Value, json};
 use std::cell::RefCell;
 use std::rc::Rc;
 
+#[path = "answers_marked_tests.rs"]
+mod answers_marked;
+#[path = "links_edge_tests.rs"]
+mod links_edge;
+#[path = "plugin_edge_tests.rs"]
+mod plugin_edge;
+
 /// What the stand-in core was asked, and what it answers next.
 #[derive(Default)]
 struct Seen {
@@ -176,7 +183,10 @@ fn a_tool_sends_its_request_and_answers_the_cores_json() {
     let result = run(&mut browser, "open", &json!({ "url": "http://localhost:3000" }));
     assert_eq!(result.get("isError"), None);
     let back: Value = serde_json::from_str(text(&result)).unwrap();
-    assert_eq!(back, opened);
+    // The page's title reaches the agent marked untrusted; the rest as the core gave it.
+    let mut marked = opened.clone();
+    marked["title"] = json!(crate::marked::mark("Shop"));
+    assert_eq!(back, marked);
     let seen = seen.borrow();
     assert_eq!(seen.requests, [("browser.open".to_owned(), json!({ "url": "http://localhost:3000", "v": 1 }))]);
 }
@@ -212,7 +222,7 @@ fn a_screenshot_is_a_text_line_and_an_image_with_its_path() {
     assert_eq!(
         result,
         json!({ "content": [
-            { "type": "text", "text": "Screenshot of http://localhost:1430/ (element button#go \"Send\", 200×100 image/png), saved at C:/data/browser/screenshots/c_1/shot-1.png" },
+            { "type": "text", "text": format!("Screenshot of http://localhost:1430/ (element, 200×100 image/png), saved at C:/data/browser/screenshots/c_1/shot-1.png\nThe element, described from the page:\n{}", crate::marked::mark("button#go \"Send\"")) },
             { "type": "image", "data": "iVBORw0KGgo=", "mimeType": "image/png",
               "_meta": { "papote/path": "C:/data/browser/screenshots/c_1/shot-1.png" } },
         ] })

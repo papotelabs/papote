@@ -1,7 +1,9 @@
 //! The bounds on what a turn's agent is offered beyond its own file (wiki: Agent protocol ›
 //! Calling another agent): the agents its turn was handed over from, and the bound its
-//! conversation records for good ([`Conversation::tool_bound`]: the agent that prepared or
-//! started it, each agent a handoff left), with the tools each had then.
+//! conversation records ([`Conversation::tool_bound`]: the agent that prepared or started it,
+//! each agent a handoff left), with the tools each had then. The bound holds for good, except
+//! on a task prepared with `new` that the person sends: their first send clears it
+//! ([`crate::tool_bound::lift_on_send`]) before any turn reads it here.
 
 use super::agents::RunAgent;
 use super::{Engine, EngineError};

@@ -17,10 +17,14 @@ describe("the address bar", () => {
     expect(s.editing).toBe(true);
   });
 
-  it("follows again once the person submitted", () => {
-    const s = moved(finished(started(typed(initial(), "docs.rs"), true)), AT("https://docs.rs/", true));
-    expect(s.address).toBe("https://docs.rs/");
+  it("holds the address submitted while it loads, then follows again", () => {
+    const loading = moved(finished(started(typed(initial(), "docs.rs"), "https://docs.rs/")), AT("about:blank"));
+    expect(loading).toMatchObject({ address: "https://docs.rs/", editing: false, opening: "https://docs.rs/" });
+    const s = moved({ ...loading, opening: null }, AT("https://docs.rs/x", true));
+    expect(s.address).toBe("https://docs.rs/x");
     expect(s.history?.canGoBack).toBe(true);
+    // Any other call (Back, Reload) drops the address held.
+    expect(started(loading).opening).toBeNull();
   });
 
   it("keeps a failure until the page moves", () => {
@@ -78,6 +82,6 @@ describe("an address a link asks for", () => {
     const s = offered(initial(), "http://localhost:8080/admin?x=1");
     expect(s.asked).toBe("http://localhost:8080/admin?x=1");
     expect(moved(s, AT("http://elsewhere/")).address).toBe("http://localhost:8080/admin?x=1");
-    expect(started(s, true).asked).toBeNull();
+    expect(started(s, "http://localhost:8080/admin?x=1").asked).toBeNull();
   });
 });

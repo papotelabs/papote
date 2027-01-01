@@ -103,7 +103,12 @@ pub struct RiskSizes {
 /// These sizes also stand when no row of the person's table covers the tool
 /// ([`core_tool_size`]): a table saved before a tool shipped has no row for it, and must not
 /// leave a tool that changes settings small.
-const CORE_TOOL_SIZES: [(&str, Size); 22] = [
+///
+/// The workspace's prepared conversations: listing them is small (it changes nothing);
+/// changing them is medium, as a setting of the workspace (a call is judged as
+/// `settings.change:preparedConversations`); deleting them is large, since an own preset goes
+/// for good.
+const CORE_TOOL_SIZES: [(&str, Size); 25] = [
     ("list_conversations", Size::Small),
     ("read_conversation", Size::Medium),
     // The feed holds what plugins reached, what agents called and asked, and what the person
@@ -135,6 +140,9 @@ const CORE_TOOL_SIZES: [(&str, Size); 22] = [
     // runs with no card where medium acts go through.
     ("create_workspace", Size::Medium),
     ("delete_workspace", Size::Large),
+    ("list_prepared", Size::Small),
+    ("set_prepared", Size::Medium),
+    ("delete_prepared", Size::Large),
 ];
 
 /// The settings whose change is large whatever the table says: the security settings an agent

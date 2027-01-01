@@ -28,9 +28,42 @@ const EN = {
   "nextTurn.provider": "provider",
   "nextTurn.model": "model",
   "nextTurn.effort": "effort",
-  // The filter above a long list of agents, and its empty result
-  "agents.filter": "Filter agents",
+  // The panel's columns (wide) or steps (narrow), and the foot's labels
+  "panel.agent": "Agent",
+  "panel.provider": "Provider",
+  "panel.model": "Model",
+  "panel.effort": "Effort",
+  "panel.approval": "Approval",
+  "panel.back": "Back to the summary",
+  "panel.open.agent": "Agent: {value}. Change",
+  "panel.open.provider": "Provider: {value}. Change",
+  "panel.open.model": "Model: {value}. Change",
+  // The search above the agents, its groups and its empty result
+  "agents.filter": "Search agents",
   "agents.none": "No agent matches",
+  "agents.recent": "Recently used",
+  "agents.all": "All agents · A to Z",
+  "agents.outside": "Outside a workspace, the Assistant is the only agent.",
+  // The Provider column: those set up, then one line for the others
+  "providers.setUp": "Set up",
+  "providers.notSetUp.one": "{count} not set up",
+  "providers.notSetUp.other": "{count} not set up",
+  "providers.setUpLink": "Set up ›",
+  "providers.setUpLabel": "Set up providers in Settings › Agents & models › Providers",
+  // The Model column
+  "models.count.one": "{count} model",
+  "models.count.other": "{count} models",
+  "models.filter": "Search models",
+  "models.none": "No model matches",
+  "models.notOffered": "not offered",
+  "models.gone": "The provider no longer offers this model: it keeps it until you choose another.",
+  "models.providerGone": "This provider is no longer configured: choose another.",
+  // The link to the workspace's defaults, and what stands for it outside any workspace
+  "defaults.link": "Defaults: Settings › Agent defaults",
+  "defaults.outside": "Outside a workspace, Papote's defaults apply.",
+  "effort.maxHint": "Max: the most work per answer, and the costliest.",
+  "effort.goneModel": "Not known for a model the provider no longer offers.",
+  "approval.outside": "Commands run only in a workspace: this applies once the conversation is moved into one.",
   // The panel's note once the conversation has messages
   "cache.note": "Changing this makes the next model call, in the running turn or the next, reread the conversation at full price.",
   // The chip's tooltip and accessible name
@@ -46,6 +79,10 @@ const EN = {
   // An effort picker's empty option, naming the level it then runs at
   "effort.notSet": "Not set ({effort})",
   "effort.notSetUnknown": "Not set",
+  // The chip panel's first effort: none set, the model's own level, named
+  "effort.auto": "Auto ({effort})",
+  "effort.autoUnknown": "Auto",
+  "effort.autoDetail": "No effort set: the model runs at its own level.",
   // A model left to the provider (Claude Code's plan model) before any run named it
   "model.plan": "{provider}'s plan model",
 } as const;
@@ -54,3 +91,6 @@ export type PameKey = keyof typeof EN;
 
 /** The text of `key`, its `{name}` placeholders filled from `values`. */
 export const pm = catalogue(EN).t;
+
+/** The text of a count's plural form (`models.count`: "1 model", "8 models"). */
+export const pmCount = catalogue(EN).count;
