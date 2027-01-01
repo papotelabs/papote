@@ -254,6 +254,9 @@ pub fn core_tools() -> Vec<ToolSpec> {
             delete_workspace_schema(),
         ),
     ]
+    .into_iter()
+    .chain(crate::prepared_tools::specs().map(|(n, d, s)| tool(n, d, s)))
+    .collect()
 }
 
 /// `papote.request_restart`, offered besides [`core_tools`] only while Papote runs in its dev
@@ -304,6 +307,9 @@ pub const WORKSPACE_ONLY_TOOLS: &[&str] = &[
     REQUEST_PERMISSION,
     REQUEST_TOOL,
     LIST_AGENTS,
+    crate::prepared_tools::LIST_PREPARED,
+    crate::prepared_tools::SET_PREPARED,
+    crate::prepared_tools::DELETE_PREPARED,
 ];
 
 /// Whether an agent whose file's tool rules are `filter` is offered, and may call, the tool of
@@ -336,7 +342,8 @@ pub fn offered_to(filter: &crate::agent_file::ToolFilter, name: &str) -> bool {
 /// teacher's, or given on purpose (wiki: Core tools and cards › `papote.request_tool`), and so
 /// is sending a message into one ([`crate::send_message`]), and so is changing the title and
 /// tags of one the caller did not start ([`crate::edit_conversation`]), its state
-/// ([`crate::set_conversation_state`]), or deleting it ([`crate::delete_conversation`]). A
+/// ([`crate::set_conversation_state`]), or deleting it ([`crate::delete_conversation`]), and
+/// reading or changing the workspace's prepared conversations ([`crate::prepared_tools`]). A
 /// called agent has one only when its caller has it too
 /// ([`crate::agent_file::ToolFilter::names`]).
 pub const BY_NAME_ONLY: &[&str] = &[
@@ -345,6 +352,9 @@ pub const BY_NAME_ONLY: &[&str] = &[
     EDIT_CONVERSATION,
     SET_CONVERSATION_STATE,
     DELETE_CONVERSATION,
+    crate::prepared_tools::LIST_PREPARED,
+    crate::prepared_tools::SET_PREPARED,
+    crate::prepared_tools::DELETE_PREPARED,
 ];
 
 /// The core's tools an agent is offered wherever it may call `papote.call_agent`
@@ -465,8 +475,8 @@ mod tests {
         let inside: Vec<String> = core_tools_for(true).into_iter().map(|t| t.name).collect();
         assert_eq!(
             inside.len(),
-            40,
-            "the ten, the three that control a started conversation, window_console, find_place, show_file, search_plugins, the two plugin source tools, restart_plugin, link_mcp, list_conversations, read_activity, edit_conversation, set_conversation_state, delete_conversation, the two settings tools, the two agent defaults tools, the two global settings tools, the two security settings tools, set_conversation_level, the two permission tools, request_tool, list_agents and delete_workspace: {inside:?}"
+            43,
+            "the ten, the three that control a started conversation, window_console, find_place, show_file, search_plugins, the two plugin source tools, restart_plugin, link_mcp, list_conversations, read_activity, edit_conversation, set_conversation_state, delete_conversation, the two settings tools, the two agent defaults tools, the two global settings tools, the two security settings tools, set_conversation_level, the two permission tools, request_tool, list_agents, delete_workspace and the three prepared conversation tools: {inside:?}"
         );
         for t in core_tools() {
             assert_eq!(t.input_schema["type"], "object", "{}", t.name);

@@ -21,6 +21,7 @@ use crate::edit_conversation::EDIT_CONVERSATION;
 use crate::global_settings_tool::SET_GLOBAL_SETTINGS;
 use crate::link_mcp::LINK_MCP;
 use crate::permission_tools::REQUEST_PERMISSION;
+use crate::prepared_tools::{DELETE_PREPARED, SET_PREPARED};
 use crate::propose::PROPOSE_PLUGIN;
 use crate::read_activity::READ_ACTIVITY;
 use crate::request_tool::REQUEST_TOOL;
@@ -82,6 +83,7 @@ pub fn is_judged_core_tool(name: &str) -> bool {
             | CREATE_WORKSPACE
             | RELOAD_PLUGIN_SOURCE
             | READ_ACTIVITY
+            | DELETE_PREPARED
     )
 }
 
@@ -95,6 +97,9 @@ pub fn call_gate(name: &str) -> CallGate {
         SET_SETTINGS | SET_AGENT_DEFAULTS | SET_GLOBAL_SETTINGS => {
             CallGate::Act("settings.change:*")
         }
+        // The workspace's presets (`settings.change:preparedConversations`); a prompt naming
+        // `env.*` asks on every level that asks at all ([`crate::prepared_tools::must_ask`]).
+        SET_PREPARED => CallGate::Act("settings.change:*"),
         // Which level the conversation runs on (`settings.change:approvalLevels`, always
         // large); a move to a level that lets more through asks whatever the answer.
         SET_CONVERSATION_LEVEL => CallGate::Act("settings.change:*"),
