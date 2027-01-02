@@ -37,8 +37,12 @@ pub const MAX_LOCAL_STORAGE: usize = 100;
 const MAX_LOCAL_STORAGE_BYTES: usize = 1 << 20;
 /// How long `open` waits for the page's `load` when no `timeoutMs` is given.
 pub const DEFAULT_OPEN_TIMEOUT_MS: u32 = 30_000;
-/// The longest `open` may wait.
-pub const MAX_OPEN_TIMEOUT_MS: u32 = 120_000;
+/// The longest `open` may wait for `load`: well under a tool call's own limit
+/// ([`crate::plugin::sandbox::TOOL_CALL_MS`]), so a slow page ends as the open's own timeout,
+/// with its words, and not as the runner's, which restarts the plugin. The margin covers the
+/// engine's start and what the open does after `load`.
+pub const MAX_OPEN_TIMEOUT_MS: u32 = 90_000;
+const _: () = assert!(MAX_OPEN_TIMEOUT_MS as u64 + 20_000 <= crate::plugin::sandbox::TOOL_CALL_MS);
 /// How long `wait_for` waits when no `timeoutMs` is given.
 pub const DEFAULT_WAIT_MS: u32 = 10_000;
 /// The longest `wait_for` may wait.
@@ -92,7 +96,8 @@ pub struct OpenParams {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     #[ts(as = "Option<BTreeMap<String, String>>", optional)]
     pub local_storage: BTreeMap<String, String>,
-    /// How long to wait for the page's `load`, in ms (default 30 000, at most 120 000).
+    /// How long to wait for the page's `load`, in ms (default 30 000, at most 90 000, under the
+    /// tool call's 120 s).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub timeout_ms: Option<u32>,

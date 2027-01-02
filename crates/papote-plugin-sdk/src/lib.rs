@@ -68,6 +68,7 @@ pub mod ids;
 pub mod outbox;
 pub mod programs;
 pub mod progress;
+pub mod relay;
 pub mod rpc;
 pub mod server;
 pub mod tools;
@@ -81,6 +82,7 @@ pub use args::Args;
 pub use background::{BackgroundActivity, BackgroundBegin};
 pub use outbox::{Outbox, TimerChange};
 pub use progress::ProgressToken;
+pub use relay::Relay;
 pub use rpc::RpcError;
 pub use server::{Plugin, Server};
 pub use tools::{
