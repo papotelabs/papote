@@ -1,11 +1,16 @@
 [package]
 name = "papote-plugin-sdk"
 description = "The plumbing every Papote plugin backend shares: JSON-RPC and MCP dispatch, errors, tool results, notifications, checked arguments, and the component's entry."
-version.workspace = true
+# Its own version, not the app's: see "Publishing the plugin crates" in tools/release/README.md.
+version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
 license = "Apache-2.0"
-publish.workspace = true
+publish = true
+repository = "https://github.com/papotelabs/papote"
+readme = "README.md"
+keywords = ["papote", "plugin", "wasm", "component", "mcp"]
+categories = ["wasm", "development-tools"]
 
 # A plugin backend is its own Cargo workspace (plugins/<id>/backend) and depends on this crate by
 # path; it is also a member of Papote's workspace, where it builds and tests natively. Its

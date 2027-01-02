@@ -1,7 +1,7 @@
 //! The Web search plugin's backend: one agent tool, `search`, that asks the Brave Search API
 //! (`https://api.search.brave.com/res/v1/web/search`) over `wasi:http` and answers a compact,
 //! marked-untrusted list of results. A WebAssembly component of the `papote:plugin@0.1.0` world
-//! (crates/papote-plugin-runner/wit/plugin.wit), built on `papote-plugin-sdk`.
+//! (crates/papote-plugin-sdk/wit/plugin.wit), built on `papote-plugin-sdk`.
 //!
 //! The key is sent as the reference `secret:web-search/braveApiKey`, which the runner resolves in
 //! the request's header: the component never holds it, and no message here can carry it. No file,

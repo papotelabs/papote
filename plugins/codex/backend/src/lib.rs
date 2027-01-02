@@ -1,7 +1,7 @@
 //! The Codex plugin's backend (README.md): the Codex CLI's version from `codex --version`, run
 //! through `papote:process` (its one program), and the status of OpenAI's services from
 //! `https://status.openai.com` over `wasi:http`. A WebAssembly component of the
-//! `papote:plugin@0.1.0` world (crates/papote-plugin-runner/wit/plugin.wit), built on
+//! `papote:plugin@0.1.0` world (crates/papote-plugin-sdk/wit/plugin.wit), built on
 //! `papote-plugin-sdk`. No file, no secret, no tool.
 //!
 //! The sign-in is not read: a program the runner starts gets an empty home of its own, so

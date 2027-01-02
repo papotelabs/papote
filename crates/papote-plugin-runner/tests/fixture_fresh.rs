@@ -18,7 +18,7 @@ const SOURCES: [&str; 4] = [
     "test-plugin/src/lib.rs",
     "test-plugin/Cargo.toml",
     "test-plugin/Cargo.lock",
-    "wit/plugin.wit",
+    "../papote-plugin-sdk/wit/plugin.wit",
 ];
 
 const FIXTURE: &str = "tests/fixtures/test-plugin.wasm";

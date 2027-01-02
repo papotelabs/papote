@@ -1,5 +1,5 @@
 //! The QA plugin's backend, a WebAssembly component of the `papote:plugin@0.1.0` world
-//! (crates/papote-plugin-runner/wit/plugin.wit), built on `papote-plugin-sdk`: the SDK speaks the
+//! (crates/papote-plugin-sdk/wit/plugin.wit), built on `papote-plugin-sdk`: the SDK speaks the
 //! protocol and exports the component, [`plugin::Qa`] holds the handlers and tools.
 //!
 //! It is a scenario runner. It keeps, in the workspace under `.papote/qa/` (`/workspace/.papote/qa`

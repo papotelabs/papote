@@ -3,7 +3,7 @@
 //! store reaches it (the models list, whose answer says whether the key is accepted, and the rate
 //! limits its headers report), and the API's part of `https://status.claude.com`, both over
 //! `wasi:http`. A WebAssembly component of the `papote:plugin@0.1.0` world
-//! (crates/papote-plugin-runner/wit/plugin.wit), built on `papote-plugin-sdk`.
+//! (crates/papote-plugin-sdk/wit/plugin.wit), built on `papote-plugin-sdk`.
 //!
 //! The key is sent as the reference `secret:anthropic/apiKey`, which the runner resolves in the
 //! request's header: the component never holds it, and no handler can answer it. No file, no

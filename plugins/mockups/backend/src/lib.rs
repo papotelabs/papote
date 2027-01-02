@@ -1,7 +1,7 @@
 //! The Mockups plugin's backend (wiki: Mockups plugin): a workspace's mockups, one file each under
 //! `.papote/mockups/` (`.ui.json`, `.salt` or `.html`, the kind told by the extension); the tab's
 //! handlers, the `mockup:` links, the Ctrl K provider and the agent's tools. A WebAssembly component
-//! of the `papote:plugin@0.1.0` world (crates/papote-plugin-runner/wit/plugin.wit). Its one grant,
+//! of the `papote:plugin@0.1.0` world (crates/papote-plugin-sdk/wit/plugin.wit). Its one grant,
 //! `files.write` on `${workspace}/.papote/mockups`, is pre-opened as `/workspace/.papote/mockups`.
 //!
 //! The logic is in plain modules, tested natively (`cargo test`); only the entry below is compiled

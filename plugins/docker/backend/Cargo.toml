@@ -1,5 +1,5 @@
 # The Docker plugin's backend (wiki: Docker plugin): a WebAssembly component of the
-# `papote:plugin@0.1.0` world (crates/papote-plugin-runner/wit/plugin.wit), built for
+# `papote:plugin@0.1.0` world (crates/papote-plugin-sdk/wit/plugin.wit), built for
 # wasm32-wasip2 by `pnpm build` (scripts/build-backend.mjs) into dist/backend/docker.wasm, which
 # plugin.json names. In the plugins' workspace (plugins/Cargo.toml), not Papote's. `cargo test` runs its logic natively
 # against a fake engine.

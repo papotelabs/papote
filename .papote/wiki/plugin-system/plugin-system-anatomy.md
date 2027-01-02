@@ -25,7 +25,7 @@ A plugin with no `backend` is views and data only (state `no-backend`); a `handl
 | Manifest | `"backend": { "kind": "wasm", "component": "dist/backend/git.wasm" }` | `"backend": { "kind": "native", "run": [...] }`, with `windows`, `macos`, `linux` argv that replace `run` on that system, and `keepAlive` |
 | What runs | A WebAssembly component, inside `papote-plugin-runner`, with only what the plugin's recorded grant allows | Any program, run as the person, with no sandbox |
 | Who may have it | Any plugin | A power plugin only |
-| Written | In Rust, against the `papote:plugin` world ([plugin.wit](file:crates/papote-plugin-runner/wit/plugin.wit)): it exports `rpc.handle`, one JSON-RPC message in and out | In any language that speaks JSON-RPC, one message per line, on stdio |
+| Written | In Rust, against the `papote:plugin` world ([plugin.wit](file:crates/papote-plugin-sdk/wit/plugin.wit)): it exports `rpc.handle`, one JSON-RPC message in and out | In any language that speaks JSON-RPC, one message per line, on stdio |
 | Example | Git | Monitor ([plugin.json](file:plugins/monitor/plugin.json)) |
 
 - Without `kind`, the backend is wasm. An argv without `"kind": "native"` is refused: running without a sandbox must be written down ([manifest.rs](file:crates/papote-core/src/plugin/manifest.rs)).

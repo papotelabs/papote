@@ -367,6 +367,47 @@ snapshot and timestamp keys (by path, never opened or printed here; no root key)
 `tools/release-test/release.mjs plugins` runs the same checks and the same `add-plugin` arguments
 against the localhost repository (`tools/release-test/README.md`, section 7b).
 
+## Publishing the plugin crates
+
+Six Apache-2.0 crates are published on crates.io so a plugin can live in its own repository. In
+dependency order:
+
+1. `papote-plugin-sdk` (`crates/papote-plugin-sdk`, carries `wit/plugin.wit`)
+2. `papote-plugin-common` (`crates/papote-plugin-common`, needs 1)
+3. `papote-plugin-support` (`plugins/shared/plugin-support`, needs 1)
+4. `papote-keyed-provider-plugin`, `papote-cli-provider-plugin` (`plugins/shared/`, need 1 and 3)
+5. `papote-language-server-plugin` (`plugins/shared/language-server`, needs 1 and 2)
+
+Their versions are their own (they start at `0.1.0`), not the app's, and each path dependency
+between them also names `version = "0.1"`. They follow `plugin.wit`'s API (`papote:plugin@0.1.0`):
+while at `0.x`, a change of the WIT an existing plugin cannot build against, or that a runner
+could refuse, is a new minor version of the SDK (`0.2.0`) and of the crates that depend on it;
+anything compatible is a patch. Bump a crate only when its packaged files changed (`cargo package
+--list` shows them), and the crates that depend on it when they must name the new version.
+
+Dry run (no login needed), from the repository's root:
+
+    cargo publish --dry-run -p papote-plugin-sdk -p papote-plugin-common
+
+It packages and builds both from the tarball, the second against the first. The four crates in
+`plugins/` are another Cargo workspace and depend on the SDK of this one: cargo looks the SDK up
+on crates.io, so their dry run (`cargo publish --dry-run -p <crate>` in `plugins/`) can only pass
+once `papote-plugin-sdk` (and, for the language-server crate, `papote-plugin-common`) is
+published. Before that, `cargo package --list --no-verify -p <crate>` in `plugins/` shows what
+each one ships. Publish with your own token (`cargo login`, or `CARGO_REGISTRY_TOKEN`), one crate
+at a time, waiting until the index shows each before the next:
+
+    cargo publish -p papote-plugin-sdk
+    cargo publish -p papote-plugin-common
+    cd plugins
+    cargo publish -p papote-plugin-support
+    cargo publish -p papote-keyed-provider-plugin
+    cargo publish -p papote-cli-provider-plugin
+    cargo publish -p papote-language-server-plugin
+
+There is no script for it: the token stays with the person who publishes. `plugin.wit` is read from
+`crates/papote-plugin-sdk/wit/`, by the SDK and by the runner's `bindgen!`.
+
 ## The release on GitHub
 
 `https://github.com/papotelabs/papote/releases` shows each release as a download page and a

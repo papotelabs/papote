@@ -1,5 +1,5 @@
 # The Runner plugin's backend (wiki: Runner plugin, build step 4): a WebAssembly component of the
-# `papote:plugin@0.1.0` world (crates/papote-plugin-runner/wit/plugin.wit), built for wasm32-wasip2
+# `papote:plugin@0.1.0` world (crates/papote-plugin-sdk/wit/plugin.wit), built for wasm32-wasip2
 # by `pnpm build` (scripts/build-backend.mjs) into dist/backend/runner.wasm, which plugin.json
 # names. In the plugins' workspace (plugins/Cargo.toml), not Papote's; built on papote-plugin-sdk. A thin backend: the
 # runs are the core's, reached through the SDK's `run` import; the plugin keeps runner.json and
