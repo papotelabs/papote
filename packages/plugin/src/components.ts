@@ -111,7 +111,9 @@ export interface ComponentProps {
    * a `ui-text` or `ui-heading` it takes that text's size (a `size: "small"` line); standing
    * alone in a row or a stack, the body text's, as a `ui-text`. `emphasis` `low`: a quiet link
    * (a compact panel's footer, a list of titles), in the muted text colour with no underline
-   * until hovered or focused; absent, it is underlined in the accent colour. `truncate`: one line,
+   * until hovered or focused; absent, it is in its text's own colour over a thin soft underline,
+   * and as a row's title (in a `ui-item-list` row or a `ui-table` cell) a little heavier with no
+   * underline until the row is hovered or the link focused. `truncate`: one line,
    * cut with an ellipsis where its box ends, the whole text as its tooltip and its accessible name.
    */
   "ui-link": { href: string; tone?: Tone; emphasis?: "low"; truncate?: boolean };

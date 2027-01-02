@@ -34,6 +34,7 @@ import { createProgressiveHold } from "./progressive";
 import type { ActivateVia, SelectListProps, SelectListRow } from "./SelectListTypes";
 import { classes, cx, inControl, inOwnMenu } from "./native";
 import { ltCount } from "./listStrings";
+import { ROW_LINKS } from "./linkLook";
 import { FOCUS_INSET, TOUCH } from "./look";
 import { createRowDrag } from "./rowDrag";
 import { NO_SELECTION, extend, inListOrder, pick, sameKeys, selectAll, type PickMods, type Selection } from "./selection";
@@ -51,11 +52,13 @@ const GROUP_LABEL = "ui-select-group-label flex items-center gap-2 px-2 pbs-3 pb
  * A row: hovered, selected (the accent's tint) or current (the accent's line too, as a list's open
  * item). A drag draws itself (dragGhost.ts). Never shrunk: in a list lower than its rows, which
  * scrolls, the touch size's minimum height would else let a row be squeezed under its content.
+ * A link in it is its title (ROW_LINKS).
  */
 const ITEM = cx(
   "ui-select-item flex inline-full flex-none cursor-default items-start rounded-md border border-transparent px-[0.6rem] py-[0.55rem] text-start select-none",
   "not-aria-selected:hover:border-border not-aria-selected:hover:bg-bg aria-selected:bg-accent-soft",
   "aria-[current=true]:border-accent-line aria-[current=true]:bg-accent-soft",
+  ROW_LINKS,
   FOCUS_INSET,
   TOUCH,
 );

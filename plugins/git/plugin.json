@@ -15,7 +15,7 @@
       { "tone": "ink", "points": [[5, 10], [5, 6.5], [12, 5.5]] }
     ]
   },
-  "version": "0.6.6",
+  "version": "0.6.7",
   "api": 1,
   "papote": ">=0.2.0-beta.1",
   "publisher": {
@@ -359,8 +359,8 @@
     ]
   },
   "tools": {
-    "status": {},
-    "diff": {},
+    "status": { "upfront": true },
+    "diff": { "upfront": true },
     "log": {},
     "show": {},
     "blame": {},
@@ -372,5 +372,11 @@
     "show_changes": {}
   },
   "guide": "GUIDE.md",
-  "note": "The workspace's Git repository: git.status, git.diff, git.log, git.show and git.blame read it; git.show_changes shows the person a diff (a card with a See diff button that opens the Review screen): use it, not git.diff, when asked to show a diff or the changes; git.stage, git.unstage, git.commit and git.push change it; the approval level decides whether each asks the person first. git.create_pull_request opens a GitHub pull request for a branch, pushing it first when needed. A conversation's own worktree is ended by the person, from the conversation's End menu. Call guide for git before relying on them."
+  "note": "The workspace's Git repository: its status, diffs, history and blame; staging, commits and pushes; GitHub pull requests, the branch pushed first when needed. To show the person a diff or the changes, call git.show_changes (a card whose See diff button opens the Review screen), not git.diff. A conversation's own worktree is ended by the person, from the conversation's End menu.",
+  "instructions": [
+    {
+      "text": "When the person asks to pull or update a branch, update it where they work: their main checkout (the workspace folder), not only your own worktree. Keep their uncommitted changes, for instance in a stash you restore after.",
+      "when": ["tool:git.stage", "git"]
+    }
+  ]
 }

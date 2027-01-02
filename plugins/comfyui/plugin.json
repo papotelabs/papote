@@ -5,7 +5,8 @@
   "description": "ComfyUI on this computer, inside Papote: its own interface in a tab, started and stopped from there, and image generation any model can call with words, the image shown in the conversation.",
   "category": "Tools",
   "icon": "image",
-  "version": "0.1.0",
+  "experimental": true,
+  "version": "0.1.1",
   "api": 1,
   "publisher": {
     "name": "Papote",

@@ -13,7 +13,7 @@
       { "tone": "ink", "points": [[16, 3], [16, 16], [0, 16]] }
     ]
   },
-  "version": "0.15.10",
+  "version": "0.15.11",
   "api": 1,
   "publisher": {
     "name": "Papote",
@@ -628,10 +628,10 @@
     ]
   },
   "tools": {
-    "read": {},
-    "search": {},
-    "edit": {},
-    "write": { "size": "large" },
+    "read": { "upfront": true },
+    "search": { "upfront": true },
+    "edit": { "upfront": true },
+    "write": { "size": "large", "upfront": true },
     "delete": { "size": "large" }
   }
 }

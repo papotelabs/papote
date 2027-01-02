@@ -12,7 +12,7 @@
       { "tone": "accent", "points": [[8, 4], [16, 2], [16, 14], [8, 16]] }
     ]
   },
-  "version": "0.3.21",
+  "version": "0.3.22",
   "api": 1,
   "publisher": {
     "name": "Papote",
@@ -240,5 +240,5 @@
     "delete": { "size": "large" }
   },
   "guide": "GUIDE.md",
-  "note": "\"Doc\" or \"wiki page\" means a page of this workspace's Wiki: an index wiki.json and Markdown pages, made with the wiki.* tools. Call guide for wiki before creating or changing a page."
+  "note": "\"Doc\" or \"wiki page\" means a page of this workspace's Wiki: an index wiki.json and Markdown pages, made with the wiki.* tools."
 }

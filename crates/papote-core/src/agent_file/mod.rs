@@ -22,8 +22,10 @@ mod filter;
 mod list;
 mod look;
 mod parse;
+mod upfront;
 
 pub use edit::{FileEdit, edit_tools};
+pub(crate) use filter::glob as tool_glob;
 pub use filter::{ALWAYS_PRESENT, ToolFilter};
 pub use list::{
     agent_writer_agent, assemble, assemble_with, assistant_agent, assistant_entry, settings_agent,
@@ -31,6 +33,7 @@ pub use list::{
 };
 pub use look::AgentColor;
 pub use parse::{ParsedAgent, parse, parse_override};
+pub use upfront::{mark_deferred, upfront};
 
 use crate::choice::{ChoicePatch, Effort};
 use serde::{Deserialize, Serialize};
@@ -168,6 +171,12 @@ pub struct AgentEntry {
     pub tools: Option<Vec<String>>,
     /// The denylist, as Papote names; it wins over `tools`.
     pub disallowed_tools: Vec<String>,
+    /// The file's `upfrontTools`, as Papote names: the tools whose definitions a provider that
+    /// can defer the others sends at the start of the request ([`mark_deferred`]). Absent: every
+    /// tool upfront. Never what the agent is offered or may call.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub upfront_tools: Option<Vec<String>>,
     /// A bare model id the file names (`claude-opus-4-6`), ignored with a warning: the agent
     /// runs on the usual model order. Absent: none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -336,6 +345,17 @@ pub trait AgentFiles: Send + Sync {
     async fn read_text(&self, folder: &str, path: &str) -> Result<Option<String>, String> {
         let _ = (folder, path);
         Ok(None)
+    }
+
+    /// Whether `folder` (a workspace's) is a Git repository as the Git plugin opens one: the
+    /// top of a repository whose git directory lies inside it (`.git` a folder, or a file whose
+    /// `gitdir:` leads inside); a subfolder of a repository, or a worktree of one elsewhere, is
+    /// not. Read at each step for the conditions of the instructions
+    /// ([`crate::conditions::Condition::Git`]), so a look at the disk and no process. `false`
+    /// when it cannot tell.
+    async fn is_git_repository(&self, folder: &str) -> bool {
+        let _ = folder;
+        false
     }
 
     /// Writes `text` to `path` under `folder`: a lesson the person applied, or an override

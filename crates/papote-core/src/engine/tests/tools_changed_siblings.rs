@@ -237,13 +237,15 @@ fn a_source_read_again_ends_the_segment_when_its_plugins_tools_changed() {
         assert_eq!(requests.len(), 1 + usize::from(changed), "{lists:?}");
         assert_eq!(reply_to(&w, "t1").is_none(), changed, "held: {lists:?}");
         let last = requests.last().unwrap();
-        let of_site: Vec<&ToolSpec> = last
+        // Deferred or not (the Assistant's `upfrontTools` do not name them): the same tools.
+        let of_site: Vec<ToolSpec> = last
             .tools
             .iter()
             .filter(|t| t.name.starts_with("site-tools__"))
+            .map(|t| t.clone().with_deferred(false))
             .collect();
         if changed {
-            assert_eq!(of_site, lists.iter().collect::<Vec<_>>(), "the new list");
+            assert_eq!(of_site, lists, "the new list");
         } else {
             assert_eq!(w.agent.killed.load(Ordering::SeqCst), 0);
         }

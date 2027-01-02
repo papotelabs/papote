@@ -26,7 +26,9 @@ describe("the agent and the guide", () => {
   it("are lent by the manifest", () => {
     expect(manifest.agents).toEqual(["agents/engineer.md"]);
     expect(manifest.guide).toBe("GUIDE.md");
-    expect(manifest.note).toContain("Call guide for runner");
+    // Papote itself sends the agent to the guide: the note says when to use the Runner.
+    expect(manifest.note).toContain("start something that keeps running");
+    expect(manifest.note).not.toContain("Call guide for runner");
   });
 
   it("gives runner.engineer a header the core reads: name, tier, effort, its tools", () => {

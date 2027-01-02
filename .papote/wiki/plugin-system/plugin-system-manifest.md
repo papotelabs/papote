@@ -30,7 +30,7 @@ The reader is strict: an unknown key is refused at the top level and inside ever
 | `permissions` | A list of items `kind:target`, or objects (`item` with `version`, `optional`, `label`, `why`): `files.read`, `files.write`, `files.cache`, `program`, `network`, `embed`, `secret`, `capability`. The add card lists each; what they mean is in [[Plugin grants]] |
 | `capability:<name>` | The host capabilities ([host.rs](file:crates/papote-core/src/plugin/host.rs), `HostCapability`): `capture.window`, `capture.screen`, `clipboard.write`, `globalKey`, `browser`, `browser.person`, `terminal`, `terminal.person`, `run`, `run.person`, `automation`, `reveal` and `conversations.read`. Large, except `clipboard.write`, `capture.window` and `conversations.read` (small): that one lets the backend send `conversation.list` and the views hear `conversations.changed`, and reads the workspace's conversation list, never what is said in it ([[Plugin system › Runtime#Protocol]]) |
 | `programs` | Extra facts about granted programs, such as `homes` |
-| `tools` | The agent tools by bare name, each `{ "size": "small" \| "medium" \| "large" }` (small by default). The real list comes from the backend's `tools/list`; a tool's full name is `<plugin>__<tool>`, the tool part at most 38 characters |
+| `tools` | The agent tools by bare name, each `{ "size": "small" \| "medium" \| "large" }` (small by default), and `"upfront": true` for an essential tool whose definition is sent at the start of every request ([[Agents › Tools loaded on demand]]). The real list comes from the backend's `tools/list`; a tool's full name is `<plugin>__<tool>`, the tool part at most 38 characters |
 | `confirm` | The older map from a tool to the reason the gate's card gives; the `tools` sizes now make it, and an entry here can still change the reason |
 
 ## Settings and secrets
@@ -54,7 +54,8 @@ The reader is strict: an unknown key is refused at the top level and inside ever
 |---|---|
 | `agents` | Globs of agent files in the plugin (`["agents/*.md"]`); outside the plugin an agent is `<plugin id>.<name>` |
 | `guide` | A Markdown file given to agents by `papote__guide` |
-| `note` | One short line added to every agent's instructions in a workspace that has the plugin |
+| `note` | One short line (cut to 600 characters) under Plugin notes, for every agent offered one of the plugin's tools; for every agent of the workspace when `tools` names none |
+| `instructions` | Rules in the plugin's words, written with the note, each only where its `when` holds: `[{ "text": "…", "when": ["tool:git.stage", "git"] }]`. Terms: `tool:<name or glob>` (a dotted name or glob), `plugin:<id>`, `git`. Read strictly: an unknown or malformed term, an empty text, a hidden character, over 8 entries, over 600 characters in one or 1,500 in all refuses the manifest ([manifest_instructions.rs](file:crates/papote-core/src/plugin/manifest_instructions.rs)). A new or changed `note` or `instructions` sets `noteChanged` in a version's power changes ([install_powers.rs](file:crates/papote-core/src/plugin/install_powers.rs)). How they reach an agent: [[Agents › Instructions#A plugin's words]] |
 
 ## Rules between keys
 

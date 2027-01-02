@@ -103,6 +103,7 @@ mod tests {
             effort: None,
             tools: None,
             disallowed_tools: Vec::new(),
+            upfront_tools: None,
             ignored_model: None,
             ignored: vec!["color".into()],
             unmapped_tools: Vec::new(),

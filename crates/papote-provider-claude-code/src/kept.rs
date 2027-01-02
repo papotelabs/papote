@@ -8,9 +8,10 @@
 //! the purge, swept at start), and a segment that resumes it is planned from it ([`plan`]):
 //!
 //! - the system prompt is the one the session started with, unchanged;
-//! - the tools of the first segment stay upfront, in their first order; a tool added since is
-//!   listed as deferred ([`crate::mcp`]): its definition is loaded by the model when it needs
-//!   it (Claude Code's tool search), at the end of the conversation;
+//! - the tools the first segment sent upfront stay upfront, in their first order; those it
+//!   deferred (the agent's `upfrontTools` left them out, [`ToolSpec::deferred`]) and a tool
+//!   added since are listed as deferred ([`crate::mcp`]): a definition is loaded by the model
+//!   when it needs it (Claude Code's tool search), at the end of the conversation;
 //! - instructions that differ from those last told are told as a note before the prompt
 //!   ([`crate::kept_note`]), whose lines start with the session's tag: the system prompt a
 //!   session starts with names the tag, so that a text that only looks like a note (a tool's
@@ -27,6 +28,7 @@
 //! that says its earlier notes no longer apply.
 
 use crate::kept_note::{note, tag_rule, void};
+use crate::mcp_list::DEFERRED_RULE;
 use crate::random_hex;
 use papote_core::outside::{SegmentRequest, SessionStart};
 use papote_core::provider::ToolSpec;
@@ -45,7 +47,9 @@ pub(crate) struct Kept {
     pub system: String,
     /// Papote's instructions as last told: the first segment's, then what each note changed.
     pub told: String,
-    /// The wire names of its first segment's tools, in the order listed.
+    /// The wire names of the tools its first segment sent upfront, in the order listed: not
+    /// those it deferred ([`ToolSpec::deferred`]), which stay deferred. A file written before
+    /// tools could be deferred from the start holds them all.
     pub first: Vec<String>,
     /// The session's secret: what starts the lines of a real note of changed instructions.
     /// Random for each session, written in no place a tool or a plugin reads but the system
@@ -70,24 +74,35 @@ pub(crate) struct Plan {
     pub keep: Option<Kept>,
 }
 
-/// The segment of `request` that starts a session, or starts it over: nothing deferred. With
-/// tools, it gets a new tag (named in its system prompt) and keeps what it sends; when it
-/// resumes a session (`resumed`), the notes in that session's history no longer apply, and its
-/// prompt says so first. A segment with no tools (a call beside the turns, which no segment
-/// resumes) is sent as it is, and keeps nothing.
+/// The segment of `request` that starts a session, or starts it over: the tools the engine
+/// marked [`ToolSpec::deferred`] (the agent's `upfrontTools`) are listed deferred, after the
+/// others, and the system prompt ends with [`DEFERRED_RULE`] when there is one; the rest are
+/// the session's first tools, upfront. With tools, it gets a new tag (named in its system
+/// prompt) and keeps what it sends; when it resumes a session (`resumed`), the notes in that
+/// session's history no longer apply, and its prompt says so first. A segment with no tools (a
+/// call beside the turns, which no segment resumes) is sent as it is, and keeps nothing.
 fn start(mut request: SegmentRequest, resumed: bool) -> Plan {
     let mut keep = None;
+    let (upfront, later): (Vec<ToolSpec>, Vec<ToolSpec>) = std::mem::take(&mut request.tools)
+        .into_iter()
+        .partition(|t| !t.deferred);
+    let deferred: HashSet<String> = later.iter().map(|t| t.name.clone()).collect();
+    let first: Vec<String> = upfront.iter().map(|t| t.name.clone()).collect();
+    request.tools = upfront.into_iter().chain(later).collect();
     if !request.tools.is_empty() {
+        let told = request.system.clone();
+        if !deferred.is_empty() {
+            request.system = format!("{told}\n\n{DEFERRED_RULE}");
+        }
         let tag = random_hex(TAG_BYTES);
         match &tag {
             Some(tag) => {
-                let told = request.system.clone();
-                request.system = format!("{told}\n\n{}", tag_rule(tag));
+                request.system = format!("{}\n\n{}", request.system, tag_rule(tag));
                 keep = Some(Kept {
                     agent: request.agent.clone(),
                     system: request.system.clone(),
                     told,
-                    first: request.tools.iter().map(|t| t.name.clone()).collect(),
+                    first,
                     tag: tag.clone(),
                 });
             }
@@ -107,14 +122,17 @@ fn start(mut request: SegmentRequest, resumed: bool) -> Plan {
     }
     Plan {
         request,
-        deferred: HashSet::new(),
+        deferred,
         keep,
     }
 }
 
 /// Plans the segment of `request` from what its session's file held. A new session, no file
 /// (or one that cannot be used: another agent, no tag), or a segment with no tools is a fresh
-/// start ([`start`]): its own prompt, nothing deferred.
+/// start ([`start`]): its own prompt, deferred what the engine marked. A session resumed from
+/// its file keeps upfront the tools it started with ([`Kept::first`]) whatever they are marked
+/// now, and defers every other: the start of its request stays the same. A file written before
+/// tools could be deferred from the start lists every first tool, so they stay upfront.
 pub(crate) fn plan(mut request: SegmentRequest, kept: Option<Kept>) -> Plan {
     let resumed = matches!(request.session, SessionStart::Resume(_)) && !request.tools.is_empty();
     let kept = kept.filter(|k| resumed && k.agent == request.agent && !k.tag.is_empty());
@@ -290,6 +308,9 @@ pub(crate) async fn planned(tmp: &Path, request: SegmentRequest) -> (SegmentRequ
     (request, offer)
 }
 
+#[cfg(test)]
+#[path = "kept_defer_tests.rs"]
+mod defer_tests;
 #[cfg(test)]
 #[path = "kept_tests.rs"]
 mod tests;

@@ -318,11 +318,11 @@ async fn a_papote_tools_image_reaches_the_model() -> Res<()> {
         .create_conversation(Some(&slug), &Default::default())
         .await?
         .id;
-    w.plugins.set_tools(vec![ToolSpec {
-        name: "shots__take".into(),
-        description: "Takes a picture of the colour swatch and returns it as an image.".into(),
-        input_schema: serde_json::json!({ "type": "object" }),
-    }]);
+    w.plugins.set_tools(vec![ToolSpec::new(
+        "shots__take",
+        "Takes a picture of the colour swatch and returns it as an image.",
+        serde_json::json!({ "type": "object" }),
+    )]);
     w.plugins.push(Ok(ToolOutcome {
         content: "Here is the swatch.".into(),
         is_error: false,
