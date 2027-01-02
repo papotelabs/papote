@@ -9,7 +9,7 @@ const OWN_ANCHOR: readonly string[] = ["ui-menu", "ui-popover"];
 
 describe("the anchor prop", () => {
   it("is shared, taken by every tag, and the shared one on all but the overlays that own the name", () => {
-    expect(SHARED_PROPS).toEqual(["anchor"]);
+    expect(SHARED_PROPS).toEqual(["anchor", "keep"]);
     for (const tag of Object.keys(COMPONENTS) as Tag[]) {
       const spec = componentSpec(tag);
       expect(spec !== undefined && takesProp(spec, "anchor"), tag).toBe(true);

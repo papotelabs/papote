@@ -217,7 +217,7 @@ export function PluginSettingsPage(props: { plugin: string; snapshot: WorkspaceS
                 <For each={unknown()}>{(i) => <p class="m-0 text-xs text-muted" data-issue="unknown">{st("field.unknown", { key: i.key })}</p>}</For>
                 <p class={NOTE_LINE}><Glyph name="file-text" /> {st("page.file", { file: s().file })}</p>
               </section>
-              <Advanced hint={settingsCount(advanced().length)} id="plugin-advanced">
+              <Advanced hint={settingsCount(advanced().length)} id="plugin-advanced" keep={`plugin/${props.plugin}`}>
                 <Show when={advanced().length > 0}>
                   <div><For each={advanced()}>{(key) => row(key)}</For></div>
                 </Show>

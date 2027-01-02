@@ -3,11 +3,11 @@
 // ("Not signed in yet" with Sign in, the reason with Sign in again, a running sign-in with Cancel), the
 // connection's facts, the workspaces it is on in with a switch each, its tools, and Edit. The link
 // is read from the topic, so a change made elsewhere shows here at once; a link removed meanwhile
-// says so with a way back.
+// says so with a way back. Edit comes back open when it was left half typed (mcpKept.ts).
 
 import type { McpLinkView } from "@bindings/McpLinkView";
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
-import { For, Show, createEffect, createSignal, on } from "solid-js";
+import { For, Show, createEffect, createSignal, on, untrack } from "solid-js";
 import { InvestigateError } from "../../InvestigateButton";
 import { messageOf, workspaces } from "../../../state/client";
 import { statusReason } from "../../../state/mcpLinkRules";
@@ -20,6 +20,7 @@ import { RichText } from "../WithPart";
 import { CARD, SETTINGS_MAIN } from "../look";
 import { SX_FACTS } from "../../secrets/look";
 import { MCP_EDIT_ANCHOR, McpEdit, savedSecret } from "./McpEdit";
+import { mcpEditDraft } from "./mcpKept";
 import { LinkMark, StatusChip, authWords, mcpErrorText } from "./McpParts";
 import { SignInError, SignInWaiting, signIns, startSignIn } from "./McpSignIn";
 import { McpRemove, secretReference } from "./McpRemove";
@@ -36,6 +37,8 @@ export function McpDetail(props: { link: string; topic: LinksTopic; snapshot: Wo
   const listHref = () => mcpHref(null, slug());
   const found = () => props.topic.state().data?.links.find((l) => l.id === props.link);
   const loaded = () => props.topic.state().data !== undefined;
+  // The link is gone: what was typed in its Edit form goes too.
+  createEffect(() => { if (loaded() && found() === undefined && mcpEditDraft.get("link") === props.link) mcpEditDraft.clear(); });
   return (
     <div class={SETTINGS_MAIN} data-settings-page="mcp-link" data-mcp-link-page={props.link}>
       <SettingsCrumbs label={mcx("crumbs.label")} trail={[{ label: mcx("page.title"), href: listHref() }]} here={found()?.name ?? props.link} />
@@ -58,7 +61,8 @@ function LinkPage(props: { link: McpLinkView; snapshot: WorkspaceSnapshot; onRem
   const [busy, setBusy] = createSignal<string | null>(null);
   const [error, setError] = createSignal<string | null>(null);
   const [removing, setRemoving] = createSignal(false);
-  const [editing, setEditing] = createSignal(false);
+  // Edit left half typed on this link comes back open (mcpKept.ts).
+  const [editing, setEditing] = createSignal(untrack(() => mcpEditDraft.get("link") === props.link.id));
   // The row's Edit and Set token… lead here with `#mcp-edit`: Edit opens.
   createEffect(on(fragment, (f) => { if (f === MCP_EDIT_ANCHOR) setEditing(true); }));
 

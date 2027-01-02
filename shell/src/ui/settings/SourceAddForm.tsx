@@ -13,9 +13,11 @@
 // "Choose a folder…" (its address is an https URL: the server refuses a folder for it), and the
 // folder kinds' button is the shared path field's "Browse…"; the root choices are the library's
 // framed radios.
+//
+// The form as typed, and whether it is open, are kept until added or cancelled (sourceAddKept.ts).
 
 import type { SourceView } from "@bindings/SourceView";
-import { Show, batch, createMemo, createSignal, onMount } from "solid-js";
+import { Show, batch, createEffect, createMemo, createSignal, on, onMount, untrack } from "solid-js";
 import { InvestigateError } from "../InvestigateButton";
 import { createStore } from "solid-js/store";
 import { remoteOn } from "../../state/experimental";
@@ -31,7 +33,6 @@ import {
   addBlocked,
   addKindsFor,
   addParams,
-  firstAddKind,
   addressProblem,
   folderName,
   hasRoot,
@@ -59,6 +60,7 @@ import {
   ADD_LINK,
   BADGE_ACCENT,
 } from "./marketLook";
+import { keptSourceForm, sourceAddDraft } from "./sourceAddKept";
 import { FingerprintBox, RootChoice, pickRootFile } from "./SourceAddRoot";
 import { BadgeConfirm, BadgeInput, CHANNELS, FieldError } from "./SourceBadgeParts";
 import { WithPart } from "./WithPart";
@@ -67,11 +69,16 @@ import { WithPart } from "./WithPart";
 type Refused = Partial<Record<AddField | "form", string>>;
 
 export function SourceAddForm(props: { onClose: () => void; onAdded: (view: SourceView) => void }) {
-  const [form, setForm] = createStore<AddForm>({
-    kind: firstAddKind(remoteOn()), address: "", rootFrom: "fetch", rootFile: null, name: "", badge: "", channel: "stable",
-  });
-  const [nameTouched, setNameTouched] = createSignal(false);
-  const [addressLeft, setAddressLeft] = createSignal(false);
+  const [form, setForm] = createStore<AddForm>(untrack(keptSourceForm));
+  const [nameTouched, setNameTouched] = createSignal(untrack(() => sourceAddDraft.get("nameTouched")) === "1");
+  // A kept address was left before: it is checked, and its root read, as it was then.
+  const [addressLeft, setAddressLeft] = createSignal(untrack(() => form.address !== ""));
+  // Each change is kept, until added or cancelled.
+  createEffect(on(() => [form.kind, form.address, form.rootFrom, form.name, form.badge, form.channel, nameTouched()] as const, ([kind, address, rootFrom, name, badge, channel, touched]) => {
+    const d = sourceAddDraft;
+    d.set("kind", kind); d.set("address", address); d.set("rootFrom", rootFrom); d.set("name", name);
+    d.set("badge", badge); d.set("channel", channel); d.set("nameTouched", touched ? "1" : "");
+  }, { defer: true }));
   const [probe, setProbe] = createSignal<Probe>({ status: "idle" });
   const [refused, setRefused] = createStore<Refused>({});
   const [fileError, setFileError] = createSignal<string | null>(null);
@@ -79,11 +86,14 @@ export function SourceAddForm(props: { onClose: () => void; onAdded: (view: Sour
   const [confirming, setConfirming] = createSignal<string | null>(null);
   const [adding, setAdding] = createSignal(false);
   // The folder last committed, the path field's value: giving it each keystroke would reset what is typed.
-  const [folder, setFolder] = createSignal("");
+  const [folder, setFolder] = createSignal(untrack(() => (isOnThisComputer(form.kind) ? form.address : "")));
   let kindSelect: HTMLSelectElement | undefined;
   let addButton: HTMLButtonElement | undefined;
   let notNow: HTMLButtonElement | undefined;
-  onMount(() => { kindSelect?.focus(); });
+  onMount(() => {
+    kindSelect?.focus();
+    if (addressLeft()) void readRoot();
+  });
 
   const key = createMemo(() => probeKeyOf(form), undefined, { equals: sameProbeKey });
   const current = createMemo(() => probeFor(probe(), key()));

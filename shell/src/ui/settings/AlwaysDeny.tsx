@@ -12,6 +12,7 @@ import { RULE_KINDS, itemWords, kindWords } from "../../state/levelRules";
 import { Button, IconButton, type Choice } from "../lib";
 import { LOADING_LINE, NOTICE_BAD } from "../look";
 import { ItemRowForm } from "./ItemRowForm";
+import { levelForm } from "./levelKept";
 import { lv } from "./levelStrings";
 import { LV_BUTTONS, LV_DENY_ROW, LV_HIT, LV_ITEM, LV_ITEM_CODE, LV_ITEM_NAME, LV_RULES } from "./levelsLook";
 import { CARD } from "./look";
@@ -124,6 +125,7 @@ export function AlwaysDeny(props: {
             busy={busy()}
             taken={(item) => (items().includes(item) ? lv("deny.taken", { item }) : null)}
             onAdd={(item) => save([...items(), item])}
+            place={levelForm(props.scope === "template" ? null : props.scope.workspace, "deny/add")}
             data-part="add-always-deny"
             data-action="add-always-deny"
           />

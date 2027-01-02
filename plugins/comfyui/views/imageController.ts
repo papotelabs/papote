@@ -15,6 +15,8 @@ export interface Controller {
   draw(): ElementNode;
   /** Reads the run now. */
   refresh(): Promise<void>;
+  /** Shows image `n` (from 0), as the caller's address names it; drawn again only when it changed. */
+  show(n: number): void;
   stop(): void;
 }
 
@@ -29,6 +31,8 @@ export interface ControllerOptions {
   /** The run is gone or unreadable: the caller draws why. */
   missing(reason: string): void;
   open?(n: number): void;
+  /** The person moved to image `n` (Previous, Next), or a variation brought a new one: the tab puts it in its address. */
+  moved?(n: number): void;
 }
 
 /** The same run as drawn: all but the backend's clock, which moves at each read. */
@@ -61,6 +65,7 @@ export function controller(o: ControllerOptions): Controller {
     job = next;
     if (grew) shown = next.images.length - 1;
     shown = Math.min(Math.max(shown, 0), Math.max(next.images.length - 1, 0));
+    if (grew) o.moved?.(shown);
     if (!same || pressed) o.redraw();
     if (next.final) poll?.stop();
     else poll?.start();
@@ -90,7 +95,7 @@ export function controller(o: ControllerOptions): Controller {
   });
 
   const actions: ImageActions = {
-    select: (n) => { shown = n; o.redraw(); },
+    select: (n) => { shown = n; o.moved?.(n); o.redraw(); },
     cancel: async () => {
       busy.cancel = true;
       o.redraw();
@@ -132,6 +137,13 @@ export function controller(o: ControllerOptions): Controller {
     refresh: async () => {
       const v = await read();
       if (v) take(v);
+    },
+    show: (n) => {
+      // Before the run is read, the address's image is the one it will show; after, kept within the run.
+      const next = job === null ? n : Math.min(Math.max(n, 0), Math.max(job.images.length - 1, 0));
+      if (next === shown) return;
+      shown = next;
+      o.redraw();
     },
     stop: () => {
       stopped = true;

@@ -88,8 +88,7 @@ let page: ElementNode<"ui-stack">;
 const renaming = new Renaming({
   sessions: () => sessions, profiles: () => profiles, words: () => words, strip: () => strip, showError, refresh,
 });
-let plus: PlusMenu;
-let profilesDialog: ProfilesDialog;
+let plus: PlusMenu, profilesDialog: ProfilesDialog;
 let errorLine: ErrorLine;
 let bar: ElementNode<"ui-row">;
 let body: ElementNode<"ui-stack">;
@@ -489,7 +488,7 @@ onDispose(() => { poll.stop(); });
 onInit(async (context, init) => {
   words = strings(init.locale);
   send(insert(ROOT_ID, 0, build()));
-  await Promise.all([loadProfiles(), loadLook(), loadOrder()]);
+  await Promise.all([loadProfiles(), loadLook(), loadOrder(), profilesDialog.restore()]); // the dialog as it was left (profiles.ts)
   // The address is read before the first drawing, so it is the session shown first.
   asked = sessionAsked(context);
   await refresh();

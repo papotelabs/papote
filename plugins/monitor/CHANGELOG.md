@@ -6,6 +6,10 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Changed
+
+- The Memory page's "Memory by kind" keeps the kinds you hid through its legend, and Fit or To the alert, when you change page, switch tabs or restart Papote; the Processes tree keeps the parents you collapsed.
+
 ## [0.1.22] - 2026-12-31
 
 ### Fixed

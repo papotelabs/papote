@@ -3,11 +3,15 @@
 // option, a diff too large loaded anyway), the controls that make them, what stands in place of a
 // diff that is not drawn (a submodule, a binary file, no change under the whitespace option, a diff
 // too large), and the `ui-diff` itself, whose layout follows the view's width until the person
-// picks one. Each page reads its file and names the two sides.
+// picks one. Each page reads its file and names the two sides. A comparison's layouts are kept
+// (kept.ts `compare.diff`), its whitespace option is the Git tab's (`tab.diff`), the Review's
+// choices are kept by the Review itself (`review.diff`); a diff too large loaded anyway is kept per
+// page, folder and file (`diff.loaded`).
 
-import { command, el, send, setProp, type DiffLayout, type DiffSide, type ElementNode, type ToolbarItem, type ViewSize } from "@papote/plugin/view";
+import { command, el, send, setProp, type DiffLayout, type DiffSide, type ElementNode, type KeptField, type ToolbarItem, type ViewSize } from "@papote/plugin/view";
 import { layoutItems, layoutOf, repress, whitespaceItems, whitespaceOf } from "./diffControls.ts";
 import { heldBack, tooLargeNote, type SizedDiff } from "./diffLimit.ts";
+import { NO_PICK, diffLoadedId, keepName, kept, type DiffPick } from "./kept.ts";
 import { WHITESPACE, isWhitespace, shownLayout } from "./model.ts";
 import type { Words } from "./strings.ts";
 
@@ -19,7 +23,11 @@ export interface FileDiffHost {
   reread(): void;
   /** "Show all" on a file with no change under the whitespace option; absent: the diff sets the option itself and rereads. */
   showAll?(): void;
-  /** The whitespace option kept by the page for all its diffs (the Git tab's, for a comparison too); absent: the diff keeps its own. */
+  /** The page, in the ids of the diffs too large loaded anyway (kept.ts `diff.loaded`): `compare`, `review`. */
+  page: string;
+  /** Where the layouts (and the whitespace option, with no `shared`) are kept; absent: the page keeps them itself (the Review's `review.diff`). */
+  choices?: KeptField<DiffPick>;
+  /** The whitespace option kept by the page for all its diffs (the Git tab's, for a comparison too); absent: `choices`, else the diff's own. */
   shared?: { get(): string | null; set(option: string | null): void };
 }
 
@@ -34,14 +42,9 @@ export interface DiffFacts extends SizedDiff {
 }
 
 export class FileDiff {
-  private own: string | null = null;
-  /** The layout the person chose; null: the view's width decides. */
-  private layout: DiffLayout | null = null;
-  /** The layout picked in the ⋯ menu at compact size; null: Unified. */
-  private compactLayout: DiffLayout | null = null;
+  /** The choices while the page keeps them itself (no `choices`). */
+  private own: DiffPick = NO_PICK;
   private head: ElementNode<"ui-page-header"> | null = null;
-  /** The files whose diff, too large, the person asked for anyway. */
-  private readonly forced = new Set<string>();
   private diff: ElementNode<"ui-diff"> | null = null;
   private readonly host: FileDiffHost;
 
@@ -49,14 +52,33 @@ export class FileDiff {
     this.host = host;
   }
 
+  private get picked(): DiffPick {
+    return this.host.choices?.get() ?? this.own;
+  }
+
+  private pick(patch: Partial<DiffPick>): void {
+    const next = { ...this.picked, ...patch };
+    if (this.host.choices) this.host.choices.set(next);
+    else this.own = next;
+  }
+
   /** The whitespace option the person chose, asked of the backend; null: the setting. */
   get whitespace(): string | null {
-    return this.host.shared ? this.host.shared.get() : this.own;
+    return this.host.shared ? this.host.shared.get() : this.picked.whitespace;
   }
 
   set whitespace(option: string | null) {
     if (this.host.shared) this.host.shared.set(option);
-    else this.own = option;
+    else this.pick({ whitespace: option !== null && isWhitespace(option) ? option : null });
+  }
+
+  /** The layout the person chose; null: the view's width decides. */
+  private get layout(): DiffLayout | null {
+    return this.picked.layout;
+  }
+
+  private set layout(layout: DiffLayout) {
+    this.pick({ layout });
   }
 
   /** The page is being redrawn: the diff drawn before is gone from the tree, so it is no longer written to. */
@@ -72,7 +94,7 @@ export class FileDiff {
 
   /** The layout shown: at compact size the one picked in the ⋯ menu, else Unified; wider, the one picked, else the width's. */
   shown(): DiffLayout {
-    return shownLayout(this.layout, this.host.size(), this.compactLayout);
+    return shownLayout(this.layout, this.host.size(), this.picked.compact);
   }
 
   /** At compact size, Unified and Split as the ⋯ menu's entries, then the whitespace options when `read` (the option of the file read) is given; none wider, where the controls hold them. */
@@ -92,7 +114,7 @@ export class FileDiff {
     }
     const layout = layoutOf(key);
     if (layout === null) return false;
-    this.compactLayout = layout;
+    this.pick({ compact: layout });
     if (this.diff) send(setProp(this.diff, "layout", layout), ...repress(this.head, layoutOf, layout));
     else this.host.redraw();
     return true;
@@ -122,10 +144,7 @@ export class FileDiff {
     // At compact size the layouts and the whitespace options are in the ⋯ menu (menuItems), as the Git tab's own diff has them.
     if (this.host.size() === "compact") return [];
     const layout = el("ui-segmented", { label: w.t("layout"), collapse: true, value: shownLayout(this.layout, this.host.size()), options: [{ value: "inline", label: w.t("unified") }, { value: "split", label: w.t("split") }] }, [], {
-      change: ({ value }) => {
-        this.layout = value === "inline" ? "inline" : "split";
-        if (this.diff) send(setProp(this.diff, "layout", this.layout));
-      },
+      change: ({ value }) => this.setLayout(value === "inline" ? "inline" : "split"),
     });
     return [layout, whitespace];
   }
@@ -147,9 +166,11 @@ export class FileDiff {
       };
       return [el("ui-text", {}, [w.t("noChangeWs", { path, option })]), el("ui-row", {}, [el("ui-button", { size: "small" }, [w.t("showAll")], { press: showAll })])];
     }
-    if (!heldBack(f, this.forced.has(path))) return null;
+    // A diff too large loaded anyway stays loaded, per page, folder and file (kept.ts).
+    const id = diffLoadedId(this.host.page, path);
+    if (!heldBack(f, kept().diffLoaded.get(id) === true)) return null;
     const load = () => {
-      this.forced.add(path);
+      kept().diffLoaded.set(id, true);
       this.host.redraw();
     };
     return tooLargeNote(w, path, f, load, editor);
@@ -161,7 +182,7 @@ export class FileDiff {
    * with no box, and tells where the person is among its changes.
    */
   draw(f: DiffFacts, a: DiffSide, b: DiffSide, own?: { current: (at: { index: number; count: number }) => void }): ElementNode[] {
-    const props = { path: f.path, layout: this.shown(), a, b, mode: "view" as const, whitespace: isWhitespace(f.whitespace) ? f.whitespace : "all" };
+    const props = { path: f.path, layout: this.shown(), a, b, mode: "view" as const, whitespace: isWhitespace(f.whitespace) ? f.whitespace : "all", keep: keepName(`${this.host.page}-diff`, f.path) };
     this.diff = own === undefined ? el("ui-diff", props) : el("ui-diff", { ...props, controls: false, fill: true }, [], { current: (at) => own.current(at) });
     return [this.diff];
   }

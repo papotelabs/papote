@@ -52,8 +52,10 @@ async function openHistory(b: FakeBackend): Promise<void> {
   await send(shell.one("ui-tabs"), "select", { key: "history" });
 }
 
-afterEach(() => {
+// Settled, so what the view writes as it is disposed lands in its own shell, not the next test's.
+afterEach(async () => {
   shell.post({ t: "dispose" });
+  await shell.settle();
 });
 
 describe("History", () => {

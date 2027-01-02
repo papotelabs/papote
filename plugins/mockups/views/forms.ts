@@ -44,6 +44,8 @@ interface FormActions {
   cancel: () => unknown;
   /** Draws again: the name's error went with an edit. */
   redraw: () => unknown;
+  /** A field's text changed: the dialog is kept as a draft (views/kept.ts). */
+  typed?: () => unknown;
 }
 
 /** The Name field, with its error; an edit drops the error. */
@@ -51,6 +53,7 @@ function nameField(w: Words, form: NewForm | MoveForm, on: FormActions): Element
   return el("ui-text-field", { label: w.t("name"), value: form.name, ...(form.nameError === null ? {} : { error: form.nameError }) }, [], {
     input: ({ value }) => {
       form.name = value;
+      on.typed?.();
       if (form.nameError === null) return;
       form.nameError = null;
       on.redraw();
@@ -68,6 +71,7 @@ function folderField(w: Words, form: NewForm | MoveForm, folders: readonly strin
     {
       input: ({ value }) => {
         form.dir = value;
+        on.typed?.();
       },
       submit: () => on.submit(),
     },

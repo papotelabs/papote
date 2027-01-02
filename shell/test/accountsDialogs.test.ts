@@ -9,6 +9,7 @@ import { createComponent } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { RpcFailure, codes } from "../src/api/rpc";
+import { flushPending } from "../src/state/keptCells";
 import { account, provider, use } from "./accountFixtures";
 
 const fake = vi.hoisted(() => ({
@@ -287,5 +288,23 @@ describe("a provider's own client", () => {
     done({});
     await flush();
     expect(save?.textContent).toBe("Save");
+  });
+
+  it("keeps the client id typed and the open fold on this machine, never the secret", () => {
+    const secret = ["kept", "never", String(Date.now())].join("-");
+    draw({ needsClientSecret: true });
+    q<HTMLDetailsElement>("[data-part='own-client']")?.setAttribute("open", "");
+    q("[data-part='own-client']")?.dispatchEvent(new Event("toggle"));
+    type("[data-field='client-id']", "typed-id");
+    type("[data-field='client-secret']", secret);
+    flushPending();
+    const stored = Object.keys(localStorage).map((k) => localStorage.getItem(k) ?? "").join("\n");
+    expect(stored.includes("typed-id")).toBe(true);
+    expect(stored.includes(secret)).toBe(false);
+    dispose?.();
+    draw({ needsClientSecret: true });
+    expect(q<HTMLDetailsElement>("[data-part='own-client']")?.open).toBe(true);
+    expect(inputOf("[data-field='client-id']").value).toBe("typed-id");
+    expect(inputOf("[data-field='client-secret']").value).toBe("");
   });
 });

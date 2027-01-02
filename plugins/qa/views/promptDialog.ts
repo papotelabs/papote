@@ -4,6 +4,7 @@
 
 import { el, type ElementNode } from "@papote/plugin/view";
 import { TOAST, tell } from "./failures.ts";
+import type { PromptMemo } from "./keptUi.ts";
 import type { Strings } from "./strings.ts";
 
 /** What a prompt asks and does with the answer. */
@@ -20,10 +21,12 @@ export interface Prompt {
   allowEmpty?: boolean;
   /** Called with the trimmed answer once the dialog is closed. */
   submit(value: string): void;
+  /** Which prompt it is, enough to open it again with what was typed (keptUi.ts). */
+  memo: PromptMemo;
 }
 
-/** The dialog for `prompt`: Enter or the confirm button submits (an empty answer is told, unless allowed), Cancel or Escape `cancel`s. */
-export function promptDialog(s: Strings, prompt: Prompt, cancel: () => void, accept: () => void): ElementNode {
+/** The dialog for `prompt`: Enter or the confirm button submits (an empty answer is told, unless allowed), Cancel or Escape `cancel`s; `typed` hears each keystroke. */
+export function promptDialog(s: Strings, prompt: Prompt, cancel: () => void, accept: () => void, typedNow: (value: string) => void = () => undefined): ElementNode {
   let typed = prompt.value;
   const submit = (): void => {
     const value = typed.trim();
@@ -35,7 +38,7 @@ export function promptDialog(s: Strings, prompt: Prompt, cancel: () => void, acc
     prompt.submit(value);
   };
   const props = { label: prompt.label, value: prompt.value, ...(prompt.hint ? { hint: prompt.hint } : {}) };
-  const handlers = { input: ({ value }: { value: string }) => { typed = value; }, submit };
+  const handlers = { input: ({ value }: { value: string }) => { typed = value; typedNow(value); }, submit };
   const field = prompt.options
     ? el("ui-combobox", { ...props, options: prompt.options.map((value) => ({ value, icon: "folder" })) }, [], handlers)
     : el("ui-text-field", { ...props, autoFocus: true }, [], handlers);

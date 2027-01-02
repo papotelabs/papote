@@ -12,6 +12,7 @@ import { requestPresetEdit } from "../src/state/preparedDialog";
 import type { PresetList } from "../src/state/preparedPresets";
 import { answer, dialog, saveOn, stubPage, type, validCheck } from "./preparedEditorMount";
 import { presetFixture, type PresetFixture } from "./preparedFixtures";
+import { resetKept } from "./keptReset";
 
 /** The `prepared.set` calls not answered yet, oldest first. */
 const pending = vi.hoisted((): { resolve: () => void }[] => []);
@@ -56,6 +57,7 @@ afterEach(() => {
   takeList.mockClear();
   pending.length = 0;
   presetList.set(undefined);
+  resetKept();
 });
 
 const snapshotOf = (slug: string) => ({ workspace: { slug, name: slug } }) as unknown as WorkspaceSnapshot;

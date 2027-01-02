@@ -8,15 +8,17 @@
 // sends `changed` and the tab reads again. A read that fails is told in a toast (failures.ts): the
 // tab keeps the events it read of those weeks, or says they are not loaded. The picked day and the
 // view are in the tab's address (`?day=2026-12-19&view=week`), so the Dashboard panel opens the
-// tab on a day. Bundled into dist/views/tab.js by `pnpm build`.
+// tab on a day. The event form left open comes back with what was typed in it (kept.ts). Bundled
+// into dist/views/tab.js by `pnpm build`.
 
 import {
   ROOT_ID, ReadTeller, el, insert, navigate, onContext, onEnvironmentChange, onInit, onViewEvent, remove, send, setProp,
   type ElementNode, type MutationRecord, type ToolbarItem,
 } from "@papote/plugin/view";
 import { addDays, addMonths, isDay, monthGrid as gridDays, monthOf, pageDay, sameDayIn, today, weekOf, weekStart, type Day } from "./dates.ts";
-import { confirmRemove, forgetDialog, openForm, type DialogHost } from "./eventForm.ts";
+import { confirmRemove, dialogShown, forgetDialog, openForm, type DialogHost } from "./eventForm.ts";
 import { TOAST, again, notLoadedPage, readEvents } from "./failures.ts";
+import { kept } from "./kept.ts";
 import { byDay, CHANGED, type CalendarEvent } from "./model.ts";
 import { eventList, monthGrid, weekGrid } from "./month.ts";
 import { strings, type Strings } from "./strings.ts";
@@ -181,6 +183,20 @@ async function load(asked = false): Promise<void> {
   }
   unread = failure !== null && held === null;
   draw();
+  if (typeof read !== "string") reopenForm();
+}
+
+/**
+ * The event form left open (kept.ts), shown again once the events are read: for the event it edits
+ * when that day of it is still there, else dropped. A form shown stays as it is.
+ */
+function reopenForm(): void {
+  const left = kept().form.get();
+  if (!left || !page || dialogShown()) return;
+  const which = left.event;
+  const event = which ? events.find((e) => e.id === which.id && e.date === which.date) : undefined;
+  if (which && !event) kept().form.clear();
+  else openForm(s, page.dialogs, left.day, event, left);
 }
 
 /** Picks `day` in `view`: the address follows, and the events are read again for another month. */
@@ -260,6 +276,8 @@ onInit(async (context, init) => {
   const address = readAddress(context);
   selected = address.day;
   mode = address.view;
+  // The form left open comes back with the events, before anything is drawn from a default.
+  await kept().kept.load();
   send(...drawPage());
   await load();
 });

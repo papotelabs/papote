@@ -20,24 +20,25 @@
 // are two places, the log's kept while the same run is shown.
 
 import {
-  ROOT_ID, el, call, insert, navigate, onContext, onDispose, onEnvironmentChange, onInit, onViewEvent, remove, send,
+  ROOT_ID, el, call, insert, keptState, navigate, onContext, onDispose, onEnvironmentChange, onInit, onViewEvent, remove, send,
   type ElementNode, type SelectPayload,
 } from "@papote/plugin/view";
 import { actor } from "./acting.ts";
 import { callout, deleteDialog, detail, loggedRun, type DetailActions, type DetailState, type Note, type ScriptView } from "./detail.ts";
-import { ScriptForm } from "./form.ts";
+import { FormHost } from "./formHost.ts";
+import { keptRows } from "./kept.ts";
 import { TOAST } from "./failures.ts";
 import { isNoFolder, layoutOf, type Layout } from "./layout.ts";
 import { why } from "./errors.ts";
 import { FEED, HISTORY_CHANGED, RUN_ENDED } from "./logModel.ts";
 import { scriptMenu, type BulkActions, type MenuActions } from "./menu.ts";
-import { find, keyOf, pickOf, queryOf, type Entry, type Listing } from "./model.ts";
+import { find, keyOf, pickOf, queryOf, scriptAddress, type Entry, type Listing } from "./model.ts";
 import { Place } from "@papote/plugin-common/place";
 import { scriptsReader } from "./reading.ts";
 import { nameKey } from "./rows.ts";
 import { RunPane } from "./runPane.ts";
 import type { ListHooks, ScriptList } from "./scriptList.ts";
-import { afterSelect, entriesOf, keysOf, planOf, targetsOf, type Named } from "./selection.ts";
+import { afterSelect, entriesOf, keysOf, planOf, sameKeys, targetsOf, type Named } from "./selection.ts";
 import { strings, type Strings } from "./strings.ts";
 import { summary } from "./summary.ts";
 import { scriptColumn, splitTree, type Column } from "./tabTree.ts";
@@ -51,12 +52,12 @@ let loadError: string | null = null;
 let selected: string | null = null;
 /** The rows selected in the list, by key: the selected script's, or several (selection.ts). */
 let marked: string[] = [];
-let form: { form: ScriptForm; id: number } | null = null;
-let formCount = 0;
 let scriptView: ScriptView = "run";
 let note: { name: string; note: Note } | null = null;
 /** What the address named that is not there. */
 let addressNote: string | null = null;
+/** The address and the kept form were applied to a list read. */
+let addressed = false;
 /** The scripts Delete asks about. */
 let deleting: Entry[] | null = null;
 /** The right-click menu open: the rows it acts on (none: the list's own menu) and where. */
@@ -88,6 +89,12 @@ const reader = scriptsReader(TOAST.scripts, {
     if (got) {
       listing = got;
       keepSelection();
+      // The first list read: what the address names, and the form left open, before it is drawn.
+      if (!addressed) {
+        addressed = true;
+        applyAddress();
+        forms.restore();
+      }
     }
     loadError = error;
     render();
@@ -103,16 +110,15 @@ function applyAddress(): void {
   const pick = pickOf(query, listing);
   addressNote = null;
   if (pick.kind === "script") {
-    if (selected === null || keyOf(selected) !== keyOf(pick.name)) form = null;
+    if (forms.open && (selected === null || keyOf(selected) !== keyOf(pick.name))) forms.close();
     selected = pick.name;
     // A selection of several that holds the script stays; any other gives way to it.
     if (!marked.includes(nameKey(pick.name))) marked = [nameKey(pick.name)];
-    // A past run named by the address opens in History.
-    const run = typeof query.run === "string" ? query.run : null;
-    if (run !== null && find(listing, pick.name)?.run?.id !== run) {
-      scriptView = "history";
-      pane.chosen = run;
-    }
+    // History when the address says so, or names a past run (opened there); else Run.
+    const run = typeof query.run === "string" && query.run !== "" ? query.run : null;
+    const past = run !== null && find(listing, pick.name)?.run?.id !== run;
+    scriptView = past || query.view === "history" ? "history" : "run";
+    if (scriptView === "history") pane.chosen = past ? run : null;
   } else if (pick.kind === "no-script") addressNote = w.t("address.noScript", { name: pick.name });
   else if (pick.kind === "no-run") addressNote = w.t("address.noRun");
   keepSelection();
@@ -135,7 +141,7 @@ function keepSelection(): void {
 const act = actor({ words: () => w, busy, keyOf, render: () => render(), load, needsOk: (name) => select(name) });
 
 function select(name: string | null): void {
-  form = null;
+  forms.close();
   selected = name;
   marked = name === null ? [] : [nameKey(name)];
   scriptView = "run";
@@ -200,6 +206,7 @@ const actions: DetailActions = {
   },
   view: (v) => {
     scriptView = v;
+    if (selected !== null) navigate({ query: scriptAddress(selected, v, v === "history" ? pane.chosen : null) });
     render();
   },
   dismissNote: () => {
@@ -210,7 +217,7 @@ const actions: DetailActions = {
   openRun: (id) => {
     scriptView = "history";
     pane.openRun(id);
-    if (selected !== null) navigate({ query: { script: selected, run: id } });
+    if (selected !== null) navigate({ query: scriptAddress(selected, "history", id) });
     render();
   },
 };
@@ -273,28 +280,21 @@ const listHooks: ListHooks = {
   },
 };
 
-/** A form for `editing` (null: a new script), holding what `from` holds when it replaces one already open. */
-function makeForm(editing: Entry | null, from?: ScriptForm): ScriptForm {
-  // At the compact size the form is shown alone: it leads back to the list, when there is one.
-  const back = compact && listing?.scripts.length ? { back: () => select(null) } : {};
-  return new ScriptForm(editing, listing?.path ?? "", w, {
-    save: (args) => void save(args),
-    cancel: () => {
-      form = null;
-      render();
-    },
-    askDelete: () => editing && actions.askDelete(editing),
-    ...back,
-  }, from);
-}
-
-function openForm(editing: Entry | null): void {
-  form = { form: makeForm(editing), id: ++formCount };
-  render();
-}
+/** The form open, kept with what is typed (formHost.ts). */
+const forms = new FormHost({
+  words: () => w,
+  compact: () => compact,
+  listing: () => listing,
+  selected: () => selected,
+  save: (args) => void save(args),
+  askDelete: (e) => actions.askDelete(e),
+  back: () => select(null),
+  redraw: () => render(),
+});
+const openForm = (editing: Entry | null): void => forms.openFor(editing);
 
 async function save(args: Record<string, unknown>): Promise<void> {
-  const open = form;
+  const open = forms.open;
   if (!open) return;
   const f = open.form;
   const version = listing?.version;
@@ -305,9 +305,9 @@ async function save(args: Record<string, unknown>): Promise<void> {
     note = answer?.running === true ? { name, note: { kind: "saved-running" } } : null;
     // The list first, so the address that names the new script finds it.
     await load();
-    if (form === open) select(name);
+    if (forms.open === open) select(name);
   } catch (e) {
-    if (form === open) {
+    if (forms.open === open) {
       f.setSaving(false);
       f.showError(w.t("failed.save", { reason: why(e, w) }));
     }
@@ -319,15 +319,18 @@ async function save(args: Record<string, unknown>): Promise<void> {
 
 /** What tells a layout from another: a whole-tab state by what it says, the form alone by which form it is. */
 function sigOf(layout: Layout): string {
-  const what = layout.kind === "split" ? [layout.panes, layout.panes === "form" ? form?.id : 0] : layout.text;
+  const what = layout.kind === "split" ? [layout.panes, layout.panes === "form" ? forms.open?.id : 0] : layout.text;
   return JSON.stringify([layout.kind, what, w.locale]);
 }
 
 function render(): void {
   // Several scripts selected are shown as the list's selection, never as one script.
-  const layout = layoutOf({ listing, loadError, compact, formOpen: form !== null, selected: selected !== null && marked.length < 2 });
+  const layout = layoutOf({ listing, loadError, compact, formOpen: forms.open !== null, selected: selected !== null && marked.length < 2 });
   if (sigOf(layout) !== layoutKey) build(layout);
   scripts?.update(busy, marked);
+  // Several rows selected are kept (one alone is the address's); those of scripts gone are dropped first.
+  const rows = marked.length > 1 ? marked : [];
+  if (!sameKeys(rows, keptRows.get())) keptRows.set(rows);
   updateRight();
   const [l, gone, open] = [listing, deleting, menu];
   if (l && gone) dialog?.set(`delete:${gone.map((e) => e.name).join("\n")}`, () => deleteDialog(gone, l.path, actions, w));
@@ -342,7 +345,7 @@ function build(layout: Layout): void {
   side = null;
   right = null;
   pane.attach(null);
-  if (form) form = { form: makeForm(form.form.editing, form.form), id: ++formCount };
+  forms.remake();
   layoutKey = sigOf(layout);
   const dialogNode = el("ui-stack", { gap: 0 }, []);
   dialog = new Place(dialogNode);
@@ -359,7 +362,7 @@ function useColumn(column: Column): ElementNode {
 }
 
 function split(panes: "both" | "list" | "detail" | "form"): ElementNode {
-  const tree = splitTree(panes, w, listHooks, form?.form.node ?? null, () => select(null));
+  const tree = splitTree(panes, w, listHooks, forms.open?.form.node ?? null, () => select(null));
   scripts = tree.scripts;
   side = tree.side;
   if (tree.column) useColumn(tree.column);
@@ -376,7 +379,7 @@ function updateRight(): void {
   if (!listing) return;
   const l = listing;
   // Side by side, the right column is the form or the script's column, built when one takes the other's place.
-  const open = form;
+  const open = forms.open;
   side?.set(open ? `form:${open.id}` : "script", () => {
     right = null;
     pane.attach(null);
@@ -407,10 +410,15 @@ onInit(async (context, init) => {
   w = strings(init.locale);
   compact = init.size === "compact";
   query = queryOf(context);
+  // A new size sends `init` again: only the first takes what the person left (the rows selected,
+  // the form open), read before anything is drawn; the first list read applies the address.
+  const again = addressed;
+  await keptState().load();
+  if (!again) marked = keptRows.get();
   render();
   reader.start();
   await load();
-  applyAddress();
+  if (again) applyAddress();
   render();
 });
 

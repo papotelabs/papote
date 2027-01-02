@@ -29,9 +29,8 @@ import { isFileInfo, isFolderInfo, type FileInfo } from "../shared/types.ts";
 import { DiskSync } from "./diskSync.ts";
 import type { EditorHost } from "./editorEvents.ts";
 import { EditorExtensions } from "./editorExtensions.ts";
-import { previewOf } from "./imagePreview.ts";
+import { openingOf } from "./paneOpen.ts";
 import { PanePreview } from "./panePreview.ts";
-import { pdfOf } from "./pdfPreview.ts";
 import { fallbackMode, isMarkdown, modeFor } from "./markdown.ts";
 import type { Mode } from "./mode.ts";
 import { EDGE } from "./inset.ts";
@@ -57,7 +56,7 @@ export class FilePane {
    * roots there, the pane showing no file (`show(null)` first, at the old root, so its editor is
    * left there), and renames there; unsaved buffers stay in the shell's store under each root's ids.
    */
-  readonly marks = new PaneMarks();
+  readonly marks: PaneMarks;
   private readonly notice = new Region({ gap: 2, ...EDGE });
   private readonly compareBox = new Region({ gap: 2 });
   /** The editor or the message; its `blur` is focus leaving the editor (auto save on focus change). */
@@ -113,6 +112,7 @@ export class FilePane {
 
   constructor(hooks: PaneHooks) {
     this.hooks = hooks;
+    this.marks = new PaneMarks(hooks.modes);
     this.head = new PaneHead(hooks.strings(), { save: () => this.saves.save(), refresh: () => void this.refresh(), mode: (mode) => this.setMode(mode), wrap: () => this.extensions.toggleWrap() });
     // Ctrl S where the editor is not (Rendered, an SVG's Preview): the editor's own keymap takes it in Text.
     this.node = el("ui-stack", { gap: 2, keys: ["Mod+S"] }, [this.head.row, this.notice.node, this.compareBox.node, this.body.node], { key: () => { if (this.shown.kind !== "editor") this.saves.save(); } });
@@ -207,24 +207,18 @@ export class FilePane {
       }
       if (!isFileInfo(info)) throw new Error("the backend answered something else");
       this.opened = { info, why: null };
-      // A file over `maxOpenMB` opens in the editor's window mode, read-only, a page at a time.
-      // A raster image or a PDF opens straight as its preview; only an SVG, which is text, has the
-      // switch. A PDF too large to show says so under the binary line, whatever its bytes.
-      const pdf = pdfOf(info);
-      if (pdf) {
-        this.previews.pdf = pdf;
+      // A preview, a binary file's line, or the editor (paneOpen.ts).
+      const opening = openingOf(path, info);
+      if (opening.kind === "binary") return this.draw({ kind: "binary", info });
+      if (opening.kind === "pdf") {
+        this.previews.pdf = opening.pdf;
         return this.draw({ kind: "pdf" });
       }
-      const image = previewOf(path, info);
-      if (image && image.mime !== "image/svg+xml") {
-        this.previews.image = image;
-        return this.draw({ kind: "image" });
-      }
-      if (info.binary || info.pdf === true) return this.draw({ kind: "binary", info });
-      this.previews.image = image;
+      this.previews.image = opening.image;
+      if (opening.kind === "image") return this.draw({ kind: "image" });
       // A Markdown file opens Rendered (Text while empty), an SVG as its code, unless the address or the session says otherwise.
       this.chooseMode(path, hints, info.size === 0);
-      this.draw(bodyOf(this.mode, image !== null));
+      this.draw(bodyOf(this.mode, opening.image !== null));
       if (this.shown.kind === "rendered") void this.render(path);
       this.apply(hints);
     } catch (error) {
@@ -249,13 +243,17 @@ export class FilePane {
     return this.saves.asking(ask);
   }
 
-  /** Drops the unsaved edits of `path`, the file shown, before its tab closes: the editor stays drawn until the next file, and is not named again. */
-  discard(path: string): void {
+  /**
+   * Drops the unsaved edits of `path`, the file shown, before its tab closes: the editor stays drawn
+   * until the next file, and is not named again. With no editor (a file gone whose edits the shell
+   * kept), only its mark goes. True when an editor dropped them.
+   */
+  discard(path: string): boolean {
     const editor = this.path === path ? this.textEditor() : null;
-    if (!editor) return;
-    command(editor, "doc.close");
-    this.editor = null;
+    if (editor) command(editor, "doc.close");
+    if (editor) this.editor = null;
     this.setDirty(path, false);
+    return editor !== null && editor !== undefined;
   }
 
   /** Puts the cursor of the file shown at `line` (1-based) and `col` (0-based), in the middle of the screen; a place asked for wins over the one remembered. False when no editor shows it. */
@@ -457,8 +455,8 @@ export class FilePane {
 
   private editorNode(path: string): ElementNode<"ui-code-editor"> {
     // A clean document was closed when left: it opens at the top unless sent back. An unsaved one
-    // kept its place in the shell's store.
-    this.restorer.arm(this.dirty.has(path) ? null : path);
+    // kept its place in the shell's store, unless the shell kept its text alone, over a reload.
+    this.restorer.arm(this.dirty.has(path) && !this.marks.cold(path) ? null : path);
     this.editor = editorNode(this.host, path, this.extensions.props());
     return this.editor;
   }

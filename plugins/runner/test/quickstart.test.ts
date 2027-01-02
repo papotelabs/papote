@@ -38,9 +38,10 @@ async function close(): Promise<void> {
 
 afterEach(close);
 
-async function open(handlers: Record<string, Handler>, config: Record<string, unknown> = {}, opts: { host?: ConfigHost; size?: string; columns?: number } = {}): Promise<void> {
+async function open(handlers: Record<string, Handler>, config: Record<string, unknown> = {}, opts: { host?: ConfigHost; size?: string; columns?: number; kept?: Map<string, unknown> } = {}): Promise<void> {
   await close();
   shell = new PanelShell(handlers, opts.host);
+  for (const [k, v] of opts.kept ?? []) shell.kept.set(k, v);
   shell.install();
   vi.resetModules();
   await import("../views/panel/quickstart.ts");
@@ -95,6 +96,24 @@ describe("the Quick start panel", () => {
     expect(shell.configs).toEqual([{ scripts: ["build", "dev"] }]);
     expect(shell.all("ui-checkbox")).toEqual([]);
     expect(shell.all("ui-link").map((l) => l.props.href)).toEqual(["papote:runner?script=build", "papote:runner?script=dev"]);
+  });
+
+  it("brings the picker left open back with its ticks, saving nothing, until its Cancel or Save", async () => {
+    await open(backend().handlers(), { scripts: ["dev"] });
+    await press(button("Pick the scripts of this panel"));
+    await press(shell.one("ui-checkbox", { label: "lint" }), "change", { checked: true });
+    // The panel goes (its worker is stopped) and comes back on what it kept.
+    await close();
+    await open(backend().handlers(), { scripts: ["dev"] }, { kept: new Map(shell.kept) });
+    expect(shell.all("ui-checkbox").map((c) => [c.props.label, c.props.checked])).toEqual([["dev", true], ["build", false], ["lint", true]]);
+    expect(shell.configs).toEqual([]);
+    await press(shell.byText("ui-button", "Cancel"));
+    expect(shell.kept.has("quick.picking")).toBe(false);
+    await press(button("Pick the scripts of this panel"));
+    await press(shell.one("ui-checkbox", { label: "build" }), "change", { checked: true });
+    await press(shell.byText("ui-button", "Save"));
+    expect(shell.configs).toEqual([{ scripts: ["dev", "build"] }]);
+    expect(shell.kept.has("quick.picking")).toBe(false);
   });
 
   it("closes the picker on Cancel, and keeps it open with why when the dashboard refuses the save", async () => {

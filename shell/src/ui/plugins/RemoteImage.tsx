@@ -15,7 +15,7 @@ import { callError } from "../../plugins/runtimeErrors";
 import { ImageViewer } from "../lib/diagrams/ImageViewer";
 import { CHECKER, IMAGE_BOX, IMAGE_NOTE, imgClass, imt, stageClass } from "./imageLook";
 import { ImagePointer, wirePointer } from "./imagePointer";
-import { bind, type Part } from "./remoteCtx";
+import { bind, keepOf, type Part } from "./remoteCtx";
 
 type Failure = { code: string; message: string };
 type Size = { width: number; height: number };
@@ -146,6 +146,7 @@ export const RemoteImage: Part = (props) => {
                   fit={fit()}
                   imgClass={backdrop() === "checker" ? CHECKER : undefined}
                   onBroken={() => { fail("decode", "The image could not be decoded."); }}
+                  keep={keepOf(props.node)}
                 />
               </Show>
               <div

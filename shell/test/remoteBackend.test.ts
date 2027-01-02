@@ -7,6 +7,7 @@ import { createComponent, type JSX } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FLAGS_OFF, takeFlags } from "../src/state/experimental";
+import { flushPending } from "../src/state/keptCells";
 import { addressProblem, createRemoteBackend, isRemoteStatus, keyProblem, savedKeyApplies, type RemoteSeam, type RemoteStatus } from "../src/state/remoteBackend";
 import { rbt } from "../src/state/remoteBackendStrings";
 import { RemoteBackend } from "../src/ui/settings/RemoteBackend";
@@ -366,5 +367,41 @@ describe("the section", () => {
     action(host, "restart-remote-backend")?.click();
     await until(() => error(host) === "Could not restart.");
     expect(invoke).toHaveBeenCalledWith("remote_backend_restart");
+  });
+
+  it("keeps the address typed on this machine until saved, never the access key", async () => {
+    const first = drawn(() => Promise.resolve(status()));
+    await until(() => field(first.host, "remoteAddress") !== null);
+    type(field(first.host, "remoteAddress"), "https://kept.example");
+    type(field(first.host, "remoteKey"), KEY);
+    flushPending();
+    const stored = Object.keys(localStorage).map((k) => localStorage.getItem(k) ?? "").join("\n");
+    expect(stored.includes("https://kept.example")).toBe(true);
+    expect(stored.includes(KEY)).toBe(false);
+    dispose?.();
+    const again = drawn(() => Promise.resolve(status()));
+    await until(() => field(again.host, "remoteAddress")?.value === "https://kept.example");
+    expect(field(again.host, "remoteKey")?.value).toBe("");
+  });
+
+  it("never keeps an address with a password or a query in it, and comes back with the saved one", async () => {
+    const stored = (text: string) => Object.values(localStorage).some((v) => String(v).includes(text));
+    const saved = () => Promise.resolve(status({ address: "https://saved.example", keySet: true }));
+    const first = drawn(saved);
+    await until(() => field(first.host, "remoteAddress")?.value === "https://saved.example");
+    type(field(first.host, "remoteAddress"), "https://typed.example");
+    flushPending();
+    expect(stored("typed.example")).toBe(true);
+    for (const parts of [["https://me:", "@typed.example"], ["https://typed.example?key=", ""]]) {
+      const marker = ["kept", "marker", String(Math.random()).slice(2)].join("-");
+      type(field(first.host, "remoteAddress"), [parts[0], marker, parts[1]].join(""));
+      expect(field(first.host, "remoteAddress")?.value.includes(marker)).toBe(true);
+      flushPending();
+      expect(stored(marker)).toBe(false);
+      expect(stored("typed.example")).toBe(false);
+    }
+    dispose?.();
+    const again = drawn(saved);
+    await until(() => field(again.host, "remoteAddress")?.value === "https://saved.example");
   });
 });

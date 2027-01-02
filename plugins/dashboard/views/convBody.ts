@@ -16,6 +16,7 @@ import { BY_TAG, SPEND, type ConversationPanel, type PanelData } from "../shared
 import { feed, type Answer } from "./convFeed.ts";
 import { MAX_TAG, dayStart, normalTag, panelTag, paramsOf, queryKey, spendBy, type SpendBy } from "./convModel.ts";
 import { contentOf, type ContentSettings } from "./convViews.ts";
+import { drafts, keepText } from "./drafts.ts";
 import type { PanelHost } from "./frame.ts";
 
 export class ConvBody {
@@ -40,6 +41,12 @@ export class ConvBody {
     this.host = host;
     this.panel = panel;
     this.kind = kind;
+    // A By tag panel's field left with something typed opens again with it (views/drafts.ts).
+    const left = kind === BY_TAG ? drafts().tags.get(panel.id) : undefined;
+    if (left !== undefined) {
+      this.typed = left;
+      this.editing = panelTag(panel.config) !== "";
+    }
     this.follow();
     const head = this.buildHead();
     this.headCount = head.length;
@@ -155,7 +162,10 @@ export class ConvBody {
   private tagForm(cancel: boolean): ElementNode[] {
     const w = this.host.w;
     const field = el("ui-text-field", { label: w.t("tagField"), placeholder: w.t("tagPlaceholder"), value: this.typed, maxLength: MAX_TAG }, [], {
-      input: (p) => { this.typed = p.value; },
+      input: (p) => {
+        this.typed = p.value;
+        keepText(drafts().tags, this.panel.id, p.value);
+      },
       submit: (p) => void this.saveTag(p.value),
     });
     const show = el("ui-button", { tone: "primary" }, [w.t("tagShow")], { press: () => void this.saveTag(this.typed) });
@@ -166,6 +176,7 @@ export class ConvBody {
   private edit(open: boolean): void {
     this.editing = open;
     this.typed = open ? panelTag(this.panel.config) : "";
+    if (!open) drafts().tags.delete(this.panel.id);
     send(...this.headRecords());
   }
 
@@ -175,8 +186,10 @@ export class ConvBody {
     if (tag !== panelTag(this.panel.config)) {
       const saved = await this.host.savePanel(this.panel.id, { config: { ...this.panel.config, tag } }, "tagSaveFailed");
       // Not saved: the field stays open on what was typed.
-      if (this.gone || !saved.ok) return;
+      if (!saved.ok) return;
     }
+    drafts().tags.delete(this.panel.id);
+    if (this.gone) return;
     this.editing = false;
     this.typed = "";
     send(...this.headRecords(), ...this.contentRecords());

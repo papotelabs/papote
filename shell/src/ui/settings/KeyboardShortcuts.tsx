@@ -10,6 +10,7 @@ import { InvestigateError } from "../InvestigateButton";
 import { keyLabel, onMac } from "../../plugins/keys";
 import { shortcutList, type ShortcutFilter } from "../../keys/shortcutRows";
 import { connection, messageOf } from "../../state/client";
+import { keptRead, keptSignal } from "../../state/kept";
 import { keyPlace, keys, loadKeys, overrides, resetBindings } from "../../state/keymap";
 import { Button, Chip, ClearSearchButton, Glyph, LucideIcon, TextField } from "../lib";
 import { PAGE_TITLE } from "./look";
@@ -54,12 +55,16 @@ const T = {
     `Keys are shown for this computer: Mod is ${mac ? "⌘" : "Ctrl"} here. Browsers keep Ctrl W, Ctrl T and Ctrl N for themselves; they work in the desktop app. No chords: Ctrl K is the palette.`,
 } as const;
 
+/** The search and the filter, kept on this machine as the bindings are the same everywhere. */
+const shortcutQuery = keptSignal("settings.shortcuts.query", "", keptRead.text(200), { draft: true });
+const shortcutFilter = keptSignal<ShortcutFilter>("settings.shortcuts.filter", "all", keptRead.oneOf(["all", "yours", "conflicts"]));
+
 export function KeyboardShortcuts(props: { snapshot: WorkspaceSnapshot }) {
   const mac = onMac();
   const label = (k: string) => keyLabel(k, mac);
-  const [query, setQuery] = createSignal("");
+  const [query, setQuery] = shortcutQuery;
   let searchInput: HTMLInputElement | undefined;
-  const [filter, setFilter] = createSignal<ShortcutFilter>("all");
+  const [filter, setFilter] = shortcutFilter;
   const [recording, setRecording] = createSignal<string | null>(null);
   const [askAll, setAskAll] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
@@ -116,20 +121,20 @@ export function KeyboardShortcuts(props: { snapshot: WorkspaceSnapshot }) {
         <output class="block inert" data-part="conflicts">
           {T.conflictNote(list().counts.conflicts)}
           <span class="spacer" />
-          <Button emphasis="low" onPress={() => setFilter("conflicts")}>{T.conflicts(list().counts.conflicts)}</Button>
+          <Button emphasis="low" onPress={() => { setFilter("conflicts"); }}>{T.conflicts(list().counts.conflicts)}</Button>
         </output>
       </Show>
 
       <div class="ks-tools">
         <div class="ks-search">
           <LucideIcon name="search" />
-          <TextField ref={(el) => { searchInput = el; }} type="search" aria-label={T.search} placeholder={T.searchHint} value={query()} onInput={(v) => setQuery(v)} data-part="ks-search" />
+          <TextField ref={(el) => { searchInput = el; }} type="search" aria-label={T.search} placeholder={T.searchHint} value={query()} onInput={(v) => { setQuery(v); }} data-part="ks-search" />
           <Show when={query() !== ""}><ClearSearchButton onClear={() => { setQuery(""); searchInput?.focus(); }} /></Show>
         </div>
         <fieldset class="m-0 min-inline-0 border-0 p-0 row wrap" aria-label={T.filters}>
-          <Chip selected={filter() === "all"} onPress={() => setFilter("all")} data-filter="all">{T.all(list().counts.all)}</Chip>
-          <Chip selected={filter() === "yours"} onPress={() => setFilter("yours")} data-filter="yours">{T.yours(list().counts.yours)}</Chip>
-          <Chip selected={filter() === "conflicts"} onPress={() => setFilter("conflicts")} data-filter="conflicts">{T.conflicts(list().counts.conflicts)}</Chip>
+          <Chip selected={filter() === "all"} onPress={() => { setFilter("all"); }} data-filter="all">{T.all(list().counts.all)}</Chip>
+          <Chip selected={filter() === "yours"} onPress={() => { setFilter("yours"); }} data-filter="yours">{T.yours(list().counts.yours)}</Chip>
+          <Chip selected={filter() === "conflicts"} onPress={() => { setFilter("conflicts"); }} data-filter="conflicts">{T.conflicts(list().counts.conflicts)}</Chip>
         </fieldset>
         <Button data-action="reset-all" disabled={keys.bindings.length === 0} onPress={() => setAskAll(true)}>{T.resetAll}</Button>
       </div>

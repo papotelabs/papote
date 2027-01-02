@@ -10,7 +10,8 @@
 // While it scrolls itself, `onPlace` hears where (markdownScroll.ts) and `scrollTo` goes back there.
 // With `wikiLinks`, `[[target]]` links and Markdown links to a plugin's scheme (`[words](file:x)`)
 // are drawn as link chips, all of the document resolved in one batch (state/wikiLinks.ts). A fenced block of a language a plugin draws (`shell.fence`, the Diagrams plugin's `mermaid` and
-// `salt`) is drawn by that plugin's render frame (diagrams/); any other stays code.
+// `salt`) is drawn by that plugin's render frame (diagrams/); any other stays code. With `keep`,
+// its scroll, its folds and its diagrams' zoom are kept (markdownKept.ts names each by its place).
 
 import type { MarkdownScroll, MarkdownScrollTo } from "@papote/plugin";
 import { Show, createEffect, createMemo, createUniqueId, on, onCleanup, onMount, splitProps } from "solid-js";
@@ -28,6 +29,8 @@ import { MdBlocks, type MdDraw } from "./MarkdownTree";
 import { mdt } from "./markdownStrings";
 import { DOC_BODY, DOC_CUT, DOC_LOOK, DOC_ROOT, wikiSource } from "./markdownLook";
 import { blockBoxes, placeOf, scrollTopOf } from "./markdownScroll";
+import { keptPlaces } from "./markdownKept";
+import { useKeptScroll } from "./keptScroll";
 import { classes, type Native } from "./native";
 
 /** A local link followed: as written, and what it names (state/markdownLinks.ts). */
@@ -54,19 +57,26 @@ export interface MarkdownProps extends Native<HTMLDivElement> {
   onPlace?: ((place: MarkdownScroll) => void);
   /** The write a code block's copy button makes, as `MdDraw.copyCode`; absent: no button (a plugin's text copies only through its grant). */
   copyCode?: MdDraw["copyCode"];
+  /**
+   * The owner's name (useKept.ts): the scroll place (a `scrollTo` wins), each `<details>` the
+   * person folded or opened and each diagram's zoom are kept under it, by their place in the text.
+   */
+  keep?: string;
 }
 
 /** How often `onPlace` is told, as the code editor's `scroll`. */
 const PLACE_MS = 100;
 
 export function Markdown(props: MarkdownProps) {
-  const [own, rest] = splitProps(props, ["text", "path", "headingOffset", "onLink", "wikiLinks", "linkScheme", "onWikiLink", "httpLinks", "scrollTo", "onPlace", "copyCode", "class", "ref"]);
+  const [own, rest] = splitProps(props, ["text", "path", "headingOffset", "onLink", "wikiLinks", "linkScheme", "onWikiLink", "httpLinks", "scrollTo", "onPlace", "copyCode", "keep", "class", "ref"]);
+  const keptRef = useKeptScroll(() => own.keep);
   const prefix = `md${createUniqueId()}`;
   let root: HTMLDivElement | undefined;
   let body: HTMLElement | undefined;
   // Parsed on the page when small, else in a worker (state/parsedMarkdown.ts).
   const parsed = createParsedMarkdown(() => ({ kind: "document", text: own.text, headingOffset: own.headingOffset ?? 0, wikiLinks: own.wikiLinks === true, path: own.path, httpLinks: own.httpLinks === true }));
   const tree = () => parsed().blocks;
+  const places = createMemo(() => keptPlaces(tree()));
   const scheme = () => own.linkScheme ?? null;
   // Every link of the document, asked in one batch (and again when one is dropped from the cache).
   useLinkResolution(createMemo(() => {
@@ -120,7 +130,10 @@ export function Markdown(props: MarkdownProps) {
   // document parsed in a worker has no blocks until it answers: its place is gone to then.
   createEffect(on(() => (parsed().ready ? own.scrollTo?.seq : undefined), () => {
     const to = own.scrollTo;
-    if (to) goTo(to);
+    if (!to) return;
+    // The owner's place wins over the kept one.
+    if (parsed().ready) keptRef.stop();
+    goTo(to);
   }));
 
   const follow = (href: string) => {
@@ -155,6 +168,11 @@ export function Markdown(props: MarkdownProps) {
     get copyCode() {
       return own.copyCode;
     },
+    kept: (block) => {
+      const keep = own.keep;
+      const at = places().get(block);
+      return keep === undefined || at === undefined ? undefined : { keep, at };
+    },
   };
 
   return (
@@ -162,6 +180,7 @@ export function Markdown(props: MarkdownProps) {
       {...rest}
       ref={(el) => {
         root = el;
+        keptRef(el);
         if (typeof own.ref === "function") own.ref(el);
       }}
       class={classes(DOC_ROOT, own.class)}

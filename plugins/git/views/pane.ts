@@ -8,24 +8,24 @@
 // so a file opens through `navigate` with a `papote:git/…` link. It reads the repository when it
 // starts, on Refresh, after a write, when another of Git's views read something new (the notice
 // `changes`) or a branch moved (`branch`), and when the repository's files move (repoWatch.ts).
+// Kept per folder: the message being typed (commitDraft.ts), Amend while HEAD is the commit it was
+// ticked for, the filter and the groups and folders closed (kept.ts).
 
-import { ROOT_ID, el, fail, insert, onContext, onEnvironmentChange, onInit, remove, send, setProp, started, toast, type ElementNode, type MutationRecord, type ViewSize } from "@papote/plugin/view";
+import { ROOT_ID, el, insert, onContext, onEnvironmentChange, onInit, remove, send, setProp, started, toast, type ElementNode, type MutationRecord, type ViewSize } from "@papote/plugin/view";
 import type { Changes, ChangesOk, EditRefusal } from "../shared/types.ts";
 import { ChangeList } from "./changeList.ts";
 import { fileKey } from "./changeTree.ts";
-import { COMMIT_ADVICE, canCommit, commitWhy, headKey, type CommitState } from "./commitRules.ts";
+import { canCommit, commitWhy, headKey, type CommitState } from "./commitRules.ts";
 import { Backend, type EditTarget } from "./data.ts";
 import { failedState, failureOf, notLoadedPage, repositoryNotLoaded, tell } from "./failures.ts";
 import { fallBack, setViewedFolder, viewedFolder, worktreeOf } from "./folder.ts";
 import { CommitDrafts } from "./commitDraft.ts";
+import { kept, loadKept, rootId } from "./kept.ts";
 import { changesOf, pickChange, routePlace, type Place } from "./model.ts";
-import { AUTHOR_SETTINGS, feedback, fileCounts, messageRows, replace, type Note } from "./paneParts.ts";
+import { commitRefused, feedback, fileCounts, filterField, messageRows, pushSlot, pushedText, replace, type Note } from "./paneParts.ts";
 import { branchLine, readOnNotices, stateNotice } from "./parts.ts";
 import { RepoWatch } from "./repoWatch.ts";
 import { words, type Words } from "./strings.ts";
-
-/** How long the filter waits after a key before it reads the repository again. */
-const FILTER_DELAY_MS = 250;
 
 /** The toast of a push: its start, then its end or its failure in its place. */
 const PUSH_TOAST = "git-push";
@@ -52,7 +52,6 @@ class ChangesPane {
   private changes: Changes | null = null;
   /** The last read failed (told in a toast): with no changes read before, the pane says so. */
   private readFailed = false;
-  private filter = "";
   private place: Place | null = null;
   private root: ElementNode<"ui-stack"> | null = null;
   private filterBox: ElementNode<"ui-stack"> | null = null;
@@ -64,13 +63,14 @@ class ChangesPane {
   /** Reads under way: a notice that comes meanwhile is about one of them, and is not followed. */
   reading = 0;
   private filterShown = false;
-  private typing: ReturnType<typeof setTimeout> | null = null;
   /** The tree of the changed files, with its selection and its menu. */
   private readonly list: ChangeList;
   /** The commit message of each folder, kept while the tab is left (commitDraft.ts). */
   private readonly drafts = new CommitDrafts();
   private message = "";
   private amend = false;
+  /** Amend kept for this folder is to be read at the next read of HEAD (the pane started, another folder). */
+  private amendUnread = true;
   /** The subject of the commit Amend replaces, once read; null before. */
   private lastSubject: string | null = null;
   /** The HEAD `lastSubject` was read for (commitRules.ts `headKey`): shown only while HEAD is that one. */
@@ -93,6 +93,16 @@ class ChangesPane {
       edit: (stage, target) => void this.stageOrUnstage(stage, target),
       reload: () => void this.load(),
     });
+  }
+
+  /** The filter of the folder looked at, kept (kept.ts). */
+  private get filter(): string {
+    return kept().filter.get(rootId()) ?? "";
+  }
+
+  private set filter(value: string) {
+    if (value === "") kept().filter.delete(rootId());
+    else kept().filter.set(rootId(), value);
   }
 
   /** Reads what the person kept for the tree, and this folder's commit message; never rejects. */
@@ -139,11 +149,12 @@ class ChangesPane {
     this.note = null;
     this.clearBox = false;
     this.lastSubject = null;
-    // Amend ticked for the folder left would rewrite this one's last commit: it starts unticked.
+    // Amend ticked for the folder left would rewrite this one's last commit: it starts unticked, unless this folder kept its own.
     this.amend = false;
-    // Each folder has its own draft: the box, drawn again below, shows this one's.
+    this.amendUnread = true;
+    // Each folder has its own draft and filter: the pane, drawn anew, shows this one's.
     this.message = this.drafts.of(viewedFolder());
-    this.render();
+    this.mount();
     await this.load();
   }
 
@@ -162,10 +173,27 @@ class ChangesPane {
     this.render();
   }
 
-  /** HEAD as read now: another branch unticks Amend, whose commit is no longer the one meant; another commit is read again for its subject. */
+  /**
+   * HEAD as read now: another branch unticks Amend, whose commit is no longer the one meant; another
+   * commit is read again for its subject. Amend kept for this folder comes back only while HEAD is the
+   * commit it was ticked for (kept.ts `changes.amend`): ticking it acts on nothing.
+   */
   private followHead(before: string | null | undefined, changes: ChangesOk): void {
-    if (before !== undefined && before !== changes.branch) this.amend = false;
+    if (this.amendUnread) {
+      this.amendUnread = false;
+      const left = kept().amend.get(rootId());
+      if (left !== undefined && left === headKey(changes)) this.amend = true;
+      else if (left !== undefined) kept().amend.delete(rootId());
+    }
+    if (before !== undefined && before !== changes.branch) this.setAmend(false);
     if (this.amend && this.lastFor !== headKey(changes)) void this.readLast();
+  }
+
+  /** Ticks or unticks Amend, and keeps it for this folder while HEAD is the commit it is ticked for. */
+  private setAmend(on: boolean): void {
+    this.amend = on;
+    if (on && this.changes?.state === "ok") kept().amend.set(rootId(), headKey(this.changes));
+    else kept().amend.delete(rootId());
   }
 
   mount(): void {
@@ -202,17 +230,7 @@ class ChangesPane {
   }
 
   private filterField(): ElementNode<"ui-text-field"> {
-    return el("ui-text-field", { label: this.w.t("filterLabel"), placeholder: this.w.t("filterPlaceholder"), value: this.filter }, [], {
-      input: ({ value }) => {
-        this.filter = value;
-        // Each read runs git a few times: wait until the typing pauses.
-        if (this.typing !== null) clearTimeout(this.typing);
-        this.typing = setTimeout(() => {
-          this.typing = null;
-          void this.load();
-        }, FILTER_DELAY_MS);
-      },
-    });
+    return filterField(this.w, this.filter, (value) => (this.filter = value), () => void this.load());
   }
 
   private refreshButton(): ElementNode<"ui-icon-button"> {
@@ -310,7 +328,8 @@ class ChangesPane {
 
   private commitBox(changes: ChangesOk): Pick<Ui, "area" | "amend" | "commitSlot" | "commitButton" | "why" | "options" | "pushSlot" | "feedback" | "box"> {
     const w = this.w;
-    const area = el("ui-text-area", { label: w.t("commitLabel"), placeholder: w.t("commitPlaceholder"), value: this.message, rows: messageRows(this.size) }, [], {
+    // The field's dragged height is the shell's to keep.
+    const area = el("ui-text-area", { label: w.t("commitLabel"), placeholder: w.t("commitPlaceholder"), value: this.message, rows: messageRows(this.size), keep: "commit-message" }, [], {
       input: ({ value }) => {
         this.message = value;
         void this.drafts.keep(viewedFolder(), value);
@@ -320,7 +339,7 @@ class ChangesPane {
     });
     const amend = el("ui-checkbox", { label: w.t("amend"), checked: this.amend, disabled: this.busy }, [], {
       change: ({ checked }) => {
-        this.amend = checked;
+        this.setAmend(checked);
         this.syncCommitButton();
         if (checked) void this.readLast();
       },
@@ -345,14 +364,7 @@ class ChangesPane {
 
   /** The Push button (nothing when there is no branch to push; off, and why, with no remote); a slot, so it can change in place. */
   private pushSlot(changes: ChangesOk): ElementNode<"ui-row"> {
-    const w = this.w;
-    if (changes.branch === null || changes.detached || changes.unborn) return el("ui-row", { gap: 1 }, []);
-    const label = changes.ahead ? w.t("pushAhead", { count: changes.ahead }) : w.t("push");
-    // An older backend does not say: Push stays on, and the push says why it failed.
-    const noRemote = changes.hasRemote === false;
-    const button = el("ui-button", { size: "small", icon: "arrow-up", disabled: this.busy || noRemote }, [label], { press: () => void this.push(false) });
-    const why = noRemote ? [el("ui-text", { size: "small", emphasis: "low" }, [w.t("pushNoRemote")])] : [];
-    return el("ui-row", { gap: 1, align: "center", wrap: true }, [button, ...why]);
+    return pushSlot(this.w, changes, this.busy, () => void this.push(false));
   }
 
   private feedback(): ElementNode<"ui-stack"> {
@@ -402,23 +414,14 @@ class ChangesPane {
     const changes = this.changes;
     if (changes?.state !== "ok" || !canCommit(changes, this.state(changes))) return;
     const folder = this.folders;
-    const [slug, message] = [viewedFolder(), this.message];
+    const [slug, root, message] = [viewedFolder(), rootId(), this.message];
     await this.write(async () => {
       const done = await this.backend.commit(message, this.amend);
       if (!done.ok) return this.failed("git-commit", done.reason);
-      if (!done.value.ok) {
-        const refusal = done.value;
-        const said = this.w.maybe(`edit.${refusal.reason}`, refusal.message);
-        // git itself failed (a timeout, a lock, `failed`): a danger toast, git's sentence the cause Investigate hands over.
-        if (!COMMIT_ADVICE.has(refusal.reason)) {
-          fail(said, refusal.message === "" ? { id: "git-commit" } : { id: "git-commit", cause: refusal.message });
-          return null;
-        }
-        // What to do before committing, not a failure: it stays under the box until the next write, with the setting it needs.
-        return { tone: "warning", text: said, ...(refusal.reason === "no-identity" ? { settings: AUTHOR_SETTINGS } : {}) };
-      }
-      // The draft committed is done with; one typed since is kept.
+      if (!done.value.ok) return commitRefused(this.w, done.value);
+      // The draft committed is done with; one typed since is kept. Amend kept for that folder goes too.
       if (this.drafts.of(slug) === message) void this.drafts.keep(slug, "");
+      kept().amend.delete(root);
       // Another folder looked at meanwhile: the draft in the box is its own, not the one committed.
       // A message typed while the commit ran stays in the box; Amend is unticked either way.
       if (folder === this.folders) {
@@ -449,9 +452,7 @@ class ChangesPane {
         toast(text, { id: PUSH_TOAST, tone: "warning" });
         return { tone: "warning", text, publish: true };
       }
-      const upstream = answer.upstream ?? `${answer.remote}/${answer.branch}`;
-      const text = answer.upToDate ? this.w.t("upToDate") : this.w.t(answer.newBranch ? "published" : "pushed", { branch: answer.branch, upstream });
-      toast(text, { id: PUSH_TOAST, tone: "success" });
+      toast(pushedText(this.w, answer), { id: PUSH_TOAST, tone: "success" });
       return null;
     });
   }
@@ -469,11 +470,13 @@ const watch = new RepoWatch(() => pane);
 
 onInit(async (context, init) => {
   setViewedFolder(worktreeOf(init));
+  // The commit box, the filter and the groups closed, as the person left them, before the first draw.
+  await loadKept();
   pane = new ChangesPane(init.locale, init.size);
   pane.setRoute(context);
-  const kept = pane.start();
+  const compact = pane.start();
   pane.mount();
-  await Promise.all([kept, pane.load(), watch.watch()]);
+  await Promise.all([compact, pane.load(), watch.watch()]);
 });
 
 onContext((context) => {

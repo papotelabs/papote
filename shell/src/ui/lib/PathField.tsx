@@ -8,6 +8,7 @@
 // `saveAtOnce` (a setting saved on commit: Enter commits unchecked text too, Escape puts `value` back),
 // `enterOnly` (typed text is committed by Enter or a pick only, never by leaving the field; while it
 // differs from `value`, a hint says it is not saved and the input is marked `data-draft`).
+// With `keep`, the typed text and the folder the dialog browsed to are kept (the dialog being open is not).
 
 import type { FsKind } from "@bindings/FsKind";
 import { Show, createEffect, createSignal, createUniqueId, on, splitProps, type JSX } from "solid-js";
@@ -17,6 +18,8 @@ import { TextField } from "./fields";
 import { BrowseError, extensionOk, type FileBrowser, type PickMode } from "./fileBrowse";
 import { ft, orList } from "./fileStrings";
 import { classes, type Native } from "./native";
+import { keptRead } from "../../state/kept";
+import { useKept } from "./useKept";
 
 const FIELD = "ui-path-field flex min-inline-0 flex-col gap-1";
 const ROW = "flex min-inline-0 items-center gap-2 [&_.ui-text-field]:flex-1 [&_.ui-text-field]:min-inline-0 [&_.ui-text-field]:font-mono [&_.ui-text-field[aria-invalid=true]]:border-bad-text [&_.ui-text-field[data-draft]]:border-dashed";
@@ -73,7 +76,12 @@ export interface PathFieldProps extends Omit<InputNative, "onBlur" | "onKeyDown"
   enterOnly?: boolean;
   /** Escape with `saveAtOnce`: true when the caller put a value back. */
   onRevert?: () => boolean;
+  /** The owner's name (useKept.ts): the text typed and not committed, and the folder the dialog browsed to, are kept under it. */
+  keep?: string;
 }
+
+/** The longest typed text kept. */
+const MAX_DRAFT = 4096;
 
 /** An error as words: its message, or the value as text. */
 function messageOf(e: unknown): string {
@@ -84,13 +92,14 @@ export function PathField(props: PathFieldProps) {
   const [own, rest] = splitProps(props, [
     "label", "labelHidden", "mode", "browser", "value", "placeholder", "disabled", "extensions", "writable", "start", "startPending",
     "dialogTitle", "onInput", "verify", "resolve", "accept", "error", "onChange", "class", "id", "aria-describedby", "aria-invalid",
-    "saveAtOnce", "onRevert", "enterOnly",
+    "saveAtOnce", "onRevert", "enterOnly", "keep",
   ]);
   // Taken once, when the field is made: every id of this field (its error's too) carries it.
   const ownId = `ui-path-field-${createUniqueId()}`;
   const inputId = () => own.id ?? ownId;
   const errorId = () => `${inputId()}-error`;
-  const [draft, setDraft] = createSignal<string | null>(null);
+  // What is typed and not yet the caller's value; its Browse dialog being open is never kept.
+  const [draft, setDraft] = useKept<string | null>(() => own.keep, "draft", null, keptRead.text(MAX_DRAFT), { continuous: true });
   const [checkError, setCheckError] = createSignal<string | null>(null);
   const [checking, setChecking] = createSignal(false);
   const [open, setOpen] = createSignal(false);
@@ -233,6 +242,7 @@ export function PathField(props: PathFieldProps) {
         start={own.start}
         startPending={own.startPending}
         accept={own.accept}
+        keep={own.keep}
         onChoose={(path, kind) => {
           setOpen(false);
           setCheckError(null);

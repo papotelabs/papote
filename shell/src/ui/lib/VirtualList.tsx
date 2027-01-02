@@ -10,7 +10,7 @@
 import { For, Show, createContext, createEffect, createMemo, createSignal, on, onCleanup, onMount, untrack, type JSX } from "solid-js";
 import type { Density, Mods, RowRef, ScrollTo, SelectVia, Tone } from "@papote/plugin";
 import { Icon } from "./Icon";
-import { FOCUS_INSET, TONE_TEXT } from "./look";
+import { TONE_TEXT } from "./look";
 import { cx, inControl, inOwnMenu } from "./native";
 import { isMenuKey } from "./menuKey";
 import { Typeahead } from "./roving";
@@ -20,6 +20,8 @@ import type { TextMark } from "./marks";
 import { MarkedText } from "./MarkedText";
 import { MOVE_KEYS, RowGrip } from "./RowGrip";
 import { MoveAnnouncer } from "./SelectListBar";
+import { useKeptScroll } from "./keptScroll";
+import { CHEVRON, GRIP, LIST, LIST_MIN, ROW, ROW_NAME, ROW_TRAILING, SKELETON } from "./virtualListLook";
 import { ROW_HEIGHT, alignOf, drawnIndexes, listKeyAction, parentIndex, type ListKeyAction, scrollTopFor, selectionAfter, typeaheadAmong, windowOf } from "./virtual";
 
 /** What the list draws of a row the caller holds. */
@@ -90,48 +92,11 @@ export interface VirtualListProps {
   onReorder?: (row: RowRef, to: number) => void;
   /** The focusable list element. */
   ref?: (el: HTMLDivElement) => void;
+  /** The owner's name for this list (useKept.ts): its scroll place is kept under it; a `scrollTo` wins. */
+  keep?: string;
 }
 
-/**
- * How tall the list is at least: all its rows up to this. In a parent of definite height (a pane) it
- * fills it; in a page that scrolls, `100%` resolves to nothing and this is its height. A parent
- * that hands it the room left (a plugin tab, TAB_PAGE in ui/plugins/viewLook.ts) lowers it with
- * `--list-min`, so the list shrinks with the window instead of overflowing.
- */
-const LIST_MIN = "var(--list-min, 24rem)";
-
-const LIST = cx(
-  "ui-virtual-list group/list relative flex-1 block-full overflow-auto overscroll-contain rounded-sm",
-  "[contain:strict] focus-visible:outline-none",
-);
-const ROW = cx(
-  "ui-virtual-row group/row absolute inset-x-0 flex items-center gap-1 pe-2 text-sm whitespace-nowrap cursor-default select-none",
-  "hover:bg-surface-2 aria-selected:bg-accent-soft aria-selected:text-accent-text",
-  "group-focus-visible/list:data-focused:outline-2 group-focus-visible/list:data-focused:outline-accent group-focus-visible/list:data-focused:outline-offset-[-2px]",
-  "data-dim:opacity-55 [&_.ui-icon]:inline-4 [&_.ui-icon]:block-4",
-  // A trailing button fits the row: 2 px short of its height, under regular width too, where the
-  // library's 44px touch floor (look.ts's TOUCH) drew each over the next row's (QA at 400px: a tap
-  // on a folder's Stage staged the file under it). No button covers a neighbour's.
-  "[&_.ui-icon-button]:inline-[calc(var(--row-h)_-_2px)] [&_.ui-icon-button]:block-[calc(var(--row-h)_-_2px)]",
-  "[&_.ui-icon-button]:min-block-0 [&_.ui-icon-button]:max-block-[calc(var(--row-h)_-_2px)]",
-  FOCUS_INSET,
-);
-const CHEVRON = "flex-none inline-4 block-4 grid place-items-center text-muted rtl:-scale-x-100 data-open:rotate-90 rtl:data-open:-rotate-90";
-const SKELETON = "absolute inset-x-0 flex items-center px-2";
-const GRIP = "flex-none text-muted cursor-grab";
-/**
- * A cramped row keeps a readable name (8 characters, or 40% of the row for a shorter one): the
- * trailing part gives way four times as fast, its texts (a file's +/−, a rename) shortening to an
- * ellipsis down to 3 characters, while its buttons and letters keep their size.
- */
-export const ROW_NAME = "min-inline-[min(8ch,40%)] truncate";
-export const ROW_TRAILING = cx(
-  "ms-auto flex min-inline-min shrink-[4] items-center gap-1 ps-2 [&>.ui-text]:min-inline-[3ch]",
-  // Clamped to one line, not `truncate`: a text that may break counts for one character in
-  // `min-inline-min`, so the part stops shrinking at its buttons, never under them (they left the row).
-  "[&>.ui-text]:line-clamp-1 [&>.ui-text]:break-all [&>.ui-text]:whitespace-normal",
-);
-
+export { ROW_NAME, ROW_TRAILING } from "./virtualListLook";
 /** The `aria-expanded` of a row: only a tree's rows that can open have one. */
 function expandedAttr(tree: boolean, expanded: boolean | null): "true" | "false" | undefined {
   if (!tree || expanded === null) return undefined;
@@ -140,6 +105,7 @@ function expandedAttr(tree: boolean, expanded: boolean | null): "true" | "false"
 
 export function VirtualList(props: VirtualListProps) {
   let list: HTMLDivElement | undefined;
+  const keptRef = useKeptScroll(() => props.keep);
   const rowHeight = () => ROW_HEIGHT[props.density];
   const [scrollTop, setScrollTop] = createSignal(0);
   const [viewport, setViewport] = createSignal(0);
@@ -211,7 +177,9 @@ export function VirtualList(props: VirtualListProps) {
   // A `scrollTo` is followed once per `seq`.
   createEffect(on(() => props.scrollTo?.seq, () => {
     const to = props.scrollTo;
-    if (to && Number.isInteger(to.index)) reveal(Math.min(Math.max(0, to.index), Math.max(0, props.count - 1)), alignOf(to.align));
+    if (!to || !Number.isInteger(to.index)) return;
+    keptRef.stop(); // The owner's place wins over the kept one.
+    reveal(Math.min(Math.max(0, to.index), Math.max(0, props.count - 1)), alignOf(to.align));
   }));
   // Focus stays within the list when it shrinks.
   createEffect(() => { if (focusIndex() >= props.count) setFocusIndex(props.count - 1); });
@@ -397,7 +365,7 @@ export function VirtualList(props: VirtualListProps) {
   return (
     <>
     <div
-      ref={(el) => { list = el; props.ref?.(el); }}
+      ref={(el) => { list = el; keptRef(el); props.ref?.(el); }}
       class={LIST}
       role={props.tree ? "tree" : "listbox"}
       aria-label={props.label}

@@ -1,7 +1,9 @@
 // What the file pane (filePane.ts) asks of the tab and of the address.
 
+import type { KeptMap } from "@papote/plugin/view";
 import type { Lines } from "./address.ts";
 import type { ModeHints } from "./markdown.ts";
+import type { Mode } from "./mode.ts";
 import type { Strings } from "./strings.ts";
 import type { ViewMemory } from "./viewState.ts";
 
@@ -30,6 +32,8 @@ export interface PaneHooks {
   strings(): Strings;
   /** Where each open file's editor was, to bring a clean one back there (viewState.ts). */
   views: ViewMemory;
+  /** The kept map of each Markdown or SVG file's mode (views/kept.ts); none: kept while the view runs. */
+  modes?: KeptMap<Mode>;
 }
 
 /** What the address asks of the file shown. */

@@ -16,7 +16,7 @@
 // sides stack; under 40rem they take turns (turns.ts): opening a file shows its page. With `wt` in the address the tab shows that worktree (root.ts): a banner says so,
 // and each root keeps its own tabs and buffers. Bundled into dist/views/tab.js by `pnpm build`.
 
-import { ROOT_ID, command, el, insert, navigate, onContext, onEnvironmentChange, onInit, onViewEvent, send, setProp, toast, type MutationRecord, type ViewSize } from "@papote/plugin/view";
+import { ROOT_ID, command, el, insert, keptState, navigate, onContext, onEnvironmentChange, onInit, onViewEvent, send, setProp, toast, unsavedDocuments, type MutationRecord, type ViewSize } from "@papote/plugin/view";
 import { isAction, isFileInfo, isFolderInfo, type Action } from "../shared/types.ts";
 import { hasHint, moved, placeOf, readAddress, segmentsOf, within, type Address } from "./address.ts";
 import { PathDialog, SaveDialog } from "./dialogs.ts";
@@ -29,7 +29,7 @@ import type { Mode } from "./mode.ts";
 import { OpenFiles } from "./openFiles.ts";
 import { PlaceHistory } from "./placeHistory.ts";
 import { QuickOpen, SYMBOL_PREFIX, type Pick } from "./quickOpen.ts";
-import { call, noticePath, onGone, setWorktree, worktree } from "./root.ts";
+import { call, docPlace, noticePath, onGone, rootKey, setWorktree, worktree } from "./root.ts";
 import { savedText } from "./savedText.ts";
 import { SearchSide } from "./searchSide.ts";
 import { isSent, noteSent } from "./sent.ts";
@@ -40,12 +40,14 @@ import { Turns } from "./turns.ts";
 import { reason } from "./util.ts";
 import { ViewMemory } from "./viewState.ts";
 import { RootSwitch } from "./rootSwitch.ts";
+import * as kept from "./kept.ts";
+import { restoreKept } from "./restoreKept.ts";
 import { WorktreeBanner } from "./worktreeBanner.ts";
 
 let s: Strings = strings("en");
 const words = () => s;
 
-const pathDialog = new PathDialog(s.t("cancel"));
+const pathDialog = new PathDialog(s.t("cancel"), kept.pathDrafts);
 const saveDialog = new SaveDialog(() => ({
   title: (name) => s.t("closeTitle", { name }),
   body: s.t("closeBody"),
@@ -54,13 +56,18 @@ const saveDialog = new SaveDialog(() => ({
   cancel: s.t("cancel"),
 }));
 
-const views = new ViewMemory();
-/** The places visited, for Alt Left and Alt Right. */
-const history = new PlaceHistory();
+const views = new ViewMemory(kept.places);
+/** The places visited, for Alt Left and Alt Right; kept with the root they were walked in. */
+const history = new PlaceHistory(() => {
+  const trail = history.kept(rootKey());
+  if (trail === null) kept.trail.clear();
+  else kept.trail.set(trail);
+});
 
 const pane = new FilePane({
   strings: words,
   views,
+  modes: kept.modes,
   marksChanged: () => {
     explorer.draw();
     explorer.refreshDecorations();
@@ -185,6 +192,7 @@ async function followLink(path: string, anchor?: string): Promise<void> {
 const explorer = new Explorer({
   strings: words,
   dialog: pathDialog,
+  trees: kept.trees,
   dirty: () => pane.dirty,
   shown: fileShown,
   open: (path) => openFile(path),
@@ -212,10 +220,10 @@ const trashEntry = (path: string): Promise<void> => trash.trashEntry(path);
 
 onViewEvent("trashed", (data) => trash.notice(data));
 
-const searchSide = new SearchSide(words, (path, line) => visit(path, line));
+const searchSide = new SearchSide(words, (path, line) => visit(path, line), kept.search);
 const quickOpen = new QuickOpen(words, (pick: Pick) => visit(pick.path, pick.line, pick.col));
-/** The left side: the tabs and the side shown. */
-const sides = new SideTabs(words, { explorer, search: searchSide });
+/** The left side: the tabs and the side shown, kept. */
+const sides = new SideTabs(words, { explorer, search: searchSide }, (side) => { kept.side.set(side); });
 /** The list side and the file page taking turns while narrow (turns.ts); the button back names the side. */
 const turns = new Turns(() => s.t("backToPane", { pane: s.t(sides.current) }));
 /** Addresses this tab set for the file shown, renamed from the list: following them keeps the list's turn. */
@@ -402,7 +410,8 @@ const left = el("ui-stack", { gap: 0 }, [banner.node, sides.tabs, sides.box]);
 // The tabs run across the file side only, over the file's head row.
 // Above them, while narrow and the page's turn (turns.ts), the button back to the list.
 const right = el("ui-stack", { keys: FILE_KEYS }, [turns.back.node, open.strip.node, pane.node], { key: ({ name }) => fileKey(name) });
-const split = el("ui-splitter", { label: s.t("splitLabel"), value: 30, min: 15, max: 70, narrow: turns.current }, [left, right], {
+// `keep`: the share the person dragged comes back; 30 is where it starts.
+const split = el("ui-splitter", { label: s.t("splitLabel"), value: 30, min: 15, max: 70, keep: "split", narrow: turns.current }, [left, right], {
   narrow: ({ narrow }) => send(...turns.setNarrow(narrow)),
 });
 turns.attach(split);
@@ -459,6 +468,13 @@ onInit(async (context, init) => {
   // The remembered Wrap lines choice, read once the header it redraws is in the shell and beside the
   // options, so the first editor is made with both. It never rejects: a failed read leaves wrapping off.
   const wrap = pane.extensions.restoreWrap();
+  // What the view kept (kept.ts), and the files the shell holds with unsaved edits (kept over a
+  // restart too): both read before the side, the tree, the tabs and the first file are drawn, so
+  // the Unsaved marks, Close asking and a rename refused hold from the first frame. Neither rejects
+  // but with the view gone.
+  const [, unsaved] = await Promise.all([keptState().load(), unsavedDocuments()]);
+  pane.marks.seedDirty(rootKey(), unsaved.flatMap((d) => { const at = docPlace(d.doc); return at === null ? [] : [{ ...at, cold: !d.loaded }]; }));
+  restoreKept({ searchSide, sides, history, pane, explorer });
   await loadOptions();
   await wrap;
   await pane.show(null);

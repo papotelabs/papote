@@ -5,11 +5,13 @@
 // not saved and no "Saved." shows. Escape puts the folder in use back; Clear asks first, then sends
 // `folder: null`. The new folder comes back as the topic's `set ["workspace","folder"]` patch, which
 // this reads; until it does, the folder just saved shows. A refused path shows the server's message
-// as it is. Another workspace in `?ws=`, or leaving the page, sends nothing typed and drops it: the
-// field is made again for the new workspace.
+// as it is. Another workspace in `?ws=`, or leaving the page, sends nothing typed: the field is made
+// again for the new workspace. Text typed and not committed is kept per workspace and comes back
+// in the field, still unsaved (state/kept.ts).
 
 import type { Workspace } from "@bindings/Workspace";
-import { For, Show, createEffect, createSignal, on } from "solid-js";
+import { For, Show, createEffect, createSignal, on, untrack } from "solid-js";
+import { keptRead, keptStore } from "../../state/kept";
 import { InvestigateError } from "../InvestigateButton";
 import { messageOf, setSettings } from "../../state/client";
 import { createFieldSaves, type FieldOutcome } from "../../state/fieldSaves";
@@ -27,6 +29,8 @@ import { tw } from "./thisWorkspaceStrings";
 
 /** The address fragment the plugin warnings link here with (UnusableNote's folderSettingHref), without `#`. */
 const ANCHOR = "workspace-folder";
+/** A path typed and not committed, per workspace: it comes back in the field, never saved by itself. */
+const folderTyped = keptStore<string | null>("settings.folder.typed", null, keptRead.text(4000), { scope: "workspace", draft: true });
 
 type Folder = { folder: string | null };
 interface Place { slug: string; name: string; folder: string | null }
@@ -45,8 +49,9 @@ export function WorkspaceFolder(props: { workspace: Workspace }) {
   const saved = () => props.workspace.folder ?? null;
   /** The folder Clear asks about, while its question is open. */
   const [clearing, setClearing] = createSignal<string | null>(null);
-  /** What was typed in the field since it was last committed or put back; null when nothing was. */
-  const [typed, setTyped] = createSignal<string | null>(null);
+  /** What was typed in the field since it was last committed or put back; null when nothing was. Kept per workspace, never sent by itself. */
+  const typed = () => folderTyped.get(props.workspace.slug);
+  const setTyped = (v: string | null) => { if (v === null) folderTyped.forget(props.workspace.slug); else folderTyped.set(props.workspace.slug, v); };
   const form = createFieldSaves<{ folder: string }, Place, Folder>({
     place: () => ({ slug: props.workspace.slug, name: props.workspace.name, folder: saved() }),
     samePlace: (a, b) => a.slug === b.slug,
@@ -56,7 +61,7 @@ export function WorkspaceFolder(props: { workspace: Workspace }) {
     lost: (_key, error, place) => {
       lostToast(`${place.slug}:folder`, sst("lost", { field: tw("folder.title"), workspace: place.name, reason: error }), error);
     },
-    onPlace: () => { setClearing(null); setTyped(null); },
+    onPlace: () => { setClearing(null); },
   });
 
   // Reached from a plugin's "Set the folder" link, at once or later on the same page: brought into
@@ -115,7 +120,10 @@ export function WorkspaceFolder(props: { workspace: Workspace }) {
             committed, is saved at once; the server checks it. */}
         {/* Keyed by the workspace: what was typed for one never shows in the next one's field. */}
         <For each={[props.workspace.slug]}>
-          {() => (
+          {() => {
+            // The text left typed comes back in the field, until committed or put back.
+            const [restored, setRestored] = createSignal(untrack(typed));
+            return (
             <PathField
               ref={(el) => { input = el; }}
               id="folder-input"
@@ -130,13 +138,14 @@ export function WorkspaceFolder(props: { workspace: Workspace }) {
               placeholder={folderPlaceholder(HOST_OS)}
               aria-describedby={error() ? "folder-hint folder-error" : "folder-hint"}
               aria-invalid={error() ? "true" : undefined}
-              value={fieldText()}
+              value={restored() ?? fieldText()}
               start={current() ?? undefined}
               onInput={(v) => { setTyped(v); }}
-              onChange={(pick) => { setTyped(null); form.set("folder", pick.path); }}
-              onRevert={() => { setTyped(null); return form.revert("folder"); }}
+              onChange={(pick) => { setTyped(null); setRestored(null); form.set("folder", pick.path); }}
+              onRevert={() => { setTyped(null); setRestored(null); return form.revert("folder"); }}
             />
-          )}
+            );
+          }}
         </For>
       </div>
       <div class={WS_ACTIONS}>

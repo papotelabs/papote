@@ -10,6 +10,7 @@ import type { Size } from "@bindings/Size";
 import { For, Show, createSignal } from "solid-js";
 import { InvestigateError } from "../../InvestigateButton";
 import { messageOf } from "../../../state/client";
+import { keptRead, keptStore } from "../../../state/kept";
 import { costTokens, unapproved } from "../../../state/mcpLinkRules";
 import { setLinkTool } from "../../../state/mcpLinks";
 import { Button, Glyph, Segmented, SwitchControl } from "../../lib";
@@ -30,9 +31,14 @@ export function schemaText(schema: unknown): string {
   return JSON.stringify(schema ?? null, null, 2);
 }
 
+/** The tools whose review is open, by `<link>/<tool>`. */
+const reviewsOpen = keptStore("settings.mcp.review", false, keptRead.boolean, { scope: "window", max: 100 });
+
 function ToolRow(props: { link: McpLinkView; tool: LinkTool; busy: boolean; run: (tool: string, change: { on?: boolean; size?: Size; approve?: boolean }) => void }) {
-  const [reviewing, setReviewing] = createSignal(false);
   const offered = () => `${props.link.id}.${props.tool.name}`;
+  // A review left open stays open, on this machine, until closed.
+  const reviewing = () => reviewsOpen.get(`${props.link.id}/${props.tool.name}`);
+  const setReviewing = (v: boolean) => { reviewsOpen.set(`${props.link.id}/${props.tool.name}`, v); };
   return (
     <li class={TOOL} data-tool={props.tool.name} data-approved={props.tool.approved ? "true" : "false"}>
       <div class={NMAIN}>
@@ -40,7 +46,7 @@ function ToolRow(props: { link: McpLinkView; tool: LinkTool; busy: boolean; run:
           <span class={TOOL_NAME}>{offered()}</span>
           <Show when={!props.tool.approved}>
             <span class={TAG_NEW}>{mcx("tool.new")}</span>
-            <Button emphasis="low" aria-expanded={reviewing()} data-action="mcp-tool-review" onPress={() => setReviewing(!reviewing())}>{mcx("tool.review")}</Button>
+            <Button emphasis="low" aria-expanded={reviewing()} data-action="mcp-tool-review" onPress={() => { setReviewing(!reviewing()); }}>{mcx("tool.review")}</Button>
           </Show>
         </div>
         <ToolSays tool={props.tool} />
@@ -74,7 +80,7 @@ function ToolRow(props: { link: McpLinkView; tool: LinkTool; busy: boolean; run:
           <pre class={SCHEMA} aria-label={mcx("tool.schema")}>{schemaText(props.tool.inputSchema)}</pre>
           <div class="flex gap-2">
             <Button tone="primary" disabled={props.busy} data-action="mcp-tool-approve" onPress={() => { props.run(props.tool.name, { approve: true }); }}>{mcx("tool.approve")}</Button>
-            <Button emphasis="low" data-action="mcp-tool-review-close" onPress={() => setReviewing(false)}>{mcx("tool.close")}</Button>
+            <Button emphasis="low" data-action="mcp-tool-review-close" onPress={() => { setReviewing(false); }}>{mcx("tool.close")}</Button>
           </div>
         </div>
       </Show>

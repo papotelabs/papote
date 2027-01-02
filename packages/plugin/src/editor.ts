@@ -329,6 +329,57 @@ export const CODE_EDITOR_COMMANDS = [
   "actions.run",
 ] as const satisfies readonly CodeEditorCommand[];
 
+/**
+ * A document of the view's own (its workspace and plugin) that holds unsaved edits, as
+ * `unsavedDocuments()` lists it: its `doc` id, the file's `path` when known, and whether it is
+ * `loaded` in the shell's document store now (false: its buffer was kept over a reload or a restart
+ * and comes back, dirty, when an editor opens the `doc` again). Never the text.
+ */
+export interface UnsavedDocument {
+  doc: string;
+  path?: string;
+  loaded: boolean;
+}
+
+/** The most documents `unsavedDocuments()` lists. */
+export const UNSAVED_DOCUMENTS_MAX = 128;
+/** `unsavedDocuments()` answers an empty list past this wait (a shell older than the ask never answers). */
+export const UNSAVED_DOCUMENTS_WAIT_MS = 3000;
+
+/** The view asks which of its documents hold unsaved edits; answered by a `result` of `id` whose value is `{ docs: UnsavedDocument[] }`. */
+export interface UnsavedDocumentsMessage {
+  t: "unsaved-docs";
+  id: number;
+}
+
+/**
+ * The view drops its document `doc` and its unsaved edits, loaded or kept over a restart, after
+ * the person chose not to save them; answered by a `result` of `id` (refused, `shown`, while an
+ * editor shows the document: send that node `doc.close`).
+ */
+export interface UnsavedForgetMessage {
+  t: "unsaved-forget";
+  id: number;
+  doc: string;
+}
+
+/** The longest `doc` id `forgetUnsavedDocument` sends. */
+export const UNSAVED_DOC_ID_MAX = 4096;
+
+/** The `docs` of an `unsaved-docs` answer, each checked; anything else is left out. */
+export function readUnsavedDocuments(value: unknown): UnsavedDocument[] {
+  const docs = typeof value === "object" && value !== null ? (value as { docs?: unknown }).docs : undefined;
+  if (!Array.isArray(docs)) return [];
+  const out: UnsavedDocument[] = [];
+  for (const item of (docs as unknown[]).slice(0, UNSAVED_DOCUMENTS_MAX)) {
+    if (typeof item !== "object" || item === null) continue;
+    const { doc, path, loaded } = item as Record<string, unknown>;
+    if (typeof doc !== "string" || doc === "" || typeof loaded !== "boolean") continue;
+    out.push(typeof path === "string" && path !== "" ? { doc, path, loaded } : { doc, loaded });
+  }
+  return out;
+}
+
 /** A change against the text of `base`: offsets in UTF-16 code units; sorted, not overlapping. */
 export interface TextChange {
   from: number;

@@ -60,6 +60,11 @@ export class TabList {
     this.now = path;
   }
 
+  /** Adds a tab for `path` at the end, unless it has one; the current tab stays. */
+  add(path: string): void {
+    if (!this.has(path)) this.list.push(path);
+  }
+
   /** Makes an open file current, or none (`null`). */
   setCurrent(path: string | null): void {
     if (path === null || this.has(path)) this.now = path;

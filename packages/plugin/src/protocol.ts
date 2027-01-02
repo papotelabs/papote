@@ -7,6 +7,7 @@ import type { AutomationMessage } from "./automation.js";
 import type { CopyTextMessage, OpenExternalMessage } from "./hostActs.js";
 import type { NotifyMessage, ProposeMessage, StartMessage, TurnEndedMessage, WatchTurnsMessage } from "./viewAsks.js";
 import type { StateGetMessage, StateSetMessage } from "./viewState.js";
+import type { UnsavedDocumentsMessage, UnsavedForgetMessage } from "./editor.js";
 
 /** The view contract this version speaks, sent in `init`. */
 export const VIEW_API = 1;
@@ -234,7 +235,9 @@ export type WorkerMessage =
   | WatchTurnsMessage
   | StateGetMessage
   | StateSetMessage
-  | AutomationMessage;
+  | AutomationMessage
+  | UnsavedDocumentsMessage
+  | UnsavedForgetMessage;
 
 export interface ThemeInfo {
   mode: "light" | "dark";
@@ -348,6 +351,12 @@ export type ShellMessage =
   | { t: "toast-action"; id: string }
   /** A turn of the view's workspace ended; only while the view watches (`watch-turns`). */
   | TurnEndedMessage
+  /**
+   * The window is being hidden, and may be torn down without another word (a reload, a quit):
+   * write now what waits to be written (typed text in its debounce). The view keeps running. May
+   * come more than once; never before `init`. An older view ignores it.
+   */
+  | { t: "flush" }
   /** The view goes away; its worker is stopped a second later. */
   | { t: "dispose" };
 

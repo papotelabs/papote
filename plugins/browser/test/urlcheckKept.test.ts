@@ -77,7 +77,9 @@ describe("a store that cannot be read or written", () => {
   it("leaves the panel checking as if nothing was kept, with no error shown", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     await open({ "url.check": () => answer() }, { url: URL }, { storeFails: true });
-    await vi.waitFor(() => { expect(warn).toHaveBeenCalledTimes(2); }); // not read, not kept
+    // The last result not read, not kept (keptState logs its own failed read of the panel's form and fold apart).
+    const mine = () => warn.mock.calls.filter((c) => String(c[0]).startsWith("browser:"));
+    await vi.waitFor(() => { expect(mine()).toHaveLength(2); });
     expect(shell.one("ui-status").props.state).toBe("succeeded");
     expect(shell.all("ui-callout")).toEqual([]);
     warn.mockRestore();

@@ -1,7 +1,8 @@
 // A plugin's Markdown (`about`, `releaseNotes`), from the safe tree of state/markdown.ts, drawn by
 // the library's MarkdownTree: no HTML string is ever parsed. Links open as web links (the Browser tab or the system browser)
 // (`target=_blank`, no opener, no referrer; in the desktop app through openExternal); images load
-// through `plugin.asset`. A store page keeps no local link (renderableMarkdown drops them).
+// through `plugin.asset`. A store page keeps no local link (renderableMarkdown drops them). The
+// folds the person set are kept on this machine (ui/lib/markdownKept.ts).
 
 import { Match, Show, Switch, createMemo } from "solid-js";
 import { renderableMarkdown } from "../../state/markdown";
@@ -12,6 +13,7 @@ import { MarkdownPlain } from "../lib/MarkdownPlain";
 import { usePluginAsset } from "../../state/pluginDetails";
 import { MdBlocks, type CodeCopy, type MdDraw, type MdLook } from "../lib/MarkdownTree";
 import { MD_PICTURE, MD_TABLE, MD_TABLE_WRAP, MD_TASK, MD_TD, MD_TH } from "../lib/markdownLook";
+import { keptPlaces } from "../lib/markdownKept";
 import {
   MD_CODE,
   MD_H3,
@@ -59,6 +61,9 @@ export function MarkdownView(props: { text: string; plugin: string; aboutImages?
   // Parsed on the page when small, else in a worker (state/parsedMarkdown.ts).
   const parsed = createParsedMarkdown(() => ({ kind: "store", text: props.text, aboutImages: props.aboutImages ?? [] }));
   const look = () => props.look ?? "about";
+  // Each `<details>` the person folds or opens is kept on this machine, per plugin and place, by its place in the text.
+  const places = createMemo(() => keptPlaces(parsed().blocks));
+  const keep = () => `store.${look()}:${props.plugin}`;
   const draw = createMemo((): MdDraw => ({
     look: lookOf(look()),
     image: (path, alt) => <MdImage plugin={props.plugin} path={path} alt={alt} />,
@@ -67,6 +72,10 @@ export function MarkdownView(props: { text: string; plugin: string; aboutImages?
     // Read where the button is drawn and at its press: a grant given or taken back shows at once.
     get copyCode() {
       return props.copyCode;
+    },
+    kept: (block) => {
+      const at = places().get(block);
+      return at === undefined ? undefined : { keep: keep(), at };
     },
   }));
   return (

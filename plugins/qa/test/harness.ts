@@ -25,6 +25,8 @@ export interface Options {
   /** Waits for `settle` after init (false: the test holds a call on purpose). */
   settle?: boolean;
   size?: "regular" | "compact";
+  /** The tab's address query at start (the shell restores the last one). */
+  query?: Record<string, string>;
 }
 
 /** Asks the scenario list for its rows, as the shell does once the list is drawn. */
@@ -34,8 +36,15 @@ export async function showRows(shell: FakeShell): Promise<void> {
   await shell.settle();
 }
 
-/** Starts the tab on a fresh module, a fresh shell and backend; the clock faked. */
+/** The shell of the tab started last: it is stopped before the next starts. */
+let last: FakeShell | null = null;
+
+/** Starts the tab on a fresh module, a fresh shell and backend; the clock faked. The tab started before is stopped first, so what it still had to keep (a draft's last keystrokes) goes to its own shell, not this one. */
 export async function boot(options: Options = {}): Promise<Rig> {
+  if (last) {
+    last.post({ t: "dispose" });
+    await last.settle();
+  }
   vi.useFakeTimers({ toFake: ["Date"], now: NOW });
   const backend = new FakeBackend(
     options.scenarios ?? [signIn, signOut, reset],
@@ -46,9 +55,10 @@ export async function boot(options: Options = {}): Promise<Rig> {
   backend.shell = shell;
   options.prepare?.(backend, shell);
   shell.install();
+  last = shell;
   vi.resetModules();
   await import("../views/tab.ts");
-  shell.init("shell.tab", { tab: "qa", path: [], query: {} }, options.size ?? "regular");
+  shell.init("shell.tab", { tab: "qa", path: [], query: options.query ?? {} }, options.size ?? "regular");
   if (options.settle !== false) {
     await shell.settle();
     await showRows(shell);

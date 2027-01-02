@@ -10,6 +10,7 @@ import { textOf } from "../plugins/components";
 import { currentLocale } from "../state/locale";
 import { flag, type Part } from "../ui/plugins/remoteCtx";
 import { runCommand } from "./commands";
+import { keptIdOf } from "../editor/keptWidget";
 import { cursorStyleOf, fontSizeOf, scrollbackOf } from "./input";
 import { TERM, TERM_NOTE } from "./look";
 import { t } from "./strings";
@@ -83,6 +84,7 @@ export const RemoteTerminal: Part = (props) => {
         emit={emit}
         onApi={shown}
         frameRef={(el) => { props.ctx.setEl(id(), el); }}
+        keptId={keptIdOf(props.ctx, textOf(p().session))}
       />
     </Show>
   );

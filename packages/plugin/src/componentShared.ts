@@ -114,9 +114,37 @@ export interface MenuProps {
  * mark on its host element only. Unique within the view: the first drawn is the one rung. A tag
  * with its own `anchor` (`ui-popover`, `ui-menu`: the node they open at) keeps that meaning: an
  * overlay is drawn only while open, so it is shown by its opener.
+ *
+ * `keep`: a name, unique within the view, under which the shell keeps what the person set in this
+ * element and the view never hears of (a splitter's dragged share, a scroll position), and brings
+ * it back when the element is drawn again: after a tab switch, a reload, a restart. 1 to 200
+ * characters, none a control character (`KEEP_NAME_MAX`, `isKeepName`); anything else is refused
+ * with `bad-prop`. Build it from the item shown (`"scroll:" + path`) so each item keeps its own.
+ * Kept per plugin, view and workspace (a conversation's card: per conversation, nothing of a
+ * secret one). Without it nothing is kept. The elements that honour it, and what each keeps:
+ * - its scroll place: `ui-scroll`, `ui-table`, `ui-item-list`, `ui-list` and `ui-tree`, `ui-blame`,
+ *   `ui-code-block`, `ui-commit-list` (the place of the region it scrolls in) and `ui-markdown`;
+ *   a `scrollTo` the view sets (`ui-list`, `ui-tree`, `ui-markdown`) wins over the kept place;
+ * - `ui-markdown`, besides: each `<details>` the person opened or closed, each diagram's zoom and
+ *   pan, and the "Show source" fold of a diagram that was not drawn, by their place in the text
+ *   (a text that changed may lose them);
+ * - its zoom and pan: `ui-image` and `ui-svg` with `zoom`, `ui-graph` (maximised is not kept);
+ * - `ui-findings`: the groups the person folded, by key;
+ * - `ui-conflict`: the choices made while some conflict is still unchosen, with the text they
+ *   were made on (another text has none; a complete set is never kept); when they are found again
+ *   the view hears `change` with `restored: true`: it shows its progress from it and never acts
+ *   on it as on a press;
+ * - the splitter's rule (the view's prop is where it starts, the person's value wins over it when
+ *   drawn again, a later value the view sets wins again): `ui-splitter`'s share, `ui-disclosure`'s
+ *   `open`, `ui-callout`'s `detailsOpen`;
+ * - `ui-text-area`: the height the person dragged it to;
+ * - the text typed and not yet committed: `ui-tag-input` (not yet a tag), `ui-path-field` (its
+ *   draft; its dialog's folder too), `ui-number-field`;
+ * - `ui-file-dialog`: the folder browsed to, opened first when `value` is empty.
  */
 export interface SharedProps {
   anchor?: string;
+  keep?: string;
 }
 
 /**

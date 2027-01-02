@@ -23,15 +23,18 @@ function commandRun(result: ToolResult | undefined): { result: ToolResult; comma
   return result?.command ? { result, command: result.command } : null;
 }
 
-/** `last`: the block text streams into, which carries the caret at its end. */
-export function BlockView(props: { block: Block; last: boolean; conversation: string; resultOf: (call: string) => ToolResult | undefined; turn: TurnView }) {
+/**
+ * `last`: the block text streams into, which carries the caret at its end. `keep`: the name a text
+ * block keeps its folds and diagrams' zoom under, in its conversation (MessageMarkdown.tsx).
+ */
+export function BlockView(props: { block: Block; last: boolean; conversation: string; resultOf: (call: string) => ToolResult | undefined; turn: TurnView; keep?: string }) {
   const toolWords = useToolWords();
   return (
     <Switch>
       <Match when={props.block.type === "text" && props.block}>
         {(b) => (
           // The block text streams into is Markdown too, with the caret after its last block.
-          <MessageMarkdown text={b().text} streaming={props.last} />
+          <MessageMarkdown text={b().text} streaming={props.last} conversation={props.conversation} keep={props.keep} />
         )}
       </Match>
       <Match when={props.block.type === "toolCall" && props.block}>

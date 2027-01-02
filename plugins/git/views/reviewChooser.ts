@@ -10,14 +10,17 @@
 // Show them keep their nodes (props and texts set), a group whose notes stay keeps its list (its
 // rows drawn again under their keys), so the focus stays where it is. A row holds what a
 // `ui-list-item` takes: its title, `base ← head`, then texts, a badge and the time of its last mark;
-// the list moves with ↑ ↓, as it takes no keys of a view's (j and k stay the screen's).
+// the list moves with ↑ ↓, as it takes no keys of a view's (j and k stay the screen's). The chip,
+// the filter and Show them are kept (kept.ts).
 
-import { el, refill, send, setProp, setText, text, type ElementNode, type MutationRecord, type Outcome, type WireText } from "@papote/plugin/view";
+import { el, refill, send, setProp, type ElementNode, type MutationRecord, type Outcome } from "@papote/plugin/view";
 import type { Ahead, StartedOk } from "../shared/review.ts";
 import type { Changes } from "../shared/types.ts";
 import type { Backend } from "./data.ts";
 import { failureOf, notLoaded } from "./failures.ts";
+import { kept } from "./kept.ts";
 import { CHOOSE_CHIPS, GROUPS, chooseList, filledOf, fillKeys, type ChooseChip, type ChooseData, type ChooseList, type Choice, type Filled, type Group, type Opening } from "./reviewChoose.ts";
+import { footLine, paintFoot, type FootLine } from "./reviewFoot.ts";
 import { fallbackBase } from "./reviewPair.ts";
 import { pullsRefusal, staleNote, unlistedNode } from "./reviewPaneParts.ts";
 import { share } from "./reviewShare.ts";
@@ -48,20 +51,8 @@ interface Slot {
   rowCount: number;
 }
 
-/** A line under the list kept while it shows: its place, and its texts to set. */
-interface FootLine {
-  box: ElementNode<"ui-stack">;
-  shown: boolean;
-  texts: { node: WireText; said: string }[];
-  /** What its button does. */
-  press: () => void;
-}
-
 export class Chooser {
   private readonly host: ChooserHost;
-  private chip: ChooseChip = "all";
-  private text = "";
-  private showHidden = false;
   private started: Outcome<StartedOk> | null = null;
   private main: Outcome<Changes> | null = null;
   /** The last read of the started reviews, or of the main checkout, failed after one that came: its rows are from that one. */
@@ -87,6 +78,27 @@ export class Chooser {
 
   constructor(host: ChooserHost) {
     this.host = host;
+  }
+
+  /** The chip, the filter and Show them, kept (kept.ts). */
+  private get chip(): ChooseChip {
+    return kept().chooser.get().chip;
+  }
+
+  private set chip(chip: ChooseChip) {
+    kept().chooser.set({ ...kept().chooser.get(), chip });
+  }
+
+  private get showHidden(): boolean {
+    return kept().chooser.get().showHidden;
+  }
+
+  private set showHidden(showHidden: boolean) {
+    kept().chooser.set({ ...kept().chooser.get(), showHidden });
+  }
+
+  private get text(): string {
+    return kept().chooserText.get();
   }
 
   /** Another folder or workspace: what was read of the one before is dropped, its late answers too. */
@@ -194,7 +206,7 @@ export class Chooser {
     this.forget();
     this.field = el("ui-text-field", { label: w.t("rv.ch.filter"), labelHidden: true, placeholder: w.t("rv.ch.filterPlaceholder"), value: this.text, search: true }, [], {
       input: ({ value }) => {
-        this.text = value;
+        kept().chooserText.set(value);
         this.paint();
       },
     });
@@ -228,7 +240,7 @@ export class Chooser {
       const slot = this.slots.get(group);
       if (slot !== undefined) out.push(...this.paintGroup(group, slot, list));
     }
-    out.push(...this.paintFoot(this.noMatch, this.noMatchTexts(list)), ...this.paintFoot(this.hiddenLine, this.hiddenTexts(list)), ...this.paintFoot(this.branchLine, this.branchTexts(list)));
+    out.push(...paintFoot(this.noMatch, this.noMatchTexts(list)), ...paintFoot(this.hiddenLine, this.hiddenTexts(list)), ...paintFoot(this.branchLine, this.branchTexts(list)));
     if (out.length > 0) send(...out);
   }
 
@@ -256,7 +268,7 @@ export class Chooser {
     const selected = this.chip === c;
     const node = el("ui-chip", { label, selected, size: "small" }, [], {
       press: () => {
-        this.chip = c;
+        kept().chooser.set({ chip: c, showHidden: this.showHidden });
         this.paint();
       },
     });
@@ -432,45 +444,11 @@ export class Chooser {
     return [w.plural("rv.ch.hidden", list.hidden), w.t(this.showHidden ? "rv.ch.hide" : "rv.ch.show")];
   }
 
-  /** A line under the list; `press`: what its button does, when it has one. */
+  /** A line under the list; `press`: what its button does, when it has one, before the list is painted again. */
   private footLine(texts: string[] | null, press: () => void = () => undefined): FootLine {
-    const line: FootLine = { box: el("ui-stack", { gap: 0 }, []), shown: false, texts: [], press };
-    if (texts !== null) {
-      line.box = el("ui-stack", { gap: 0 }, [this.footNode(line, texts)]);
-      line.shown = true;
-    }
-    return line;
-  }
-
-  /** A foot line's node, its texts kept in `line` to be set later. */
-  private footNode(line: FootLine, texts: string[]): ElementNode {
-    line.texts = texts.map((said) => ({ node: text(said), said }));
-    const [first, toggle] = line.texts;
-    const lead = el("ui-text", { size: "small", emphasis: "low" }, first === undefined ? [] : [first.node]);
-    if (toggle === undefined) return lead;
-    const button = el("ui-button", { size: "small", emphasis: "low" }, [toggle.node], {
-      press: () => {
-        line.press();
-        this.paint();
-      },
-    });
-    return el("ui-row", { gap: 1, align: "center", wrap: true }, [lead, button]);
-  }
-
-  /** A foot line shown or gone, or its texts set: its button stays the node the person pressed. */
-  private paintFoot(line: FootLine, texts: string[] | null): MutationRecord[] {
-    const shown = texts !== null;
-    if (shown !== line.shown) {
-      const out = refill(line.box, line.shown ? 1 : 0, texts === null ? [] : [this.footNode(line, texts)]);
-      line.shown = shown;
-      return out;
-    }
-    if (texts === null) return [];
-    return line.texts.flatMap((t, i) => {
-      const said = texts[i] ?? "";
-      if (said === t.said) return [];
-      t.said = said;
-      return [setText(t.node, said)];
+    return footLine(texts, () => {
+      press();
+      this.paint();
     });
   }
 }

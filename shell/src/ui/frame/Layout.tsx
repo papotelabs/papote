@@ -13,6 +13,7 @@
 import type { JSX } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { collapsed, dockWidth, phoneConvo, wide } from "../../state/layout";
+import { useKeptScroll } from "../lib/keptScroll";
 import { cx } from "../lib/native";
 
 /**
@@ -67,11 +68,14 @@ export function FrameShell(props: { workspace?: string; home?: boolean; children
  * (container `page`), not the window's. `fixed`: the page does not scroll as a whole (a
  * workspace's work area scrolls inside). `main`: the cell is the page's `main` landmark, for a page
  * whose content draws none (a not-found screen); the others hold their own `main` (WorkArea,
- * Settings, Home). Hidden at compact width while the panel shows.
+ * Settings, Home). Hidden at compact width while the panel shows. `keep`: the name its scroll
+ * place is kept under (ui/lib/keptScroll.ts), one per page, never a conversation's id; none keeps none.
  */
-export function PageColumn(props: { fixed?: boolean; main?: boolean; children: JSX.Element }) {
+export function PageColumn(props: { fixed?: boolean; main?: boolean; keep?: string; children: JSX.Element }) {
+  const scroll = useKeptScroll(() => (props.fixed === true ? undefined : props.keep));
   return (
     <Dynamic
+      ref={scroll}
       component={props.main === true ? "main" : "div"}
       class={cx(
         // `flex-1`: outside the grid (an unknown address, right in the window's column) it fills the window.

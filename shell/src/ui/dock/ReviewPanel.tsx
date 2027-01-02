@@ -15,6 +15,7 @@ import { agentsOf } from "../../state/choices";
 import { knownConversation, messageOf, sendMessage } from "../../state/client";
 import { rejectWithUndo } from "../../state/conversationDelete";
 import { cvt, cvtAround } from "../../state/conversationStrings";
+import { keptRead, keptStore } from "../../state/kept";
 import { agentLabel } from "../../state/pame";
 import { requestComposerFocus } from "../../state/preparedNotes";
 import { conversationHref, followLink } from "../../state/router";
@@ -24,16 +25,17 @@ import * as L from "./look";
 import { ReviewSetup } from "./ReviewSetup";
 import type { PreparedReview } from "./suggestion";
 
-/** The task as the person edited it, per conversation, this session; unset, the box holds it as prepared. */
-const [edited, setEdited] = createSignal<Record<string, string>>({});
+/** The task as the person edited it, per conversation, kept (a draft); null: the box holds it as prepared. */
+const edited = keptStore<string | null>("dock.review.task", null, (v) => (v === null ? null : keptRead.text(100_000)(v)), { scope: "conversation", draft: true });
+/** Reject's question, open with its reason as typed, per conversation; null: closed. */
+const rejectReasons = keptStore<string | null>("dock.review.reject", null, (v) => (v === null ? null : keptRead.text(2000)(v)), { scope: "conversation", draft: true });
 
 function editedOf(conversation: string): string | undefined {
-  const all = edited();
-  return Object.hasOwn(all, conversation) ? all[conversation] : undefined;
+  return edited.get(conversation) ?? undefined;
 }
 
 function forgetEdit(conversation: string): void {
-  setEdited((all) => Object.fromEntries(Object.entries(all).filter(([id]) => id !== conversation)));
+  edited.forget(conversation);
 }
 
 export function ReviewPanel(props: {
@@ -50,12 +52,16 @@ export function ReviewPanel(props: {
   // never sends the prepared task again. Per conversation, should the panel be reused for another.
   const [sent, setSent] = createSignal<{ conversation: string; text: string } | null>(null);
   const [error, setError] = createSignal<string | null>(null);
-  // Reject's question, open for one conversation, and its reason as typed.
-  const [rejecting, setRejecting] = createSignal<string | null>(null);
-  const [reason, setReason] = createSignal("");
   const [rejectBusy, setRejectBusy] = createSignal(false);
   const titleId = createUniqueId();
   const id = () => props.conversation.id;
+  // Reject's question and its reason as typed, kept per conversation (a panel reused for another shows that one's).
+  const reason = () => rejectReasons.get(id()) ?? "";
+  const setReason = (v: string) => { rejectReasons.set(id(), v); };
+  const setRejecting = (open: string | null) => {
+    if (open === null) rejectReasons.forget(id());
+    else rejectReasons.set(open, rejectReasons.get(open) ?? "");
+  };
   const sentText = () => {
     const s = sent();
     return s !== null && s.conversation === id() ? s.text : undefined;
@@ -64,7 +70,7 @@ export function ReviewPanel(props: {
   // While Send or Reject runs, and once sent, the box takes no typing: what it would take is lost.
   const locked = () => busy() || rejectBusy() || sentText() !== undefined;
   const canSend = () => !locked() && text().trim() !== "";
-  const asking = () => rejecting() === id();
+  const asking = () => rejectReasons.get(id()) !== null;
 
   const send = async () => {
     if (!canSend()) return;
@@ -76,7 +82,7 @@ export function ReviewPanel(props: {
       await sendMessage(conversation, body);
       setSent({ conversation, text: body });
       forgetEdit(conversation);
-      setRejecting(null);
+      rejectReasons.forget(conversation);
       // The composer takes this panel's place: the focus goes to it.
       requestComposerFocus(conversation);
     } catch (err) {
@@ -87,14 +93,13 @@ export function ReviewPanel(props: {
   };
 
   const askReject = () => {
-    setReason("");
     setError(null);
     setRejecting(id());
   };
   let rejectButton: HTMLButtonElement | undefined;
+  // A cancel (the button, Escape) drops the reason with the question.
   const cancelReject = () => {
     setRejecting(null);
-    setReason("");
     // The question is gone: the focus goes back to the button that opened it.
     queueMicrotask(() => rejectButton?.focus());
   };
@@ -107,7 +112,7 @@ export function ReviewPanel(props: {
       // The conversation leaves as a deleted one does: the panel goes with it.
       await rejectWithUndo(conversation, reason(), props.conversation.title);
       forgetEdit(conversation);
-      setRejecting(null);
+      rejectReasons.forget(conversation);
     } catch (err) {
       setError(messageOf(err));
     } finally {
@@ -157,7 +162,7 @@ export function ReviewPanel(props: {
           readOnly={locked()}
           aria-busy={busy()}
           data-review-task=""
-          onInput={(v) => { setEdited((all) => ({ ...all, [id()]: v })); }}
+          onInput={(v) => { edited.set(id(), v); }}
           onKeyDown={(e) => {
             // Enter sends, Ctrl+Enter too; Shift+Enter is a new line. A second press finds it locked.
             if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;

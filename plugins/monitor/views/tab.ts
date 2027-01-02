@@ -7,7 +7,7 @@
 // - Polling runs only while the tab is shown (`hidden` pauses it, `visible` reads at once).
 // - Each answer updates the frame and the page in place, batched once per turn of the event loop.
 
-import { ROOT_ID, call, el, insert, navigate, onContext, onDispose, onEnvironmentChange, onInit, onVisibilityChange, remove, send, type MutationRecord, type ViewSize } from "@papote/plugin/view";
+import { ROOT_ID, call, el, insert, keptState, navigate, onContext, onDispose, onEnvironmentChange, onInit, onVisibilityChange, remove, send, type MutationRecord, type ViewSize } from "@papote/plugin/view";
 import { Frame, type FrameEnv } from "./frame.ts";
 import { diskPage } from "./pages/disk.ts";
 import { memoryPage } from "./pages/memory.ts";
@@ -141,12 +141,15 @@ function records(state: Snapshot): MutationRecord[] {
   return out;
 }
 
-onInit((context, init) => {
+onInit(async (context, init) => {
   size = init.size;
   locale = init.locale;
   words = sharedWords(init.locale);
   format = formats(init.locale);
   address = addressOf(context);
+  // What the pages keep (shared/kept.ts: the Memory chart's kinds and scale, the collapsed parents), before the first draw.
+  await keptState().load();
+  poller?.dispose();
   poller = new Poller(
     { call: (h, a) => call(h, a), setTimer: (fn, ms) => setTimeout(fn, ms), clearTimer: (t) => { clearTimeout(t as ReturnType<typeof setTimeout>); } },
     address.range,

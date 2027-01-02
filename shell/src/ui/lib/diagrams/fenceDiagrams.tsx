@@ -12,6 +12,7 @@ import { fenceOwners } from "../../../plugins/fences";
 import { useTopic } from "../../../state/client";
 import { route } from "../../../state/router";
 import type { MdDraw } from "../MarkdownTree";
+import type { KeptAt } from "../markdownKept";
 import { FenceWorkspaceContext, fenceSlug } from "./fenceWorkspace";
 import { FrameDiagram, PlainCode, type FenceDrawer } from "./MarkdownDiagram";
 
@@ -46,9 +47,9 @@ export function useFenceDiagrams(): Accessor<DiagramDraw | undefined> {
     { equals: sameFences },
   );
   // A language whose plugin just went is code until the document is drawn again.
-  const draw = (lang: string, source: string) => (
+  const draw = (lang: string, source: string, kept?: KeptAt) => (
     <Show when={fences().get(lang)} fallback={<PlainCode lang={lang} source={source} />}>
-      {(o) => <FrameDiagram lang={lang} source={source} drawer={o()} others={(other) => fences().get(other)} />}
+      {(o) => <FrameDiagram lang={lang} source={source} drawer={o()} others={(other) => fences().get(other)} kept={kept} />}
     </Show>
   );
   return createMemo(() => {

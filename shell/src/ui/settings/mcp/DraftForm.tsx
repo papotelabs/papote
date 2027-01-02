@@ -122,7 +122,7 @@ export function DraftForm(props: DraftFormProps) {
         />
       </section>
 
-      <Advanced hint={mcx(props.fields.auth === "oauth" ? "add.advancedOauth" : "add.advanced")} id="mcp-advanced">
+      <Advanced hint={mcx(props.fields.auth === "oauth" ? "add.advancedOauth" : "add.advanced")} id="mcp-advanced" keep="mcp-form">
         <Show when={props.fields.auth === "oauth"}>
           <Field hint={mcx("add.clientIdHint")} {...(props.errors.clientId === undefined ? {} : { error: props.errors.clientId })}>
             {(attrs) => <TextField label={mcx("add.clientId")} class="font-mono" value={props.fields.clientId} disabled={props.disabled} spellcheck={false} autocomplete="off" maxLength={200} data-field="mcp-client-id" onInput={(v) => { props.onField("clientId", v); }} {...attrs} />}

@@ -3,7 +3,7 @@
 // `/conversations` is its full view: the open conversation in the page, on the left, and the same
 // list in the panel column on the right (decided with the person 2026-11-19).
 
-import { For, Match, Show, Switch, createMemo, createSignal } from "solid-js";
+import { For, Match, Show, Switch, createMemo } from "solid-js";
 import { useConversations, workspaces } from "../state/client";
 import { groupConversations, presentConversations } from "../state/conversationGroups";
 import { setPhoneConvo, setStartingNew } from "../state/layout";
@@ -28,6 +28,7 @@ import { PluginLogo } from "./settings/PluginLogo";
 import { listText } from "../state/catalog";
 import { wt, wtCount } from "../state/workspaceStrings";
 import { NewWorkspaceDialog } from "./workspace/NewWorkspaceDialog";
+import { closeNewWorkspace, newWorkspaceOpen, openNewWorkspace } from "../state/newWorkspaceFlowDraft";
 import { createWorkspaceMenu } from "./workspace/WorkspaceMenu";
 
 export function Home(props: { full: boolean }) {
@@ -52,7 +53,7 @@ export function Home(props: { full: boolean }) {
   return (
     <>
       <FrameShell home>
-        <PageColumn fixed={props.full}>
+        <PageColumn fixed={props.full} keep="frame.page.home">
           <Show when={props.full} fallback={<HomePage openIn={openIn()} />}>
             <main class={cx(DOCK, "flex flex-1")} id="conversations-page">
               <FullConversation />
@@ -98,7 +99,8 @@ function hiddenPlugins<T>(plugins: readonly T[]): readonly T[] {
 function HomePage(props: { openIn: string | null }) {
   /** A card's address: the workspace, with the open conversation if it lives there. */
   const cardHref = (slug: string) => workspaceCardHref(slug, props.openIn === slug ? conversationParam() : null);
-  const [adding, setAdding] = createSignal(false);
+  const adding = () => newWorkspaceOpen("home");
+  const setAdding = (open: boolean) => { if (open) openNewWorkspace("home"); else closeNewWorkspace(); };
   let addButton: HTMLButtonElement | undefined;
   // A deleted card leaves the page: focus then goes to New workspace, in the same section.
   const menu = createWorkspaceMenu({ id: "ws-card-menu", hrefOf: cardHref, fallback: () => addButton });
@@ -119,7 +121,7 @@ function HomePage(props: { openIn: string | null }) {
           <h2 class="text-lg" id="ws-heading">Your workspaces</h2>
           <span class="text-sm text-muted">{et("home.workspacesLine")}</span>
           <span class="flex-1" />
-          <Button ref={(el) => { addButton = el; }} icon="plus" size="large" data-action="new-workspace" aria-haspopup="dialog" onPress={() => setAdding(true)}>
+          <Button ref={(el) => { addButton = el; }} icon="plus" size="large" data-action="new-workspace" aria-haspopup="dialog" onPress={() => { setAdding(true); }}>
             {wt("new.button")}
           </Button>
         </div>
@@ -133,7 +135,7 @@ function HomePage(props: { openIn: string | null }) {
             </EmptyState>
           </Match>
           <Match when={workspaces.status === "ready" && workspaces.list.length === 0}>
-            <FirstRun onCreate={() => setAdding(true)} />
+            <FirstRun onCreate={() => { setAdding(true); }} />
           </Match>
           <Match when={workspaces.status === "ready"}>
             <div class="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-4">
@@ -186,7 +188,7 @@ function HomePage(props: { openIn: string | null }) {
           </Match>
         </Switch>
         {menu.view}
-        <NewWorkspaceDialog open={adding()} onClose={() => setAdding(false)} />
+        <NewWorkspaceDialog open={adding()} opener="home" onClose={() => { setAdding(false); }} />
       </section>
     </main>
   );

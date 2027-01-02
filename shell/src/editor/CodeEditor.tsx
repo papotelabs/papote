@@ -7,7 +7,7 @@
 
 import type { EditorView } from "@codemirror/view";
 import { CODE_EDITOR_COMMANDS, type EditorOptions } from "@papote/plugin";
-import { createEffect, createMemo, createRenderEffect, createSignal, Match, on, onCleanup, onMount, Show, Switch } from "solid-js";
+import { createEffect, createMemo, createRenderEffect, createSignal, Match, on, onCleanup, onMount, Show, Switch, untrack } from "solid-js";
 import { InvestigateError } from "../ui/InvestigateButton";
 import { textOf } from "../plugins/components";
 import { currentLocale } from "../state/locale";
@@ -29,6 +29,9 @@ import { ED_PROGRESS, ED_PROGRESS_BAR, ED_STATE, EDITOR } from "./look";
 import { isLive } from "./liveView";
 import { withLines } from "./window";
 import { editorPlaceOf } from "./selectionPresets";
+import { keepFind, seedFind } from "./keptFind";
+import { keptIdOf } from "./keptWidget";
+import { neverKeep } from "./unsaved";
 
 /** A handler prefix: the plugin's own handlers, `files.editor` or `editor`. */
 const SOURCE = /^[A-Za-z][A-Za-z0-9_-]*(\.[A-Za-z][A-Za-z0-9_-]*)*$/;
@@ -37,10 +40,12 @@ const MAX_WAITING = 16;
 
 const findModels = new WeakMap<EditorDocument, [FindModel, SetStoreFunction<FindModel>]>();
 
-function findModelOf(doc: EditorDocument): [FindModel, SetStoreFunction<FindModel>] {
+/** The document's find bar; a new one starts as the bar kept for `kept` (keptFind.ts). */
+function findModelOf(doc: EditorDocument, kept: string | null): [FindModel, SetStoreFunction<FindModel>] {
   let model = findModels.get(doc);
   if (!model) {
     model = createFindModel();
+    if (kept !== null) seedFind(model[1], kept);
     findModels.set(doc, model);
   }
   return model;
@@ -112,11 +117,21 @@ export const CodeEditor: Part = (props) => {
   // Opening a document may start its load, which writes the store: a render effect, not a memo,
   // so no computation writes while it is read; it runs before the first draw reads `doc`.
   const [doc, setDoc] = createSignal<EditorDocument | null>(null);
+  /** Where this document's bar is kept; null in a conversation's card, which keeps nothing (keptWidget.ts). */
+  const keptId = () => keptIdOf(props.ctx, docId());
   createRenderEffect(() => {
-    setDoc(valid() ? openDocument(docKey(props.ctx.workspace, props.ctx.plugin, docId()), path(), source(), call, wantWindow()) : null);
+    const d = valid() ? openDocument(docKey(props.ctx.workspace, props.ctx.plugin, docId()), path(), source(), call, wantWindow()) : null;
+    // A card's document keeps no unsaved buffer either (unsaved.ts).
+    if (d && keptId() === null) neverKeep(d);
+    setDoc(d);
   });
   const [view, setView] = createSignal<EditorView | null>(null);
-  const find = createMemo(() => { const d = doc(); return d ? findModelOf(d) : null; });
+  const find = createMemo(() => { const d = doc(); return d ? findModelOf(d, untrack(keptId)) : null; });
+  createEffect(() => {
+    const model = find();
+    const kept = keptId();
+    if (model && kept !== null) keepFind(kept, model[0]);
+  });
 
   const emit = (name: string, payload: unknown) => { props.ctx.rt.event(id(), name, payload); };
   /** The node's `menu` place (`files.editor-selection`), the same while its fields are. */

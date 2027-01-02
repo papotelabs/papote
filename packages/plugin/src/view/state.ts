@@ -12,8 +12,11 @@ function valuesOf(answer: unknown): Record<string, unknown> {
   return { ...(values as Record<string, unknown>) };
 }
 
-/** `request` sends a message the shell answers with a `result` of its id, resolving with its value. */
-export function createViewState(request: (make: (id: number) => WorkerMessage) => Promise<unknown>): ViewStateStore {
+/**
+ * `request` sends a message the shell answers with a `result` of its id, resolving with its value;
+ * with `last`, a `set` made once the view is disposed (a flush in `onDispose`) still goes, unanswered.
+ */
+export function createViewState(request: (make: (id: number) => WorkerMessage, last?: boolean) => Promise<unknown>): ViewStateStore {
   const read = async (keys?: readonly string[]) => {
     const problem = stateGetProblem(keys);
     if (problem !== null) throw new CallError("invalid", problem);
@@ -28,7 +31,7 @@ export function createViewState(request: (make: (id: number) => WorkerMessage) =
     async set(key, value) {
       const problem = stateSetProblem(key, value);
       if (problem !== null) throw new CallError("invalid", problem);
-      await request((id) => ({ t: "state-set", id, key, value: JSON.parse(stateJson(value) ?? "null") as unknown }));
+      await request((id) => ({ t: "state-set", id, key, value: JSON.parse(stateJson(value) ?? "null") as unknown }), true);
     },
   };
 }

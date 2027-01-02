@@ -21,7 +21,7 @@ import {
 } from "../lib/formModel";
 import { pickerWidthOf } from "../lib/nav/navModel";
 import type { ViewRuntime } from "../../plugins/runtime";
-import { bind, flag, type Part } from "./remoteCtx";
+import { bind, flag, keepOf, type Part } from "./remoteCtx";
 
 type PartProps = Parameters<Part>[0];
 
@@ -153,6 +153,7 @@ export const NumberField: Part = (props) => {
       focusRoot={() => props.ctx.root()}
       hint={notes(props).hint}
       error={notes(props).error}
+      keep={keepOf(props.node)}
       data-node={props.node.id}
       onChange={(v) => { commit(props, "change", "value", v, { value: v }); }}
     />
@@ -217,6 +218,7 @@ export const TagInput: Part = (props) => (
     disabled={flag(props.node.props.disabled)}
     hint={notes(props).hint}
     error={notes(props).error}
+    keep={keepOf(props.node)}
     data-node={props.node.id}
     onChange={(values) => { commit(props, "change", "value", values, { values }); }}
   />

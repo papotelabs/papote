@@ -60,6 +60,7 @@ export function findingsTable(s: Strings, findings: readonly Finding[], selected
   return el("ui-table", {
     label: s.t("findings"),
     selectable: true,
+    keep: "findings.table",
     ...(selected ? { selected } : {}),
     columns: [
       { label: s.t("colTitle") },

@@ -24,6 +24,7 @@ import { sessionLost, setConnectionStop } from "./browserAuth";
 import { RpcFailure, codes } from "../api/rpc";
 import { Topics, type TopicState } from "../api/topics";
 import { pruneDrafts, setDraft } from "./drafts";
+import { forgetKeptWorkspace, pruneKeptConversations, pruneKeptWorkspaces } from "./kept";
 import { pruneNotes } from "./preparedNotes";
 import { markSecret, setSecretLookup } from "./secretConversation";
 import { reportFirstMessageFailure } from "./startFailure";
@@ -45,7 +46,17 @@ export const topics = new Topics(connection);
  */
 const workspaceList = createRoot(() => {
   const handle = topics.acquire<WorkspacesSnapshot>("workspaces");
-  return createMemo(() => workspaceListOf(handle.state));
+  const list = createMemo(() => workspaceListOf(handle.state));
+  // The first list of the session forgets the kept UI state of workspaces it no longer has.
+  let pruned = false;
+  createEffect(() => {
+    const { status, list: all } = list();
+    if (pruned || status !== "ready") return;
+    pruned = true;
+    const slugs = new Set(all.map((w) => w.slug));
+    untrack(() => { pruneKeptWorkspaces((slug) => slugs.has(slug)); });
+  });
+  return list;
 });
 export const workspaces: WorkspaceList = {
   get status() { return workspaceList().status; },
@@ -138,6 +149,7 @@ export function useConversations(): Accessor<TopicState<ConversationsSnapshot>> 
       const listed = (id: string) => (data.conversations[id] ?? null) !== null;
       pruneDrafts(listed);
       pruneNotes(listed);
+      pruneKeptConversations(listed);
     });
   });
   return state;
@@ -353,6 +365,7 @@ export async function readWorkspace(slug: string): Promise<Workspace | null> {
  */
 export async function deleteWorkspace(params: WorkspaceDeleteParams): Promise<void> {
   await connection.request("workspace.delete", params);
+  forgetKeptWorkspace(params.workspace);
 }
 
 /**

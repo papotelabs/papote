@@ -7,10 +7,11 @@
 // level of their own, **Delete** (what names it moves to *Only most important*, counted in a dialog
 // first). Changes save at once: `settings.saveLevel` with the whole level, then the level is read
 // again (`settings.level`) for the rules the server finds can never match. Every call names the
-// scope; the agent chips' list (state/levels.ts) follows a change made in the scope it holds.
+// scope; the agent chips' list (state/levels.ts) follows a change made in the scope it holds. The
+// level shown is in the address (`?level=`), the New level form kept as typed (levelKept.ts).
 
 import { levelScope, levelToSave, type LevelEntry, type LevelUses, type LevelView, type Matched } from "../../api/levelWire";
-import { For, Show, createSignal, onMount } from "solid-js";
+import { For, Show, createEffect, createSignal, on, onMount, untrack } from "solid-js";
 import { InvestigateError } from "../InvestigateButton";
 import { connection, messageOf } from "../../state/client";
 import { levelGone, levelSaved } from "../../state/levels";
@@ -18,6 +19,9 @@ import { DEFAULT_APPROVAL } from "../../state/pame";
 import { Button, Dialog, TextArea, TextField } from "../lib";
 import { LOADING_LINE, NOTICE_BAD } from "../look";
 import { AlwaysDeny } from "./AlwaysDeny";
+import { formDraft, forgetForm } from "./formDrafts";
+import { showParam, useKeptParam } from "./keptPlace";
+import { LEVEL_PARAM, levelForm, levelShown, scopeId } from "./levelKept";
 import { LevelRules } from "./LevelRules";
 import { lv, lvCount } from "./levelStrings";
 import { LV_HEAD, LV_LAYOUT, LV_MAIN, LV_NAME, LV_NAV, LV_NAV_ITEM } from "./levelsLook";
@@ -32,12 +36,20 @@ export function ApprovalLevels(props: {
   const ws = props.workspace;
   const scope = levelScope(ws);
   const [levels, setLevels] = createSignal<LevelEntry[]>([]);
-  const [current, setCurrent] = createSignal<string>(DEFAULT_APPROVAL);
+  // The level shown is the address's (`?level=`), brought back when the page opens again.
+  const shownParam = useKeptParam(LEVEL_PARAM, levelShown, () => scopeId(ws));
+  const [current, setCurrent] = createSignal<string>(untrack(shownParam) ?? DEFAULT_APPROVAL);
+  /** The New level form, kept as typed while it is open. */
+  const newLevel = formDraft(() => levelForm(ws, "new"), { open: "", name: "" });
+  const naming = () => (newLevel.get("open") === "" ? null : newLevel.get("name"));
+  const setNaming = (name: string | null) => {
+    if (name === null) newLevel.clear();
+    else { newLevel.set("open", "1"); newLevel.set("name", name); }
+  };
   const [view, setView] = createSignal<LevelView | null>(null);
   const [loading, setLoading] = createSignal(true);
   const [error, setError] = createSignal<string | null>(null);
   const [busy, setBusy] = createSignal(false);
-  const [naming, setNaming] = createSignal<string | null>(null);
   const [deleting, setDeleting] = createSignal<{ level: LevelEntry; uses: LevelUses } | null>(null);
   const [denied, setDenied] = createSignal<readonly string[]>([]);
   const [hit, setHit] = createSignal<Matched | null>(null);
@@ -53,6 +65,7 @@ export function ApprovalLevels(props: {
       setCurrent(id);
       setView(v);
       setError(null);
+      showParam(LEVEL_PARAM, id === DEFAULT_APPROVAL ? null : id, true);
     } catch (err) {
       if (mine === ticket) setError(messageOf(err));
     }
@@ -71,6 +84,11 @@ export function ApprovalLevels(props: {
     }
   };
   onMount(() => { void read(); });
+  // The address names another level (Back, a link): that one is shown.
+  createEffect(on(shownParam, (p) => {
+    const wanted = p ?? DEFAULT_APPROVAL;
+    if (!loading() && wanted !== current()) void open(levels().some((l) => l.id === wanted) ? wanted : DEFAULT_APPROVAL);
+  }, { defer: true }));
 
   /** Always deny read or changed: a change may hide rules of the level shown, which is read again. */
   let deniedOnce = false;
@@ -129,6 +147,8 @@ export function ApprovalLevels(props: {
     return act(async () => {
       await connection.request("settings.deleteLevel", { scope, level: d.level.id });
       levelGone(ws, d.level.id);
+      // Its forms' drafts go with it.
+      for (const form of ["add-rule", "try"]) forgetForm(levelForm(ws, `${d.level.id}/${form}`));
       setDeleting(null);
       await read(DEFAULT_APPROVAL);
     });

@@ -19,6 +19,7 @@ import { WorkspaceView } from "../frame/WorkspaceView";
 import { GearIcon } from "../icons";
 import { SETTINGS_PAGES, settingsCategory } from "./categories";
 import { LAYOUT_SIDE, PAGE, SETTINGS_COL, SETTINGS_MAIN } from "./look";
+import { PageScroll, pageScrollName } from "./PageScroll";
 import { scrollerOf } from "./reveal";
 import { SettingsCrumbs, subPlace, type Crumb } from "./SettingsCrumbs";
 import { connectedAccountsOn, experimental, mcpServersOn, pageGates, remoteOn } from "../../state/experimental";
@@ -137,21 +138,25 @@ function SettingsPage(props: Place & { snapshot: WorkspaceSnapshot }) {
   let main: HTMLElement | undefined;
   /** Where the address stands, as one text: a change of it is another page. */
   const placeKey = createMemo(() => JSON.stringify([props.category, props.page, props.plugin, props.install, props.installFrom, props.mcp, slug()]));
-  // Another page opens at its top, not at the scroll the last one was left at; a `#<anchor>` is
-  // brought into view instead, below.
+  /** The page's scroll is kept under its place, the workspace left out (PageScroll.tsx scopes it). */
+  const scrollName = () => pageScrollName([props.category, props.page, props.plugin, props.install, props.installFrom, props.mcp]);
+  let stopScrollRestore = (): void => undefined;
+  // Another page opens at its top, not at the scroll the last one was left at (PageScroll then
+  // brings back where that page was read); a `#<anchor>` is brought into view instead, below.
   createEffect(on(placeKey, () => {
     const box = main && anchorSelector(fragment()) === null ? scrollerOf(main) : null;
     if (box) box.scrollTop = 0;
   }, { defer: true }));
   // `#<anchor>` in the address: that part of the page, once drawn, is brought into view and ringed
-  // (state/settingsAnchor.ts). Again when the page or the fragment changes.
+  // (state/settingsAnchor.ts). Again when the page or the fragment changes. It wins over the kept scroll.
   createEffect(on([fragment, () => props.category, () => props.page, () => props.plugin, slug], ([f]) => {
     const selector = anchorSelector(f);
     // After the page's own first scroll (a store page starts at its top).
-    if (selector !== null) requestAnimationFrame(() => { ring(selector, SETTINGS_ROOT); });
+    if (selector !== null) requestAnimationFrame(() => { stopScrollRestore(); ring(selector, SETTINGS_ROOT); });
   }));
   return (
     <main class={PAGE} id="settings" ref={(el) => { main = el; }} data-settings-category={category() ?? props.category ?? ""} data-settings-at={pageId() ?? ""}>
+      <PageScroll name={scrollName()} category={props.category} workspace={slug()} bind={(stop) => { stopScrollRestore = stop; }} />
       <div class={LAYOUT_SIDE}>
         <SettingsNav place={place()} snapshot={props.snapshot} />
         <div class={SETTINGS_COL}>

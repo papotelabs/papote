@@ -6,7 +6,8 @@
 //
 // The address holds what the person chose, so a link opens the page as it was:
 // `/monitor/processes[/<pid>]?filter=pid:17702&kind=lsp&sort=cpu&dir=asc&view=flat` (model.ts).
-// Only the collapsed parents are kept in the page, as they mean nothing in another window.
+// Only the collapsed parents are not in it, as they mean nothing in another window: they are kept
+// past a page change and a restart (shared/kept.ts).
 //
 // Read-only: there is no Stop anywhere. The row menu offers what a view can do: the details, the
 // conversation that owns the process (processes/owner.ts) and the Memory page. Copy PID and Copy
@@ -14,6 +15,7 @@
 
 import { el, send, setProp, type MutationRecord } from "@papote/plugin/view";
 import { KINDS, type Kind } from "../shared/answers.ts";
+import { MAX_COLLAPSED, keptCollapsed } from "../shared/kept.ts";
 import { conversationOf } from "../shared/owner.ts";
 import { ownerCell } from "./processes/owner.ts";
 import { Holder, LiveProp, LiveText, type Drawn } from "../shared/live.ts";
@@ -122,7 +124,7 @@ function narrowed(w: ProcessesWords, aw: AlertWords, clear: () => void): (state:
 function build(env: PageEnv): Drawn<PageEnv> {
   const w = processesWords(env.formats.locale);
   const aw = alertWords(env.formats.locale);
-  const collapsed = new Set<number>();
+  const collapsed = new Set<number>(keptCollapsed.get());
   let lastEnv = env;
   let menuPid: number | null = null;
 
@@ -151,6 +153,8 @@ function build(env: PageEnv): Drawn<PageEnv> {
     toggle: (pid) => {
       if (collapsed.has(pid)) collapsed.delete(pid);
       else collapsed.add(pid);
+      // Kept (shared/kept.ts): the last ones collapsed, at most MAX_COLLAPSED.
+      keptCollapsed.set([...collapsed].slice(-MAX_COLLAPSED));
       redraw();
     },
     // A new column sorts in its own first direction (names A to Z, numbers largest first); the same column flips.

@@ -15,7 +15,7 @@ import { DiagramViewer } from "../lib/diagrams/DiagramViewer";
 import { clean, layout, type Layout } from "../lib/diagrams/graphLayout";
 import { collapseGroups, legendOf, neighbourhood } from "../lib/diagrams/graphModel";
 import { isMenuKey } from "../lib/menuKey";
-import { bind, flag, keyMenuPoint, viewPoint, type Part } from "./remoteCtx";
+import { bind, flag, keepOf, keyMenuPoint, viewPoint, type Part } from "./remoteCtx";
 
 const SVG = "http://www.w3.org/2000/svg";
 
@@ -261,7 +261,7 @@ export const RemoteGraph: Part = (props) => {
       <Show when={graph().nodes.length > 0} fallback={<p class="ui-text" data-emphasis="low" role="note">{textOf(props.node.props.empty) || "Nothing to draw."}</p>}>
         <div class="relative">
           <Show when={svg()} keyed>
-            {(drawing) => <DiagramViewer svg={drawing} label={label()} fit={fit()} zoom inPage />}
+            {(drawing) => <DiagramViewer svg={drawing} label={label()} fit={fit()} zoom inPage keep={keepOf(props.node)} />}
           </Show>
           <Show when={mini()}>
             {(m) => <div class="ui-graph-minimap-box absolute inset-be-2 inset-s-2 z-1 rounded-sm border border-border bg-surface/90 p-1 shadow-pop">{m()}</div>}

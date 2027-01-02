@@ -3,8 +3,10 @@
 // which the shell relays as `plugin.call` (wiki: Remote rendering, "Calls and errors").
 // Everything the browser provides comes through `RuntimeDeps`, so tests drive it with fakes.
 
+import { VIEW_STATE_KEYS_MAX } from "@papote/plugin";
 import { createSignal, type Accessor } from "solid-js";
 import { Announcer } from "./announce";
+import { CommandTargets, type CommandTarget } from "./commandTargets";
 import { ViewLimits } from "./limits";
 import { resolveNavigate } from "./navigate";
 import { callError, reasonOf } from "./runtimeErrors";
@@ -17,20 +19,12 @@ import { ViewActRefusal, ViewActs } from "./viewActs";
 import { ViewAsks } from "./viewAsks";
 import { answerAutomation } from "./viewAutomation";
 import { answerState } from "./viewState";
+import { answerUnsavedAsk } from "../editor/unsavedList";
 import { PONG_TIMEOUT_MS, Watchdog } from "./watchdog";
 
 export type { RuntimeDeps, WorkerLike } from "./runtimeTypes";
 
-/**
- * A rich widget drawn for a node (`ui-code-editor`, `ui-diff`, `ui-log`, `ui-terminal`): it takes the view's `command` messages.
- * Answers false for a name it does not know (refused with `bad-command`).
- */
-export type CommandTarget = (name: string, args: Record<string, unknown>) => boolean;
-
-/** The tags whose node takes commands; a command for one not drawn yet waits for it. */
-const COMMAND_TAGS: ReadonlySet<string> = new Set(["ui-code-editor", "ui-diff", "ui-log", "ui-terminal", "ui-slot"]);
-/** Commands kept per node while its widget is not drawn yet. */
-const MAX_WAITING_COMMANDS = 32;
+export type { CommandTarget } from "./commandTargets";
 
 export type { ViewEnvironment, ViewSetup, ViewState } from "./runtimeTypes";
 
@@ -62,9 +56,8 @@ export class ViewRuntime {
   private once: Record<string, unknown> | null = null;
   /** When the last `navigate` messages came, oldest first. */
   private navigations: number[] = [];
-  /** The widgets drawn, by node id, and the commands that came before theirs was. */
-  private readonly targets = new Map<string, CommandTarget>();
-  private readonly waitingCommands = new Map<string, { name: string; args: Record<string, unknown> }[]>();
+  /** The widgets drawn that take the view's commands, and the commands waiting for theirs. */
+  private readonly commands = new CommandTargets(this.tree, (node, code, message) => { this.refuse(node, code, message); });
   /** What the view says to a screen reader (`announce`), paced; RemoteView reads it into its live regions. */
   readonly announcer: Announcer;
   /** The view's `open-external` and `copy-text`, allowed by the person's presses it was told. */
@@ -214,11 +207,7 @@ export class ViewRuntime {
    * as it comes. Call the answer when the widget goes.
    */
   registerTarget(node: string, target: CommandTarget): () => void {
-    this.targets.set(node, target);
-    const waiting = this.waitingCommands.get(node) ?? [];
-    this.waitingCommands.delete(node);
-    for (const c of waiting) this.runCommand(node, c.name, c.args);
-    return () => { if (this.targets.get(node) === target) this.targets.delete(node); };
+    return this.commands.register(node, target);
   }
 
   /**
@@ -263,13 +252,29 @@ export class ViewRuntime {
     this.post({ t: "view-event", name, data });
   }
 
+  /**
+   * The window is being hidden, maybe to be torn down (pageHide.ts): `flush` to a running view, so
+   * it writes now what waits in a debounce, while the page still lives.
+   */
+  flush(): void {
+    if (this.state().kind === "running") this.post({ t: "flush" });
+  }
+
   /** The view goes away: `dispose`, a short grace, then the worker is stopped. */
   dispose(): void {
     if (this.ended) return;
     this.end();
     const worker = this.worker;
     if (!worker) return;
-    worker.onmessage = null;
+    // During the grace only the view's last writes to its store (its kept state's flush at
+    // dispose) are still kept, at most as many as it has keys; every other message is dropped.
+    let lastWrites = VIEW_STATE_KEYS_MAX;
+    worker.onmessage = (event) => {
+      const message = parseWorkerMessage(event.data);
+      if (message?.t !== "state-set" || lastWrites <= 0) return;
+      lastWrites -= 1;
+      answerState(message, this.deps.viewState).catch(() => undefined);
+    };
     worker.onerror = null;
     try {
       worker.postMessage({ t: "dispose" } satisfies ShellMessage);
@@ -359,6 +364,11 @@ export class ViewRuntime {
       case "automation":
         void this.answer(message.id, () => answerAutomation(message, this.deps.automation, this.acts));
         return;
+      case "unsaved-docs":
+      case "unsaved-forget":
+        // The view's own workspace and plugin only, never named by the view (editor/unsavedList.ts).
+        void this.answer(message.id, () => answerUnsavedAsk(message, { workspace: this.deps.workspace ?? this.setup.workspace?.slug, plugin: this.setup.plugin, slot: this.setup.slot }));
+        return;
       case "announce":
         this.announcer.say(message.text, message.assertive === true);
         return;
@@ -373,10 +383,7 @@ export class ViewRuntime {
     for (const r of this.tree.apply(records)) {
       this.post({ t: "error", code: r.code, node: r.node, message: r.message });
     }
-    // A node removed before it was drawn never takes its commands: they go with it.
-    for (const node of this.waitingCommands.keys()) {
-      if (this.tree.nodes[node] === undefined) this.waitingCommands.delete(node);
-    }
+    this.commands.prune();
     const s = this.state();
     if (s.kind === "running" && !s.drawn) this.setState({ kind: "running", drawn: true });
   }
@@ -400,23 +407,7 @@ export class ViewRuntime {
   }
 
   private command(node: string, name: string, args: Record<string, unknown>): void {
-    const el = this.tree.nodes[node];
-    if (el?.kind !== "element" || !COMMAND_TAGS.has(el.tag)) {
-      this.refuse(node, "bad-command", `Node ${node} takes no commands.`);
-      return;
-    }
-    if (this.targets.has(node)) {
-      this.runCommand(node, name, args);
-      return;
-    }
-    const waiting = this.waitingCommands.get(node) ?? [];
-    if (waiting.length < MAX_WAITING_COMMANDS) waiting.push({ name, args });
-    this.waitingCommands.set(node, waiting);
-  }
-
-  private runCommand(node: string, name: string, args: Record<string, unknown>): void {
-    const target = this.targets.get(node);
-    if (target && !target(name, args)) this.refuse(node, "bad-command", `Unknown command ${name}.`);
+    this.commands.command(node, name, args);
   }
 
   /** Tells the view the shell refused what `node` asked for: a command, or a part's check as it drew it (`bad-frame`). */

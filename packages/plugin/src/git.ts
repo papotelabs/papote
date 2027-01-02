@@ -128,8 +128,10 @@ export interface ConflictProps {
 /**
  * `change`: a choice was made or taken back. `text`: the file as it would be, a conflict left
  * unchosen still carrying its markers; `resolved` of `total` conflicts have a choice. The view
- * saves `text` when it likes (usually once `resolved === total`).
+ * saves `text` when it likes (usually once `resolved === total`, on a press). `restored: true`:
+ * the choices were not pressed but found again under the element's `keep` (always a partial set):
+ * show the progress from it, never act on it as on a press.
  */
 export interface ConflictEvents {
-  change: { text: string; resolved: number; total: number };
+  change: { text: string; resolved: number; total: number; restored?: true };
 }

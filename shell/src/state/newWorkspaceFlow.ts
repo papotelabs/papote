@@ -6,16 +6,20 @@
 // workspace exists, each one not added says why, Retry adds those alone (a changed one is shown
 // again first) and the workspace is never created twice.
 //
-// Each opening starts clean, and an answer that comes after the dialog was opened again changes
-// nothing (`generation`). Pressing the main button while the starters are still read waits for them,
+// Each opening starts clean, or on the form as its kept draft left it (newWorkspaceFlowDraft.ts), and an answer that comes after the dialog was opened again changes
+// nothing (`generation`). A starter refused because the server cannot answer yet (a dialog restored
+// as the page starts) stays checking and is read again when the connection is up (`connected`); one
+// that could not be checked is read again then, and when the Folder changes. Pressing the main button while the starters are still read waits for them,
 // so a ticked one never skips step 2. Call inside a reactive owner (a component).
 
 import type { PluginDetails } from "@bindings/PluginDetails";
 import type { Workspace } from "@bindings/Workspace";
 import type { WorkspaceCreateField } from "@bindings/WorkspaceCreateField";
-import { batch, createMemo, createSignal } from "solid-js";
+import { batch, createEffect, createMemo, createSignal, on, untrack } from "solid-js";
+import { RpcFailure, codes } from "../api/rpc";
 import { changeErrorText } from "./pluginAdmin";
 import { defaultDeclined, toggled, type Declined } from "./requests";
+import type { NewWorkspaceForm } from "./newWorkspaceFlowDraft";
 import { addStarters, askedOf, type Asked, type StarterChoice, type StarterDeps, type StarterOutcome } from "./starterAdd";
 import { STARTERS, chosenDetails, loadingReads, mainAction, readFailure, settled, starterRow, type StarterId, type StarterRead } from "./starters";
 import { cleanName, submitCreate } from "./workspaceMenu";
@@ -38,6 +42,8 @@ export interface FlowDeps {
   explain: (error: unknown) => string;
   planAdd: StarterDeps["planAdd"];
   addPlugin: StarterDeps["addPlugin"];
+  /** Whether the server can answer now (tracked); absent: always. Its return reads again what could not be read. */
+  connected?: () => boolean;
 }
 
 export interface FlowView {
@@ -49,11 +55,12 @@ export interface FlowView {
   finish: (slug: string) => void;
 }
 
-const ALL_TICKED: Record<StarterId, boolean> = { dashboard: true, files: true, git: true, terminal: true };
+/** The starters' ticks of a new opening. */
+export const ALL_TICKED: Readonly<Record<StarterId, boolean>> = { dashboard: true, files: true, git: true, terminal: true };
 
 export function createNewWorkspaceFlow(deps: FlowDeps, view: FlowView) {
   let generation = 0;
-  let readsDone: Promise<unknown> = Promise.resolve();
+  const connected = deps.connected ?? (() => true);
   const [step, setStep] = createSignal<Step>("form");
   const [phase, setPhase] = createSignal<Phase>("idle");
   const [name, setName] = createSignal("");
@@ -91,28 +98,71 @@ export function createNewWorkspaceFlow(deps: FlowDeps, view: FlowView) {
     setError(null);
   };
 
-  /** A new opening: everything as new, the starters read again; what an earlier one still awaits is dropped. */
-  const open = () => {
+  /**
+   * A new opening: everything as new, or the form as `draft` kept it (newWorkspaceFlowDraft.ts),
+   * the starters read again; what an earlier one still awaits is dropped.
+   */
+  const open = (draft: NewWorkspaceForm | null = null) => {
     generation += 1;
     const mine = generation;
     batch(() => {
       setStep("form");
       setPhase("idle");
-      setName("");
-      setFolder("");
+      setName(draft?.name ?? "");
+      setFolder(draft?.folder ?? "");
       clearErrors();
       setReads(loadingReads());
-      setChoice(ALL_TICKED);
+      setChoice(draft?.ticks ?? ALL_TICKED);
       setDeclined({});
       setCreated(null);
       setFailures([]);
       setAdding(null);
     });
-    readsDone = Promise.all(STARTERS.map((id) => deps.readDetails(id).then(
-      (details): StarterRead => ({ status: "ready", details }),
-      (e: unknown) => readFailure(e),
-    ).then((read) => { if (generation === mine) setReads((prev) => ({ ...prev, [id]: read })); })));
+    for (const id of STARTERS) readStarter(id, mine);
   };
+
+  /** The starters refused because the server could not answer: "checking" until the connection is up. */
+  const offline = new Set<StarterId>();
+  /** Resolved once every starter has answered: what the main button waits for. */
+  let waiters: (() => void)[] = [];
+  const whenSettled = (): Promise<void> => (settled(untrack(reads)) ? Promise.resolve() : new Promise((resolve) => { waiters.push(resolve); }));
+  const putRead = (id: StarterId, read: StarterRead) => {
+    setReads((prev) => ({ ...prev, [id]: read }));
+    if (!settled(untrack(reads))) return;
+    const done = waiters;
+    waiters = [];
+    for (const resolve of done) resolve();
+  };
+  /**
+   * Reads one starter for the opening `mine`. Refused because the server cannot answer yet (the
+   * page is starting, the connection is lost), it stays "checking": the connection's return reads
+   * it again (below). Never a final "could not be checked" for that.
+   */
+  function readStarter(id: StarterId, mine: number): void {
+    offline.delete(id);
+    putRead(id, { status: "loading" });
+    deps.readDetails(id).then(
+      (details): StarterRead | null => ({ status: "ready", details }),
+      (e: unknown) => (e instanceof RpcFailure && e.code === codes.disconnected ? null : readFailure(e)),
+    ).then((read) => {
+      if (generation !== mine) return;
+      // The person already waits on the main button: no waiting for the connection then.
+      if (read === null && untrack(phase) === "checking") putRead(id, { status: "unreadable" });
+      else if (read === null) offline.add(id);
+      else putRead(id, read);
+    }, () => undefined);
+  }
+  /** Reads again the starters `which` picks, for the opening on screen. */
+  const readAgain = (which: (read: StarterRead) => boolean) => {
+    if (generation === 0 || untrack(created) !== null) return;
+    const now = untrack(reads);
+    for (const id of STARTERS) if (which(now[id])) readStarter(id, generation);
+  };
+  // The connection back (or up at last, for a dialog restored as the page starts): what could not
+  // be checked is checked.
+  createEffect(on(connected, (up) => {
+    if (up) readAgain((r) => r.status === "loading" || r.status === "unreadable");
+  }, { defer: true }));
 
   /** Says `message` under `field`, back on step 1, which takes the focus to be corrected. */
   const fieldRefused = (field: WorkspaceCreateField, message: string) => {
@@ -176,9 +226,17 @@ export function createNewWorkspaceFlow(deps: FlowDeps, view: FlowView) {
   const submitForm = async () => {
     if (busy()) return;
     const mine = generation;
+    // What still waits for the server. With none to answer, it could not be checked and is left out
+    // (the connection's return checks it again); else it is asked again now, so the wait below ends.
+    const waiting = [...offline];
+    offline.clear();
+    for (const id of waiting) {
+      if (untrack(connected)) readStarter(id, mine);
+      else putRead(id, { status: "unreadable" });
+    }
     if (!settled(reads())) {
       setPhase("checking");
-      await readsDone;
+      await whenSettled();
       if (generation !== mine) return;
       setPhase("idle");
     }
@@ -248,10 +306,15 @@ export function createNewWorkspaceFlow(deps: FlowDeps, view: FlowView) {
   };
 
   return {
-    step, phase, busy, sending, name, folder, nameError, folderError, error, rows, chosen, action, declined, created, failures, adding,
+    step, phase, busy, sending, name, folder, choice, nameError, folderError, error, rows, chosen, action, declined, created, failures, adding,
     open,
     setName: (text: string) => { setName(text); clearErrors(); },
-    setFolder: (text: string) => { setFolder(text); clearErrors(); },
+    setFolder: (text: string) => {
+      setFolder(text);
+      clearErrors();
+      // A starter that could not be checked is checked again with the folder changed.
+      readAgain((r) => r.status === "unreadable");
+    },
     tick: (id: StarterId, on: boolean) => {
       if (sending()) return;
       setChoice({ ...choice(), [id]: on });

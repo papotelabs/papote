@@ -8,6 +8,10 @@ All notable changes to the Calendar plugin are listed here. The format follows [
 
 - **Page Up** and **Page Down** in the grids: the month goes to the same day of the previous or next month (Shift: of the year), counted from the focused day; a day the month lacks becomes its last (January 31 to February 28 or 29). The week goes to the same weekday of the previous or next week (Shift: the same day of the month). The day arrived at is picked, the address follows, and the focus is on it once its month is drawn; Pages pressed before that each count.
 
+### Changed
+
+- The Add or Edit event form left open comes back with what you typed when you switch tabs, reload or restart Papote, for the same day of the same event; once saved or closed it does not, and it is dropped when the event is gone.
+
 ## [0.1.5] - 2026-12-30
 
 ### Changed

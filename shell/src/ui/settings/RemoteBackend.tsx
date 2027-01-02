@@ -1,15 +1,18 @@
 // Settings › Papote › General › Remote backend: which backend the desktop app is connected to, and
 // the form to point it at a Papote server on another machine (address + access key) or back at its
 // own. Drawn only inside the desktop app (state/external.ts `isTauri`). A change is saved at once
-// and applies after a restart. The key is held in this signal only until the save call returns.
+// and applies after a restart. The key is held in this signal only until the save call returns, and
+// never kept; the address typed is kept on this machine until saved (state/kept.ts).
 
 import { Show, createEffect, createSignal, on, onMount, untrack } from "solid-js";
 import { remoteBackendOn } from "../../state/experimental";
 import { isTauri } from "../../state/external";
+import { keptRead, keptSignal } from "../../state/kept";
 import { addressProblem, createRemoteBackend, keyProblem, savedKeyApplies, type RemoteBridge, type RemoteOutcome, type RemoteSeam, type RemoteStatus } from "../../state/remoteBackend";
 import { rbt } from "../../state/remoteBackendStrings";
 import { Button, Heading, Text, TextField } from "../lib";
 import { FORM_ERROR, NOTICE_BAD } from "../look";
+import { keepableAddress } from "./formDrafts";
 import { CARD, RB_FORM, RB_SAID, WS_ACTIONS } from "./look";
 
 /**
@@ -25,12 +28,19 @@ export function RemoteBackend(props: { bridge?: RemoteBridge; seam?: RemoteSeam;
   );
 }
 
+/** The address as typed, over the saved one; null: nothing typed. */
+const typedAddress = keptSignal<string | null>("settings.remote.address", null, keptRead.text(2000), { draft: true });
+
 /** `bridge` and `seam` are for tests: the Tauri bridge for the read, the launch seam for the changes. */
 function RemoteBackendCard(props: { bridge?: RemoteBridge; seam?: RemoteSeam; always: boolean }) {
   const api = createRemoteBackend(untrack(() => props.bridge), untrack(() => props.seam));
   const [status, setStatus] = createSignal<RemoteStatus | null>(null);
   const [loadError, setLoadError] = createSignal<string | null>(null);
-  const [address, setAddress] = createSignal<string | null>(null);
+  // The address typed is kept on this machine until saved; the access key never is.
+  // An address with a credential in it shows while the page lives but is not kept (keepableAddress).
+  const [keptAddress, setKeptAddress] = typedAddress;
+  const [address, setShownAddress] = createSignal(untrack(keptAddress));
+  const setAddress = (v: string | null): void => { setShownAddress(v); setKeptAddress(v !== null && keepableAddress(v) ? v : null); };
   const [key, setKey] = createSignal("");
   const [error, setError] = createSignal<string | null>(null);
   const [done, setDone] = createSignal<string | null>(null);

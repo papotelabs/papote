@@ -22,7 +22,7 @@ export interface Ui {
   showSafe: boolean;
   allNotes: boolean;
   /** Whether a scanner's notes are unfolded, by `<scope>:<scanner>`, once the person folded or unfolded them. */
-  notesOpen: ReadonlyMap<string, boolean>;
+  notesOpen: { get(key: string): boolean | undefined };
   /** What found a finding, in words: the leak checks, a scanner's name. */
   nameOf(source: string): string;
   select(scope: string): void;
@@ -169,9 +169,10 @@ export interface MarkActions {
 /**
  * The Mark safe form, built once per finding and then updated in place (whether it can be sent,
  * the write under way, its refusal, the choice), so its text area is never drawn again: the caret
- * and what is typed stay. A refusal is the dialog's `error`, the form kept open.
+ * and what is typed stay. A refusal is the dialog's `error`, the form kept open. `reason`: what the
+ * person had typed when the dialog was left (the tab keeps it); nothing is marked until Confirm.
  */
-export function markDialog(w: SecurityWords, finding: Finding, act: MarkActions): Drawn<MarkState> {
+export function markDialog(w: SecurityWords, finding: Finding, act: MarkActions, reason = ""): Drawn<MarkState> {
   const folder = folderOf(finding.path);
   const choice = el("ui-radio-group", { label: w.t("whatIsSafe"), value: "finding", options: [{ value: "finding", label: w.t("thisFinding") }, { value: "folder", label: w.t("wholeFolder", { folder }) }] }, [], {
     change: (e) => act.setWholeFolder(e.value === "folder"),
@@ -182,7 +183,7 @@ export function markDialog(w: SecurityWords, finding: Finding, act: MarkActions)
     [
       el("ui-text", { emphasis: "high" }, [`${finding.what} · ${placeOf(finding)}`]),
       choice,
-      el("ui-text-area", { label: w.t("why"), placeholder: w.t("whyPlaceholder"), hint: w.t("keptWhere"), value: "", rows: 3 }, [], { input: (e) => act.setReason(e.value), submit: () => act.confirm() }),
+      el("ui-text-area", { label: w.t("why"), placeholder: w.t("whyPlaceholder"), hint: w.t("keptWhere"), value: reason, rows: 3, keep: "mark.reason" }, [], { input: (e) => act.setReason(e.value), submit: () => act.confirm() }),
     ],
     { submit: () => act.confirm(), close: () => act.close() },
   );

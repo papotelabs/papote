@@ -12,6 +12,7 @@ import { render } from "solid-js/web";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { PresetList } from "../src/state/preparedPresets";
 import { presetFixture, type PresetFixture } from "./preparedFixtures";
+import { resetKept } from "./keptReset";
 
 const request = vi.hoisted(() => vi.fn<(method: string, params: unknown) => Promise<unknown>>((method) => {
   if (method === "prepared.delete") return Promise.resolve({ presets: [], gone: [], wandHidden: [] });
@@ -52,6 +53,7 @@ afterEach(() => {
   document.body.innerHTML = "";
   request.mockClear();
   presetList.set(undefined);
+  resetKept();
 });
 
 const preset = (id: string, over: Partial<PresetFixture> = {}): PreparedPreset => presetFixture(id, { place: "start", title: id, prompt: "Hi", ...over });

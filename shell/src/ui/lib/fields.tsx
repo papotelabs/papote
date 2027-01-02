@@ -9,6 +9,7 @@ import { CHOICE_BOX, CHOICE_GRID, DISABLED, FOCUS_INSET, TOUCH } from "./look";
 import { classes, cx, type Native } from "./native";
 import { autoFocusField } from "./autoFocus";
 import { autoGrow } from "./autoGrow";
+import { useKeptHeight } from "./keptHeight";
 import { inControlRow } from "./controlRow";
 import { fieldLabel } from "./fieldLabel";
 import { Icon } from "./Icon";
@@ -184,16 +185,20 @@ export interface TextAreaProps extends Omit<AreaNative, "rows"> {
   onSubmit?: (value: string) => void;
   /** Grows with its text from its rows up to this share of the window's height, then scrolls (autoGrow.ts); none: fixed rows. Shell only. */
   grow?: number;
+  /** The owner's name (useKept.ts): the height the person dragged it to is kept under it (not with `grow`). */
+  keep?: string;
 }
 
 export function TextArea(props: TextAreaProps) {
-  const [own, rest] = splitProps(props, ["label", "placeholder", "value", "disabled", "rows", "onInput", "onSubmit", "class", "onKeyDown", "grow"]);
+  const [own, rest] = splitProps(props, ["label", "placeholder", "value", "disabled", "rows", "onInput", "onSubmit", "class", "onKeyDown", "grow", "keep"]);
+  const keptRef = useKeptHeight(() => ("grow" in own ? undefined : own.keep));
   return (
     <Labelled label={own.label}>
       <textarea
         {...rest}
         ref={(el) => {
           if ("grow" in own) autoGrow(el, () => own.grow, () => own.value);
+          else keptRef(el);
           if (typeof rest.ref === "function") rest.ref(el);
         }}
         class={classes(cx("ui-text-area resize-y", FIELD), own.class)}

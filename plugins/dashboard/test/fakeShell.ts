@@ -20,6 +20,14 @@ export interface Toast {
 }
 
 export class FakeShell extends CommonFakeShell {
+  /** The shell installed last: the view of the test running talks to it. */
+  static installed: FakeShell | null = null;
+
+  override install(): void {
+    super.install();
+    FakeShell.installed = this;
+  }
+
   /** The stand-in core: answers an act the press allows. Without one, the common fake's answer. */
   acts: ((act: unknown, key: unknown, hash: unknown) => ActAnswer) | null = null;
   /** The press has passed (a save that took over a second): its act is refused `no-gesture`. */

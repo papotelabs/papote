@@ -8,11 +8,14 @@
 // at its value, else at the first `start` that lists (fileDialogOpen.ts), once `startPending` ends.
 // Right-click menus (fileDialogMenu.ts): an entry's or a crumb's Open, the path field's Go to this
 // path, then Copy path and Show hidden files; the list draws its rows' menu itself (VirtualList).
+// Show hidden files is kept on this machine; with `keep`, the folder browsed to is kept too.
 
 import type { FsEntry } from "@bindings/FsEntry";
 import type { FsKind } from "@bindings/FsKind";
 import type { FsListResult } from "@bindings/FsListResult";
 import { For, Match, Show, Switch, createEffect, createMemo, createSignal, createUniqueId, on, onCleanup } from "solid-js";
+import { keptRead, keptSignal } from "../../state/kept";
+import { useKept } from "./useKept";
 import { Button, IconButton } from "./Button";
 import { SEPARATOR, contextMenu, type MenuEntry } from "./contextMenu";
 import { fileDialogEntries, type FileMenuFacts } from "./fileDialogMenu";
@@ -50,8 +53,8 @@ import { InvestigateError } from "../InvestigateButton";
 
 import { ACTIONS, BODY, CRUMBS, CRUMB_SEP, FOOT, HIDDEN, PATH_ROW, PLACE, PLACE_ERROR, PLACE_NOTE, ROW_META, STATUS } from "./fileDialogLook";
 
-/** Show hidden files: remembered for the session, for every picker. */
-const [showHidden, setShowHidden] = createSignal(false);
+/** Show hidden files: a preference of this machine, for every picker. */
+const [showHidden, setShowHidden] = keptSignal("lib.fileDialog.hidden", false, keptRead.boolean);
 
 type Listing =
   | { status: "loading"; path: string }
@@ -84,10 +87,13 @@ export interface FileDialogProps {
   onClose: (reason: "escape" | "outside" | "button") => void;
   id?: string;
   "data-node"?: string;
+  /** The owner's name (useKept.ts): the folder browsed to is kept under it, and opened first when `value` is empty. */
+  keep?: string;
 }
 
 export function FileDialog(props: FileDialogProps) {
   const domId = `ui-file-dialog-${createUniqueId()}`;
+  const [folder, setFolder] = useKept<string | null>(() => props.keep, "folder", null, keptRead.text(4096));
   const compare = nameCompare();
   const [listing, setListing] = createSignal<Listing>({ status: "loading", path: "" });
   const [top, setTop] = createSignal<Top>({ kind: "machine" });
@@ -118,6 +124,7 @@ export function FileDialog(props: FileDialogProps) {
   const show = (r: FsListResult, select: string | null) => {
     opening = false;
     setListing({ status: "ready", result: r });
+    setFolder(r.path === "" ? null : r.path);
     setFieldText(r.path);
     setFieldError(null);
     setHighlight(select);
@@ -172,7 +179,9 @@ export function FileDialog(props: FileDialogProps) {
     ticket += 1;
     const mine = ticket;
     const value = props.value ?? "";
-    const starts = startsOf(props.start);
+    // The folder kept from the last browse comes first; it may be gone, then the next lists.
+    const kept = folder();
+    const starts = [...(kept === null ? [] : [kept]), ...startsOf(props.start)];
     setListing({ status: "loading", path: value === "" ? (starts[0] ?? "") : value });
     const plan = await openPlan(props.browser, value, starts, showHidden(), () => mine === ticket);
     if (plan?.kind === "listed") show(plan.result, null);

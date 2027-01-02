@@ -42,7 +42,7 @@ export type { ChoiceOption, ChoiceToggle, ListboxGroup, ListboxProps, PathMode, 
 export type * from "./componentShared.js";
 export type { ComponentEvents } from "./componentEvents.js";
 export type { ComponentSpec } from "./componentSpecs.js";
-export { ANCHOR_PATTERN, COMPONENTS, MAX_MENU_DEPTH, SHARED_PROPS, TONES, componentSpec, isSharedProp, sharedPropFault, takesProp } from "./componentSpecs.js";
+export { ANCHOR_PATTERN, COMPONENTS, KEEP_NAME_MAX, MAX_MENU_DEPTH, SHARED_PROPS, TONES, componentSpec, isKeepName, isSharedProp, sharedPropFault, takesProp } from "./componentSpecs.js";
 
 /**
  * A tab's second mark, drawn after its label as a small pill: `icon` then `text` (a session an
@@ -492,7 +492,7 @@ export interface ComponentProps {
 export type Tag = keyof ComponentProps;
 
 /**
- * What a node of `tag` takes: its own props and the shared ones (`anchor`, see {@link SharedProps});
+ * What a node of `tag` takes: its own props and the shared ones (`anchor`, `keep`, see {@link SharedProps});
  * a tag's own prop of the same name wins (a `ui-popover`'s `anchor`).
  */
 export type NodeProps<T extends Tag> = ComponentProps[T] & Omit<SharedProps, keyof ComponentProps[T]>;

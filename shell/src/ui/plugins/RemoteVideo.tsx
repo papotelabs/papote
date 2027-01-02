@@ -3,14 +3,17 @@
 // the view's own plugin's handler `source` with `args` (`rt.callBackend`), again when `rev` changes,
 // checks them (plugins/videoData.ts) and draws a `data:` URL. It does not start by itself when the
 // person prefers reduced motion. A short line in its place while it comes or when it cannot be
-// shown (the view gets `error`); `load` carries the natural size of each clip fetched.
+// shown (the view gets `error`); `load` carries the natural size of each clip fetched. Under the
+// node's `keep`, a clip with controls comes back at the moment it was left.
 
 import { VIDEO_MAX_HEIGHT, videoPropsProblem } from "@papote/plugin";
 import { Match, Show, Switch, batch, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
 import { textOf } from "../../plugins/components";
 import { callError } from "../../plugins/runtimeErrors";
 import { videoUrlOf } from "../../plugins/videoData";
-import { bind, type Part } from "./remoteCtx";
+import { useKept } from "../lib/useKept";
+import { shortHash } from "./hostScroll";
+import { bind, keepOf, type Part } from "./remoteCtx";
 import { VIDEO_BOX, VIDEO_NOTE, vt } from "./videoLook";
 
 type Failure = { code: string; message: string };
@@ -25,6 +28,14 @@ const on_ = (value: unknown): boolean => value !== false && value !== "false";
 export function heightOf(value: unknown): number {
   if (typeof value !== "number" || !Number.isFinite(value)) return VIDEO_MAX_HEIGHT.default;
   return Math.min(VIDEO_MAX_HEIGHT.max, Math.max(VIDEO_MAX_HEIGHT.min, Math.round(value)));
+}
+
+/** A kept position: seconds into the clip, and the clip's short hash (its source, args and `rev`). */
+export function readVideoTime(value: unknown): { t: number; clip: string } | undefined {
+  const v = value as { t?: unknown; clip?: unknown } | null;
+  if (typeof v !== "object" || v === null) return undefined;
+  const { t, clip } = v;
+  return typeof t === "number" && Number.isFinite(t) && t > 0 && t <= 86_400 && typeof clip === "string" && clip.length <= 16 ? { t, clip } : undefined;
 }
 
 const reducedMotion = (): boolean => typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -78,6 +89,20 @@ export const RemoteVideo: Part = (props) => {
     );
   }));
 
+  // Under the node's `keep`, where the clip was: put back when the same clip is drawn again.
+  const [kept, setKept] = useKept(() => keepOf(props.node), "time", null, readVideoTime, { continuous: true });
+  const clip = () => shortHash(request());
+  const resume = (video: HTMLVideoElement) => {
+    const at = kept();
+    if (at !== null && at.clip === clip() && (!Number.isFinite(video.duration) || at.t < video.duration)) video.currentTime = at.t;
+  };
+  // Only a clip with controls: the person can seek it; a muted loop's moment is no choice of theirs.
+  const remember = (video: HTMLVideoElement) => {
+    if (!video.controls) return;
+    const t = Math.round(video.currentTime * 10) / 10;
+    setKept(t > 0 && Number.isFinite(t) ? { t, clip: clip() } : null);
+  };
+
   /** The flags as properties: a `<video>` reads them as such (`muted` has no live attribute). */
   const setup = (video: HTMLVideoElement) => {
     const p = props.node.props;
@@ -113,7 +138,9 @@ export const RemoteVideo: Part = (props) => {
                 playsinline
                 preload="auto"
                 hidden={!ready()}
+                onTimeUpdate={(e) => { remember(e.currentTarget); }}
                 onLoadedData={(e) => {
+                  resume(e.currentTarget);
                   setReady(true);
                   emit("load", { width: e.currentTarget.videoWidth, height: e.currentTarget.videoHeight });
                 }}

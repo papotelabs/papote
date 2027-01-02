@@ -7,6 +7,7 @@ import type { CommandTag, WidgetCommands } from "../diff.js";
 import type { Tone } from "../contract.js";
 import type { NotifyOptions, ProposeOptions, ProposeResult, StartConversation, StartResult, TurnEnd } from "../viewAsks.js";
 import type { ViewStateStore } from "../viewState.js";
+import type { UnsavedDocument } from "../editor.js";
 import { ROOT_ID, type CallProgress, type InitMessage, type NavigateMessage, type ThemeInfo, type ViewSize, type ViewWorkspace, type MutationRecord, type SuggestItem, type WireElement, type WireText, type WorkerMessage } from "../protocol.js";
 
 /** What a view needs of its worker scope; a dedicated worker's `self` fits. */
@@ -170,7 +171,9 @@ export interface View {
   saveConfig(config: Record<string, unknown>): Promise<void>;
   /**
    * Runs `fn` when the shell is ready, with the slot's context: `{ tab }` in a tab, `{ id, kind,
-   * data }` in a card, `{ id }` in a status item. Draw from there.
+   * data }` in a card, `{ id }` in a status item. Draw from there. `fn` may await first (its kept
+   * values): until the view's first `send`, a change of environment, context, visibility or focus
+   * waits, and its handlers hear it right after, in order (initHold.ts).
    */
   onInit(fn: (context: Record<string, unknown>, init: InitMessage) => unknown): void;
   /**
@@ -376,6 +379,29 @@ export interface View {
    * but never with `changed-since-shown`.
    */
   revokeAutomation(key: string): Promise<void>;
+  /**
+   * The documents of this view's own workspace and plugin that hold unsaved edits: those the
+   * shell's document store holds dirty (`loaded: true`) and those whose buffer was kept over a
+   * reload or a restart and is not loaded yet (`loaded: false`), by `doc` id, with the file's `path`
+   * when known; at most `UNSAVED_DOCUMENTS_MAX`. Never the text. The shell answers within about a
+   * second, what it could not read left out (a view in a conversation's card gets none); never
+   * rejects but with `disposed`, and an empty list past `UNSAVED_DOCUMENTS_WAIT_MS` (an older shell).
+   */
+  unsavedDocuments(): Promise<UnsavedDocument[]>;
+  /**
+   * Drops the view's own document `doc` and its unsaved edits, whether loaded or only kept over a
+   * restart (a file gone from disk, whose editor never opens again): what `doc.close` does, for a
+   * document no editor shows. The unsaved text is lost: ask the person first (Don't save). Refused,
+   * silently, while an editor shows the document (send that node `doc.close`) and in a
+   * conversation's card. Never rejects but with `disposed`; resolves past `UNSAVED_DOCUMENTS_WAIT_MS`.
+   */
+  forgetUnsavedDocument(doc: string): Promise<void>;
+  /**
+   * Runs `fn` each time the window is being hidden, and may be torn down without another word (a
+   * reload, a quit): write now what waits (a debounced save). The view keeps running. Several
+   * handlers all run, in the order added; none after `dispose`. `keptState()` flushes itself so.
+   */
+  onFlush(fn: () => unknown): void;
   /** Runs `fn` when the view goes away; the worker is stopped a second later. */
   onDispose(fn: () => unknown): void;
   /** Gives up: the shell stops the view and shows `message` with Reload. Named `fail` before that became the failure toast. */

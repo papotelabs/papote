@@ -12,7 +12,7 @@
 import type { EndAction } from "@bindings/EndAction";
 import type { EndOption } from "@bindings/EndOption";
 import type { EndPlan } from "@bindings/EndPlan";
-import { For, Match, Show, Switch, createEffect, createSignal, onMount } from "solid-js";
+import { For, Match, Show, Switch, createEffect, createSignal, onCleanup, onMount } from "solid-js";
 import { InvestigateError } from "../InvestigateButton";
 import {
   cancelEnd,
@@ -35,7 +35,9 @@ import {
   type EndRequest,
   type EndValues,
 } from "../../state/conversationEnd";
+import { isRecord } from "../../api/patch";
 import { messageOf, useConversation } from "../../state/client";
+import { keptStore } from "../../state/kept";
 import { et } from "../../state/endStrings";
 import { endLoses, presentEnd } from "../../state/endSafety";
 import { usePlugins } from "../../state/plugins";
@@ -64,6 +66,14 @@ const FIELDS = "flex min-block-0 flex-[0_1_auto] flex-col gap-3 overflow-auto -m
 /** At most this many choices draw as a segmented row; more as a select. */
 const SEGMENTS_MAX = 4;
 
+/** The text typed in an end dialog's fields, per `<conversation>/<action>`: a draft, gone once ended or cancelled. */
+const endDrafts = keptStore<Record<string, string> | null>(
+  "dock.end.typed",
+  null,
+  (v) => (isRecord(v) && Object.values(v).every((t) => typeof t === "string" && t.length <= 20_000) ? (v as Record<string, string>) : undefined),
+  { scope: "conversation", draft: true },
+);
+
 /**
  * The kinds of option the dialog draws. A kind newer than this shell draws nothing, title
  * included, rather than a field it cannot fill in; its value is still sent as the plan gave it
@@ -72,7 +82,6 @@ const SEGMENTS_MAX = 4;
 const DRAWN_KINDS: ReadonlySet<string> = new Set(["choice", "text", "multiline", "check"]);
 const drawn = (o: EndOption): boolean => DRAWN_KINDS.has(o.kind);
 
-/** The end dialog, for a request opened from a menu, a pending card or an address. */
 /** The end dialog, for a request opened from a menu, a pending card or an address. */
 export function EndDialog() {
   const modal = () => endRequest();
@@ -86,6 +95,7 @@ export function EndDialog() {
       data-dialog="end"
       data-action={modal()?.action.id}
       data-card={modal()?.card ?? undefined}
+      // Through the form's Cancel, which drops the typed text too (EndForm).
       onClose={() => { cancelForm?.(); }}
     >
       <Show when={modal()} keyed>{(r) => <EndForm request={r} onShown={setShown} cancelRef={(f) => { cancelForm = f; }} />}</Show>
@@ -106,7 +116,24 @@ function EndForm(props: { request: EndRequest; onShown?: (action: EndAction) => 
   const [plan, setPlan] = createSignal<EndPlan | null>(null);
   const [planError, setPlanError] = createSignal<string | null>(null);
   const [asking, setAsking] = createSignal(false);
-  const [edits, setEdits] = createSignal<EndValues>({});
+  // The text typed in its fields comes back after a switch or a reload (kept per conversation and
+  // action); a choice or a tick never does: it is asked again, the tick being an acknowledgement.
+  const draftKey = `${r.conversation}/${r.action.id}`;
+  // Closed by anyone (its buttons, the conversation moving on, the address): a cancel, the text goes.
+  // A page that goes away runs no cleanup, so a form open then keeps its text for the next start.
+  onCleanup(() => { endDrafts.forget(draftKey); });
+  const [edits, setEditsNow] = createSignal<EndValues>(endDrafts.get(draftKey) ?? {});
+  const setEdits = (next: (e: EndValues) => EndValues, options: readonly EndOption[] = plan()?.options ?? []) => {
+    const e = setEditsNow(next);
+    const typed = options.filter((o) => o.kind === "text" || o.kind === "multiline");
+    const kept: Record<string, string> = {};
+    for (const o of typed) {
+      const v = e[o.id];
+      if (typeof v === "string") kept[o.id] = v;
+    }
+    if (Object.keys(kept).length === 0) endDrafts.forget(draftKey);
+    else endDrafts.set(draftKey, kept);
+  };
   /** A press waits for the plan asked again; Cancel, Escape and ✕ stay live, and drop it. */
   const [waiting, setWaiting] = createSignal(false);
   /** Bumped by each press and each cancel: a waiting press that is no longer the latest does nothing. */
@@ -126,7 +153,7 @@ function EndForm(props: { request: EndRequest; onShown?: (action: EndAction) => 
     setAsking(true);
     setPlanError(null);
     latest = fetchEndPlan(r, values).then(
-      (p) => { if (n === asked && endRequest() === r) { setEdits((e) => validEdits(p.options, e)); setPlan(p); } },
+      (p) => { if (n === asked && endRequest() === r) { setEdits((e) => validEdits(p.options, e), p.options); setPlan(p); } },
       (err: unknown) => { if (n === asked && endRequest() === r) setPlanError(messageOf(err)); },
     ).finally(() => { if (n === asked) setAsking(false); });
   };
@@ -176,6 +203,7 @@ function EndForm(props: { request: EndRequest; onShown?: (action: EndAction) => 
     setError(null);
     try {
       const result = await runEnd(r, values());
+      endDrafts.forget(draftKey);
       if (endRequest() === r) closeEnd();
       endedToast(result);
     } catch (err) {
@@ -210,6 +238,7 @@ function EndForm(props: { request: EndRequest; onShown?: (action: EndAction) => 
     presses++;
     setWaiting(false);
     setBusy(true);
+    endDrafts.forget(draftKey);
     cancelEnd(r).then(
       () => { if (endRequest() === r) closeEnd(); },
       (err: unknown) => { if (endRequest() !== r) return; setError({ text: et("cancelFailed", { message: messageOf(err) }), refusal: false }); setBusy(false); },

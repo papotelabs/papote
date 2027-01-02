@@ -19,7 +19,7 @@ The toolkit, by job:
 | Tree | `el`, `text`, `insert`, `remove`, `setText`, `setProp`, `send` (one batch of records) |
 | Backend | `call` (rejects with `CallError`; `onProgress` keeps a long call alive), `ask` (never rejects, answers `{ ok, reason }`), `onViewEvent`, `poller` (never overlaps, stops while hidden) |
 | Life and surroundings | `onInit`, `onContext`, `environment`, `onEnvironmentChange`, `visible`, `onVisibilityChange`, `onDispose`, `failView`, `viewWorkspace`, `settingsRoute` |
-| Asking the shell | `navigate`, `toast`, `fail` and `started` (below), `announce`, `suggest`, `command` (to `ui-code-editor`, `ui-diff`, `ui-log`), `openExternal` (the Browser tab when the workspace has it, the system browser for the Browser plugin's own views) and `copyText` (both only within about a second of the person's press), `proposeConversation`, `notify`, `onTurnEnd`, `viewState` (a small store kept per plugin and workspace), the automation calls, `watchPaths`, `revealFolder`, `beginBackground` and `trackBackground` (below) |
+| Asking the shell | `navigate`, `toast`, `fail` and `started` (below), `announce`, `suggest`, `command` (to `ui-code-editor`, `ui-diff`, `ui-log`), `openExternal` (the Browser tab when the workspace has it, the system browser for the Browser plugin's own views) and `copyText` (both only within about a second of the person's press), `proposeConversation`, `notify`, `onTurnEnd`, `viewState` (a small store kept per plugin and workspace), `keptState()` (kept values over `viewState`: `field`, `map`, `load()`), `unsavedDocuments()` (the view's documents holding unsaved edits) and `forgetUnsavedDocument()` (drops one no editor shows), the automation calls, `watchPaths`, `revealFolder`, `beginBackground` and `trackBackground` (below) |
 | Helpers | i18n (`catalogue`, `fill`, `pluralKey`; the rules are in [[UI guidelines › Text and i18n]]), `formats` and `byteUnit`, `debounce`, `richText`, `virtualRows`, `logAppender`, `workspaceLink`, the failure tellers (below) |
 
 ### Failures and starts
@@ -46,6 +46,8 @@ The helpers built on them are in [tellers.ts](file:packages/plugin/src/view/tell
 A plugin with its own words by key binds them once with `wordedTellers(retryKey)` of `@papote/plugin-common/failures` ([index.ts](file:packages/plugin-common/src/failures/index.ts)), in its `views/failures.ts`.
 
 What the view is about (a program not installed, signed out, a limit reached) is a state, not a failure, and stays on screen.
+
+What a view keeps across a tab switch, a reload and a restart (`keptState()`, the shared `keep` prop that names an element whose scroll, zoom or fold Papote keeps, and the two unsaved-document asks) is on [[Kept UI state]].
 
 The `ui-*` components are described by `ComponentProps`, `ComponentEvents` and `COMPONENTS`; what they look like, and the props of `ui-diff` and `ui-text-field`'s `autoFocus`, are in [[UI guidelines › Component library]].
 

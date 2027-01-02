@@ -35,6 +35,7 @@ import { SEPARATOR, contextMenu } from "../lib/contextMenu";
 import { copyText } from "../lib/textMenu";
 import { cardCopyEntries, questionEntries } from "./cardMenus";
 import { cw } from "./cardWords";
+import { cardKey, forgetWhenSettled, keptQuestionDrafts, questionDrafts } from "./keptCards";
 
 /**
  * A question: its legend on a line of its own (floated, so it sits inside the frame), then its
@@ -67,6 +68,7 @@ function attachmentsOf(outcome: Card["outcome"], i: number): readonly Attachment
 }
 
 export function QuestionCard(props: { card: QuestionCardRecord }) {
+  forgetWhenSettled(props);
   return (
     <Switch>
       <Match when={props.card.status === "pending"}>
@@ -106,11 +108,17 @@ export function QuestionCard(props: { card: QuestionCardRecord }) {
 }
 
 function QuestionForm(props: { card: QuestionCardRecord }) {
-  const [drafts, setDrafts] = createStore<QuestionDraft[]>(emptyDrafts(untrack(() => props.card.data)));
+  // The half answer comes back as left (keptCards.ts): after a conversation switch or a reload.
+  const key = untrack(() => cardKey(props.card));
+  const labels = untrack(() => props.card.data.questions.map((q) => q.options.map((o) => o.label)));
+  const [drafts, setDrafts] = createStore<QuestionDraft[]>(keptQuestionDrafts(key, labels) ?? emptyDrafts(untrack(() => props.card.data)));
   const images = untrack(() => createQuestionImages(props.card.conversationId, props.card.data.questions.length, imagePorts));
   const answer = createAnswer(() => props.card);
   const count = () => props.card.data.questions.length;
-  const update = (i: number, next: QuestionDraft) => { setDrafts(i, next); };
+  const update = (i: number, next: QuestionDraft) => {
+    setDrafts(i, next);
+    questionDrafts.set(key, drafts.map((d) => ({ ...d, selected: [...d.selected] })));
+  };
   /** Each question's ready images: they answer it, and go with it. */
   const ready = () => drafts.map((_, i) => images.ready(i));
   /** An image still uploading holds Submit, as it holds Send in the composer. */

@@ -11,6 +11,7 @@ vi.mock("../src/state/router", () => ({
   rightPaneParam: () => nav.rightPane,
   withRightPane: (pane: string | null) => `right:${pane ?? "none"}`,
   withConversation: (id: string | null) => `c:${id ?? "none"}`,
+  framedWorkspace: () => null,
 }));
 
 const layout = await import("../src/state/layout");

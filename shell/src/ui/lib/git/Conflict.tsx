@@ -2,13 +2,17 @@
 // (ours, theirs; the base under them in a diff3 conflict) and Use ours, Use theirs and Use both; a
 // chosen one shows the lines it keeps and an Undo. The text between conflicts is shown a few lines at
 // each end. The choices are kept here until `text` changes; `onChange` gets the file they make.
+// With `keep`, a partial set is kept with the text it was made on (conflictKept.ts) and told again
+// marked `restored`; a complete set is never kept, so a restore can never make the owner write a file.
 // A choice made from the keyboard keeps the person's place: the focus goes to the Undo drawn in
 // the pressed button's place, and back to Use ours after Undo.
 
-import { For, Show, createEffect, createMemo, createSignal, on, splitProps } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal, on, splitProps, untrack } from "solid-js";
 import type { ConflictChoice } from "@papote/plugin";
 import { Button } from "../Button";
 import { classes, type Native } from "../native";
+import { useKept } from "../useKept";
+import { choicesFor, readChoices, textHash, type KeptChoices } from "./conflictKept";
 import { CONFLICT } from "./gitLook";
 import { conflictCount, joinConflicts, parseConflicts, type ConflictPart } from "./gitModel";
 import { GIT_WORDS } from "./gitStrings";
@@ -19,7 +23,14 @@ export interface ConflictProps extends Native<HTMLElement> {
   oursLabel?: string;
   theirsLabel?: string;
   useLabels?: readonly [string, string, string];
-  onChange?: (change: { text: string; resolved: number; total: number }) => void;
+  /** `restored`: the choices were found again under `keep`, not pressed: show the progress, never act on it as on a press. */
+  onChange?: (change: { text: string; resolved: number; total: number; restored?: true }) => void;
+  /**
+   * The owner's name (useKept.ts): a partial set of choices is kept under it with the text it was
+   * made on, and found again when that text is drawn again, then told to `onChange` with
+   * `restored: true`. A complete set is not kept: the owner acts on it when it is made.
+   */
+  keep?: string;
 }
 
 /** Lines of context kept at each end of the text between two conflicts. */
@@ -37,12 +48,35 @@ export function contextOf(lines: readonly string[], first: boolean, last: boolea
 const plain = (lines: readonly string[]): string => lines.map((l) => l.replace(/\r$/, "")).join("\n");
 
 export function Conflict(props: ConflictProps) {
-  const [own, rest] = splitProps(props, ["label", "text", "oursLabel", "theirsLabel", "useLabels", "onChange", "class"]);
+  const [own, rest] = splitProps(props, ["label", "text", "oursLabel", "theirsLabel", "useLabels", "onChange", "keep", "class"]);
   const parts = createMemo(() => parseConflicts(own.text));
   const total = createMemo(() => conflictCount(parts()));
-  const [choices, setChoices] = createSignal<ReadonlyMap<number, ConflictChoice>>(new Map());
-  // A new text starts over: the choices were about the old one.
-  createEffect(on(() => own.text, () => { setChoices(new Map()); }, { defer: true }));
+  const hash = createMemo(() => textHash(own.text));
+  // The choices made while this is drawn, with their text; a partial set is also kept under `keep`
+  // (a complete one is not: a restore must never hand the owner a set it would act on).
+  const [live, setLive] = createSignal<KeptChoices | null>(null);
+  const [kept, setKept] = useKept<KeptChoices | null>(() => own.keep, "choices", null, readChoices);
+  const choices = createMemo(() => {
+    const now = live();
+    return choicesFor(now !== null && now.hash === hash() ? now : kept(), hash(), total());
+  });
+  // A new text starts over: the choices were about the old one. Kept ones stay with their text,
+  // which a view drawn again sends back after a moment.
+  createEffect(on(() => own.text, () => {
+    setLive(null);
+    if (own.keep === undefined) setKept(null);
+  }, { defer: true }));
+  const tell = (next: ReadonlyMap<number, ConflictChoice>, restored = false) => {
+    own.onChange?.({ text: joinConflicts(parts(), next), resolved: next.size, total: total(), ...(restored ? { restored: true as const } : {}) });
+  };
+  // Choices found again for this text: the owner hears them, marked restored.
+  let told: string | null = null;
+  createEffect(on(hash, (h) => {
+    const restored = untrack(choices);
+    if (restored.size === 0 || told === h) return;
+    told = h;
+    untrack(() => { tell(restored, true); });
+  }));
   let root: HTMLElement | undefined;
   const block = (index: number) => root?.querySelector<HTMLElement>(`[data-conflict="${String(index)}"]`) ?? null;
   const choose = (index: number, choice: ConflictChoice | null) => {
@@ -53,8 +87,11 @@ export function Conflict(props: ConflictProps) {
     const next = new Map(choices());
     if (choice === null) next.delete(index);
     else next.set(index, choice);
-    setChoices(next);
-    own.onChange?.({ text: joinConflicts(parts(), next), resolved: next.size, total: total() });
+    told = hash();
+    const entry = { hash: hash(), choices: [...next] };
+    setLive(entry);
+    setKept(next.size === 0 || next.size >= total() ? null : entry);
+    tell(next);
     // After `onChange`: a caller that takes the file made as the new text at once has drawn it.
     if (hadFocus) focusAfter(index, choice === null ? "ours" : "undo");
   };

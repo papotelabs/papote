@@ -163,12 +163,13 @@ describe("the selected scenario", () => {
   it("draws a run's findings with their evidence: a screenshot inline and as a link, a video inline with its link, a log", async () => {
     const { shell } = await boot();
     expect(shell.all("ui-video").map((v) => v.props)).toEqual([
-      { label: "login.webm", source: "evidence", args: { path: "runs/r_2/login.webm" }, loop: true, muted: true, autoplay: true, controls: true, maxHeight: 240 },
+      { label: "login.webm", source: "evidence", args: { path: "runs/r_2/login.webm" }, loop: true, muted: true, autoplay: true, controls: true, maxHeight: 240, keep: "evidence:runs/r_2/login.webm" },
     ]);
     const images = shell.all("ui-image");
+    // Each keeps its zoom and pan, named by its file.
     expect(images.map((i) => i.props)).toEqual([
-      { label: "After the press", source: "evidence", args: { path: "runs/r_2/save.png" }, zoom: true },
-      { label: "plain.png", source: "evidence", args: { path: "runs/r_2/plain.png" }, zoom: true },
+      { label: "After the press", source: "evidence", args: { path: "runs/r_2/save.png" }, zoom: true, keep: "evidence:runs/r_2/save.png" },
+      { label: "plain.png", source: "evidence", args: { path: "runs/r_2/plain.png" }, zoom: true, keep: "evidence:runs/r_2/plain.png" },
     ]);
     expect(shell.one("ui-link", { href: "file:.papote/qa/runs/r_2/save.png" })).toBeTruthy();
     expect(shell.textOf(shell.one("ui-link", { href: "file:.papote/qa/runs/r_2/login.webm" }))).toBe("Open video (login.webm)");

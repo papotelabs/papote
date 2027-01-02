@@ -5,7 +5,7 @@
 import { cx } from "../lib/native";
 import type { Conversation } from "@bindings/Conversation";
 import type { Workspace } from "@bindings/Workspace";
-import { Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
+import { Match, Show, Switch, createEffect, createMemo, createSignal, on } from "solid-js";
 import { OUTSIDE_LABEL, type ConversationGroup } from "../../state/conversationGroups";
 import { filterByStates, filterByTags, listFilterOf, searchGroups, stateCounts, tagOptions } from "../../state/conversationFilter";
 import { createStableGroups } from "../../state/stableGroups";
@@ -17,6 +17,7 @@ import type { ReorderTarget, SortState } from "../lib/listOrder";
 import { agentLabel } from "../../state/pame";
 import { loadLevelNames } from "../../state/levels";
 import { setPhoneConvo, setStartingNew, startingNew } from "../../state/layout";
+import { withoutSecret } from "../../state/secretConversation";
 import { conversationHref, conversationParam, conversationsHref, followLink, navigate } from "../../state/router";
 import { WorkspaceAvatar } from "../brand/Avatar";
 import { avatarOfWorkspace } from "../../state/workspaceAvatars";
@@ -31,6 +32,7 @@ import { ListTools, SearchToggle, TagFilter } from "./ListTools";
 import { createListSearch } from "./listSearch";
 import { Button, ButtonLink, SelectList, SortMenu } from "../lib";
 import { Icon } from "../lib/Icon";
+import { KeptScopeContext, type KeptElementScope } from "../lib/useKept";
 import * as LL from "./listLook";
 import * as L from "./look";
 import { contextMenu } from "../lib/contextMenu";
@@ -51,11 +53,11 @@ export interface ListSource {
  * panel: its list is in the right column and the conversation in the page (FullConversation.tsx).
  */
 export function Dock(props: { workspace: Workspace | null; list: ListSource }) {
-  const starting = startingNew;
-  const setStarting = setStartingNew;
-  onCleanup(() => setStarting(false));
   const open = conversationParam;
   const frame = () => props.workspace?.slug ?? null;
+  // Each place keeps its form open or closed (layout.ts), across a tab switch and a reload.
+  const starting = () => startingNew(frame());
+  const setStarting = (value: boolean) => { setStartingNew(value, frame()); };
   // Opening a conversation (a link, a row, Start, Ask) shows it, on a phone too.
   createEffect(on(open, (id) => { if (id !== null) setPhoneConvo(true); }));
   return (
@@ -66,8 +68,8 @@ export function Dock(props: { workspace: Workspace | null; list: ListSource }) {
       <Match when={starting()}>
         <StartForm
           frame={frame()}
-          onCancel={() => setStarting(false)}
-          onStarted={() => setStarting(false)}
+          onCancel={() => { setStarting(false); }}
+          onStarted={() => { setStarting(false); }}
         />
       </Match>
       <Match when={true}>
@@ -76,7 +78,7 @@ export function Dock(props: { workspace: Workspace | null; list: ListSource }) {
           frame={frame()}
           label={props.workspace ? `Conversations of ${props.workspace.name}` : "Conversations, by workspace"}
           workspaceName={props.workspace?.name ?? null}
-          onNew={() => setStarting(true)}
+          onNew={() => { setStarting(true); }}
         />
       </Match>
     </Switch>
@@ -119,7 +121,10 @@ export function ConversationList(props: {
   const [selected, setSelected] = createSignal<string[]>([]);
   /** This place's search and filters: Home's, or the workspace's own. */
   const filter = createMemo(() => listFilterOf(props.frame));
+  const listScope = (): KeptElementScope | null => (props.frame === null ? null : { scope: "workspace", id: props.frame });
   const filtering = () => filter().filtered();
+  // Only a tag a conversation that is not secret carries is written when picked (conversationFilter.ts).
+  createEffect(() => { filter().allowTags(new Set(withoutSecret(all()).flatMap((c) => c.tags))); });
   /** Its search field, shown by the header's magnifying glass (listSearch.ts). */
   const search = createListSearch(filter);
   const searched = createMemo(() =>
@@ -284,10 +289,13 @@ export function ConversationList(props: {
         </Match>
         <Match when={true}>
           {menu.error}
+          <KeptScopeContext.Provider value={listScope}>
           <SelectList
             class={LL.CLIST}
             id="cv-rows"
             label={props.label}
+            // Its scroll, kept per place: a workspace's in that workspace (pruned with it), Home's on this machine.
+            keep={`dock.list:${props.frame ?? "home"}`}
             // A workspace's panel holds that workspace's rows alone: flat, with no group heading
             // (Home groups them by workspace). Its one group stays groups()[0] for reordering.
             items={props.frame === null ? undefined : groups().flatMap((g) => g.rows)}
@@ -329,6 +337,7 @@ export function ConversationList(props: {
               />
             )}
           </SelectList>
+          </KeptScopeContext.Provider>
           {menu.view}
         </Match>
       </Switch>

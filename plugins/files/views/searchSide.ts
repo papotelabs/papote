@@ -14,7 +14,7 @@ import { SearchResults, type SearchRow } from "./searchModel.ts";
 import { buildControls, controlRecords, relabelRecords, type ControlHandlers, type ControlState, type Controls } from "./searchControls.ts";
 import { lineLabel } from "./searchLabel.ts";
 import { fileRowNode, replaceChildren } from "./searchNodes.ts";
-import { Debounce, Recents, SEARCH_DELAY_MS, outcomeOf, regexReason, type Outcome } from "./searchState.ts";
+import { Debounce, Recents, SEARCH_DELAY_MS, outcomeOf, regexReason, type Outcome, type SearchMemory } from "./searchState.ts";
 import { call, rootKey } from "./root.ts";
 import type { Strings } from "./strings.ts";
 import { reason } from "./util.ts";
@@ -36,7 +36,7 @@ export class SearchSide {
   /** Its nodes while shown, `null` while the Explorer is: no record is sent then. */
   private ui: SearchUi | null = null;
   private readonly results = new SearchResults();
-  private readonly recents = new Recents();
+  private readonly recents: Recents;
   /** The pause after the last key: the search runs when it ends. */
   private readonly delay = new Debounce(SEARCH_DELAY_MS);
   private query = "";
@@ -66,9 +66,33 @@ export class SearchSide {
   private readonly strings: () => Strings;
   private readonly openAt: (path: string, line: number) => unknown;
 
-  constructor(strings: () => Strings, openAt: (path: string, line: number) => unknown) {
+  private readonly memory: SearchMemory | null;
+
+  constructor(strings: () => Strings, openAt: (path: string, line: number) => unknown, memory?: SearchMemory) {
     this.strings = strings;
     this.openAt = openAt;
+    this.memory = memory ?? null;
+    this.recents = new Recents(memory?.recents);
+  }
+
+  /** The query and options kept (`memory`), taken back before the side is first drawn; a query runs again. */
+  restore(): void {
+    if (!this.memory) return;
+    const options = this.memory.options.get();
+    this.caseSensitive = options.caseSensitive;
+    this.regex = options.regex;
+    this.query = this.memory.query.get();
+    if (this.query.trim() !== "") void this.run();
+  }
+
+  /** The query changed: kept as a draft (typed text). */
+  private keepQuery(): void {
+    this.memory?.query.set(this.query);
+  }
+
+  /** An option changed: kept at once. */
+  private keepOptions(): void {
+    this.memory?.options.set({ caseSensitive: this.caseSensitive, regex: this.regex });
   }
 
   /**
@@ -143,6 +167,7 @@ export class SearchSide {
     typed: (value) => this.typed(value),
     submit: (value) => {
       this.query = value;
+      this.keepQuery();
       this.remember();
       void this.run();
     },
@@ -164,10 +189,12 @@ export class SearchSide {
     },
     plainText: () => {
       this.regex = false;
+      this.keepOptions();
       void this.run();
     },
     matchCaseOff: () => {
       this.caseSensitive = false;
+      this.keepOptions();
       void this.run();
     },
     retry: () => void this.run(),
@@ -253,6 +280,7 @@ export class SearchSide {
   /** The field's text changed: an empty field clears at once, any other text searches after a pause. */
   private typed(value: string): void {
     this.query = value;
+    this.keepQuery();
     if (value.trim() === "") {
       this.clearResults();
       return;
@@ -263,6 +291,7 @@ export class SearchSide {
 
   private setQuery(query: string): void {
     this.query = query;
+    this.keepQuery();
     if (this.ui?.controls) send(setProp(this.ui.controls.field, "value", query));
   }
 
@@ -290,6 +319,7 @@ export class SearchSide {
     if (key === "case") this.caseSensitive = !this.caseSensitive;
     else if (key === "regex") this.regex = !this.regex;
     else return;
+    this.keepOptions();
     if (this.query.trim() === "") this.paint();
     else void this.run();
   }

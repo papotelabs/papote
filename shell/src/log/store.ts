@@ -44,6 +44,8 @@ export interface LogEntry {
   emit: ((name: string, payload: unknown) => void) | null;
   /** The view's `maxLines`, already clamped to the Settings range; null for none. */
   viewMax: number | null;
+  /** Told after each change of `ui`: the node showing it keeps it past a reload (keptLog.ts). */
+  keep?: (() => void) | null;
 }
 
 /** Workspace slugs, plugin ids and log ids are joined by a newline, which slugs and ids lack. */

@@ -13,6 +13,7 @@
 import { call, command, el, navigate, type ElementNode, type LogToolbarControl } from "@papote/plugin/view";
 import { RETRY_MS, asEnded, asFeed, asPage, linkHref, logId, type RunEnd } from "./logModel.ts";
 import { Splitter, asIs, feedAction, type LogOp } from "./logReader.ts";
+import { keptLogOptions } from "./kept.ts";
 import type { Strings } from "./strings.ts";
 
 const TOOLBAR: LogToolbarControl[] = ["find", "filter", "levels", "time", "wrap", "follow", "copy"];
@@ -59,9 +60,9 @@ export class RunLog {
       label: w.t(o.past ? "log.labelPast" : "log.label", { name: o.name, when: w.when(o.startedAt, Date.now()) }),
       ansi: true,
       detectLevel: true,
-      follow: true,
-      wrap: true,
-      timestamps: "time",
+      // No `follow`: it follows its end by default, and the shell keeps the person's choice per log
+      // (its id). Wrap and the time column are the person's last choice in any run's log (kept.ts).
+      ...keptLogOptions.get(),
       lineNumbers: !o.compact,
       toolbar: TOOLBAR,
       placeholder: w.t(o.past ? "log.reading" : "log.waiting"),
@@ -73,6 +74,7 @@ export class RunLog {
         if (href) navigate(href);
       },
       error: ({ message }) => host.problem(w.t("log.refused", { message })),
+      options: ({ wrap, timestamps }) => keptLogOptions.set({ wrap, timestamps }),
     });
   }
 

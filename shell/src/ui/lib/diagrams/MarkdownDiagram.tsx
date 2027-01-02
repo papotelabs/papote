@@ -7,7 +7,7 @@
 // of its own: with no plugin for a language, or where there are no frames (a browser tab), the
 // block is plain code (`PlainCode`).
 
-import { Match, Show, Switch, createResource, type JSX } from "solid-js";
+import { Match, Show, Switch, createResource, untrack, type JSX } from "solid-js";
 import type { WireNode } from "@papote/plugin";
 import { FrameError, type FrameFailure } from "../../../plugins/frameHost";
 import { drawSafely, drawingError, type Drawn } from "../../../state/diagram";
@@ -15,6 +15,8 @@ import { drawInFrame, framesAvailable } from "../../../state/frames";
 import { themeMode } from "../../../state/theme";
 import { DOC_LOOK, MD_DETAILS } from "../markdownLook";
 import { SCROLL_FOCUS } from "../scrollFocus";
+import { readOpen, type KeptAt } from "../markdownKept";
+import { useKept } from "../useKept";
 import { DiagramViewer } from "./DiagramViewer";
 import { diagramTheme } from "./diagramTheme";
 import { diagramWords, fenceNoun } from "./diagramStrings";
@@ -60,12 +62,16 @@ export function PlainCode(props: { lang: string; source: string }) {
   return <pre class={DOC_LOOK.pre} role="group" aria-label={diagramWords.t(`fence.source.${fenceNoun(props.lang)}`)} {...SCROLL_FOCUS} data-lang={props.lang}><code class={DOC_LOOK.preCode}>{props.source}</code></pre>;
 }
 
-/** Why the block was not drawn, then its source as code, folded: the reason is what the person came for. */
-function Undrawn(props: { lang: string; source: string; failure: FenceFailure }) {
+/**
+ * Why the block was not drawn, then its source as code, folded: the reason is what the person came
+ * for. Where the document is kept, the fold opened is kept.
+ */
+function Undrawn(props: { lang: string; source: string; failure: FenceFailure; kept?: KeptAt }) {
+  const [open, setOpen] = useKept(() => props.kept?.keep, `${untrack(() => props.kept?.at) ?? ""}source`, false, readOpen);
   return (
     <div class={UNDRAWN.box} data-diagram-failed={props.lang}>
       <p class={UNDRAWN.note}>{diagramWords.t(`fence.failed.${fenceNoun(props.lang)}`, { reason: props.failure.reason })}</p>
-      <details class={MD_DETAILS.box}>
+      <details class={MD_DETAILS.box} open={open()} onToggle={(e) => { setOpen(e.currentTarget.open); }}>
         <summary class={UNDRAWN.summary}>{diagramWords.t("fence.showSource")}</summary>
         <div class={MD_DETAILS.body}>
           <PlainCode lang={props.lang} source={props.source} />
@@ -113,7 +119,8 @@ async function pictureOf(drawer: FenceDrawer, lang: string, source: string, othe
   return pictureOf(to, answer.lang, answer.source, others, true);
 }
 
-export function FrameDiagram(props: { lang: string; source: string; drawer: FenceDrawer; others?: (lang: string) => FenceDrawer | undefined }) {
+/** `kept`: where the block keeps its zoom and its source's fold, in a kept document (markdownKept.ts). */
+export function FrameDiagram(props: { lang: string; source: string; drawer: FenceDrawer; others?: (lang: string) => FenceDrawer | undefined; kept?: KeptAt }) {
   // Decided once per block: the mode of the page never changes.
   return (
     <Show when={framesAvailable()} fallback={<PlainCode lang={props.lang} source={props.source} />}>
@@ -122,7 +129,7 @@ export function FrameDiagram(props: { lang: string; source: string; drawer: Fenc
   );
 }
 
-function DrawnDiagram(props: { lang: string; source: string; drawer: FenceDrawer; others?: (lang: string) => FenceDrawer | undefined }) {
+function DrawnDiagram(props: { lang: string; source: string; drawer: FenceDrawer; others?: (lang: string) => FenceDrawer | undefined; kept?: KeptAt }) {
   const [drawing] = createResource(
     () => ({ lang: props.lang, source: props.source, drawer: props.drawer, theme: themeMode() }),
     (key): Promise<Drawn<Picture, FenceFailure>> => drawSafely(() => pictureOf(key.drawer, key.lang, key.source, props.others ?? (() => undefined)), fenceFailure),
@@ -135,10 +142,10 @@ function DrawnDiagram(props: { lang: string; source: string; drawer: FenceDrawer
   const tree = () => { const p = picture(); return p?.kind === "ui" ? p : null; };
   return (
     <Switch fallback={<Busy lang={props.lang}><p class={BUSY} aria-busy="true">{diagramWords.t(`fence.busy.${noun()}`)}</p></Busy>}>
-      <Match when={failure()}>{(f) => <Undrawn lang={props.lang} source={props.source} failure={f()} />}</Match>
+      <Match when={failure()}>{(f) => <Undrawn lang={props.lang} source={props.source} failure={f()} kept={props.kept} />}</Match>
       {/* Keyed: a viewer reads its drawing once, so a new drawing (a theme switch, a new source or
           drawer) must make a new viewer. Not keyed, Switch keeps the child while `svg()` stays truthy. */}
-      <Match when={svg()} keyed>{(el) => <DiagramViewer svg={el} lang={props.lang} label={label(el)} />}</Match>
+      <Match when={svg()} keyed>{(el) => <DiagramViewer svg={el} lang={props.lang} label={label(el)} keep={props.kept?.keep} keepAt={props.kept?.at} />}</Match>
       <Match when={tree()}>
         {(t) => <UiPicture workspace={props.drawer.workspace} plugin={props.drawer.plugin} lang={props.lang} width={t().width} node={t().node} label={diagramWords.t(`fence.label.${noun()}`)} />}
       </Match>

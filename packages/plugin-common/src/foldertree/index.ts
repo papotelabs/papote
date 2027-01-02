@@ -23,8 +23,10 @@ import {
   text,
   virtualRows,
   type ElementNode,
+  keptState,
   type FolderNode,
   type FolderRow,
+  type KeptField,
   type MutationRecord,
   type TreeItem,
   type TreeRow,
@@ -71,6 +73,28 @@ export function folderKeyOf(folder: string): string {
   return folder === "" ? ALL_KEY : FOLDER_KEY + folder;
 }
 
+/** The open folders kept at most, and the longest path kept. */
+export const KEPT_FOLDERS = 200;
+const FOLDER_CHARS = 400;
+
+/** The open folders as kept (their paths), or undefined for anything else. */
+export function readOpenFolders(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const paths = value.filter((p): p is string => typeof p === "string" && p !== "" && p.length <= FOLDER_CHARS);
+  return [...new Set(paths)].slice(0, KEPT_FOLDERS);
+}
+
+let openKept: KeptField<string[]> | null = null;
+
+/**
+ * The pane's open folders in the view's kept state (`pane.folders`; the plugin's views share its
+ * store, each plugin its own), declared once per view when the first pane is made.
+ */
+function openFoldersField(): KeptField<string[]> {
+  openKept ??= keptState().field<string[]>("pane.folders", [], readOpenFolders);
+  return openKept;
+}
+
 /** The words the pane reads itself: the locale, and what it says when the listing is not read. */
 export interface PaneWords {
   readonly locale: string;
@@ -91,10 +115,43 @@ export abstract class FolderTreePane<W extends PaneWords, B extends { list(): Pr
   /** The tree's visible rows, and its nodes while the body shows it. */
   private rows: TreeRow<RowValue>[] = [];
   private treeUi: { list: ElementNode<"ui-tree">; rows: VirtualRows; footer: WireText } | null = null;
+  /** The folders open, by path, as the tree has them: what is kept when the person opens or closes one. */
+  private readonly opened = new Set<string>();
+  private readonly folders: KeptField<string[]>;
+  /** The read of what the view kept, once asked; `restored` once taken back. */
+  private keptRead: Promise<void> | null = null;
+  private restored = false;
 
   protected constructor(locale: string, bind: (locale: string) => Bound<W, B>, links: FolderTreeLinks) {
     super(locale, bind);
     this.links = links;
+    this.folders = openFoldersField();
+  }
+
+  /**
+   * Reads what the view kept (`keptState()`: every value the view's modules declared), once, and
+   * takes it back: the open folders, then the plugin's own (`restore`). Never rejects. The pane is
+   * first drawn once this ends; a plugin's `load` awaits it before it uses what it kept.
+   */
+  protected kept(): Promise<void> {
+    this.keptRead ??= keptState().load().then(() => {
+      for (const path of this.folders.get()) this.markOpen(path, true);
+      this.restore();
+      this.restored = true;
+    });
+    return this.keptRead;
+  }
+
+  /** Takes back what the plugin's pane kept of its own (its search, its filter), once read, before the first draw. */
+  protected restore(): void {
+    // Nothing by default.
+  }
+
+  /** Opens or closes the folder `path` in the tree. */
+  private markOpen(path: string, open: boolean): void {
+    this.tree.setOpen(FOLDER_KEY + path, open);
+    if (open) this.opened.add(path);
+    else this.opened.delete(path);
   }
 
   /** The search or filter field and the New link, above the body. */
@@ -111,7 +168,7 @@ export abstract class FolderTreePane<W extends PaneWords, B extends { list(): Pr
   /** The folders down to `folder` open, so the row to mark is visible. */
   protected openDownTo(folder: string): void {
     const names = folder === "" ? [] : folder.split("/");
-    names.forEach((_, i) => this.tree.setOpen(FOLDER_KEY + names.slice(0, i + 1).join("/"), true));
+    names.forEach((_, i) => this.markOpen(names.slice(0, i + 1).join("/"), true));
   }
 
   /**
@@ -153,7 +210,13 @@ export abstract class FolderTreePane<W extends PaneWords, B extends { list(): Pr
     this.mount();
   }
 
+  /** Draws the pane from the top, once what the view kept is taken back (`kept`). */
   mount(): void {
+    if (this.restored) this.mountNow();
+    else void this.kept().then(() => { this.mountNow(); });
+  }
+
+  private mountNow(): void {
     const out: MutationRecord[] = [];
     if (this.root) out.push(remove(ROOT_ID, 0));
     this.treeUi = null;
@@ -208,7 +271,8 @@ export abstract class FolderTreePane<W extends PaneWords, B extends { list(): Pr
     const rows = virtualRows({ insert, remove }, () => this.rows.length, (i) => this.rowNode(i), { margin: 20 });
     const list = el(
       "ui-tree",
-      { count: this.rows.length, label: this.treeLabel(), density: "compact", typeahead: true, menu: this.links.menu, ...(selected !== null ? { selected: [selected] } : {}) },
+      // `keep`: the shell brings its scroll back.
+      { count: this.rows.length, label: this.treeLabel(), density: "compact", typeahead: true, menu: this.links.menu, keep: "pane.tree", ...(selected !== null ? { selected: [selected] } : {}) },
       [],
       {
         range: ({ from, to }) => send(...rows.range(from, to)),
@@ -244,7 +308,8 @@ export abstract class FolderTreePane<W extends PaneWords, B extends { list(): Pr
 
   private setOpen(key: string, open: boolean): void {
     if (!key.startsWith(FOLDER_KEY)) return;
-    this.tree.setOpen(key, open);
+    this.markOpen(key.slice(FOLDER_KEY.length), open);
+    this.folders.set([...this.opened].slice(-KEPT_FOLDERS));
     this.render();
   }
 }

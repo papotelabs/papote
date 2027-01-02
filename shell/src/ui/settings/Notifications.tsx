@@ -9,6 +9,7 @@ import { For, Show, createSignal } from "solid-js";
 import { InvestigateError } from "../InvestigateButton";
 import { formatHour, formatTime as clockTime } from "../../state/format";
 import { workspaces } from "../../state/client";
+import { keptRead, keptSignal } from "../../state/kept";
 import {
   NIGHT_FROM,
   NIGHT_TO,
@@ -68,15 +69,21 @@ export function Notifications() {
 
 type Change = (fn: (p: NotificationPrefs) => void) => void;
 
+/** The time Until a time starts with; one typed stays, on this machine, until Do not disturb is turned on with it. */
+const DND_TIME = "17:00";
+const dndTime = keptSignal("settings.notifications.dndTime", DND_TIME, keptRead.text(16), { draft: true });
+
 /** Off, with For 1 hour, Until 8:00 tomorrow and Until a time; or on until a time, with Turn off. */
 function DoNotDisturb(props: { change: Change }) {
-  const [time, setTime] = createSignal("17:00");
+  const [time, setTime] = dndTime;
   const [bad, setBad] = createSignal(false);
   const until = (at: number) => { props.change((p) => { p.dndUntil = at; }); };
   const onUntil = () => {
     const at = dndUntilClock(time(), Date.now());
     setBad(at === null);
-    if (at !== null) until(at);
+    if (at === null) return;
+    until(at);
+    setTime(DND_TIME);
   };
   /** Do not disturb holds only by the nightly schedule: Turn off cannot stop that one. */
   const nightlyOnly = () => {

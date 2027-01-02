@@ -2,9 +2,11 @@
 // favourites and recent rows, then a `ui-disclosure` per section, or the filter's flat list. The
 // nodes are kept while the same parts show and only their props change, so a star pressed or a
 // list read again leaves the focus where it was; they are built again when a part comes or goes.
+// The sections unfolded are kept (kept.ts `branch.unfolded`).
 
 import { el, refill, send, setProp, setText, text, type ChoiceOption, type ElementNode, type ListboxGroup, type MutationRecord, type WireText } from "@papote/plugin/view";
 import type { Lists, Section, SectionKey } from "./branchSections.ts";
+import { kept } from "./kept.ts";
 
 /** What a row's choice and its star do. */
 export interface ListsActions {
@@ -24,8 +26,6 @@ type Part =
 export class ListsDrawer {
   readonly box: ElementNode<"ui-stack"> = el("ui-stack", { gap: 1 });
   private parts: Part[] = [];
-  /** The sections the person unfolded, kept while the view runs. */
-  private readonly unfolded = new Set<SectionKey>();
 
   private readonly actions: ListsActions;
 
@@ -66,8 +66,8 @@ export class ListsDrawer {
     if (lists.picks.length > 0) out.unshift({ kind: "picks", node: this.listbox(lists.label, lists, lists.value, lists.picks, lists.groups) });
     for (const s of lists.sections) {
       const list = this.listbox(s.listLabel, lists, s.value, s.options, []);
-      const node = el("ui-disclosure", { label: s.label, detail: s.detail, open: this.unfolded.has(s.key) }, [list], {
-        toggle: ({ open }) => { if (open) this.unfolded.add(s.key); else this.unfolded.delete(s.key); },
+      const node = el("ui-disclosure", { label: s.label, detail: s.detail, open: kept().branchUnfolded.get().includes(s.key) }, [list], {
+        toggle: ({ open }) => { unfold(s.key, open); },
       });
       out.push({ kind: s.key, node, list });
     }
@@ -96,6 +96,12 @@ export class ListsDrawer {
       setProp(part.list, "disabled", lists.locked),
     ];
   }
+}
+
+/** Keeps `key` unfolded (`open`) or folded, for every view of the plugin (kept.ts). */
+function unfold(key: SectionKey, open: boolean): void {
+  const now = kept().branchUnfolded.get().filter((k) => k !== key);
+  kept().branchUnfolded.set(open ? [...now, key] : now);
 }
 
 /** The parts `lists` shows, in order. */

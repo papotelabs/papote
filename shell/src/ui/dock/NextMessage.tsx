@@ -4,16 +4,17 @@
 // it never sends by itself. × hides it until the next suggestion; the server drops it on send.
 
 import type { Conversation } from "@bindings/Conversation";
-import { Show, createSignal } from "solid-js";
+import { Show } from "solid-js";
+import { keptRead, keptStore } from "../../state/kept";
 import { Chip, IconButton } from "../lib";
 import * as L from "./look";
 import { offeredSuggestion } from "./suggestion";
 
-/** The suggestion hidden per conversation, by its text: a new one shows again. */
-const [hidden, setHidden] = createSignal<Record<string, string>>({});
+/** The suggestion hidden per conversation, by its text, kept across reloads: a new one shows again. */
+const hidden = keptStore<string | null>("dock.next.hidden", null, (v) => (v === null ? null : keptRead.text(20_000)(v)), { scope: "conversation" });
 
 export function NextMessage(props: { conversation: Conversation; draft: string; onTake: (text: string) => void }) {
-  const offered = () => offeredSuggestion(props.conversation, props.draft, hidden()[props.conversation.id]);
+  const offered = () => offeredSuggestion(props.conversation, props.draft, hidden.get(props.conversation.id) ?? undefined);
   return (
     <Show when={offered()}>
       {(text) => (
@@ -33,7 +34,7 @@ export function NextMessage(props: { conversation: Conversation; draft: string; 
             size="small"
             label="Hide the suggestion"
             data-action="hide-next-message"
-            onPress={() => { setHidden((h) => ({ ...h, [props.conversation.id]: text() })); }}
+            onPress={() => { hidden.set(props.conversation.id, text()); }}
           />
         </div>
       )}

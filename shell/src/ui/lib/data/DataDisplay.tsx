@@ -1,7 +1,7 @@
 // The library's key-value list, stat tile, card, findings list and file icon: `ui-kv`, `ui-stat`,
 // `ui-card`, `ui-findings` and `ui-file-icon` of the plugin contract (packages/plugin/src/data.ts),
-// for plugin views and the shell alike. None keeps state but a findings group's fold; the
-// findings list sends only `onOpen`.
+// for plugin views and the shell alike. None keeps state but a findings group's fold (kept under
+// `keep` when given); the findings list sends only `onOpen`.
 
 import { For, Show, children, createMemo, splitProps, type JSX } from "solid-js";
 import { fileIconOf, type Finding, type FindingGroup, type Severity, type Tone, type Trend } from "@papote/plugin";
@@ -12,6 +12,7 @@ import { classes, cx, toneAttr, type Native } from "../native";
 import { CARD, FINDINGS, KV, SEVERITY_ICON, SEVERITY_TEXT, STAT, TREND_ICON } from "./dataLook";
 import { severityCounts } from "./dataModel";
 import { dt, severityWord } from "./dataStrings";
+import { useKept } from "../useKept";
 
 /** A key-value list: a `<dl>`, its children the pairs ({@link KvItem}). */
 export function Kv(props: Native<HTMLDListElement> & { layout?: "inline" | "stacked"; children?: JSX.Element }) {
@@ -123,21 +124,34 @@ function locationText(f: Finding): string {
   return at.column === undefined ? dt("location.line", { path: at.path, line }) : dt("location.column", { path: at.path, line, column: String(at.column) });
 }
 
+/** The most folded groups kept: the last folded are kept. */
+const MAX_FOLDED = 200;
+
+/** Kept folded groups: their keys. */
+const readFolded = (value: unknown): readonly string[] | undefined =>
+  (Array.isArray(value) && value.every((k) => typeof k === "string") ? value.slice(-MAX_FOLDED) : undefined);
+
 /**
  * Findings in groups: each group a disclosure (open) headed by its name and the counts of its
  * severities, its rows worst first, each a severity mark, the message, the source and the location
- * as a button that calls `onOpen`. `empty` is the line without a finding.
+ * as a button that calls `onOpen`. `empty` is the line without a finding. With `keep` (useKept.ts),
+ * the groups the person folded are kept, by key.
  */
-export function Findings(props: { label: string; groups: readonly FindingGroup[]; empty?: string; onOpen: (key: string, group: string) => void }) {
+export function Findings(props: { label: string; groups: readonly FindingGroup[]; empty?: string; onOpen: (key: string, group: string) => void; keep?: string }) {
   // Drawn per group key, not per group object: a view sends new objects with each update, and a
-  // group the person folded stays folded (its <details> is kept).
+  // group the person folded stays folded.
   const keys = createMemo(() => props.groups.map((g) => g.key));
   const byKey = createMemo(() => new Map(props.groups.map((g) => [g.key, g])));
+  const [folded, setFolded] = useKept<readonly string[]>(() => props.keep, "folded", [], readFolded);
+  const fold = (key: string, open: boolean) => {
+    const rest = folded().filter((k) => k !== key);
+    setFolded(open ? rest : [...rest, key].slice(-MAX_FOLDED));
+  };
   return (
     <section class={FINDINGS.list} aria-label={props.label}>
       <Show when={props.groups.some((g) => g.items.length > 0)} fallback={<Show when={props.empty}>{(e) => <p class="m-0 text-sm text-muted">{e()}</p>}</Show>}>
         <For each={keys()}>
-          {(key) => <Show when={byKey().get(key)}>{(group) => <FindingsGroup group={group()} onOpen={props.onOpen} />}</Show>}
+          {(key) => <Show when={byKey().get(key)}>{(group) => <FindingsGroup group={group()} open={!folded().includes(key)} onFold={(open) => { fold(key, open); }} onOpen={props.onOpen} />}</Show>}
         </For>
       </Show>
     </section>
@@ -145,9 +159,14 @@ export function Findings(props: { label: string; groups: readonly FindingGroup[]
 }
 
 /** One group of {@link Findings}: a disclosure, open until the person folds it. */
-function FindingsGroup(props: { group: FindingGroup; onOpen: (key: string, group: string) => void }) {
+function FindingsGroup(props: { group: FindingGroup; open: boolean; onFold: (open: boolean) => void; onOpen: (key: string, group: string) => void }) {
   return (
-    <details class={FINDINGS.group} open data-group={props.group.key}>
+    <details
+      class={FINDINGS.group}
+      open={props.open}
+      data-group={props.group.key}
+      onToggle={(e) => { if (e.currentTarget.open !== props.open) props.onFold(e.currentTarget.open); }}
+    >
       <summary class={FINDINGS.head}>
         <span class={FINDINGS.name}>{props.group.label}</span>
         <span class={FINDINGS.counts}>

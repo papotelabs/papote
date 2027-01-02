@@ -5,17 +5,26 @@
 // `history`, `blame` and `conflict`; the conflict section writes the person's choices with `resolve`
 // (once every conflict has one) and stages the file only when the person presses Mark as resolved.
 // What a press or a choice changes is set on the nodes in place (a redraw would drop the choices
-// `ui-conflict` keeps), and the section asks the tab to redraw only when its data changed.
+// `ui-conflict` keeps), and the section asks the tab to redraw only when its data changed. Kept per
+// folder (kept.ts): the History's commit selected and how far it was listed, a blame's run selected;
+// the shell keeps the conflict's partial choices (`keep`), and a restore of them never writes the file.
 
 import { el, navigate, send, setProp, setText, text, type ElementNode } from "@papote/plugin/view";
 import type { BlameOk, ConflictDeleted, ConflictOk, EditRefusal, HistoryCommit, NoText } from "../shared/types.ts";
 import type { Backend, Outcome } from "./data.ts";
 import { failureOf, notLoaded, tell } from "./failures.ts";
+import { keepName, kept, ofRoot, rootId } from "./kept.ts";
 import { blameRows, commitRows } from "./model.ts";
 import { commitHref } from "./reviewModel.ts";
 import type { Words } from "./strings.ts";
 
 type Text = ReturnType<typeof text>;
+
+/** The most commits the History lists again on its own, to reach the pages and the commit the person left. */
+export const HISTORY_REACH = 1000;
+
+/** The id of a file's blame in the kept runs: the folder looked at and the path. */
+const blameId = (path: string): string => `${rootId()}\n${path}`;
 
 /** What a section needs from the tab: the words, the backend, a redraw and a re-read. */
 export interface SectionHost {
@@ -79,7 +88,11 @@ export class HistorySection {
     if (!read.ok) tell(w, "git-history", w.t("historyFailed", { reason: read.reason }), retry);
   }
 
-  /** Reads the first page again, replacing what was listed. */
+  /**
+   * Reads the first page again, replacing what was listed; then the older pages, as far as the
+   * person had loaded them and as far as the commit they selected (kept per folder), at most
+   * HISTORY_REACH commits. A commit no longer in the log is silently not selected.
+   */
   async load(): Promise<void> {
     const generation = ++this.generation;
     this.opened = null;
@@ -88,10 +101,26 @@ export class HistorySection {
     this.loaded = true;
     this.busy = false;
     this.took(read, () => this.host.reload());
-    if (read.ok) {
-      this.commits = read.value.commits;
-      this.more = read.value.more;
+    if (!read.ok) return;
+    this.commits = read.value.commits;
+    this.more = read.value.more;
+    const place = ofRoot(kept().history);
+    const want = place?.hash ?? "";
+    const has = (): boolean => want !== "" && this.commits.some((c) => c.hash === want);
+    const count = Math.min(place?.count ?? 0, HISTORY_REACH);
+    while (this.more && this.commits.length < HISTORY_REACH && (this.commits.length < count || (want !== "" && !has()))) {
+      const page = await this.host.backend().history(this.commits.length);
+      if (generation !== this.generation) return;
+      if (!page.ok || page.value.commits.length === 0) break;
+      this.commits = [...this.commits, ...page.value.commits];
+      this.more = page.value.more;
     }
+    this.selected = has() ? want : null;
+  }
+
+  /** Keeps how far the log is listed and the commit selected, for the folder looked at. */
+  private keepPlace(): void {
+    kept().history.set(rootId(), { hash: this.selected ?? "", count: this.commits.length });
   }
 
   /** Reads the next page and adds it below. */
@@ -107,6 +136,7 @@ export class HistorySection {
     if (read.ok) {
       this.commits = [...this.commits, ...read.value.commits];
       this.more = read.value.more;
+      this.keepPlace();
     }
     this.host.redraw();
   }
@@ -117,7 +147,7 @@ export class HistorySection {
    * click then `activate`: the commit its click opened is not opened again.
    */
   private open(hash: string): void {
-    this.selected = hash;
+    this.choose(hash);
     if (this.opened === hash) return;
     const commit = this.commits.find((c) => c.hash === hash);
     if (!commit) return;
@@ -125,9 +155,15 @@ export class HistorySection {
     navigate(commitHref(commit.hash, commit.parents));
   }
 
+  private choose(hash: string): void {
+    if (hash === this.selected) return;
+    this.selected = hash;
+    this.keepPlace();
+  }
+
   private select(hash: string, via: string | undefined): void {
     if (via === "click") this.open(hash);
-    else this.selected = hash;
+    else this.choose(hash);
   }
 
   draw(): ElementNode[] {
@@ -136,7 +172,7 @@ export class HistorySection {
     if (!this.loaded) return [...out, el("ui-spinner", { label: w.t("historyLoading") })];
     // A page that failed leaves the commits listed, with Load older commits to ask again.
     if (this.failed && this.commits.length === 0) return [...out, notLoaded(w, "missing.history", () => this.host.reload())];
-    const list = el("ui-commit-list", { label: w.t("historyLabel"), commits: commitRows(this.commits), graph: true, empty: w.t("historyEmpty"), ...(this.selected === null ? {} : { selected: this.selected }) }, [], {
+    const list = el("ui-commit-list", { keep: keepName("history"), label: w.t("historyLabel"), commits: commitRows(this.commits), graph: true, empty: w.t("historyEmpty"), ...(this.selected === null ? {} : { selected: this.selected }) }, [], {
       select: ({ hash, via }) => this.select(hash, via),
       activate: ({ hash }) => this.open(hash),
     });
@@ -155,8 +191,10 @@ export class BlameSection {
   private data: Outcome<BlameOk | NoText> | null = null;
   /** Counts the loads: only the last one's answer is kept, whatever order the answers come in. */
   private loads = 0;
-  /** The hash of the run selected, "" for lines not committed yet, null for none. */
+  /** The hash of the run selected, "" for lines not committed yet, null for none; kept per folder and file. */
   private selected: string | null = null;
+  /** The file blamed, once read. */
+  private path: string | null = null;
   private node: ElementNode<"ui-blame"> | null = null;
   private detail: Text = text("");
 
@@ -169,6 +207,7 @@ export class BlameSection {
     this.loads += 1;
     this.data = null;
     this.selected = null;
+    this.path = null;
   }
 
   async load(path: string): Promise<void> {
@@ -177,6 +216,11 @@ export class BlameSection {
     const data = await this.host.backend().blame(path);
     if (load !== this.loads) return;
     this.data = data;
+    this.path = path;
+    // The run the person selected last in this file, while it still has one.
+    const run = kept().blameRun.get(blameId(path));
+    const rows = data.ok && data.value.state === "ok" ? data.value.rows : [];
+    if (run !== undefined && (run === "" || rows.some((r) => r.hash === run))) this.selected = run;
     const w = this.host.words();
     const why = failureOf(w, data);
     if (why !== null) tell(w, "git-blame", w.t("blameFailed", { path, reason: why }), () => this.host.reload());
@@ -184,6 +228,7 @@ export class BlameSection {
 
   private select(hash: string): void {
     this.selected = hash;
+    if (this.path !== null) kept().blameRun.set(blameId(this.path), hash);
     if (this.node) send(setProp(this.node, "selected", hash === "" ? null : hash));
     send(setText(this.detail, this.detailText()));
   }
@@ -204,7 +249,8 @@ export class BlameSection {
     if (!this.data.ok || failureOf(w, this.data) !== null) return [notLoaded(w, "missing.blame", () => this.host.reload())];
     const blame = this.data.value;
     if (blame.state !== "ok") return [el("ui-text", { emphasis: "low" }, [w.maybe(`blame.${blame.state}`, blame.message, { path })])];
-    this.node = el("ui-blame", { label: w.t("blameLabel", { path }), text: blame.text, rows: blameRows(blame.rows) }, [], {
+    const selected = this.selected === null || this.selected === "" ? {} : { selected: this.selected };
+    this.node = el("ui-blame", { label: w.t("blameLabel", { path }), text: blame.text, rows: blameRows(blame.rows), keep: keepName("blame", path), ...selected }, [], {
       select: ({ hash }) => this.select(hash),
     });
     this.detail = text(this.detailText());
@@ -264,12 +310,16 @@ export class ConflictSection {
     send(...records);
   }
 
-  private async changed(path: string, chosen: string, resolved: number, total: number): Promise<void> {
+  /**
+   * The choices changed. `restored`: the shell gave back choices kept from before (a tab switch, a
+   * restart); only the progress follows, and the file is never written for it: a restore never acts.
+   */
+  private async changed(path: string, chosen: string, resolved: number, total: number, restored: boolean): Promise<void> {
     const w = this.host.words();
     const save = ++this.saves;
     send(setText(this.progress, w.t("conflictProgress", { resolved, total })));
     this.say("", null, false);
-    if (resolved < total) return;
+    if (restored || resolved < total) return;
     const written = await this.host.backend().resolve(path, chosen);
     if (save !== this.saves) return;
     if (!written.ok) tell(w, "git-conflict-save", w.t("conflictSaveFailed", { reason: written.reason }));
@@ -339,8 +389,10 @@ export class ConflictSection {
     this.statusText = text("");
     this.status = el("ui-text", { size: "small" }, [this.statusText]);
     this.mark = el("ui-button", { size: "small", tone: "primary", icon: "check", disabled: true }, [w.t("markResolved")], { press: () => void this.stage(path) });
-    const choices = el("ui-conflict", { label: w.t("conflictLabel", { path }), path, text: conflict.text }, [], {
-      change: ({ text: chosen, resolved, total }) => void this.changed(path, chosen, resolved, total),
+    // The shell keeps a partial set of choices, per folder and file, tied to this text, and tells them
+    // back as a `change` with `restored: true` when the resolver is drawn again: only the progress follows.
+    const choices = el("ui-conflict", { label: w.t("conflictLabel", { path }), path, text: conflict.text, keep: keepName("conflict", path) }, [], {
+      change: (event) => void this.changed(path, event.text, event.resolved, event.total, event.restored === true),
     });
     return [
       el("ui-text", { size: "small", emphasis: "low" }, [w.t("conflictHelp")]),

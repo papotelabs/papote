@@ -5,11 +5,13 @@
 // and links to its culprit (memory/alert.ts); the chart can scale to the alert's bar.
 // Under them, what each conversation holds (memory/conversations.ts), while Agents are counted.
 //
-// Which kinds are hidden, and the scale, are kept in the page, not the address: it is a way of looking at the chart,
-// as the Processes page keeps its collapsed parents.
+// Which kinds are hidden, and the scale, are no address's: they are a way of looking at the chart,
+// kept past a page change and a restart (shared/kept.ts), as the Processes page keeps its
+// collapsed parents.
 
 import { el, send } from "@papote/plugin/view";
 import type { Kind } from "../shared/answers.ts";
+import { keptHidden, keptToAlert } from "../shared/kept.ts";
 import type { Drawn } from "../shared/live.ts";
 import type { Page, PageEnv } from "../shared/page.ts";
 import { memoryAlert } from "./memory/alert.ts";
@@ -23,8 +25,15 @@ function build(env: PageEnv): Drawn<PageEnv> {
   const w = memoryWords(env.formats.locale);
   let lastEnv = env;
   const redraw = () => { send(...update(lastEnv)); };
-  const hidden = new Set<Kind>();
-  const chart = byKindCard(w, { hidden, scale: { toAlert: false }, redraw });
+  const hidden = new Set<Kind>(keptHidden.get());
+  const scale = { toAlert: keptToAlert.get() };
+  // The person hid a kind or changed the scale: kept, then drawn.
+  const chosen = () => {
+    keptHidden.set([...hidden]);
+    keptToAlert.set(scale.toAlert);
+    redraw();
+  };
+  const chart = byKindCard(w, { hidden, scale, redraw: chosen });
   const alert = memoryAlert(w);
   const top = consumersCard(w, new Changes(redraw));
   // No cap: a native backend cannot read the workspace's claudeMaxMemoryMb (settings.get answers

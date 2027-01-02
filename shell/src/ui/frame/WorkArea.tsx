@@ -75,14 +75,18 @@ export function WorkArea(props: { slug: string; name: string }) {
       navigate(workspaceHref(props.slug, conversationParam(), tabs()[0]?.segment ?? null), { replace: true });
     }
   });
-  // Where each tab stands, for its header tab to lead back to.
-  createEffect(() => {
-    const e = entry();
-    if (e) rememberTabPlace(props.slug, e.segment, path(), pluginQuery());
-  });
   const routeInfo = createMemo((): RouteInfo => ({ tab: entry()?.segment ?? null, path: path(), query: pluginQuery() }));
 
   const panes = createMemo(() => tabPanes(plugins().data, entry(), facts()));
+  // Where each tab stands and its open pane, for its header tab to lead back to. A pane the tab
+  // no longer has is not kept, once its plugins are known: the tab opens on its first pane again.
+  createEffect(() => {
+    const e = entry();
+    if (!e) return;
+    const pane = paneParam();
+    const known = pane === null || pane === NO_PANE || plugins().status !== "ready" || panes().some((p) => p.key === pane);
+    rememberTabPlace(props.slug, e.segment, path(), pluginQuery(), known ? pane : null);
+  });
   const open = createMemo(() => (paneParam() === NO_PANE ? null : openPane(panes(), paneParam())));
   /** The open pane's view stays while the same pane is open. */
   const openKey = createMemo(() => open()?.key ?? null);

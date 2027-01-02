@@ -4,7 +4,8 @@
 // figure at the sizes it is shown, the selected piece's turn and flip, the colouring, and the eight
 // figures to start again from. Save centres the figure's box on the frame's centre, as the built-ins
 // are, checks the server's rules, and sends one `settings.set { avatar }`; a refusal shows the
-// server's message. Cancel, Escape or the close button discard it.
+// server's message. Cancel, Escape or the close button discard it. Left open, the figure is kept
+// and the dialog comes back with it (avatarMakerKept.ts, AvatarCard.tsx).
 //
 // No slot: a person's own face for their workspace is not a place for a plugin's content.
 
@@ -21,6 +22,7 @@ import type { AvatarSize } from "../brand/avatarLook";
 import { FIGURES } from "../brand/tangramFigures";
 import { Button, Dialog, IconButton, Segmented } from "../lib";
 import { AvatarBoard } from "./AvatarBoard";
+import { makerDrafts } from "./avatarMakerKept";
 import { MAKER_BOARD_COL, MAKER_BODY, MAKER_FIGURE, MAKER_FOOT, MAKER_HINT, MAKER_NOTE, MAKER_PREVIEWS, MAKER_ROW, MAKER_SIDE } from "./avatarMakerLook";
 import { MAKER_TEXT, pieceName } from "./avatarMakerText";
 
@@ -51,16 +53,26 @@ export function AvatarMaker(props: AvatarMakerProps) {
     setError(null);
   };
 
-  // Each opening starts again from the avatar shown then.
+  /** The colouring the dialog opened with: a figure left as it started is not kept. */
+  let startColouring: AvatarColouring = "fig";
+  // Each opening starts again from the avatar shown then, or from the figure left in it, kept.
   createEffect(on(() => props.open, (open) => {
     if (!open) return;
     const first = startingFigure(props.slug, props.avatar);
+    const kept = makerDrafts.get(props.slug);
     start = first.places;
-    load(first.places);
-    setColouring(first.colouring);
+    startColouring = first.colouring;
+    load(kept?.places ?? first.places);
+    setColouring(kept?.colouring ?? first.colouring);
     setSelected(null);
     setSaving(false);
   }));
+  // Each move is kept, until saved or cancelled (avatarMakerKept.ts).
+  createEffect(on(() => [JSON.stringify(places), colouring()] as const, ([figure, c]) => {
+    if (!props.open || places.length !== 7) return;
+    if (figure === JSON.stringify(start) && c === startColouring) makerDrafts.forget(props.slug);
+    else makerDrafts.set(props.slug, { places: places.map((p) => ({ ...p })), colouring: c });
+  }, { defer: true }));
 
   const setPlace = (index: number, place: AvatarPlace) => {
     setPlaces(index, place);
@@ -96,6 +108,7 @@ export function AvatarMaker(props: AvatarMakerProps) {
     setSaving(true);
     try {
       await setSettings(slug, { avatar });
+      makerDrafts.forget(slug);
       if (props.slug === slug) props.onClose();
     } catch (e) {
       if (props.slug === slug) setError(MAKER_TEXT.refused(messageOf(e)));
@@ -104,7 +117,11 @@ export function AvatarMaker(props: AvatarMakerProps) {
     }
   };
 
-  const close = () => { if (!saving()) props.onClose(); };
+  const close = () => {
+    if (saving()) return;
+    makerDrafts.forget(props.slug);
+    props.onClose();
+  };
 
   return (
     <Dialog open={props.open} title={MAKER_TEXT.title} size="wide" data-dialog="avatar-maker" onClose={close}>

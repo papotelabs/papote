@@ -2,7 +2,8 @@
 // (ImageViewer.tsx): the content in the document, fitted to the column, with a toolbar on hover and
 // keyboard focus; maximised, the same content in a modal `<dialog>` filling the window, where the
 // plain wheel zooms, with 100% and Close. Escape or Close puts it back and focus returns to Maximise.
-// Keys on the focused figure: `+` `-` zoom, `0` fits, arrows pan, Enter maximises.
+// Keys on the focused figure: `+` `-` zoom, `0` fits, arrows pan, Enter maximises. With `keep`, the
+// zoom and pan set in the document are kept (ZoomPane.tsx); being maximised is an overlay, never kept.
 
 import { Show, createSignal, type JSX } from "solid-js";
 import { Portal } from "solid-js/web";
@@ -39,6 +40,10 @@ export interface ZoomFigureProps {
   maximise?: boolean;
   /** The toolbar always shown, not only on hover and focus. */
   alwaysBar?: boolean;
+  /** The owner's name (useKept.ts): the zoom and pan set in the document are kept under it; maximised is not. */
+  keep?: string;
+  /** Where in the owner the figure is (ZoomPane's `keepAt`). */
+  keepAt?: string;
 }
 
 export function ZoomFigure(props: ZoomFigureProps) {
@@ -67,7 +72,7 @@ export function ZoomFigure(props: ZoomFigureProps) {
         when={!maximised()}
         fallback={<div style={{ "block-size": "6rem" }} class="grid place-items-center text-sm text-muted">{diagramWords.t("viewer.maximised")}</div>}
       >
-        <Pane draw={props.draw} size={props.size} height={props.height} cap={1} plainWheel={false} gestures={zoomable()} api={(a) => { docApi = a; }} />
+        <Pane draw={props.draw} size={props.size} height={props.height} cap={1} plainWheel={false} gestures={zoomable()} api={(a) => { docApi = a; }} keep={zoomable() ? props.keep : undefined} keepAt={props.keepAt} />
       </Show>
       <Show when={zoomable()}>
         <Bar api={() => docApi} class={props.alwaysBar === true ? undefined : BAR_HIDDEN}>

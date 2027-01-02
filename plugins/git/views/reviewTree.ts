@@ -12,6 +12,7 @@
 
 import { Region, announce, el, insert, refill, remove, send, setProp, fileIconOf, virtualRows, type ElementNode, type MutationRecord, type SelectPayload, type Tone, type VirtualRows } from "@papote/plugin/view";
 import type { ReviewRow } from "../shared/review.ts";
+import { keepName } from "./kept.ts";
 import { letterMeaning } from "./parts.ts";
 import { foldedBadge } from "./reviewFolded.ts";
 import { REVIEW_KEYS, keyAction, type KeyAction } from "./reviewKeys.ts";
@@ -201,6 +202,7 @@ export class ReviewList {
     const node = el(
       "ui-tree",
       {
+        keep: keepName("review-list"),
         count: rows.length,
         label: w.t("rv.tree.label"),
         density: "compact",

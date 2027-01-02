@@ -1,9 +1,14 @@
 // Parts of the Changes pane (pane.ts) drawn from what it holds, with no state of their own: the
-// counts under the branch, the note under the commit box, and the message field's rows.
+// counts under the branch, the filter field, Push, the note under the commit box, what a refused
+// commit or a push came to, and the message field's rows.
 
-import { el, insert, remove, type ElementNode, type MutationRecord, type ViewSize } from "@papote/plugin/view";
-import type { ChangesOk } from "../shared/types.ts";
+import { el, fail, insert, remove, type ElementNode, type MutationRecord, type ViewSize } from "@papote/plugin/view";
+import type { ChangesOk, EditRefusal, Pushed } from "../shared/types.ts";
+import { COMMIT_ADVICE } from "./commitRules.ts";
 import type { Words } from "./strings.ts";
+
+/** How long the filter waits after a key before it reads the repository again. */
+const FILTER_DELAY_MS = 250;
 
 /** What the last write came to, under the commit box (a failure is a toast); `publish`: offer to publish the branch. */
 export interface Note {
@@ -50,4 +55,50 @@ export function feedback(w: Words, busy: boolean, note: Note | null, publish: ()
     if (note.settings !== undefined) nodes.push(el("ui-row", {}, [el("ui-link", { href: note.settings }, [w.t("openAuthorSettings")])]));
   }
   return el("ui-stack", { gap: 1 }, nodes);
+}
+
+/** The filter field: `typed` at each key, `reload` once the typing pauses (each read runs git a few times). */
+export function filterField(w: Words, value: string, typed: (value: string) => void, reload: () => void): ElementNode<"ui-text-field"> {
+  let typing: ReturnType<typeof setTimeout> | null = null;
+  return el("ui-text-field", { label: w.t("filterLabel"), placeholder: w.t("filterPlaceholder"), value }, [], {
+    input: ({ value: text }) => {
+      typed(text);
+      if (typing !== null) clearTimeout(typing);
+      typing = setTimeout(() => {
+        typing = null;
+        reload();
+      }, FILTER_DELAY_MS);
+    },
+  });
+}
+
+/** The Push button (nothing when there is no branch to push; off, and why, with no remote); a slot, so it can change in place. */
+export function pushSlot(w: Words, changes: ChangesOk, busy: boolean, push: () => void): ElementNode<"ui-row"> {
+  if (changes.branch === null || changes.detached || changes.unborn) return el("ui-row", { gap: 1 }, []);
+  const label = changes.ahead ? w.t("pushAhead", { count: changes.ahead }) : w.t("push");
+  // An older backend does not say: Push stays on, and the push says why it failed.
+  const noRemote = changes.hasRemote === false;
+  const button = el("ui-button", { size: "small", icon: "arrow-up", disabled: busy || noRemote }, [label], { press: push });
+  const why = noRemote ? [el("ui-text", { size: "small", emphasis: "low" }, [w.t("pushNoRemote")])] : [];
+  return el("ui-row", { gap: 1, align: "center", wrap: true }, [button, ...why]);
+}
+
+/**
+ * A refused commit: what to do before committing stays under the box until the next write, with the
+ * setting it needs (the note answered); git itself failing (a timeout, a lock) is a danger toast, git's
+ * sentence the cause Investigate hands over (null answered).
+ */
+export function commitRefused(w: Words, refusal: EditRefusal): Note | null {
+  const said = w.maybe(`edit.${refusal.reason}`, refusal.message);
+  if (!COMMIT_ADVICE.has(refusal.reason)) {
+    fail(said, refusal.message === "" ? { id: "git-commit" } : { id: "git-commit", cause: refusal.message });
+    return null;
+  }
+  return { tone: "warning", text: said, ...(refusal.reason === "no-identity" ? { settings: AUTHOR_SETTINGS } : {}) };
+}
+
+/** What a push that worked says. */
+export function pushedText(w: Words, answer: Pushed): string {
+  const upstream = answer.upstream ?? `${answer.remote}/${answer.branch}`;
+  return answer.upToDate ? w.t("upToDate") : w.t(answer.newBranch ? "published" : "pushed", { branch: answer.branch, upstream });
 }

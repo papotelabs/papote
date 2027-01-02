@@ -3,11 +3,13 @@
 // client secret where the provider's token endpoint wants one, then Save, and Remove once one is
 // set. Collapsed until opened. The secret is never shown back: its field is uncontrolled, read
 // when Save is pressed and emptied at once; left empty, the saved one is kept. What a field takes
-// is said in a hint under it, whole at any width.
+// is said in a hint under it, whole at any width. The client id typed and whether the fold is open
+// are kept on this machine (state/kept.ts); the secret never is.
 
 import type { ProviderView } from "@bindings/ProviderView";
 import { Show, createEffect, createSignal, on, untrack } from "solid-js";
 import { clearClient, setClient } from "../../../state/accounts";
+import { keptRead, keptStore } from "../../../state/kept";
 import { acx } from "../../../state/accountStrings";
 import { Button, Glyph, TextField } from "../../lib";
 import { Noted } from "../../lib/FieldNote";
@@ -16,11 +18,18 @@ import { ADV, ADV_BODY, ADV_SUMMARY, WS_ACTIONS } from "../look";
 import { failureText } from "./connect";
 import { AC_FIELDS } from "./look";
 
+/** The client id as typed, per provider, on this machine; null: nothing typed. The secret is never kept. */
+const typedClientIds = keptStore<string | null>("settings.accounts.clientId", null, keptRead.text(2000), { scope: "window", max: 50, draft: true });
+/** Whether a provider's Advanced fold is open. */
+const clientFoldOpen = keptStore("settings.accounts.clientOpen", false, keptRead.boolean, { scope: "window", max: 50 });
+
 export function ClientForm(props: { provider: ProviderView }) {
   const id = () => props.provider.id;
-  const [clientId, setClientId] = createSignal(untrack(() => props.provider.clientId ?? ""));
+  // The client id typed is kept per provider until saved (never the secret); the fold's open state too.
+  const clientId = () => typedClientIds.get(id()) ?? props.provider.clientId ?? "";
+  const setClientId = (v: string) => { if (v === (props.provider.clientId ?? "")) typedClientIds.forget(id()); else typedClientIds.set(id(), v); };
   // A client saved from another window shows here; what the person types meanwhile is replaced.
-  createEffect(on(() => props.provider.clientId, (saved) => { setClientId(saved ?? ""); }, { defer: true }));
+  createEffect(on(() => props.provider.clientId, () => { typedClientIds.forget(untrack(id)); }, { defer: true }));
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
   const [said, setSaid] = createSignal<string | null>(null);
@@ -53,7 +62,7 @@ export function ClientForm(props: { provider: ProviderView }) {
     if (secretEl) secretEl.value = "";
     const provider = id();
     const secret = typed === "" ? null : typed;
-    await run(() => setClient(provider, typedId, secret), acx("client.saved"));
+    await run(async () => { await setClient(provider, typedId, secret); typedClientIds.forget(provider); }, acx("client.saved"));
   };
   const remove = async () => {
     if (busy()) return;
@@ -63,7 +72,13 @@ export function ClientForm(props: { provider: ProviderView }) {
   };
 
   return (
-    <details class={ADV} id={`accounts-${id()}-client`} data-part="own-client">
+    <details
+      class={ADV}
+      id={`accounts-${id()}-client`}
+      data-part="own-client"
+      open={clientFoldOpen.get(id())}
+      onToggle={(e) => { clientFoldOpen.set(id(), e.currentTarget.open); }}
+    >
       <summary class={ADV_SUMMARY}>
         <h3 class="text-sm">{acx("client.summary")}</h3>
         <Show when={props.provider.ownClient}>

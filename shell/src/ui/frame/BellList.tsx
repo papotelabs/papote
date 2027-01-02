@@ -25,11 +25,16 @@ export interface BellListProps {
   onDone: () => void;
 }
 
+/**
+ * The rows' open folds, by row key: the rows are drawn anew when an entry comes or goes. Kept while
+ * the app runs, so closing the bell and opening it again finds them as left; not in storage, where
+ * a row's key could name a secret conversation.
+ */
+const [folds, setFolds] = createSignal<ReadonlySet<string>>(new Set());
+
 export function BellList(props: BellListProps) {
   const shown = createMemo(() => filterEntries(bell.state.entries, props.filter, props.workspace));
   const groups = createMemo(() => bellGroups(shown(), notificationClock()));
-  // The rows' open folds, by row key: the rows are drawn anew when an entry comes or goes.
-  const [folds, setFolds] = createSignal<ReadonlySet<string>>(new Set());
   const setFold = (key: string, open: boolean) => {
     const next = new Set(folds());
     if (open) next.add(key);

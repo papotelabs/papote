@@ -1,10 +1,13 @@
 // `ui-tag-input`: a list of short texts as chips in a field. Enter or a comma adds what is typed (a
 // pasted text with commas or new lines adds each part), Backspace in an empty field takes the last
 // tag back, each chip has a remove button, and leaving the field adds what is left in it. The
-// caller owns the tags: every change calls back with the whole list.
+// caller owns the tags: every change calls back with the whole list. With `keep`, the text typed
+// and not yet a tag is kept (a draft: written 300 ms after the last key).
 
-import { For, createSignal, createUniqueId, splitProps } from "solid-js";
+import { For, createUniqueId, splitProps } from "solid-js";
 import { fill } from "../../state/catalog";
+import { keptRead } from "../../state/kept";
+import { useKept } from "./useKept";
 import { FieldFrame, noteAttrs, type Notes } from "./FieldNote";
 import { addTags, cutCodePoints } from "./formModel";
 import { FORM_EN } from "./formStrings";
@@ -31,12 +34,17 @@ export interface TagInputProps extends Notes, Omit<Native<HTMLFieldSetElement>, 
   maxLength?: number;
   disabled?: boolean;
   onChange?: (tags: string[]) => void;
+  /** The owner's name (useKept.ts): the text typed and not yet made a tag is kept under it. */
+  keep?: string;
 }
 
+/** The longest half-typed text kept. */
+const MAX_DRAFT = 2000;
+
 export function TagInput(props: TagInputProps) {
-  const [own, rest] = splitProps(props, ["label", "value", "placeholder", "removeLabel", "maxTags", "maxLength", "disabled", "hint", "error", "onChange", "class"]);
+  const [own, rest] = splitProps(props, ["label", "value", "placeholder", "removeLabel", "maxTags", "maxLength", "disabled", "hint", "error", "onChange", "keep", "class"]);
   const id = createUniqueId();
-  const [text, setText] = createSignal("");
+  const [text, setText] = useKept(() => own.keep, "draft", "", keptRead.text(MAX_DRAFT), { continuous: true });
   let field: HTMLInputElement | undefined;
   const add = (typed: string) => {
     const next = addTags(own.value, typed, own.maxTags, own.maxLength);

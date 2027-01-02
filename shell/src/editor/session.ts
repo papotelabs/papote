@@ -8,7 +8,7 @@ import type { EditorOpenResult, EditorReadOnlyReason, EditorReadResult, EditorSa
 import { isRecord } from "../api/patch";
 import { callError } from "../plugins/runtime";
 import { onPluginRemoved } from "../state/pluginRemoval";
-import { EditorDocument, type Call, type PageText } from "./document";
+import { EditorDocument, type Call, type DocFile, type PageText } from "./document";
 
 /** Tries of a load whose file changed between two parts (`changed`), before it fails. */
 const LOAD_TRIES = 3;
@@ -31,6 +31,24 @@ const documents = new Map<string, EditorDocument>();
 /** When each document was last opened or left by a node: a counter, so the order is exact. */
 const lastUsed = new Map<string, number>();
 let clock = 0;
+
+/** What keeps unsaved buffers past a reload (unsaved.ts): asked at a document's first load, told when one closes. */
+export interface UnsavedKeeper {
+  /**
+   * The buffer an earlier page left unsaved for `doc`, as what puts it in once the file is read
+   * (its text and `open`'s facts): that answers false when it does not apply. Null: none. Never rejects.
+   */
+  find(doc: EditorDocument): Promise<((text: string, file: DocFile) => boolean) | null>;
+  /** The document `key` was closed: its kept buffer goes. */
+  closed(key: string): void;
+}
+
+let keeper: UnsavedKeeper | null = null;
+
+/** Sets (or, with null, drops) what keeps unsaved buffers. */
+export function setUnsavedKeeper(next: UnsavedKeeper | null): void {
+  keeper = next;
+}
 
 /** The store's key of a view's document. */
 export function docKey(workspace: string, plugin: string, doc: string): string {
@@ -101,6 +119,12 @@ export function findDocument(key: string): EditorDocument | undefined {
 export function closeDocument(key: string): void {
   documents.delete(key);
   lastUsed.delete(key);
+  keeper?.closed(key);
+}
+
+/** The documents in the store whose key starts with `prefix` (a view's: unsavedList.ts). */
+export function documentsOf(prefix: string): EditorDocument[] {
+  return [...documents.values()].filter((d) => d.key.startsWith(prefix));
 }
 
 /** The documents in the store (tests, and the palette's count later). */
@@ -130,6 +154,8 @@ export class BadAnswer extends Error {
 }
 
 async function loadOnce(doc: EditorDocument): Promise<void> {
+  // A document's first load looks, meanwhile, for the buffer an earlier page left unsaved.
+  const kept = doc.generation === 0 ? keeper?.find(doc) : undefined;
   const opened = readOpen(await doc.call(`${doc.source}.open`, { path: doc.path }));
   if ("binary" in opened) {
     doc.setPhase({ kind: "binary" });
@@ -146,7 +172,10 @@ async function loadOnce(doc: EditorDocument): Promise<void> {
   const read = await textOf(doc, opened, (progress) => { doc.setPhase({ kind: "loading", progress }); });
   // A cut line makes the document read-only whatever `open` said (an older backend says nothing).
   const reason = read.cut === null ? (opened.readOnlyReason ?? null) : CUT_LINE;
-  doc.loaded(read.text, { version: opened.version, eol: opened.eol, encoding: opened.encoding }, opened.readOnly === true, reason);
+  const file = { version: opened.version, eol: opened.eol, encoding: opened.encoding };
+  // A kept buffer goes only into a file that can be edited; `ready` then `dirty` tell the view.
+  const restore = reason === null && opened.readOnly !== true ? await kept : null;
+  if (restore?.(read.text, file) !== true) doc.loaded(read.text, file, opened.readOnly === true, reason);
   doc.announceReady();
 }
 

@@ -15,10 +15,11 @@
 // a file gone since is dropped quietly. While the store cannot be read nothing is written, so
 // the tabs it holds are not lost: the read is tried again before each write.
 
+import { forgetUnsavedDocument } from "@papote/plugin/view";
 import { moved, nameOf } from "./address.ts";
 import type { SaveDialog } from "./dialogs.ts";
 import { EditorTabs } from "./editorTabs.ts";
-import { rootKey, slugOf } from "./root.ts";
+import { docId, rootKey, slugOf } from "./root.ts";
 import { isSent } from "./sent.ts";
 import type { Strings } from "./strings.ts";
 import { PerRoot } from "./perRoot.ts";
@@ -44,8 +45,8 @@ export interface ClosingPane {
   flushed(path: string): Promise<boolean>;
   /** While `ask` asks about the unsaved edits of the file shown, no auto save of it starts. */
   asking<T>(ask: () => Promise<T>): Promise<T>;
-  /** Drops the unsaved edits of `path`, the file shown; its tab closes next. */
-  discard(path: string): void;
+  /** Drops the unsaved edits of `path`, the file shown; its tab closes next. True when its editor dropped them. */
+  discard(path: string): boolean;
 }
 
 export interface OpenFilesHooks {
@@ -111,6 +112,9 @@ export class OpenFiles {
    */
   async restore(): Promise<string | null> {
     await this.stored(() => this.readKept());
+    // Also when the store could not be read: the unsaved files are never left without a tab.
+    this.adoptUnsaved();
+    this.strip.sync();
     return this.last !== null && this.tabs.has(this.last) ? this.last : null;
   }
 
@@ -180,6 +184,15 @@ export class OpenFiles {
     });
   }
 
+  /**
+   * Each file of the root shown with unsaved edits has a tab, added at the end (the current one
+   * stays): edits kept by the shell over a restart are never hidden behind no tab, and closing the
+   * tab is how they are saved or dropped.
+   */
+  adoptUnsaved(): void {
+    for (const path of this.hooks.pane.dirty) if (!isSent(path)) this.tabs.add(path);
+  }
+
   /** The address shows `path` (null: no file): its tab opens, or becomes current. */
   shown(path: string | null): void {
     if (path === null) this.tabs.setCurrent(null);
@@ -204,6 +217,7 @@ export class OpenFiles {
     this.hooks.dialog.cancel();
     this.at = to;
     this.tabs.restore(this.roots.swap(from, this.tabs.keep(), to));
+    this.adoptUnsaved();
     this.strip.sync();
     void this.stored(() => this.prune(to));
   }
@@ -314,7 +328,8 @@ export class OpenFiles {
     const choice = await pane.asking(() => this.hooks.dialog.ask(nameOf(path)));
     if (choice === "cancel" || !here()) return false;
     if (choice === "discard") {
-      pane.discard(path);
+      // No editor holds them (the file is gone): the shell's kept copy goes, or it comes back at the next start.
+      if (!pane.discard(path)) void forgetUnsavedDocument(docId(path)).catch(() => undefined);
       return true;
     }
     return (await pane.saveNow(path)) && this.root === root;

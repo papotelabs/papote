@@ -9,7 +9,7 @@ import { CodeBlock as LibCodeBlock, CopyButton as LibCopyButton } from "../lib/c
 import { copyTextOf, copyWithGrant, mayCopy, type CopyFailure } from "../lib/copy/copyModel";
 import type { CodeCopy } from "../lib/MarkdownTree";
 import { sizeOf } from "./RemoteControls";
-import { bind, flag, type Ctx, type Part } from "./remoteCtx";
+import { bind, flag, keepOf, type Ctx, type Part } from "./remoteCtx";
 import { pluginOf } from "./viewHelpers";
 
 type PartProps = Parameters<Part>[0];
@@ -81,6 +81,7 @@ export const CodeBlock: Part = (props) => {
       language={textOf(props.node.props.language) || undefined}
       label={textOf(props.node.props.label) || undefined}
       wrap={flag(props.node.props.wrap)}
+      keep={keepOf(props.node)}
       copyLabel={textOf(props.node.props.copyLabel) || undefined}
       copiedLabel={textOf(props.node.props.copiedLabel) || undefined}
       {...own}

@@ -54,6 +54,8 @@ export interface ImageViewerProps {
   imgClass?: string;
   /** The image could not be decoded. */
   onBroken?: () => void;
+  /** The owner's name (useKept.ts): the zoom and pan are kept under it (ZoomFigure.tsx). */
+  keep?: string;
 }
 
 /** An image in a document: fitted, toolbar on hover and focus, maximise. */
@@ -71,14 +73,15 @@ export function ImageViewer(props: ImageViewerProps) {
             return Math.max(48, Math.min(s().h * scale, window.innerHeight * 0.7));
           }}
           attrs={{ "data-image-viewer": "" }}
+          keep={props.keep}
         />
       )}
     </Show>
   );
 }
 
-/** An image inside a dialog that is already open: zoom, pan and fit, the toolbar always shown, no maximise. */
-export function ImageInDialog(props: { src: string; label: string }) {
+/** An image inside a dialog that is already open: zoom, pan and fit, the toolbar always shown, no maximise. `keep`: as ImageViewer's. */
+export function ImageInDialog(props: { src: string; label: string; keep?: string }) {
   const size = useImageSize(() => props.src);
   return (
     <Show when={size()} fallback={<p class="m-0 p-4 text-sm text-muted">{diagramWords.t("viewer.loading")}</p>}>
@@ -91,6 +94,7 @@ export function ImageInDialog(props: { src: string; label: string }) {
           maximise={false}
           alwaysBar
           attrs={{ "data-image-viewer": "dialog" }}
+          keep={props.keep}
         />
       )}
     </Show>

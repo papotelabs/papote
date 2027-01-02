@@ -45,7 +45,7 @@ const button = (props: Record<string, unknown>) => ({ id: "b", kind: "element", 
 
 describe("the anchor prop in the contract", () => {
   it("is shared by every tag, listed once", () => {
-    expect(SHARED_PROPS).toEqual(["anchor"]);
+    expect(SHARED_PROPS).toEqual(["anchor", "keep"]);
     const spec = componentSpec("ui-divider");
     expect(spec && takesProp(spec, "anchor")).toBe(true);
     expect(spec && takesProp(spec, "colour")).toBe(false);

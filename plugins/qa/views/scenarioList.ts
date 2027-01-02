@@ -113,7 +113,7 @@ export class ScenarioList {
     }, { margin: 10 });
     // A `ui-tree`, not a `ui-list`: only a tree draws a folder's open/close arrow and opens and
     // closes it with the Right and Left keys.
-    this.list = el("ui-tree", { count: 0, label: s.t("scenarioList"), density: "regular", typeahead: true, multiselect: true, keys: [SELECT_ALL] }, [], {
+    this.list = el("ui-tree", { count: 0, label: s.t("scenarioList"), density: "regular", typeahead: true, multiselect: true, keys: [SELECT_ALL], keep: "scenarios" }, [], {
       range: ({ from, to }) => send(...this.virtual.range(from, to)),
       select: (p: Pick<SelectPayload, "selected" | "via"> & Partial<Pick<SelectPayload, "mods" | "key" | "index" | "anchor">>) => {
         const keys = rangeKeys(p, this.rows, { anchor: this.anchor, selected: this.known });

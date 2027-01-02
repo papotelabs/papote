@@ -52,11 +52,12 @@ export function splitTree(panes: Panes, s: Strings, hooks: ListHooks, filterText
   if (panes === "detail") {
     // The centre alone: the way back scrolls with it.
     const row = el("ui-row", { padInline: 4, padBlock: 2 }, [el("ui-button", { size: "small", emphasis: "low", icon: "arrow-left" }, [s.t("back")], { press: back })]);
-    return { ...NO_PLACES, body: el("ui-scroll", { label: s.t("title") }, [row, host]), centre: new Place(host) };
+    return { ...NO_PLACES, body: el("ui-scroll", { label: s.t("title"), keep: "centre" }, [row, host]), centre: new Place(host) };
   }
   const list = new ScenarioList(hooks, s, filterText);
   if (panes === "list") return { ...NO_PLACES, body: list.node, list };
-  return { ...NO_PLACES, body: el("ui-splitter", { label: s.t("splitter"), value: 34, min: 20, max: 60 }, [list.node, host]), list, side: new Place(host) };
+  // The shell keeps the share the person drags (`keep`); 34 is only where it starts.
+  return { ...NO_PLACES, body: el("ui-splitter", { label: s.t("splitter"), value: 34, min: 20, max: 60, keep: "main" }, [list.node, host]), list, side: new Place(host) };
 }
 
 export function layoutOf(i: LayoutInput): Layout {

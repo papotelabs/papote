@@ -4,7 +4,7 @@
 // A power plugin's `"runtime": "page"` entry is drawn by PageView instead, outside safe mode.
 
 import { cx } from "../lib/native";
-import { ErrorBoundary, Match, Show, Switch, createEffect, createMemo, createSignal, on, untrack, type JSX } from "solid-js";
+import { ErrorBoundary, Match, Show, Switch, createEffect, createMemo, createSignal, on, untrack, useContext, type JSX } from "solid-js";
 import type { NavigateMessage } from "../../plugins/protocol";
 import { ConfigRefusal, NOT_HOSTED, ViewRuntime } from "../../plugins/runtime";
 import { reasonOf } from "../../plugins/runtimeErrors";
@@ -21,6 +21,9 @@ import { appInFront } from "../../state/appFront";
 import { BrowserUnavailable } from "./BrowserUnavailable";
 import { PageView } from "./PageView";
 import { LinkScopeProvider } from "../links/LinkScope";
+import { useLinkScope } from "../links/linkContext";
+import { KeptScopeContext } from "../lib/useKept";
+import { conversationOfScope, viewKeptScope } from "./keptScope";
 import { GridCellEditContext } from "../lib/GridEditParts";
 import { FenceWorkspaceContext } from "../lib/diagrams/fenceWorkspace";
 import { RemoteChildren } from "./RemoteNodes";
@@ -185,6 +188,14 @@ function WorkerView(props: RemoteViewProps) {
     const rt = runtime();
     return untrack(() => createCtx(rt, () => viewHeadingOffset(props.slot, props.headingOffset), root, { workspace: workspaceId(), plugin: pluginId(), view: `${props.slot}:${props.viewId}` }));
   });
+  // Where its `keep` elements keep what the person set in them: read before its own link scope
+  // (which names no conversation) hides the conversation a card is drawn in.
+  const outerLinks = useLinkScope();
+  const outerKept = useContext(KeptScopeContext);
+  const keptScope = createMemo(() => viewKeptScope(
+    { workspace: workspaceId(), plugin: pluginId(), view: `${props.slot}:${props.viewId}` },
+    outerLinks.conversation() ?? conversationOfScope(outerKept()),
+  ));
 
   return (
     <div
@@ -210,7 +221,9 @@ function WorkerView(props: RemoteViewProps) {
                 {/* Nor does a `wandSlot` of it take a wand of its host (wandSlots.ts). */}
                 <WandHostContext.Provider value={undefined}>
                   <ErrorBoundary fallback={drawFailed}>
-                    <RemoteChildren ids={runtime().tree.rootChildren} ctx={ctx()} />
+                    <KeptScopeContext.Provider value={keptScope}>
+                      <RemoteChildren ids={runtime().tree.rootChildren} ctx={ctx()} />
+                    </KeptScopeContext.Provider>
                   </ErrorBoundary>
                 </WandHostContext.Provider>
               </FramedContext.Provider>

@@ -13,7 +13,9 @@ import { prepareImage, type DraftImage } from "../../state/draftImages";
 import { fwt } from "../../state/fileStrings";
 import { browserCodec } from "../../state/imageCodec";
 import { LIMITS, WORDS, dataUrl, sniffMime, toBase64 } from "../../state/images";
+import { keptRead, keptSignal } from "../../state/kept";
 import { startFocus, startPrompt, takeStartPrompt } from "../../state/layout";
+import { keptPlaceStore } from "../../state/placeKept";
 import { conversationHref, navigate } from "../../state/router";
 import { usePlugins } from "../../state/plugins";
 import { createOwnFolderChoice, createStartChoice } from "../../state/startChoice";
@@ -136,15 +138,25 @@ const NONE = "-none";
 /** The place `start` has no facts of its own: `{workspace}` and `{plugin}` only. */
 const NO_FACTS: Readonly<Record<string, unknown>> = {};
 
+/** The message typed, per place the form is in (Home, or a workspace): a draft, removed when started or cancelled. */
+const startText = keptPlaceStore("dock.start.text", "", keptRead.text(100_000), { draft: true });
+/** The In select's choice on Home, on this machine: NONE is "No workspace". */
+const [inKept, setInKept] = keptSignal("dock.start.in", NONE, keptRead.text(200));
+
 export function StartForm(props: { frame: string | null; onCancel: () => void; onStarted: () => void }) {
-  const [text, setText] = createSignal("");
-  // The In select's choice, shown only outside any workspace (Home).
-  const [picked, setPicked] = createSignal<string | null>(null);
+  const text = () => startText.get(props.frame);
+  const setText = (value: string) => { startText.set(props.frame, value); };
+  // The In select's choice, shown only outside any workspace (Home); a workspace gone is "No workspace".
+  const picked = (): string | null => {
+    const slug = inKept();
+    return slug !== NONE && workspaces.list.some((w) => w.slug === slug) ? slug : null;
+  };
+  const setPicked = (slug: string | null) => { setInKept(slug ?? NONE); };
   /** Where it starts: the frame's workspace when there is one, else the In select's choice. */
   const where = () => props.frame ?? picked();
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
-  const pame = createStartChoice(where);
+  const pame = createStartChoice(where, "new");
   const plugins = usePlugins(where);
   const snapshot = useWorkspace(where);
   const ownFolder = createOwnFolderChoice(where, () => plugins().data, () => snapshot().data?.workspace.settings);
@@ -199,6 +211,7 @@ export function StartForm(props: { frame: string | null; onCancel: () => void; o
     const choice = pame.patch();
     try {
       const id = await startConversation(workspace, message, choice, firstAttachments(images.blobs(), files.blobs()), ownFolder.value());
+      startText.forget(props.frame);
       props.onStarted();
       navigate(conversationHref(props.frame, id, workspace));
     } catch (err) {
@@ -258,7 +271,7 @@ export function StartForm(props: { frame: string | null; onCancel: () => void; o
             grow={0.5}
             placeholder="Ask or change anything…"
             value={text()}
-            onInput={(v) => setText(v)}
+            onInput={(v) => { setText(v); }}
             onPaste={drop.onPaste}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
@@ -286,7 +299,8 @@ export function StartForm(props: { frame: string | null; onCancel: () => void; o
             onPress={() => { void pickFiles({ accept: "", multiple: true }).then(attach); }}
           />
           <span class="flex-1" />
-          <Button size="large" emphasis="low" onPress={() => { props.onCancel(); }}>Cancel</Button>
+          {/* Cancel drops the draft; Back to the list keeps it for the next ＋ New. */}
+          <Button size="large" emphasis="low" onPress={() => { startText.forget(props.frame); props.onCancel(); }}>Cancel</Button>
           <Button size="large" tone="primary" type="submit" disabled={!canStart()}>Start ↵</Button>
         </div>
       </form>

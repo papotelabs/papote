@@ -150,10 +150,12 @@ export class Backend {
 export let shell: FakeShell;
 export let backend: Backend;
 
-export async function start(query: Record<string, string> = {}, setup: (b: Backend) => void = () => {}): Promise<void> {
+/** Starts the tab; `kept`: the view's store as a view before left it (a tab switch, a restart). */
+export async function start(query: Record<string, string> = {}, setup: (b: Backend) => void = () => {}, kept?: ReadonlyMap<string, unknown>): Promise<void> {
   backend = new Backend();
   setup(backend);
   shell = new FakeShell(backend.handlers());
+  for (const [key, value] of kept ?? []) shell.kept.set(key, value);
   shell.install();
   vi.resetModules();
   await import("../views/tab.ts");

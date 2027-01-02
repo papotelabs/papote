@@ -36,7 +36,17 @@ describe("the image card", () => {
     const facts = Object.fromEntries(shell.all("ui-kv-item").map((n) => [n.props.label, shell.textOf(n)]));
     expect(facts).toEqual({ Prompt: "a red fox in the snow", Workflow: "Z-Image Turbo", Size: "1024 × 1024", Seed: "42", Time: "2.5 s", File: "C:\\Comfy\\ComfyUI\\output\\papote_00001_.png" });
     expect(shell.all("ui-button").map((b) => shell.textOf(b))).toEqual(["Open", "Copy path", "Show in folder", "Make a variation"]);
-    expect(shell.one("ui-disclosure").props).toEqual({ label: "What the model received", detail: "Made 1 image in 2.5 s with Z-Image Turbo (z-image-turbo)." });
+    expect(shell.one("ui-disclosure").props).toEqual({ label: "What the model received", detail: "Made 1 image in 2.5 s with Z-Image Turbo (z-image-turbo).", keep: "received:rabc1234" });
+  });
+
+  it("keeps its zoom and its fold through `keep` alone: nothing of the conversation reaches the workspace's store", async () => {
+    await start({ "job.get": () => job() });
+    expect(shell.one("ui-image").props.keep).toBe("zoom:rabc1234-1");
+    shell.event(shell.one("ui-disclosure"), "toggle", { open: true });
+    await shell.settle();
+    expect(shell.sent("state-get")).toEqual([]);
+    expect(shell.sent("state-set")).toEqual([]);
+    expect(shell.kept.size).toBe(0);
   });
 
   it("opens the image in the tab, copies its path and shows its folder", async () => {

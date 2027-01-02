@@ -1,11 +1,13 @@
 // The Todos panel (wiki: Dashboard plugin › Todos): a box to add, a checkbox (a done item's label
 // struck through) and a delete button per item, "3 of 5 done" and Clear done. The list is the panel's own (`config.items`); each change
 // is one of the backend's todo operations, applied to the file as it is now. The box and its text
-// stay when the list changes; only the list is drawn again. An operation that failed is told by
+// stay when the list changes; only the list is drawn again. Its text is kept until added
+// (views/drafts.ts), so it comes back after a tab switch or a restart. An operation that failed is told by
 // the page in a toast (views/failures.ts): the list stays as it was.
 
 import { el, insert, remove, send, setProp, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import { todoItems, type PanelData, type TodoItem } from "../shared/types.ts";
+import { drafts, keepText } from "./drafts.ts";
 import type { PanelHost } from "./frame.ts";
 
 export class TodosBody {
@@ -25,8 +27,13 @@ export class TodosBody {
     const w = host.w;
     // The field takes the room the button leaves, on one line whatever the panel's width. Its label
     // is its name only: drawn above it, the field keeps its own width and a quarter-width panel scrolls sideways.
-    this.field = el("ui-text-field", { label: w.t("newTodo", { title: panel.title }), labelHidden: true, placeholder: w.t("addTodo"), grow: true }, [], {
-      input: (p) => { this.typed = p.value; },
+    // What was typed and not added yet is kept (views/drafts.ts).
+    this.typed = drafts().todos.get(panel.id) ?? "";
+    this.field = el("ui-text-field", { label: w.t("newTodo", { title: panel.title }), labelHidden: true, placeholder: w.t("addTodo"), grow: true, ...(this.typed === "" ? {} : { value: this.typed }) }, [], {
+      input: (p) => {
+        this.typed = p.value;
+        keepText(drafts().todos, this.panel.id, p.value);
+      },
       submit: () => void this.add(),
     });
     this.list = this.buildList();
@@ -77,7 +84,9 @@ export class TodosBody {
   private async add(): Promise<void> {
     const value = this.typed.trim();
     if (value === "") return;
-    if ((await this.run("add", { text: value })) && !this.gone) {
+    if (!(await this.run("add", { text: value }))) return;
+    drafts().todos.delete(this.panel.id);
+    if (!this.gone) {
       this.typed = "";
       send(setProp(this.field, "value", ""));
     }

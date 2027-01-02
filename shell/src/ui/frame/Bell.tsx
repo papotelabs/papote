@@ -9,8 +9,9 @@
 // No slot: the bell is the record of what Papote raised (a needs-you is a trust surface, wiki: UI
 // component guidelines, rule 2); a plugin reaches it through a `notice` or an agent's `notify`.
 
-import { Show, createSignal } from "solid-js";
-import { ALL_WORKSPACES, NO_WORKSPACE, badgeText, type BellFilter } from "../../state/bellRows";
+import { Show } from "solid-js";
+import { ALL_WORKSPACES, BELL_FILTERS, NO_WORKSPACE, badgeText, type BellFilter } from "../../state/bellRows";
+import { keptRead, keptSignal } from "../../state/kept";
 import { clearScopeOf, clearable } from "../../state/bellScope";
 import { workspaces } from "../../state/client";
 import { nt, ntCount } from "../../state/notificationStrings";
@@ -23,9 +24,20 @@ import { BellList } from "./BellList";
 import { bellHeadEntries } from "./frameMenus";
 import { BELL_ANCHOR, BELL_BADGE, BELL_BUTTON, BELL_MOON, BELL_WRAP, POP, POP_BODY, POP_FOOT, POP_HEAD } from "./bellLook";
 
+// The chip and the workspace picked are lasting choices of this machine.
+const [keptFilter, setKeptFilter] = keptSignal<BellFilter>("frame.bell.filter", "all", keptRead.oneOf(BELL_FILTERS));
+const [keptWs, setKeptWs] = keptSignal("frame.bell.workspace", ALL_WORKSPACES, keptRead.text(200));
+
 export function Bell(props: { workspace: string | null }) {
-  const [filter, setFilter] = createSignal<BellFilter>("all");
-  const [ws, setWs] = createSignal(ALL_WORKSPACES);
+  const filter = keptFilter;
+  const setFilter = setKeptFilter;
+  /** The workspace picked, kept; one no longer in the list, once it is read, is every workspace. */
+  const ws = () => {
+    const w = keptWs();
+    if (w === ALL_WORKSPACES || w === NO_WORKSPACE || workspaces.status !== "ready") return w;
+    return workspaces.list.some((s) => s.slug === w) ? w : ALL_WORKSPACES;
+  };
+  const setWs = setKeptWs;
   let button: HTMLButtonElement | undefined;
   let panel: HTMLElement | undefined;
 

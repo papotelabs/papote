@@ -148,9 +148,9 @@ export function allRead(summary: Summary): boolean {
   return claimsZero({ checks: { state: summary.checks }, scans: summary.scans }, ALL);
 }
 
-/** The Security tab. It has no section in its address, so every section opens the tab itself. */
-export function securityLink(): string {
-  return workspaceLink(["security"]);
+/** The Security tab; with `section`, on that section's findings (Secrets, the tab's first, needs none). */
+export function securityLink(section?: string): string {
+  return section === undefined || section === "secrets" ? workspaceLink(["security"]) : workspaceLink(["security"], { section });
 }
 
 /** The plugin's settings page, where the scanners are turned on. */

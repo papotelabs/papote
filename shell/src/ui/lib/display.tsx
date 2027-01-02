@@ -6,6 +6,7 @@
 
 import { For, Show, createSignal, onCleanup, onMount, splitProps, type JSX } from "solid-js";
 import { SCROLL_FOCUS } from "./scrollFocus";
+import { useKeptScroll } from "./keptScroll";
 import type { Gap, Size, TableSort, Tone } from "@papote/plugin";
 import { TABLE_PLUS } from "./data/dataLook";
 import { ariaSortOf, nextSort, rowWindow } from "./data/dataModel";
@@ -99,11 +100,19 @@ export function Panel(props: Omit<Native<HTMLElement>, "ref"> & { label?: string
 /**
  * A box whose content scrolls; `label` names it, as a region the keyboard can scroll. With
  * `contentWidth` (px), the content is at least that wide and the box scrolls sideways when narrower.
+ * With `keep`, its scroll place is kept under that name and put back when drawn again (keptScroll.ts).
  */
-export function Scroll(props: Native<HTMLElement> & { label: string; contentWidth?: number; children?: JSX.Element }) {
-  const [own, rest] = splitProps(props, ["label", "contentWidth", "children", "class"]);
+export function Scroll(props: Native<HTMLElement> & { label: string; contentWidth?: number; keep?: string; children?: JSX.Element }) {
+  const [own, rest] = splitProps(props, ["label", "contentWidth", "keep", "children", "class", "ref"]);
+  const keptRef = useKeptScroll(() => own.keep);
   return (
-    <section {...rest} class={classes(own.contentWidth === undefined ? SCROLL : SCROLL_WIDE, own.class)} role="region" aria-label={own.label} {...SCROLL_FOCUS}>
+    <section
+      {...rest}
+      ref={(el) => {
+        keptRef(el);
+        if (typeof own.ref === "function") own.ref(el);
+      }}
+      class={classes(own.contentWidth === undefined ? SCROLL : SCROLL_WIDE, own.class)} role="region" aria-label={own.label} {...SCROLL_FOCUS}>
       <Show when={own.contentWidth} fallback={own.children}>
         {(w) => <div class={SCROLL_WIDE_CONTENT} style={{ "--content-w": `${w()}px` }}>{own.children}</div>}
       </Show>
@@ -139,9 +148,12 @@ export function Table(props: Native<HTMLDivElement> & {
   /** A long table: only the rows `[from, to)` near the window are drawn, `rows` makes them. */
   virtual?: { count: number; rows: (from: number, to: number) => JSX.Element };
   reorder?: TableReorder;
+  /** The owner's name for this table (useKept.ts): its scroll place is kept under it. */
+  keep?: string;
   children?: JSX.Element;
 }) {
-  const [own, rest] = splitProps(props, ["label", "columns", "sort", "onSort", "virtual", "reorder", "children", "class"]);
+  const [own, rest] = splitProps(props, ["label", "columns", "sort", "onSort", "virtual", "reorder", "keep", "children", "class"]);
+  const keptRef = useKeptScroll(() => own.keep);
   const drag = createRowDrag({
     enabled: () => own.reorder !== undefined,
     moving: (key) => [key],
@@ -187,7 +199,10 @@ export function Table(props: Native<HTMLDivElement> & {
   return (
     <div
       {...rest}
-      ref={box}
+      ref={(el) => {
+        box = el;
+        keptRef(el);
+      }}
       class={classes(cx(TABLE.wrap, hides() && TABLE_PLUS.container, own.virtual && TABLE_PLUS.scroller), own.class)}
       role={wide() || own.virtual ? "region" : undefined}
       aria-label={wide() || own.virtual ? own.label : undefined}

@@ -8,6 +8,7 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ### Changed
 
+- **The tab comes back as you left it**, after switching tabs, a reload or a restart: the New script or Edit form still open with what you typed (an Edit form only on its script, dropped when that script is gone; nothing is saved or allowed until you press Save; the environment comes back with its names only, an Edit form taking each value again from the saved script, since a value may be a token), several scripts still selected, the width between the list and the script, and the list's scroll. Run or History is now in the address (`?script=dev&view=history`), so History no longer reopens on a past run after you went back to Run. The Quick start panel's picker comes back open with its ticks until you save or cancel it. A run's log keeps whether you follow its end, and every log of the Runner takes your last choice of line wrap and time column; Delete and Allow are never remembered.
 - **A failed action in the tab** (Start, Stop, Restart, Allow, Delete) is a toast in the danger tone instead of a red message in the tab, at every width: the script and the reason, or, for several scripts, how many failed and the first reason, the whole list behind **Investigate**. **Retry** repeats a Start, Stop or Restart for the scripts it failed for, unless the script needs your OK or is gone; an Allow or a Delete is never repeated from the toast.
 
 ## [0.2.5] - 2026-12-30

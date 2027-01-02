@@ -13,6 +13,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { requestPresetEdit } from "../src/state/preparedDialog";
 import type { PresetList } from "../src/state/preparedPresets";
 import { presetFixture, usesFixture, type PresetFixture } from "./preparedFixtures";
+import { resetKept } from "./keptReset";
 
 const request = vi.hoisted(() => vi.fn<(method: string, params: unknown) => Promise<unknown>>((method) => {
   if (method === "prepared.set") return Promise.resolve({ presets: [], gone: [], wandHidden: [], added: [] });
@@ -54,6 +55,7 @@ afterEach(() => {
   document.body.innerHTML = "";
   request.mockClear();
   presetList.set(undefined);
+  resetKept();
 });
 
 function mount(presets: PresetFixture[], wandHidden: string[] = []): void {

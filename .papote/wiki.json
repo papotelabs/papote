@@ -4042,6 +4042,119 @@
       "page": "wiki/design/files-search-redesign.md"
     },
     {
+      "id": "5f9578dd-4159-4fe5-966f-982362ff4a0b",
+      "name": "Kept UI state",
+      "description": "How Papote's interface comes back as the person left it after a tab switch, a reload or a restart: where each kind of state goes (address, kept signals and stores, a view's keptState(), the keep prop, the editor's unsaved buffers), the rules, a recipe for new UI and the limits. Checked against the code on 2027-01-01.",
+      "dir": "interface",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "shell/src/state/kept.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/keptCells.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/placeKept.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/secretConversation.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/tabPlaces.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/lib/useKept.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/lib/keptScroll.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/plugins/keptScope.ts"
+        },
+        {
+          "kind": "file",
+          "path": "packages/plugin/src/componentShared.ts"
+        },
+        {
+          "kind": "file",
+          "path": "packages/plugin/src/componentSpecs.ts"
+        },
+        {
+          "kind": "file",
+          "path": "packages/plugin/src/view/kept.ts"
+        },
+        {
+          "kind": "file",
+          "path": "packages/plugin/src/view/stateApi.ts"
+        },
+        {
+          "kind": "file",
+          "path": "packages/plugin/src/view/unsavedAsks.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/plugins/pageHide.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/editor/unsaved.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/editor/unsavedIdb.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/editor/unsavedList.ts"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin_authoring.md"
+        },
+        {
+          "kind": "file",
+          "path": "packages/plugin-common/src/testing/fakeShell.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/test/keptReset.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/test/kept.test.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/frame/ActivityPane.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/settings/formDrafts.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/views/kept.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/security/views/kept.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/browser/views/keptTabs.ts"
+        }
+      ],
+      "page": "wiki/interface/kept-ui-state.md"
+    },
+    {
       "id": "c693ac8e-64cb-4377-ad3c-c58385d702f7",
       "name": "Agents › Instructions",
       "description": "What an agent is told at each step and how Papote writes it: the parts in order, the setup they are judged against, `<!-- when … -->` blocks in Papote's rules and a workspace's instructions, the Permissions section written from the level's rows, a plugin's note and instructions, and the size bound. Checked against the code on 2027-01-01.",

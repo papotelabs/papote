@@ -10,7 +10,8 @@
 // place of the categories) and "Ask the Settings agent" (AskSettingsAgent.tsx).
 
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
-import { For, Show, createEffect, createMemo, createSignal, on } from "solid-js";
+import { For, Show, createEffect, createMemo, on } from "solid-js";
+import { keptRead, keptSignal } from "../../state/kept";
 import { pageGates } from "../../state/experimental";
 import { pluginUpdates } from "../../state/pluginUpdates";
 import { uxCount } from "../../state/pluginUpdateStrings";
@@ -44,13 +45,16 @@ export function subCount(category: SettingsCategoryId, gates: PageGates, addedPl
   return visiblePages(category, gates).length + (category === "plugins" ? addedPlugins : 0);
 }
 
+/** The side list's search as typed, kept on this machine until emptied or a page found is opened. */
+const navSearch = keptSignal("settings.nav.search", "", keptRead.text(200), { draft: true });
+
 export function SettingsNav(props: { place: NavPlace; snapshot: WorkspaceSnapshot }) {
   const slug = () => props.snapshot.workspace.slug;
   // One entry per plugin added here (wiki: Plugin manifest, "The form").
   const plugins = usePlugins(slug);
   const added = () => pluginList(plugins().data).filter((p) => p.added !== null);
   // The search: while a text is typed, the pages it finds stand in place of the categories.
-  const [query, setQuery] = createSignal("");
+  const [query, setQuery] = navSearch;
   const hits = createMemo(() => (searchWords(query()).length === 0 ? null : searchSettings(query(), settingsSearchEntries(pageGates(), added()))));
   const status = () => {
     const found = hits();

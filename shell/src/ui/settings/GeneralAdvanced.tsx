@@ -43,7 +43,7 @@ export function GeneralAdvanced(props: { workspace: string }) {
   const pluginsLine = () => gsAround("adv.plugins", "link");
   return (
     <Show when={updates.state.desktop}>
-      <Advanced hint={updates.state.settings ? updateSettingsHint(updates.state.settings) : gs("adv.hint")}>
+      <Advanced keep="general" hint={updates.state.settings ? updateSettingsHint(updates.state.settings) : gs("adv.hint")}>
         <Switch fallback={<output class={LOADING_LINE}>{gs("adv.loading")}</output>}>
           <Match when={updates.state.settings}>{(settings) => <UpdateSettingsForm settings={settings()} />}</Match>
           <Match when={updates.state.settingsError}>

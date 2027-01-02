@@ -4,6 +4,7 @@
 
 import { onContext, onEnvironmentChange, onFocus, onInit, onViewEvent } from "@papote/plugin/view";
 import { setViewedFolder, worktreeOf } from "./folder.ts";
+import { loadKept } from "./kept.ts";
 import { readOnNotices } from "./parts.ts";
 import { RepoWatch, type Follower } from "./repoWatch.ts";
 import { KEY_EVENTS } from "./reviewKeys.ts";
@@ -20,6 +21,8 @@ const watch = new RepoWatch(follower(true));
 
 onInit(async (context, init) => {
   setViewedFolder(worktreeOf(init));
+  // What the person left open, picked or typed in the pane, before the first draw.
+  await loadKept();
   pane = new ReviewPane(init.locale, init.size);
   pane.setRoute(context);
   pane.claim(context);

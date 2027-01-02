@@ -9,6 +9,7 @@ import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMou
 import type { BlameRow } from "@papote/plugin";
 import { classes, cx, type Native } from "../native";
 import { scrollFocus } from "../scrollFocus";
+import { useKeptScroll } from "../keptScroll";
 import { Time } from "../meters/Meters";
 import { BLAME } from "./gitLook";
 import { blameLines, shortHash } from "./gitModel";
@@ -20,6 +21,8 @@ export interface BlameProps extends Native<HTMLElement> {
   rows: readonly BlameRow[];
   selected?: string;
   onSelect?: (hash: string, line: number) => void;
+  /** The owner's name for this blame (useKept.ts): its scroll place is kept under it. */
+  keep?: string;
 }
 
 /** The tooltip of a run: hash, summary, author. */
@@ -54,7 +57,8 @@ function RunInfo(props: { row: BlameRow; line: number; onSelect?: (hash: string,
 }
 
 export function Blame(props: BlameProps) {
-  const [own, rest] = splitProps(props, ["label", "text", "rows", "selected", "onSelect", "class", "ref"]);
+  const [own, rest] = splitProps(props, ["label", "text", "rows", "selected", "onSelect", "keep", "class", "ref"]);
+  const keptRef = useKeptScroll(() => own.keep);
   const model = createMemo(() => blameLines(own.text, own.rows));
   const width = createMemo(() => numberWidth(model().lines.length));
   // A tab stop only while there is something to scroll, as a table that overflows is (display.tsx).
@@ -72,7 +76,7 @@ export function Blame(props: BlameProps) {
   return (
     <section
       {...rest}
-      ref={(el) => { box = el; if (typeof own.ref === "function") own.ref(el); }}
+      ref={(el) => { box = el; keptRef(el); if (typeof own.ref === "function") own.ref(el); }}
       class={classes(BLAME.region, own.class)}
       aria-label={own.label}
       {...scrollFocus(scrolls())}

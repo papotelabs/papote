@@ -7,7 +7,7 @@
 import { createStore } from "solid-js/store";
 import { createContext, onCleanup, type Accessor, type JSX } from "solid-js";
 import type { ClosePayload } from "@papote/plugin";
-import { ANCHOR_PATTERN, componentSpec, isSharedProp, textOf } from "../../plugins/components";
+import { ANCHOR_PATTERN, componentSpec, isKeepName, isSharedProp, textOf } from "../../plugins/components";
 import { normalizePlace } from "../../plugins/contributions";
 import { matchKeys, modsOf, onMac } from "../../plugins/keys";
 import { menuContextOf, openShellMenu } from "../../state/shellMenu";
@@ -116,6 +116,17 @@ export function anchorOf(plugin: string, tag: string, value: unknown): string | 
   const spec = componentSpec(tag);
   if (!spec || !isSharedProp(spec, "anchor")) return undefined;
   return typeof value === "string" && ANCHOR_PATTERN.test(value) ? `${plugin}.${value}` : undefined;
+}
+
+/**
+ * A node's shared `keep` prop, for the part that honours it (ui/lib/useKept.ts): its name, or
+ * undefined for none or one the contract refuses. Each part passes it to its own component only,
+ * never as a context: what is drawn inside a kept element must not inherit its name.
+ */
+export function keepOf(node: ElementNode): string | undefined {
+  const spec = componentSpec(node.tag);
+  const value = node.props.keep;
+  return spec && isSharedProp(spec, "keep") && isKeepName(value) ? value : undefined;
 }
 
 /** A boolean prop: `true` (or the text `"true"`). */

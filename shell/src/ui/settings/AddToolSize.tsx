@@ -7,10 +7,11 @@
 import type { Size } from "@bindings/Size";
 import type { ToolView } from "@bindings/ToolView";
 import type { SizeRow } from "../../api/levelWire";
-import { Show, createMemo, createResource, createSignal } from "solid-js";
+import { Show, createMemo, createResource } from "solid-js";
 import { InvestigateError } from "../InvestigateButton";
 import { SIZES, readPluginTools, toolItem, type ToolOwner } from "../../state/riskSizes";
 import { Button, Segmented, Select, type Choice } from "../lib";
+import { formDraft } from "./formDrafts";
 import { lv } from "./levelStrings";
 import { SIZE_CHOICES, sizeWord } from "./SizeChip";
 
@@ -29,9 +30,13 @@ export function AddToolSize(props: {
   // Read again only when the plugins listed change, not at each snapshot patch.
   const ownersKey = createMemo(() => props.owners.map((o) => `${o.id}\n${o.name}`).join("\n\n"));
   const [read] = createResource(ownersKey, () => readPluginTools([...props.owners], props.toolsOf));
-  const [picked, setPicked] = createSignal("");
-  const [size, setSize] = createSignal<Size>("large");
+  // The pick and its size are kept until added (formDrafts.ts); a tool no longer listed is no pick.
+  const draft = formDraft(() => ({ workspace: null, form: "risk/add-tool" }), { tool: "", size: "large" });
   const tools = () => read.latest?.tools ?? [];
+  const picked = () => { const t = draft.get("tool"); return tools().some((v) => toolItem(v.plugin, v.tool) === t) ? t : ""; };
+  const setPicked = (v: string) => { draft.set("tool", v); };
+  const size = (): Size => { const s = draft.get("size"); return isSize(s) ? s : "large"; };
+  const setSize = (s: Size) => { draft.set("size", s); };
   const taken = (item: string) => props.rows.some((r) => r.item === item);
   const choices = createMemo((): Choice[] => tools().map((t) => {
     const item = toolItem(t.plugin, t.tool);
@@ -48,7 +53,7 @@ export function AddToolSize(props: {
   const canAdd = () => picked() !== "" && !taken(picked());
   const submit = async () => {
     if (!canAdd()) return;
-    if (await props.onAdd(picked(), size())) setPicked("");
+    if (await props.onAdd(picked(), size())) draft.clear();
   };
 
   return (

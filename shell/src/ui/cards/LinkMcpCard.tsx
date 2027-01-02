@@ -10,7 +10,7 @@
 // The flow is state/linkMcpCard.ts; the parts are LinkMcpParts.tsx.
 
 import type { Card } from "@bindings/Card";
-import { Match, Show, Switch, createSignal, createUniqueId } from "solid-js";
+import { Match, Show, Switch, createUniqueId, untrack } from "solid-js";
 import { answerCard, messageOf } from "../../state/client";
 import { escapeHidden } from "../../state/escapeHidden";
 import { createLinkCard, linkMcpOutcomeOf, localOf } from "../../state/linkMcpCard";
@@ -30,6 +30,7 @@ import { AddressRows, ContactNote, LocalConfirm, SignIn, ToolsBlock } from "./Li
 import { LinkedOauth } from "./LinkMcpSignIn";
 import { CardHead, Settled } from "./parts";
 import { cardBadge } from "./cardWords";
+import { cardKey, forgetWhenSettled, keptDecline, linkAuths } from "./keptCards";
 
 type LinkMcpRecord = Extract<Card, { kind: "link-mcp" }>;
 
@@ -103,6 +104,8 @@ function Pending(props: { card: LinkMcpRecord; workspaceName: string }) {
     answer: (a) => answerCard(props.card.id, a),
     locked: (error) => lockedOpensPrompt(error, props.workspaceName),
     messageOf,
+    keptAuth: untrack(() => linkAuths.get(cardKey(props.card))),
+    onAuth: (auth) => { linkAuths.set(cardKey(props.card), auth); },
   });
   const s = card.state;
   let secretEl: HTMLInputElement | undefined;
@@ -112,8 +115,10 @@ function Pending(props: { card: LinkMcpRecord; workspaceName: string }) {
   const local = () => localOf(data(), s);
   const failed = () => s.errors.form !== undefined || s.test.kind === "failed" || s.test.kind === "needsSignIn";
 
-  const [declining, setDeclining] = createSignal(false);
-  const [reason, setReason] = createSignal("");
+  // Kept under the card (keptCards.ts): the decline field and its reason, and the sign-in kind
+  // picked; never the header name, a token or a secret.
+  const { declining, setDeclining, reason, setReason } = keptDecline(props);
+  forgetWhenSettled(props);
   const reasonId = createUniqueId();
   const titleId = createUniqueId();
   let reasonInput: HTMLInputElement | undefined;
@@ -192,7 +197,7 @@ function Pending(props: { card: LinkMcpRecord; workspaceName: string }) {
           placeholder={cvt("card.reasonPlaceholder", { agent: next() })}
           maxLength={1000}
           value={reason()}
-          onInput={(v) => setReason(v)}
+          onInput={(v) => { setReason(v); }}
         />
         <Button type="submit" disabled={busy()} data-action="decline">
           {lmc("declineSend")}

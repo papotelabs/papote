@@ -11,12 +11,15 @@
 
 import { Show, createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 import { createParsedMarkdown } from "../../state/parsedMarkdown";
+import { secretStatus } from "../../state/secretConversation";
 import { wikiLinkOf } from "../../state/wikiLinks";
 import { LinkChip } from "../links/LinkChip";
 import { useFenceDiagrams } from "../lib/diagrams/fenceDiagrams";
 import { MdFileImage } from "../lib/MarkdownFileImage";
 import { MarkdownPlain } from "../lib/MarkdownPlain";
 import { MdBlocks, copyShownCode, type MdDraw } from "../lib/MarkdownTree";
+import { keptPlaces } from "../lib/markdownKept";
+import { KeptScopeContext, type KeptElementScope } from "../lib/useKept";
 import { MSG_MD, MSG_MD_LOOK } from "./look";
 
 /** How often a streaming text is parsed again, at most. */
@@ -41,7 +44,21 @@ const STREAMING: MdDraw = {
     </Show>
   ),
 };
-export function MessageMarkdown(props: { text: string; streaming?: boolean }) {
+/**
+ * Where a message's parts keep what the person did to them: `conversation`'s kept scope, only while
+ * it is known not secret (its status unknown counts as secret, as the storage rule says); else null,
+ * and nothing is kept.
+ */
+export function messageKeptScope(conversation: string | undefined): KeptElementScope | null {
+  return conversation !== undefined && secretStatus(conversation) === false ? { scope: "conversation", id: conversation } : null;
+}
+
+/**
+ * `conversation` and `keep` (`msg:<message>.<block>`): where the settled text keeps its folds and
+ * its diagrams' zoom, in the conversation's kept scope (a secret conversation keeps nothing, a
+ * deleted one is pruned). Either missing: nothing is kept.
+ */
+export function MessageMarkdown(props: { text: string; streaming?: boolean; conversation?: string; keep?: string }) {
   // Once settled, fenced blocks are drawn: by the workspace's plugins (`shell.fence`) or the shell.
   const diagrams = useFenceDiagrams();
   const settled: MdDraw = {
@@ -53,6 +70,11 @@ export function MessageMarkdown(props: { text: string; streaming?: boolean }) {
     webImages: true,
     get diagram() {
       return diagrams();
+    },
+    kept: (block) => {
+      const at = places().get(block);
+      const keep = props.keep;
+      return at === undefined || keep === undefined || scope() === null ? undefined : { keep, at };
     },
   };
   // Chosen here, in the message's owner: a link's click reads `draw`, and `streaming` may be a
@@ -76,6 +98,8 @@ export function MessageMarkdown(props: { text: string; streaming?: boolean }) {
   // Parsed on the page when small, else in a worker (state/parsedMarkdown.ts).
   // A stream's partial texts stay out of the cache of parsed texts.
   const parsed = createParsedMarkdown(() => ({ kind: "message", text: shown() }), undefined, { cache: () => props.streaming !== true });
+  const places = createMemo(() => keptPlaces(parsed().blocks));
+  const scope = () => messageKeptScope(props.conversation);
   return (
     <div
       class={MSG_MD}
@@ -84,7 +108,11 @@ export function MessageMarkdown(props: { text: string; streaming?: boolean }) {
       data-md-streaming={props.streaming === true ? "" : undefined}
       aria-busy={parsed().ready ? undefined : "true"}
     >
-      <Show when={parsed().plain} fallback={<MdBlocks blocks={parsed().blocks} draw={draw()} />}>
+      <Show when={parsed().plain} fallback={
+        <KeptScopeContext.Provider value={scope}>
+          <MdBlocks blocks={parsed().blocks} draw={draw()} />
+        </KeptScopeContext.Provider>
+      }>
         {(plain) => <MarkdownPlain reason={plain().reason} text={plain().text} />}
       </Show>
     </div>

@@ -221,13 +221,10 @@ export function EditorSurface(props: SurfaceProps) {
   onMount(() => {
     const state = props.doc.state;
     if (!state) return;
-    // The place it was left at, taken in the first measure; a command sent before (a `reveal`
-    // waiting for the text) comes after, and its scroll wins.
     const saved = props.doc.scroll;
     const v = new EditorView({
       state,
       parent: host,
-      ...(saved ? { scrollTo: scrollToStart(saved.pos, saved.top, saved.left) } : {}),
       dispatchTransactions: (trs, target) => {
         // A retired view, or one whose state is no longer the document's (another node drew it
         // since): what it sends is built on an old state and would undo the edits made since.
@@ -257,6 +254,11 @@ export function EditorSurface(props: SurfaceProps) {
         EditorView.updateListener.of(onUpdate),
       ]),
     });
+    // The place it was left at, taken in the first measure; a command sent before (a `reveal`
+    // waiting for the text) comes after, and its scroll wins. Asked once the widget's own
+    // extensions are in, not as the view's `scrollTo`: they bring the editor's phrases, and
+    // CodeMirror draws a view whose phrases change from scratch, forgetting a scroll asked before.
+    if (saved) v.dispatch({ effects: scrollToStart(saved.pos, saved.top, saved.left) });
     const dispatcher = (spec: TransactionSpec) => { v.dispatch(spec); };
     props.doc.dispatcher = dispatcher;
     // The proposal under the pointer | Undo, Redo | Cut, Copy, Paste | Select all, through

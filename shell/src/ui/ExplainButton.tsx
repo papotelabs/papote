@@ -5,8 +5,9 @@
 // the first part that draws `ExplainHere` holds the button; when none does (a plugin's card), the
 // frame draws it beside the card (CardView.tsx).
 
-import { Show, createContext, createSignal, createUniqueId, onCleanup, useContext } from "solid-js";
+import { Show, createContext, createSignal, createUniqueId, onCleanup, untrack, useContext } from "solid-js";
 import { explains } from "../state/explain";
+import { keptRead, keptStore } from "../state/kept";
 import { exs } from "../state/explainStrings";
 import { IconButton } from "./lib";
 import { cx } from "./lib/native";
@@ -25,12 +26,21 @@ export interface ExplainControl {
   claim: () => () => boolean;
 }
 
+/** The blocks left open, by `<conversation>/<cache key>` (a secret conversation's stay in memory). */
+const EXPLAIN_OPEN = keptStore("frame.explain.open", false, keptRead.boolean, { scope: "conversation", max: 100 });
+
 /**
  * The control of one Explain. `id` is the cache key (state/explain.ts `cardKey`, `toolCallKey`);
  * `text` builds the Markdown sent, only when the server is asked.
  */
 export function createExplain(conversation: () => string, id: () => string, text: () => string): ExplainControl {
-  const [open, setOpen] = createSignal(false);
+  const keptKey = () => `${conversation()}/${id()}`;
+  // Open again as left only when its answer is kept too: a reload never asks the server by itself.
+  const [open, setOpenNow] = createSignal(untrack(() => EXPLAIN_OPEN.get(keptKey()) && explains.get(conversation(), id())?.state === "done"));
+  const setOpen = (value: boolean) => {
+    setOpenNow(value);
+    EXPLAIN_OPEN.set(keptKey(), value);
+  };
   const [claims, setClaims] = createSignal<readonly number[]>([]);
   let next = 0;
   return {
@@ -44,7 +54,7 @@ export function createExplain(conversation: () => string, id: () => string, text
       setOpen(true);
       void explains.explain(conversation(), id(), text);
     },
-    hide: () => setOpen(false),
+    hide: () => { setOpen(false); },
     unplaced: () => claims().length === 0,
     claim: () => {
       const mine = ++next;

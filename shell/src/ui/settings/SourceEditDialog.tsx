@@ -5,11 +5,13 @@
 // answers `badge-needs-confirmation` last, and the confirmation's Trust and save sends it again
 // with it. A root the catalogue's keeps "Papote" and a local folder "local": their badge is shown
 // locked, never sent. A refusal is shown under its field, and Save stays off until it is edited.
+// What is typed is kept for that source until saved or closed (sourceAddKept.ts), and the dialog
+// comes back open with it (MarketplaceAdvanced.tsx).
 //
 // Departure from the mockup: the dialog's close button reads "Close" (the library's), not "Cancel".
 
 import type { SourceView } from "@bindings/SourceView";
-import { Show, createMemo, createSignal, untrack } from "solid-js";
+import { Show, createEffect, createMemo, createSignal, on, untrack } from "solid-js";
 import { InvestigateError } from "../InvestigateButton";
 import { createStore } from "solid-js/store";
 import { editSource, sourcesState } from "../../state/pluginSources";
@@ -27,6 +29,7 @@ import {
 import { sx } from "../../state/sourceStrings";
 import { Button, Dialog, DialogFooter, Glyph, TextField } from "../lib";
 import { BadgeConfirm, BadgeInput, FieldError } from "./SourceBadgeParts";
+import { sourceEditDraft } from "./sourceAddKept";
 import { BADGE_NON } from "./look";
 import { WithPart } from "./WithPart";
 import { ADD_ERR, BADGE_ACCENT, EDIT_FIXED, EDIT_GRID, MK_FP, MK_NOBADGE } from "./marketLook";
@@ -39,9 +42,17 @@ interface Refused {
 }
 
 export function SourceEditDialog(props: { view: SourceView; onClose: () => void }) {
-  // The fields start from the source as it was when the dialog opened.
-  const [name, setName] = createSignal(untrack(() => props.view.name));
-  const [badge, setBadge] = createSignal(untrack(() => props.view.badge ?? ""));
+  // The fields start from what was typed for this source and kept, else the source as it was when the dialog opened.
+  const kept = untrack(() => sourceEditDraft.get("source") === props.view.id);
+  const [name, setName] = createSignal(untrack(() => (kept ? sourceEditDraft.get("name") : props.view.name)));
+  const [badge, setBadge] = createSignal(untrack(() => (kept ? sourceEditDraft.get("badge") : props.view.badge ?? "")));
+  // Kept as typed, for this source; the draft goes when nothing differs from the source, and on close.
+  createEffect(on([name, badge], ([n, b]) => {
+    if (n === props.view.name && b === (props.view.badge ?? "")) { sourceEditDraft.clear(); return; }
+    sourceEditDraft.set("source", props.view.id); sourceEditDraft.set("name", n); sourceEditDraft.set("badge", b);
+  }, { defer: true }));
+  /** Closes the dialog, saved or cancelled: its draft goes. */
+  const done = () => { sourceEditDraft.clear(); props.onClose(); };
   const [refused, setRefused] = createStore<Refused>({});
   const [confirming, setConfirming] = createSignal<string | null>(null);
   const [saving, setSaving] = createSignal(false);
@@ -56,7 +67,7 @@ export function SourceEditDialog(props: { view: SourceView; onClose: () => void 
   let saveButton: HTMLButtonElement | undefined;
   let notNow: HTMLButtonElement | undefined;
 
-  const close = () => { if (!saving()) props.onClose(); };
+  const close = () => { if (!saving()) done(); };
   const edited = (field: "name" | "badge", value: string) => {
     (field === "name" ? setName : setBadge)(value);
     setRefused({ [field]: undefined, form: undefined });
@@ -66,7 +77,7 @@ export function SourceEditDialog(props: { view: SourceView; onClose: () => void 
     if (saving() || blocked()) return;
     const edit = editOf(props.view, name(), badge(), lock());
     if (isNoChange(edit)) {
-      props.onClose();
+      done();
       return;
     }
     setSaving(true);
@@ -74,7 +85,7 @@ export function SourceEditDialog(props: { view: SourceView; onClose: () => void 
     const outcome = await editSource(props.view, edit, confirm);
     setSaving(false);
     if (outcome.kind === "saved") {
-      props.onClose();
+      done();
     } else if (outcome.kind === "failed") {
       setRefused("form", sx("edit.failed", { message: outcome.message }));
     } else if (outcome.placed.at === "confirm") {

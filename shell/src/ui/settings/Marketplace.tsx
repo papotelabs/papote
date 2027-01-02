@@ -17,9 +17,11 @@
 //
 // The search text is the address's `?q=` (wiki: URL format), kept in step by
 // state/searchParamSync.ts. The empty states are MarketplaceEmpty's, the cards MarketplaceResults'.
+// The category chip, the source, the sort and the Advanced fold are kept on this machine (state/kept.ts).
 
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
-import { For, Match, Show, Switch, createMemo, createSignal, onCleanup } from "solid-js";
+import { For, Match, Show, Switch, createMemo, onCleanup } from "solid-js";
+import { keptRead, keptSignal } from "../../state/kept";
 import { InvestigateError } from "../InvestigateButton";
 import {
   installedFromSource,
@@ -67,6 +69,12 @@ const SORT_CHOICES: Choice[] = [
 ];
 const sortOf = (v: string): SortOrder => (v === "name" || v === "recent" ? v : "relevance");
 
+const keptCategoryChip = keptSignal("settings.marketplace.category", "", keptRead.text(200));
+/** A source's id, or all; one gone since is All when read (`validSource`). */
+const keptSource = keptSignal("settings.marketplace.source", "all", keptRead.text(300));
+const keptSort = keptSignal("settings.marketplace.sort", "relevance", keptRead.oneOf(["relevance", "recent", "name"]));
+const keptAdvanced = keptSignal("settings.marketplace.advanced", false, keptRead.boolean);
+
 export function Marketplace(props: { snapshot: WorkspaceSnapshot }) {
   const slug = () => props.snapshot.workspace.slug;
   const plugins = usePlugins(slug);
@@ -93,13 +101,19 @@ export function Marketplace(props: { snapshot: WorkspaceSnapshot }) {
     debounceMs: TYPING_DEBOUNCE_MS,
   });
   const query = search.query;
-  const [category, setCategory] = createSignal<string | null>(null);
-  const [picked, setSource] = createSignal<string>("all");
+  // The chip, the source, the sort and the Advanced fold are kept on this machine, as the plugins are its own.
+  const [keptCategory, setKeptCategory] = keptCategoryChip;
+  /** The chip picked, or none when no card is in that category now. */
+  const category = () => { const c = keptCategory(); return c !== "" && categories().some((k) => k === c) ? c : null; };
+  const setCategory = (c: string | null) => { setKeptCategory(c ?? ""); };
+  const [picked, setSource] = keptSource;
   const sourceOptions = createMemo(() => sourceChoices(sourcesState.sources));
   /** The source picked, or All when it can no longer be (removed, turned off, a problem since). */
   const source = () => validSource(picked(), sourceOptions());
-  const [sort, setSort] = createSignal<SortOrder>("relevance");
-  const [advOpen, setAdvOpen] = createSignal(false);
+  const [keptSortOrder, setSortKept] = keptSort;
+  const sort = () => sortOf(keptSortOrder());
+  const setSort = (s: SortOrder) => { setSortKept(s); };
+  const [advOpen, setAdvOpen] = keptAdvanced;
 
   /** The `q` a card's link carries, so the store page's back link restores this search. */
   const cardQuery = search.carried;
@@ -187,14 +201,14 @@ export function Marketplace(props: { snapshot: WorkspaceSnapshot }) {
               data-filter="source"
               value={source()}
               options={sourceOptions()}
-              onChange={(v) => setSource(v)}
+              onChange={(v) => { setSource(v); }}
             />
             <Select
               aria-label={mx("sort.label")}
               data-filter="sort"
               value={sort()}
               options={SORT_CHOICES}
-              onChange={(v) => setSort(sortOf(v))}
+              onChange={(v) => { setSort(sortOf(v)); }}
             />
           </div>
         </div>
@@ -202,12 +216,12 @@ export function Marketplace(props: { snapshot: WorkspaceSnapshot }) {
           {/* The chips are the categories the plugins have (their manifests' `category`); none, no chips. */}
           <Show when={categories().length > 0}>
             <fieldset class={`m-0 min-inline-0 border-0 p-0 ${CHIPS}`} aria-label={mx("category.label")}>
-              <Chip selected={category() === null} onPress={() => setCategory(null)}>
+              <Chip selected={category() === null} onPress={() => { setCategory(null); }}>
                 {mx("category.all")}
               </Chip>
               <For each={categories()}>
                 {(c) => (
-                  <Chip selected={category() === c} data-category={c} onPress={() => setCategory(c)}>
+                  <Chip selected={category() === c} data-category={c} onPress={() => { setCategory(c); }}>
                     {c}
                   </Chip>
                 )}

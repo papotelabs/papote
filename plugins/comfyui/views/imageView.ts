@@ -41,7 +41,8 @@ function picker(b: ImageBlock, s: Strings, a: ImageActions): ElementNode | null 
 
 function picture(image: ImageSummary, job: JobSummary, s: Strings, a: ImageActions, busy: boolean): ElementNode {
   if (image.state === "done") {
-    return el("ui-image", { label: s.t("imageAlt", { prompt: job.prompt.slice(0, 200) }), source: "image.source", args: { id: image.id }, rev: image.id, zoom: true });
+    // Its zoom and pan are the shell's to keep, per image (in a card: per conversation, nothing for a secret one).
+    return el("ui-image", { label: s.t("imageAlt", { prompt: job.prompt.slice(0, 200) }), source: "image.source", args: { id: image.id }, rev: image.id, zoom: true, keep: `zoom:${image.id}` });
   }
   if (image.state === "failed" || image.state === "cancelled") {
     return el("ui-text", { emphasis: "low" }, [imageStateText(image, s)]);
@@ -91,7 +92,7 @@ export function imageBlock(b: ImageBlock, s: Strings, a: ImageActions): ElementN
   if (!image) return small(s.t("runNotLoaded"));
   const parts: (ElementNode | null)[] = [picker(b, s, a), picture(image, b.job, s, a, b.busy.cancel), facts(image, b.job, s), buttons(b, image, s, a)];
   if (b.received) {
-    parts.push(el("ui-disclosure", { label: s.t("received"), detail: firstLine(b.received) }, [el("ui-text", { size: "small" }, [b.received])]));
+    parts.push(el("ui-disclosure", { label: s.t("received"), detail: firstLine(b.received), keep: `received:${b.job.id}` }, [el("ui-text", { size: "small" }, [b.received])]));
   }
   return el("ui-stack", { gap: 3 }, parts.filter((p): p is ElementNode => p !== null));
 }

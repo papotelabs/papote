@@ -20,7 +20,7 @@ type ImageBlock = Extract<Block, { type: "image" }>;
 
 export function MessageImages(props: { conversation: string; blocks: readonly Block[] }) {
   const images = () => props.blocks.filter((b): b is ImageBlock => b.type === "image");
-  const [shown, setShown] = createSignal<{ src: string; title: string } | null>(null);
+  const [shown, setShown] = createSignal<{ src: string; title: string; keep: string } | null>(null);
   return (
     <div class={I.MSG_IMAGES} data-message-images>
       <For each={images()}>
@@ -29,11 +29,11 @@ export function MessageImages(props: { conversation: string; blocks: readonly Bl
             conversation={props.conversation}
             block={block}
             alt={imageAlt(i(), images().length, block.width, block.height, block.mime)}
-            onOpen={(src, title) => setShown({ src, title })}
+            onOpen={(src, title) => setShown({ src, title, keep: `img:${block.attachment}` })}
           />
         )}
       </For>
-      <ImageDialog src={shown()?.src ?? null} title={shown()?.title ?? ""} onClose={() => setShown(null)} />
+      <ImageDialog src={shown()?.src ?? null} title={shown()?.title ?? ""} onClose={() => setShown(null)} conversation={props.conversation} keep={shown()?.keep} />
     </div>
   );
 }

@@ -19,6 +19,8 @@ import {
   ruleItem, stateWord, withRule, withoutRule,
 } from "../../state/levelRules";
 import { createRefocus, type FocusPick } from "./refocus";
+import { formDraft, type FormPlace } from "./formDrafts";
+import { levelForm } from "./levelKept";
 import { matchedName, neverUsedNote, type RowLists } from "./levelRowNames";
 import { lv, lvAround } from "./levelStrings";
 import { Button, Checkbox, IconButton, Segmented, Select, TextField, type Choice } from "../lib";
@@ -35,6 +37,10 @@ const KIND_CHOICES: Choice[] = RULE_KINDS.map((k) => ({ value: k.kind, label: ki
 
 const isState = (v: string): v is LevelState => (STATES as readonly string[]).includes(v);
 const isCondition = (v: string): v is SizeCondition => (SIZE_CONDITIONS as readonly string[]).includes(v);
+/** A kept kind still offered, else the first one. */
+export const kindOr = (v: string): string => (RULE_KINDS.some((k) => k.kind === v) ? v : "program");
+/** The workspace of a level scope; null: the template. */
+const workspaceOf = (scope: LevelScope): string | null => (scope === "template" ? null : scope.workspace);
 
 export function LevelRules(props: {
   level: LevelEntry;
@@ -153,16 +159,21 @@ export function LevelRules(props: {
           />
         </li>
       </ul>
-      <AddRule busy={props.busy} onAdd={(rule) => { set(withRule(rules(), rule)); }} />
+      <AddRule busy={props.busy} place={levelForm(workspaceOf(props.scope), `${props.level.id}/add-rule`)} onAdd={(rule) => { set(withRule(rules(), rule)); }} />
       <TryIt level={props.level.id} scope={props.scope} rows={{ locked: props.level.locked, rules: props.level.rules, alwaysDeny: props.alwaysDeny }} everythingElse={props.level.everythingElse} onAnswer={setHit} />
     </div>
   );
 }
 
 /** Add rule: a kind, then a value or a glob; Ask until it is changed. */
-function AddRule(props: { busy: boolean; onAdd: (rule: LevelRule) => void }) {
-  const [kind, setKind] = createSignal("program");
-  const [target, setTarget] = createSignal("");
+function AddRule(props: { busy: boolean; place: FormPlace; onAdd: (rule: LevelRule) => void }) {
+  // Kept as typed, per level (formDrafts.ts); a kind no longer offered is the first one.
+  // eslint-disable-next-line solid/reactivity -- formDraft reads the place at each get and set
+  const draft = formDraft(() => props.place, { kind: "program", target: "" });
+  const kind = () => kindOr(draft.get("kind"));
+  const setKind = (v: string) => { draft.set("kind", v); };
+  const target = () => draft.get("target");
+  const setTarget = (v: string) => { draft.set("target", v); };
   const [error, setError] = createSignal<string | null>(null);
   const example = () => RULE_KINDS.find((k) => k.kind === kind())?.example ?? "";
   /** The help line around its two code elements: the star, then the example. */
@@ -176,7 +187,7 @@ function AddRule(props: { busy: boolean; onAdd: (rule: LevelRule) => void }) {
     if (!parsed.ok) { setError(parsed.error); return; }
     setError(null);
     props.onAdd({ item: parsed.item, state: "ask" });
-    setTarget("");
+    draft.clear();
   };
   return (
     <form class={LV_FORM} novalidate data-part="add-rule" onSubmit={(e) => { e.preventDefault(); submit(); }}>
@@ -212,7 +223,11 @@ function AddRule(props: { busy: boolean; onAdd: (rule: LevelRule) => void }) {
  * older press, is dropped.
  */
 function TryIt(props: { level: string; scope: LevelScope; rows: RowLists; everythingElse: LevelState; onAnswer: (m: Matched | null) => void }) {
-  const [act, setAct] = createSignal("");
+  // The act typed is kept per level (formDrafts.ts); the answer is asked again, never kept.
+  // eslint-disable-next-line solid/reactivity -- formDraft reads the place at each get and set
+  const draft = formDraft(() => levelForm(workspaceOf(props.scope), `${props.level}/try`), { act: "" });
+  const act = () => draft.get("act");
+  const setAct = (v: string) => { draft.set("act", v); };
   const [answer, setAnswer] = createSignal<Verdict | null>(null);
   const [error, setError] = createSignal<string | null>(null);
   // By content, not identity: a saved level is read again as new objects with the same rows.

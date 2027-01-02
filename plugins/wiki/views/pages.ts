@@ -7,7 +7,7 @@
 
 import { FolderTreePane, folderKeyOf, type TreeFacts } from "@papote/plugin-common/foldertree";
 import { runPane, tabRoutePath } from "@papote/plugin-common/hosting";
-import { ReadTeller, countFolderItems, el, workspaceLink, type ElementNode } from "@papote/plugin/view";
+import { ReadTeller, countFolderItems, el, keptState, workspaceLink, type ElementNode } from "@papote/plugin/view";
 import type { Listing, SearchResults } from "../shared/types.ts";
 import { bindLocale } from "./bind.ts";
 import type { Backend } from "./data.ts";
@@ -18,6 +18,9 @@ import type { Words } from "./strings.ts";
 
 /** The key of a page's row in the tree: this and its id. */
 const PAGE_KEY = "page:";
+
+/** The search typed in the pane, kept across the end of its worker (typed text: written after a pause); the results are asked again. */
+const keptQuery = keptState().field("pages.query", "", (v) => (typeof v === "string" && v.length <= 500 ? v : undefined), { typed: true });
 
 class PagesPane extends FolderTreePane<Words, Backend, Listing> {
   private query = "";
@@ -54,7 +57,12 @@ class PagesPane extends FolderTreePane<Words, Backend, Listing> {
     this.openDownTo(folder);
   }
 
+  protected override restore(): void {
+    this.query = keptQuery.get();
+  }
+
   async load(asked = false): Promise<void> {
+    await this.kept();
     await this.readListing(asked, again(this.w, () => void this.load(true)));
     this.place();
     if (this.query.trim() !== "") await this.search(this.query, false);
@@ -64,7 +72,10 @@ class PagesPane extends FolderTreePane<Words, Backend, Listing> {
   protected head(): ElementNode {
     const w = this.w;
     const field = el("ui-text-field", { label: w.t("searchLabel"), labelHidden: true, search: true, placeholder: w.t("searchPlaceholder"), value: this.query }, [], {
-      input: ({ value }) => void this.search(value),
+      input: ({ value }) => {
+        keptQuery.set(value);
+        void this.search(value);
+      },
     });
     return el("ui-stack", { gap: 1 }, [field, el("ui-row", { justify: "end" }, [el("ui-link", { href: workspaceLink(["wiki"], { new: "1" }) }, [w.t("newPage")])])]);
   }

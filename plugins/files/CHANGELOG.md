@@ -14,6 +14,7 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 ### Changed
 
 - An instruction text too large to show says its limit in MB (4 MB, 1 KB being 1,024 bytes), as the rest of Papote writes sizes.
+- The Files tab comes back as you left it after a tab switch, a reload or a restart, for each root (the workspace folder or a worktree) apart: each file's cursor, selection and scroll (Text) or scroll (Rendered), Text or Rendered for each Markdown file and Code or Preview for each SVG, the side shown (Explorer or Search), the search's query, Match case and Regular expression (the search runs again; its results are not kept), the folders open in the tree and its selected row, the recent searches, Back and Forward's trail, the splitter's width, an image's zoom and a PDF's page, and New file, New folder or Rename or move with the path half typed. A file with unsaved edits the shell kept over a restart gets its tab and its Unsaved dot back at once, Close asks again, and a rename or move of it is refused; **Don't save** on such a file gone from disk drops the kept copy, so it does not come back. The Save changes question is not kept.
 
 ### Fixed
 

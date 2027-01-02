@@ -10,7 +10,7 @@
 // Everything the browser provides comes through `PageDeps`, so tests drive it with fakes.
 
 import type { PageContext, PageEnvironment, PageEvent, PageEventPayloads, PageFrameOptions, PageModule, PageNavigate, PageToast, PapoteHost } from "@papote/plugin/page";
-import { CallError, type ProposeResult } from "@papote/plugin";
+import { CallError, stateGetProblem, stateSetProblem, type ProposeResult, type ViewStateStore } from "@papote/plugin";
 import { createSignal, type Accessor } from "solid-js";
 import { isRecord } from "../api/patch";
 import { parseNavigate, resolveNavigate } from "./navigate";
@@ -20,6 +20,7 @@ import { callError, reasonOf } from "./runtimeErrors";
 import { changedEnvironment, initialEnvironment } from "./runtimeShared";
 import { PERSON_EVENTS, ViewActRefusal, ViewActs, type ViewActDeps } from "./viewActs";
 import { ViewAsks, readPropose, type ViewAskDeps } from "./viewAsks";
+import { answerState, type ReadState, type ViewStateDeps } from "./viewState";
 
 /** A window error as the page runtime reads it: where it came from, if the browser says. */
 export interface WindowError {
@@ -69,6 +70,8 @@ export interface PageDeps {
   original?: HTMLElement;
   /** For a component replacement: sends the node's event to the worker view that drew it (`ctx.emit`). */
   emit?: (name: string, payload: unknown) => void;
+  /** `ctx.state`, the view's own store bound to its workspace and plugin (none: refused, `no-workspace`). */
+  viewState?: ViewStateDeps | null;
   /** Where refused navigations and a failing cleanup are told; `console.warn` by default. */
   warn?: (message: string, detail?: unknown) => void;
   now?: () => number;
@@ -121,6 +124,7 @@ export class PageRuntime {
       navigate: () => undefined,
       workspace: null,
       asks: null,
+      viewState: null,
       acts: { grant: () => undefined },
       listenErrors: () => () => undefined,
       attachShadow: (host) => host.attachShadow({ mode: "open" }),
@@ -381,6 +385,34 @@ export class PageRuntime {
     return { conversation: (value as ProposeResult).conversation };
   }
 
+  /**
+   * `ctx.state`: the view's own store, as a worker view's `viewState` (the same checks, the same
+   * `plugin.state.*` with the view's own workspace and plugin); `disposed` once the view went.
+   */
+  private makeState(): ViewStateStore {
+    const ask = async (message: ReadState): Promise<unknown> => {
+      if (this.ended) throw new CallError("disposed", DISPOSED);
+      try {
+        return await answerState(message, this.deps.viewState);
+      } catch (error) {
+        if (error instanceof ViewActRefusal) throw new CallError(error.code, error.message);
+        const failure = callError(error);
+        throw new CallError(failure.code, failure.message, failure.data);
+      }
+    };
+    const read = async (keys: unknown): Promise<Record<string, unknown>> => {
+      const got = await ask({ t: "state-get", id: 0, keys: Array.isArray(keys) ? keys.map(String) : undefined, problem: stateGetProblem(keys) });
+      return isRecord(got) && isRecord(got.values) ? { ...got.values } : {};
+    };
+    return {
+      get: async <T>(key: string) => (await read([key]))[key] as T | undefined,
+      getAll: (keys) => read(keys),
+      set: async (key, value) => {
+        await ask({ t: "state-set", id: 0, key, value, problem: stateSetProblem(key, value) });
+      },
+    };
+  }
+
   private makeContext(): PageContext {
     const ctx: Omit<PageContext, "context" | "theme" | "locale" | "size" | "worktree"> = {
       api: VIEW_API,
@@ -400,6 +432,7 @@ export class PageRuntime {
       signal: this.abort.signal,
       frame: (options) => this.deps.frame(options),
       proposeConversation: (options) => this.propose(options),
+      state: this.makeState(),
       ...(this.deps.papote ? { papote: this.deps.papote } : {}),
       ...(this.deps.original ? { original: this.deps.original } : {}),
       ...(this.deps.emit ? { emit: (name: string, payload?: unknown) => { this.emitNode(name, payload); } } : {}),

@@ -33,6 +33,22 @@ export async function deleteFolder(s: Strings, path: string): Promise<void> {
   if (await folderCall(s, "deleteScenarioDir", { dir: path }, path)) toast(s.t("folderDeleted", { path }), { id: TOAST.folder });
 }
 
+/** Deletes `rows` one by one: each failure told, the others still go; the deleted told at the end. Answers those deleted. */
+export async function deleteScenarios(s: Strings, rows: readonly ScenarioRow[]): Promise<ScenarioRow[]> {
+  const removed: ScenarioRow[] = [];
+  for (const scenario of rows) {
+    try {
+      await call("deleteScenario", { id: scenario.id });
+      removed.push(scenario);
+    } catch (error) {
+      fail(s.t("deleteFailed", { name: scenario.name, reason: reason(error) }), { id: TOAST.delete });
+    }
+  }
+  const first = removed[0];
+  if (first) toast(removed.length === 1 ? s.t("deleted", { name: first.name }) : s.plural("deletedMany", removed.length), { id: TOAST.delete });
+  return removed;
+}
+
 /** Moves `rows` to folder `dir` one by one (each failure told, the others still go); answers old id → new id for those moved. */
 export async function moveScenarios(s: Strings, rows: readonly ScenarioRow[], dir: string): Promise<Map<string, string>> {
   const moved = new Map<string, string>();

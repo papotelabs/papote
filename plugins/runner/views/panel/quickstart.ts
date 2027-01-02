@@ -18,10 +18,12 @@
 //   scripts read before stay, or their place says they are not loaded.
 // - **Failures are toasts** (failures.ts): a refused Start, Stop or Restart, the picks not saved.
 // - Of the context's size only `columns` is read: one column in a compact box draws icon buttons.
+// - **The picker left open** comes back with its ticks (`keptState()`, one entry per panel, by its
+//   dashboard and instance), until its Save or Cancel. Only Save changes the panel's settings.
 // Bundled into dist/panels/quickstart.js by `pnpm build`.
 
 import {
-  ROOT_ID, call, el, insert, navigate, onContext, onDispose, onEnvironmentChange, onInit, onViewEvent, remove, saveConfig, send, workspaceLink,
+  ROOT_ID, call, el, insert, keptState, navigate, onContext, onDispose, onEnvironmentChange, onInit, onViewEvent, remove, saveConfig, send, workspaceLink,
   type ElementNode,
 } from "@papote/plugin/view";
 import { message, why } from "../errors.ts";
@@ -45,6 +47,15 @@ let problem: string | null = null;
 /** The picks being edited, while the picker is open. */
 let draft: string[] | null = null;
 let saving = false;
+/** Which panel this is, of which dashboard: what its kept picker is filed under. */
+let panelKey = "";
+/** The picker left open on each panel, with its ticks; gone once saved or cancelled. */
+const picking = keptState().map("quick.picking", readPicks, { max: 20 });
+
+/** Kept ticks, checked: undefined for anything else. */
+function readPicks(v: unknown): string[] | undefined {
+  return Array.isArray(v) && v.length <= 100 && v.every((n) => typeof n === "string" && n.length <= 200) ? (v as string[]) : undefined;
+}
 /** The scripts with a call under way, by name folded. */
 const busy = new Set<string>();
 let drawn: string | null = null;
@@ -112,6 +123,7 @@ function picker(chosen: string[]): ElementNode {
     return el("ui-checkbox", { label: name, checked: on, disabled: saving || (full && !on), ...(gone ? { detail: w.t("quick.missing") } : {}) }, [], {
       change: ({ checked }) => {
         draft = toggled(draft ?? [], name, checked);
+        picking.set(panelKey, draft);
         draw();
       },
     });
@@ -180,11 +192,13 @@ async function act(name: string, failed: Key, work: () => Promise<unknown>): Pro
 
 function openPicker(): void {
   draft = [...picked];
+  picking.set(panelKey, draft);
   draw();
 }
 
 function closePicker(): void {
   draft = null;
+  picking.delete(panelKey);
   draw();
 }
 
@@ -206,7 +220,10 @@ async function savePicked(scripts: string[]): Promise<boolean> {
 
 /** The picker's Save: it closes once saved, and stays open with the picks when refused. */
 async function savePicks(chosen: string[]): Promise<void> {
-  if (await savePicked(chosen)) draft = null;
+  if (await savePicked(chosen)) {
+    draft = null;
+    picking.delete(panelKey);
+  }
   draw();
 }
 
@@ -231,12 +248,18 @@ const reader = scriptsReader(TOAST.quick, {
 function useContext(context: Record<string, unknown>): void {
   columns = columnsOf(context);
   picked = pickedOf(context.config);
+  const name = (v: unknown): string => (typeof v === "string" ? v : "");
+  panelKey = `${name(context.dashboard)}/${name(context.instance)}`;
 }
 
-onInit((context, init) => {
+onInit(async (context, init) => {
   w = strings(init.locale);
   size = init.size;
   useContext(context);
+  // The picker left open on this panel comes back with its ticks, before the first draw.
+  await keptState().load();
+  const left = picking.get(panelKey);
+  if (left) draft = [...left];
   draw();
   reader.start();
 });

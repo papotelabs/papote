@@ -17,9 +17,53 @@ export const BIG_JUMP_LINES = 20;
 /** The places kept; the oldest go first. */
 export const MAX_PLACES = 100;
 
+/** The trail as the view's kept state holds it (views/kept.ts): the root it was walked in, the places, where the person is. */
+export interface Trail {
+  root: string;
+  places: Place[];
+  at: number;
+}
+
+/** The places kept across the view's restarts, at most: the newest. */
+export const KEPT_PLACES = 50;
+
+const isPlace = (v: unknown): v is Place => {
+  const p = v as Partial<Place> | null;
+  return typeof p === "object" && p !== null && typeof p.path === "string" && p.path !== "" && Number.isInteger(p.line) && Number.isInteger(p.col) && (p.line ?? 0) >= 1 && (p.col ?? -1) >= 0;
+};
+
+/** A trail as kept, or undefined for anything else; where the person is stays within its places. */
+export function readTrail(v: unknown): Trail | undefined {
+  const t = v as Partial<Trail> | null;
+  if (typeof t !== "object" || t === null || typeof t.root !== "string" || !Array.isArray(t.places)) return undefined;
+  const places = t.places.filter(isPlace).slice(-KEPT_PLACES).map((p) => ({ path: p.path, line: p.line, col: p.col }));
+  if (places.length === 0) return undefined;
+  const at = Number.isInteger(t.at) ? Math.min(places.length - 1, Math.max(0, t.at ?? 0)) : places.length - 1;
+  return { root: t.root, places, at };
+}
+
 export class PlaceHistory {
   private places: Place[] = [];
   private at = -1;
+  private readonly changed: () => void;
+
+  /** `changed` is told after each change of the places or of where the person is (the tab keeps them). */
+  constructor(changed: () => void = () => undefined) {
+    this.changed = changed;
+  }
+
+  /** The places kept (`readTrail`): the newest {@link KEPT_PLACES} of them, with where the person is. */
+  kept(root: string): Trail | null {
+    if (this.places.length === 0) return null;
+    const cut = Math.max(0, this.places.length - KEPT_PLACES);
+    return { root, places: this.places.slice(cut), at: Math.max(0, this.at - cut) };
+  }
+
+  /** Brings back a kept trail, in place of what the list holds. */
+  restore(trail: Trail): void {
+    this.places = trail.places.map((p) => ({ ...p }));
+    this.at = trail.at;
+  }
 
   /** The place the person is at, or null before any. */
   get current(): Place | null {
@@ -53,6 +97,7 @@ export class PlaceHistory {
     if (now && now.path === to.path && now.line === to.line && now.col === to.col) return;
     this.places = [...this.places.slice(0, this.at + 1), { ...to }].slice(-MAX_PLACES);
     this.at = this.places.length - 1;
+    this.changed();
   }
 
   /**
@@ -77,7 +122,10 @@ export class PlaceHistory {
     }
     if (now.path !== path) return;
     if (Math.abs(line - now.line) >= BIG_JUMP_LINES) this.jump({ path, line, col });
-    else this.places[this.at] = { path, line, col };
+    else {
+      this.places[this.at] = { path, line, col };
+      this.changed();
+    }
   }
 
   /** One step: the place to go to, now the current one; null when there is nowhere to go. */
@@ -86,17 +134,20 @@ export class PlaceHistory {
     const place = this.places[next];
     if (!place) return null;
     this.at = next;
+    this.changed();
     return { ...place };
   }
 
   /** A file was renamed or moved: its places follow it (`to` gives a path's new name, or null when it is not concerned). */
   renamed(to: (path: string) => string | null): void {
     this.places = this.places.map((p) => ({ ...p, path: to(p.path) ?? p.path }));
+    this.changed();
   }
 
   /** Forgets everything (the tab shows another root). */
   clear(): void {
     this.places = [];
     this.at = -1;
+    this.changed();
   }
 }

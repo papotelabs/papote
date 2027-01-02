@@ -167,7 +167,8 @@ export class Frame {
   /** The body as drawn, padded: in a scroll box, named after the panel, when its height is fixed. */
   private content(p: PanelData): ElementNode {
     const padded = el("ui-stack", { pad: 3 }, [this.body.node], { contextmenu: (e) => this.host.openMenu(this.placed, { at: { x: e.x, y: e.y } }) });
-    this.named.scroll = p.height === "fit" ? null : el("ui-scroll", { label: this.host.w.t("scrollable", { title: p.title }) }, [padded]);
+    // Its scroll is kept by the shell, by panel (`keep`).
+    this.named.scroll = p.height === "fit" ? null : el("ui-scroll", { label: this.host.w.t("scrollable", { title: p.title }), keep: `scroll:${p.id}` }, [padded]);
     return this.named.scroll ?? padded;
   }
 
@@ -259,7 +260,7 @@ export class Frame {
       this.body.dispose?.();
       this.body = this.bodyFor(placed, false);
       out.push(remove(this.frame, 2), insert(this.frame, 2, this.content(placed)));
-      // A Note built again is not editing: its buttons are built again with it.
+      // A Note built again opens on the editor it had open (its draft is kept): its buttons are built again with it.
       if (note && this.body instanceof NoteBody) out.push(remove(this.actions, 0), insert(this.actions, 0, this.body.head));
       return out;
     }

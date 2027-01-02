@@ -11,9 +11,10 @@
 import type { ActivityEntry } from "@bindings/ActivityEntry";
 import type { ActivityOutcome } from "@bindings/ActivityOutcome";
 import type { WorkspaceSettings } from "@bindings/WorkspaceSettings";
-import { For, Match, Show, Switch, createEffect, createMemo, createSignal } from "solid-js";
+import { For, Match, Show, Switch, createEffect, createMemo } from "solid-js";
 import { INTERFACE_ICON, OUTCOME_LABEL, countOutcome, isGrant, isPlainText, matches, mergeRuns, newestFirst, pluginsSeen, rowMeta, rowText, type ActivityFilter, type OutcomeFilter, type TypeFilter } from "../../state/activity";
 import { formatTimeSeconds } from "../../state/format";
+import { keptRead, keptStore } from "../../state/kept";
 import { fmt } from "../../state/frameMenuStrings";
 import { createOlderActivity, mergeNewestFirst } from "../../state/activityPaging";
 import { listActivity, messageOf, useActivity } from "../../state/client";
@@ -25,6 +26,7 @@ import { contextMenu, type MenuEntry } from "../lib/contextMenu";
 import { cx } from "../lib/native";
 import { copyText } from "../lib/textMenu";
 import { activityRowEntries } from "./frameMenus";
+import { KeptScrollBox } from "./KeptScrollBox";
 import { RIGHT_PANE } from "./Layout";
 import { Splitter } from "./PanelChrome";
 import { anchorToasts } from "./toastAnchor";
@@ -68,6 +70,9 @@ const TYPE_CHOICES: readonly { value: TypeFilter; label: string }[] = [
   { value: "event", label: "Events" },
 ];
 
+const OUTCOME_KEPT = keptStore<OutcomeFilter>("frame.activity.outcome", "all", keptRead.oneOf(OUTCOME_CHOICES.map((c) => c.value)), { scope: "workspace" });
+const TYPE_KEPT = keptStore<TypeFilter>("frame.activity.type", "all", keptRead.oneOf(TYPE_CHOICES.map((c) => c.value)), { scope: "workspace" });
+
 export function ActivityPane(props: { slug: string; settings: WorkspaceSettings; onCollapse: () => void }) {
   const topic = useActivity(() => props.slug);
   const plugins = usePlugins(() => props.slug);
@@ -75,8 +80,11 @@ export function ActivityPane(props: { slug: string; settings: WorkspaceSettings;
   // a change replaces the entry (it is a filter, not a place: Back leaves the pane, not each choice).
   const plugin = activityPluginParam;
   const setPlugin = (id: string | null) => { navigate(withActivityPlugin(id), { replace: true }); };
-  const [outcome, setOutcome] = createSignal<OutcomeFilter>("all");
-  const [type, setType] = createSignal<TypeFilter>("all");
+  // The outcome and type filters are the workspace's lasting choices: kept per workspace.
+  const outcome = () => OUTCOME_KEPT.get(props.slug);
+  const setOutcome = (value: OutcomeFilter) => { OUTCOME_KEPT.set(props.slug, value); };
+  const type = () => TYPE_KEPT.get(props.slug);
+  const setType = (value: TypeFilter) => { TYPE_KEPT.set(props.slug, value); };
 
   const entries = createMemo((): readonly ActivityEntry[] => topic().data?.entries ?? []);
   const filter = createMemo((): ActivityFilter => ({ plugin: plugin(), outcome: outcome(), type: type() }), undefined, {
@@ -189,7 +197,7 @@ export function ActivityPane(props: { slug: string; settings: WorkspaceSettings;
         />
       </fieldset>
 
-      <div class="flex min-block-0 flex-1 flex-col gap-2 overflow-y-auto px-3 pbs-1 pbe-4">
+      <KeptScrollBox workspace={props.slug} keep="frame.activity.list" class="flex min-block-0 flex-1 flex-col gap-2 overflow-y-auto px-3 pbs-1 pbe-4">
         <Switch>
           <Match when={topic().status === "error"}>
             <div class={NOTICE_BAD} role="alert" data-view-error="activity">
@@ -241,7 +249,7 @@ export function ActivityPane(props: { slug: string; settings: WorkspaceSettings;
             onLoad={older.load}
           />
         </Show>
-      </div>
+      </KeptScrollBox>
       <Show when={entries().length > 0}>
         <output class={cx(NMETA, "m-0 block flex-none border-bs border-border bg-bg px-4 py-[0.3rem]")}>
           {filtered() ? `${counted(shown().length, canLoadOlder())} of ` : ""}{counted(sorted().length, moreOf("all"))} entries

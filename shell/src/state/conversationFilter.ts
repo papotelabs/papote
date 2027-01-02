@@ -3,13 +3,16 @@
 // already holds, so no server call. The search (state/conversationQuery.ts) matches a conversation's
 // title, tags, agent, model, provider and workspace, a field alone (`tag:x`) or the title as a
 // pattern (`*pill*`); the chips keep the states picked, any number of them, or all; the tag picker
-// keeps the conversations that carry every tag picked. Each place (a workspace, Home) has its own, for
-// the shell's life, so Home's panel and its full view share them. Not in the address.
+// keeps the conversations that carry every tag picked. Each place (a workspace, Home) has its own,
+// kept across reloads (state/kept.ts), so Home's panel and its full view share them. Not in the address.
 
 import type { Conversation } from "@bindings/Conversation";
 import type { ConversationState } from "@bindings/ConversationState";
-import { createSignal } from "solid-js";
+import { createSignal, untrack } from "solid-js";
+import { isRecord } from "../api/patch";
 import type { ConversationGroup } from "./conversationGroups";
+import { keptRead } from "./kept";
+import { keptPlaceStore } from "./placeKept";
 import { CONVERSATION_STATES, chipState, matchesQuery, parseQuery, queryEmpty, type ChipState } from "./conversationQuery";
 
 export { CONVERSATION_STATES, foldText, matchesWords, queryWords } from "./conversationQuery";
@@ -115,17 +118,54 @@ function keepRows(groups: readonly ConversationGroup[], keep: (c: Conversation, 
 /** One list's search and filters: a workspace's list, or Home's (its panel and its full view). */
 export type ListFilter = ReturnType<typeof createListFilter>;
 
-function createListFilter() {
+/** The chips and tags picked, as kept. */
+interface KeptPicks {
+  states: ConversationState[];
+  tags: string[];
+}
+
+/** Picks as stored: known states, tags as strings, bounded; else undefined. */
+export function readPicks(v: unknown): KeptPicks | undefined {
+  if (!isRecord(v) || !Array.isArray(v.states) || !Array.isArray(v.tags)) return undefined;
+  const states = v.states.filter((s): s is ConversationState => CONVERSATION_STATES.some((k) => k === s));
+  const tags = v.tags.filter((t): t is string => typeof t === "string" && t.length <= 200).slice(0, MAX_TAG_OPTIONS);
+  return { states, tags };
+}
+
+const NO_PICKS: KeptPicks = { states: [], tags: [] };
+/** Each place's query (Home, or a workspace): a draft. */
+const keptQueries = keptPlaceStore("dock.list.query", "", keptRead.text(2000), { draft: true });
+/** Each place's state chips and tags picked. */
+const keptPicks = keptPlaceStore<KeptPicks>("dock.list.picks", NO_PICKS, readPicks);
+
+function createListFilter(place: string | null) {
+  // Kept per place across reloads; the query restored is the one applied, with no pause.
+  const kept = untrack(() => ({ query: keptQueries.get(place), picks: keptPicks.get(place) }));
   /** What the person typed, echoed at once by the field. */
-  const [query, setQuery] = createSignal("");
+  const [query, setQueryNow] = createSignal(kept.query);
+  const setQuery = (q: string) => { setQueryNow(q); keptQueries.set(place, q); };
   /** The query the list is filtered by: the typed one after a pause (ListTools.tsx). */
-  const [appliedQuery, applyQuery] = createSignal("");
+  const [appliedQuery, applyQuery] = createSignal(kept.query);
   /** The states kept, in the chips' order; none: every state. */
-  const [states, setStates] = createSignal<readonly ConversationState[]>([]);
-  /** The tags a conversation must all carry; none: every conversation. */
-  const [tags, pickTags] = createSignal<readonly string[]>([]);
+  const [states, setStatesNow] = createSignal<readonly ConversationState[]>(kept.picks.states);
+  /** The tags a conversation must all carry; none: every conversation. A tag no row carries any more still shows as picked, to unpick. */
+  const [tags, pickTagsNow] = createSignal<readonly string[]>(kept.picks.tags);
+  // A tag is written only when a conversation of this place that is not secret carries it (or it was
+  // read back from storage, so it was written so): one only secret rows carry, picked from such a
+  // row, filters in memory alone. Until the list is known (null), only the tags read back are written.
+  const restored = new Set(kept.picks.tags);
+  let allowed: ReadonlySet<string> | null = null;
+  const writable = (tag: string) => restored.has(tag) || allowed?.has(tag) === true;
+  const keep = () => { keptPicks.set(place, { states: [...states()], tags: tags().filter(writable) }); };
+  const setStates = (next: readonly ConversationState[]) => { setStatesNow(next); keep(); };
+  const pickTags = (next: readonly string[]) => { pickTagsNow(next); keep(); };
   return {
     query, setQuery, appliedQuery, applyQuery, states, tags,
+    /**
+     * The tags the place's conversations that are not secret carry (state/secretConversation.ts):
+     * the only picked tags written to storage, besides those read back from it.
+     */
+    allowTags: (open: ReadonlySet<string>) => { allowed = open; },
     /** Adds the state to those kept, or takes it out. */
     toggleState: (state: ConversationState) => { setStates(toggledState(states(), state)); },
     /** Every state again (the All chip). */
@@ -146,7 +186,7 @@ const filters = new Map<string, ListFilter>();
 
 /** The filter of the list of `place` (a workspace's slug; null: Home): a query typed in one place never filters another. */
 export function listFilterOf(place: string | null): ListFilter {
-  const filter = filters.get(place ?? "") ?? createListFilter();
+  const filter = filters.get(place ?? "") ?? createListFilter(place);
   filters.set(place ?? "", filter);
   return filter;
 }

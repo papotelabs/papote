@@ -281,7 +281,8 @@ describe("a Markdown file in the Files tab", () => {
     const before = shell.messages.length;
     shell.event(markdown(), "link", { href: "#nowhere", anchor: "nowhere" });
     await shell.settle();
-    expect(shell.messages.slice(before).filter((m) => (m as { t?: string }).t !== "mutations")).toEqual([]);
+    // Nothing but drawing, and the view's store catching up with the row selected above (kept.ts).
+    expect(shell.messages.slice(before).filter((m) => !["mutations", "state-set"].includes(String((m as { t?: string }).t)))).toEqual([]);
   });
 
   it("closing its tab with unsaved edits shown Rendered goes to Text, where Don't save drops them", async () => {

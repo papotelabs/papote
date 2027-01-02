@@ -12,9 +12,15 @@
 // runs (a scanner, the image's build, the backend's checks) the tab polls `scans`, which carries
 // the states alone, and reads the findings again only when a result changed. A failed read or
 // action is a toast (failures.ts), never a callout in the layout.
+//
+// What the person left comes back as left: the row selected and the section are the address
+// (`?scanner=<id>&section=<section>`, the defaults left out); "Show marked safe", the notes' folds
+// and the Mark safe dialog with its reason are kept (kept.ts); the splitter and both scroll boxes
+// are kept by the shell (`keep`).
 
-import { ROOT_ID, ReadTeller, Region, call, el, environment, errorMessage, insert, navigate, onDispose, onEnvironmentChange, onInit, onVisibilityChange, poller, remove, send, type Child, type ElementNode, type MutationRecord, type ViewSize } from "@papote/plugin/view";
+import { ROOT_ID, ReadTeller, Region, call, el, environment, errorMessage, insert, keptState, navigate, onContext, onDispose, onEnvironmentChange, onInit, onVisibilityChange, poller, remove, send, type Child, type ElementNode, type MutationRecord, type ViewSize } from "@papote/plugin/view";
 import { TOAST, tabTellers } from "./failures.ts";
+import { keptAllNotes, keptMark, keptNotes, keptShowSafe } from "./kept.ts";
 import { ALL, BUILTIN, asAnswer, asStates, busy, folderOf, inScope, offAndEmpty, openCounts, resultKey, sectionOf, type Answer, type Finding, type Section, type States } from "./model.ts";
 import { consentDialog, findingRow, headRow, markDialog, sectionBar, settingOf, type MarkActions, type Ui } from "./parts.ts";
 import { scannerActions, scannerList, scannerSelect } from "./scanners.ts";
@@ -42,9 +48,10 @@ let wholeFolder = false;
 let markBusy = false;
 let markError: string | null = null;
 let consent = false;
-/** Whether a scanner's notes are unfolded, by `<scope>:<scanner>`, once the person folded or unfolded them. */
-const notesOpen = new Map<string, boolean>();
 let allNotes = false;
+/** The Mark safe dialog left open was looked for in the first answer. */
+let markRestored = false;
+const SECTIONS: readonly Section[] = ["secrets", "dependencies", "code", "infrastructure"];
 /** Bumped when the findings, or the states, change: what the regions are keyed by. */
 let findingsVersion = 0;
 let statesVersion = 0;
@@ -72,9 +79,9 @@ function buildBody(): ElementNode {
   left = new Region(compact ? { gap: 0 } : { gap: 0, pad: 2 });
   status = new Region();
   found = new Region();
-  const right = el("ui-scroll", { label: w.t("findingsPane") }, [el("ui-stack", { gap: 3, pad: 3 }, [...(compact ? [left.node] : []), status.node, found.node])]);
+  const right = el("ui-scroll", { label: w.t("findingsPane"), keep: "findings" }, [el("ui-stack", { gap: 3, pad: 3 }, [...(compact ? [left.node] : []), status.node, found.node])]);
   if (compact) return right;
-  return el("ui-splitter", { label: w.t("layout"), value: 28, min: size === "wide" ? 18 : 32, max: 50, direction: "row" }, [el("ui-scroll", { label: w.t("scannersPane") }, [left.node]), right]);
+  return el("ui-splitter", { label: w.t("layout"), value: 28, min: size === "wide" ? 18 : 32, max: 50, direction: "row", keep: "layout" }, [el("ui-scroll", { label: w.t("scannersPane"), keep: "scanners" }, [left.node]), right]);
 }
 
 /** The records that put the body of the size and locale in place, between the header and the dialog. */
@@ -122,6 +129,7 @@ const poll = poller<Read>({
     if ("full" in got) {
       answer = got.full;
       findingsVersion += 1;
+      if (!markRestored) restoreMark();
     } else if (answer) {
       // The image is absent once its build ended: it goes with the old states.
       const { image: _ended, ...kept } = answer;
@@ -194,24 +202,45 @@ async function takeBack(finding: Finding): Promise<void> {
   }
 }
 
+/** The dialog goes (marked, cancelled, closed): what was typed in it is no longer kept. */
 function closeMark(): void {
   marking = null;
   reason = "";
   wholeFolder = false;
   markBusy = false;
   markError = null;
+  keptMark.clear();
   render();
+}
+
+/** Keeps the dialog open, on its finding, with what is typed and the choice. */
+function keepMark(): void {
+  if (marking) keptMark.set({ finding: marking.id, reason, wholeFolder });
+}
+
+/** Opens the dialog left open, as it was, on its finding; one no longer listed, or marked since, is dropped. */
+function restoreMark(): void {
+  markRestored = true;
+  const draft = keptMark.get();
+  if (!draft || !answer || marking) return;
+  const finding = answer.findings.find((f) => f.id === draft.finding && !f.accepted);
+  if (!finding) return keptMark.clear();
+  marking = finding;
+  reason = draft.reason;
+  wholeFolder = draft.wholeFolder;
 }
 
 const markActions: MarkActions = {
   setWholeFolder: (whole) => {
     wholeFolder = whole;
+    keepMark();
     render();
   },
   // The field is the shell's: only whether the form can be sent is drawn, never the text again.
   setReason: (value) => {
     const was = reason.trim() === "";
     reason = value;
+    keepMark();
     if (was !== (reason.trim() === "")) render();
   },
   confirm: () => {
@@ -219,6 +248,22 @@ const markActions: MarkActions = {
   },
   close: closeMark,
 };
+
+/** Says in the address the row selected and the section shown; the defaults (All scanners, Secrets) are left out. */
+function address(): void {
+  const query: Record<string, string> = {};
+  if (scope !== ALL) query.scanner = scope;
+  if (section !== "secrets") query.section = section;
+  navigate({ query });
+}
+
+/** The row and the section the address names, checked: anything else is the default. */
+function useAddress(context: unknown): void {
+  const c = typeof context === "object" && context !== null ? (context as { query?: unknown }) : {};
+  const q = typeof c.query === "object" && c.query !== null ? (c.query as Record<string, unknown>) : {};
+  scope = typeof q.scanner === "string" && q.scanner !== "" ? q.scanner : ALL;
+  section = SECTIONS.find((s) => s === q.section) ?? "secrets";
+}
 
 /** The selected row, or All scanners while the scanner it names is not in the answer. */
 function currentScope(): string {
@@ -233,10 +278,11 @@ const ui = (): Ui => ({
   section,
   showSafe,
   allNotes,
-  notesOpen,
+  notesOpen: keptNotes,
   nameOf: (source) => (source === BUILTIN ? w.t("sourceBuiltin") : (answer?.scans.find((s) => s.id === source)?.label ?? source)),
   select: (next) => {
     scope = next;
+    address();
     render();
   },
   run: (id) => void load({ start: [id] }),
@@ -245,24 +291,28 @@ const ui = (): Ui => ({
   scanAgain: () => void load({ refresh: true }),
   // The shell already shows the fold: kept for the next draw, nothing to send.
   setNotesOpen: (key, open) => {
-    notesOpen.set(key, open);
+    keptNotes.set(key, open);
   },
   setSection: (next) => {
     section = next;
+    address();
     render();
   },
   setShowSafe: (show) => {
     showSafe = show;
+    keptShowSafe.set(show);
     render();
   },
   toggleNotes: () => {
     allNotes = !allNotes;
+    keptAllNotes.set(allNotes);
     render();
   },
   startMark: (finding) => {
     marking = finding;
     reason = "";
     wholeFolder = false;
+    keepMark();
     render();
   },
   takeBack: (finding) => void takeBack(finding),
@@ -298,7 +348,7 @@ function dialogRecords(): MutationRecord[] {
   if (marking) {
     const finding = marking;
     const state = { wholeFolder, hasReason: reason.trim() !== "", busy: markBusy, error: markError };
-    return dialog.showDrawn(["mark", w.locale, finding.id], () => markDialog(w, finding, markActions), state);
+    return dialog.showDrawn(["mark", w.locale, finding.id], () => markDialog(w, finding, markActions, reason), state);
   }
   if (consent) {
     const close = (): void => {
@@ -353,11 +403,22 @@ function takeEnvironment(): void {
   size = env.size;
 }
 
-onInit(async () => {
+onInit(async (context) => {
   takeEnvironment();
-  build();
+  // What the person left, and the row and section the address names, before the first draw.
+  await keptState().load();
+  showSafe = keptShowSafe.get();
+  allNotes = keptAllNotes.get();
+  useAddress(context);
+  if (!root) build();
   render();
   await load();
+});
+
+// Back, Forward or a link: the row and the section the address names.
+onContext((context) => {
+  useAddress(context);
+  render();
 });
 
 // A new locale or size builds the body again in its words and shape; the header and an open dialog stay.

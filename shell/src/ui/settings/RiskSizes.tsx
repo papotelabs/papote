@@ -12,7 +12,8 @@
 
 import type { Size } from "@bindings/Size";
 import type { DeclaredSize, SizeRow } from "../../api/levelWire";
-import { For, Show, createMemo, createSignal, onMount } from "solid-js";
+import { For, Show, createMemo, onMount } from "solid-js";
+import { keptRead, keptSignal } from "../../state/kept";
 import { InvestigateError } from "../InvestigateButton";
 import { connection, messageOf } from "../../state/client";
 import { kindOf, itemWords, kindWords } from "../../state/levelRules";
@@ -20,6 +21,7 @@ import { SIZED_KINDS, SIZES, createRiskSizesPage, groupKinds, loweredFrom, reset
 import { Button, Segmented, TextField, type Choice } from "../lib";
 import { LOADING_LINE, NOTICE_BAD } from "../look";
 import { AddToolSize } from "./AddToolSize";
+import { formDraft } from "./formDrafts";
 import { ItemRowForm } from "./ItemRowForm";
 import { lv } from "./levelStrings";
 import { LV_ITEM_CODE, LV_ITEM_NAME, RS_GROUP, RS_GROUP_HEAD, RS_ROW, TAG, TAG_QUIET } from "./levelsLook";
@@ -29,6 +31,8 @@ import { SIZE_CHOICES, SizeChip, sizeWord } from "./SizeChip";
 
 const KIND_CHOICES: Choice[] = SIZED_KINDS.map((k) => ({ value: k, label: kindWords(k) }));
 const isSize = (v: string): v is Size => (SIZES as readonly string[]).includes(v);
+/** The filter typed above the table, kept on this machine as the sizes are. */
+const sizesFilter = keptSignal("settings.riskSizes.filter", "", keptRead.text(500), { draft: true });
 
 export function RiskSizes(props: {
   /** The workspace shown, whose added plugins' tools a `tool:` row may name. */
@@ -52,7 +56,7 @@ export function RiskSizes(props: {
   const declaredOf = (item: string) => declared().find((d) => toolItem(d.plugin, d.tool) === item);
   /** The declared sizes no row of the person's overrides, drawn after the `tool:` rows. */
   /** The filter typed above the list: a row shows when its item or its plain words hold it, a group when one of its rows does. */
-  const [filter, setFilter] = createSignal("");
+  const [filter, setFilter] = sizesFilter;
   const shown = (item: string) => sizeRowShown(filter(), item);
   const declaredLeft = () => declared().filter((d) => shown(toolItem(d.plugin, d.tool)) && !rows().some((r) => r.item === toolItem(d.plugin, d.tool)));
   const kinds = createMemo(() => groupKinds([...rows(), ...declared().map((d) => ({ item: toolItem(d.plugin, d.tool), size: d.size }))].filter((r) => shown(r.item))), undefined, { equals: (a, b) => a.join("\n") === b.join("\n") });
@@ -184,17 +188,21 @@ function SizeLine(props: {
 
 /** A row of the person's own: a kind, a value or a pattern, a size. */
 function AddSize(props: { busy: boolean; rows: readonly SizeRow[]; onAdd: (item: string, size: Size) => Promise<boolean> }) {
-  const [size, setSize] = createSignal<Size>("medium");
+  // Sizes hold everywhere: the half-typed row is this machine's (formDrafts.ts).
+  const sizeDraft = formDraft(() => ({ workspace: null, form: "risk/add-size/size" }), { size: "medium" });
+  const size = (): Size => { const s = sizeDraft.get("size"); return isSize(s) ? s : "medium"; };
   return (
     <ItemRowForm
       label={lv("sizes.add")}
       kinds={KIND_CHOICES}
       busy={props.busy}
+      place={{ workspace: null, form: "risk/add-size" }}
       data-part="add-size"
       data-action="add-size"
-      control={<Segmented label={lv("sizes.addSize")} value={size()} options={SIZE_CHOICES} disabled={props.busy} onChange={(s) => { if (isSize(s)) setSize(s); }} />}
+      control={<Segmented label={lv("sizes.addSize")} value={size()} options={SIZE_CHOICES} disabled={props.busy} onChange={(s) => { if (isSize(s)) sizeDraft.set("size", s); }} />}
       taken={(item) => (props.rows.some((r) => r.item === item) ? lv("sizes.taken", { item }) : null)}
-      onAdd={(item) => props.onAdd(item, size())}
+      // eslint-disable-next-line solid/reactivity -- runs once, at the press of Add
+      onAdd={async (item) => { const ok = await props.onAdd(item, size()); if (ok) sizeDraft.clear(); return ok; }}
     />
   );
 }

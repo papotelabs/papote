@@ -4,7 +4,8 @@
 // - taking longer than usual (15 s on one step): the step, a hint, Show details with the log;
 // - couldn't start: the reason, Retry and Open logs. The loader stands still (boot.css, :has).
 
-import { For, Match, Show, Switch, createSignal } from "solid-js";
+import { For, Match, Show, Switch } from "solid-js";
+import { keptRead, keptSignal } from "../../state/kept";
 import { SCROLL_FOCUS } from "../lib/scrollFocus";
 import { failureReason, formatLogLine, stepText, waitingLine } from "../../state/boot";
 import type { Boot } from "../../state/bootController";
@@ -33,8 +34,12 @@ export function BootPanel(props: { boot: Boot }) {
   );
 }
 
+/** Show details, as the person last left it on this machine. */
+const [detailsOpen, setDetailsOpen] = keptSignal("frame.boot.details", false, keptRead.boolean);
+
 function BootSlow(props: { boot: Boot }) {
-  const [open, setOpen] = createSignal(false);
+  const open = detailsOpen;
+  const toggle = () => { setDetailsOpen(!open()); };
   const log = () => props.boot.status()?.log ?? [];
   const waiting = () => {
     const w = props.boot.waiting();
@@ -51,7 +56,7 @@ function BootSlow(props: { boot: Boot }) {
           emphasis="low"
           aria-expanded={open()}
           aria-controls="boot-log"
-          onPress={() => setOpen((v) => !v)}
+          onPress={toggle}
         >
           {open() ? "Hide details" : "Show details"}
         </Button>

@@ -5,6 +5,7 @@
 
 import type { NavigateMessage, ThemeInfo, ToastMessage, ViewSize } from "./protocol.js";
 import type { ProposeOptions, ProposeResult } from "./viewAsks.js";
+import type { ViewStateStore } from "./viewState.js";
 
 // What `ctx.proposeConversation` takes, answers and rejects with: the worker view's own, one copy.
 export { CallError } from "./callError.js";
@@ -246,6 +247,13 @@ export interface PageContext {
    * `no-workspace`, `disposed`, or the core's `-32602` / `-32001`.
    */
   proposeConversation(options: ProposeOptions): Promise<ProposeResult>;
+  /**
+   * The view's own small store, as a worker view's `viewState` (the same keys, sizes and limits;
+   * kept per plugin and workspace across restarts): a sort, a collapsed group, a last filter.
+   * Rejects with a {@link CallError}: `invalid`, `no-workspace`, `disposed`, or the core's code.
+   * Absent from an older shell.
+   */
+  readonly state?: ViewStateStore;
   /** Shows a toast signed with the plugin's name. */
   toast(toast: PageToast): void;
   /** Moves the address, checked as a worker view's `navigate` is; a refused one moves nothing. */

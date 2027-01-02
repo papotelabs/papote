@@ -66,6 +66,8 @@ export interface FormActions {
   askDelete(): void;
   /** **All scripts**, above a form shown alone when there is a list to go back to. */
   back?: () => void;
+  /** What the form holds changed (a field typed in, a pair, the mark): the tab keeps it. */
+  changed?: () => void;
 }
 
 /** The fields a script cannot be saved without, and what each says when empty. */
@@ -85,17 +87,21 @@ export class ScriptForm {
   private readonly feedback: SaveFeedback;
   private readonly required: RequiredFields<Required>;
 
-  /** `from`: a form this one replaces (the layout changed): it starts with what that one holds and says. */
-  constructor(editing: Entry | null, path: string, w: Strings, actions: FormActions, from?: ScriptForm) {
+  /**
+   * `from`: a form this one replaces (the layout changed), whose values and messages it starts
+   * with; or the values kept of a form the person left open (kept.ts).
+   */
+  constructor(editing: Entry | null, path: string, w: Strings, actions: FormActions, from?: ScriptForm | Draft) {
     this.editing = editing;
     this.path = path;
     this.w = w;
     this.actions = actions;
-    const start = from?.values() ?? draftOf(editing);
+    const old = from instanceof ScriptForm ? from : undefined;
+    const start = old?.values() ?? (from instanceof ScriptForm ? undefined : from) ?? draftOf(editing);
     this.draft = { ...start, env: start.env.map(([n, v]) => [n, v]) };
     this.pairs = this.draft.env.map(([name, value]) => ({ name, value }));
-    this.feedback = new SaveFeedback({ save: w.t("save"), saving: w.t("saving") }, () => this.submit(), from?.feedback.shown ?? null);
-    this.required = new RequiredFields({ name: w.t(REQUIRED.name), line: w.t(REQUIRED.line) }, from?.required);
+    this.feedback = new SaveFeedback({ save: w.t("save"), saving: w.t("saving") }, () => this.submit(), old?.feedback.shown ?? null);
+    this.required = new RequiredFields({ name: w.t(REQUIRED.name), line: w.t(REQUIRED.line) }, old?.required);
     this.node = this.draw();
   }
 
@@ -133,6 +139,7 @@ export class ScriptForm {
   private typed(key: Required, value: string): void {
     this.draft[key] = value;
     this.required.typed(key, value);
+    this.actions.changed?.();
   }
 
   /** A text field; `key`: the required field it is, which says when it is empty. */
@@ -157,7 +164,7 @@ export class ScriptForm {
         hint: w.t("form.envHint"),
       },
       [],
-      { change: ({ entries }) => { this.pairs = entries; } },
+      { change: ({ entries }) => { this.pairs = entries; this.actions.changed?.(); } },
     );
   }
 
@@ -178,12 +185,12 @@ export class ScriptForm {
       el("ui-page-header", { title, meta: w.t("form.note", { path: this.path }) }, head),
       // No `ui-panel` around the fields, as the mockup's card has: a panel fills its box and clips
       // what is past its edge. The scroll box is this stack's own child: only there does it take the room left.
-      el("ui-scroll", { label: w.t("form.fields") }, [
+      el("ui-scroll", { label: w.t("form.fields"), keep: `form:${editing?.name ?? ""}` }, [
         el("ui-stack", { gap: 3, pad: 3 }, [
           this.field(w.t("form.name"), w.t("form.nameHint"), d.name, (v) => this.typed("name", v), 60, "name"),
           this.field(w.t("form.command"), w.t("form.commandHint"), d.line, (v) => this.typed("line", v), undefined, "line"),
-          this.field(w.t("form.folder"), w.t("form.folderHint"), d.cwd, (v) => { d.cwd = v; }),
-          el("ui-checkbox", { label: w.t("form.worktree"), detail: w.t("form.worktreeHint"), checked: d.worktree }, [], { change: ({ checked }) => { d.worktree = checked; } }),
+          this.field(w.t("form.folder"), w.t("form.folderHint"), d.cwd, (v) => { d.cwd = v; this.actions.changed?.(); }),
+          el("ui-checkbox", { label: w.t("form.worktree"), detail: w.t("form.worktreeHint"), checked: d.worktree }, [], { change: ({ checked }) => { d.worktree = checked; this.actions.changed?.(); } }),
           this.envEditor(),
         ]),
       ]),

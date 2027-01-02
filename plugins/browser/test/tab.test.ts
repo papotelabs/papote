@@ -448,6 +448,21 @@ describe("a browser: link's arrival", () => {
     expect(shell.navigations()).toHaveLength(1);
   });
 
+  it("says so too when that link comes later, and clears the address", async () => {
+    await start(backend(world()));
+    shell.context({ agent: "c_gone" });
+    await settled();
+    expect(note()).toContain("That agent has no open page now.");
+    expect(shell.navigations()).toMatchObject([{ query: {}, replace: true }]);
+  });
+
+  it("falls back silently to the person's tab when the address the view kept names an agent's page gone since", async () => {
+    await start(backend(world()), { agent: "c_gone", kept: "1" });
+    expect(note()).toBe("");
+    expect(page().props.page).toEqual({ tab: 1 });
+    expect(shell.navigations()).toMatchObject([{ query: {}, replace: true }]);
+  });
+
   it.each([{ open: "javascript:alert(1)" }, { open: "file:///etc/passwd" }, { open: "data:text/html,x" }, { open: "https://a b/" }, { agent: "../x" }, { open: 5 }, {}])(
     "asks nothing of the query %j",
     async (query) => {

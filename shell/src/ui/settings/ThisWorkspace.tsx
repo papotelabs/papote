@@ -62,7 +62,7 @@ export function LimitsPage(props: { snapshot: WorkspaceSnapshot }) {
 
       <ActivityRetention workspace={ws()} />
 
-      <Advanced hint={cs("advanced.hint", { n: COMMAND_ADVANCED_COUNT })}>
+      <Advanced keep="workspace" hint={cs("advanced.hint", { n: COMMAND_ADVANCED_COUNT })}>
         <AdvancedSection id="command-limits-section" title={cs("advanced.title")}>
           <CommandAdvanced workspace={ws()} />
         </AdvancedSection>

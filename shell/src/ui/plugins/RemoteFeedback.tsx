@@ -5,7 +5,7 @@
 
 import { textOf, toneOf } from "../../plugins/components";
 import { Callout as LibCallout, Confirm as LibConfirm, Disclosure as LibDisclosure, FormDialog as LibFormDialog } from "../lib/feedback/Feedback";
-import { closeOverlay, flag, type Part } from "./remoteCtx";
+import { closeOverlay, flag, keepOf, type Part } from "./remoteCtx";
 import { RemoteChildren } from "./RemoteNodes";
 
 export const Callout: Part = (props) => (
@@ -17,6 +17,7 @@ export const Callout: Part = (props) => (
       onDismiss={flag(props.node.props.dismissible) ? () => { props.ctx.rt.event(props.node.id, "dismiss"); } : undefined}
       details={textOf(props.node.props.details) || undefined}
       detailsOpen={flag(props.node.props.detailsOpen)}
+      keep={keepOf(props.node)}
       dismissLabel={textOf(props.node.props.dismissLabel) || undefined}
       detailsLabel={textOf(props.node.props.detailsLabel) || undefined}
       hideDetailsLabel={textOf(props.node.props.hideDetailsLabel) || undefined}
@@ -74,6 +75,7 @@ export const Disclosure: Part = (props) => (
       open={flag(props.node.props.open)}
       icon={textOf(props.node.props.icon) || undefined}
       detail={textOf(props.node.props.detail) || undefined}
+      keep={keepOf(props.node)}
       onToggle={(open) => {
         props.ctx.rt.tree.local(props.node.id, "open", open);
         props.ctx.rt.event(props.node.id, "toggle", { open });

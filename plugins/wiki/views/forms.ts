@@ -69,6 +69,8 @@ export interface FormActions {
   cancel: () => unknown;
   /** Draws again: a field's error went with an edit. */
   redraw: () => unknown;
+  /** A field's text changed: the dialog is kept as a draft (views/kept.ts). */
+  typed?: () => unknown;
 }
 
 /** What a field bound to `form[key]` does: what is typed is kept there, its error goes, Enter submits. */
@@ -76,6 +78,7 @@ function bound<F extends FormStatus>(form: F, key: keyof F & string, on: FormAct
   return {
     input: ({ value }: { value: string }) => {
       (form as Record<string, unknown>)[key] = value;
+      on.typed?.();
       if (form.errors[key] === undefined) return;
       delete form.errors[key];
       on.redraw();

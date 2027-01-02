@@ -72,6 +72,8 @@ export interface FormActions {
   cancel(): void;
   /** **Back**, above a form shown alone when there is a list to go back to. */
   back?: () => void;
+  /** What the fields hold changed (the person typed): the tab keeps it as a draft. */
+  changed?: (values: Draft) => void;
 }
 
 /** The fields a scenario cannot be saved without: what each says when empty, and the most characters the backend takes. */
@@ -143,7 +145,7 @@ export class ScenarioForm {
   /** What a required field does: its value, its limit and error, and its events. Once typed in, it no longer says it is empty. */
   private requiredParts(key: Required, label: string, hint: string) {
     const onInput = ({ value }: { value: string }) => {
-      this.draft[key] = value;
+      this.set(key, value);
       this.required.typed(key, value);
     };
     const props = { label, hint, value: this.draft[key], maxLength: REQUIRED[key].max, ...this.required.props(key) };
@@ -167,9 +169,9 @@ export class ScenarioForm {
 
   private field(label: string, hint: string | null, key: keyof Draft, area?: number): ElementNode {
     const value = this.draft[key];
-    const onInput = ({ value: v }: { value: string }) => { this.draft[key] = v; };
+    const onInput = ({ value: v }: { value: string }) => { this.set(key, v); };
     const props = { label, value, ...(hint ? { hint } : {}) };
-    if (area) return el("ui-text-area", { ...props, rows: area }, [], { input: onInput });
+    if (area) return el("ui-text-area", { ...props, rows: area, keep: `form.${key}` }, [], { input: onInput });
     return el("ui-text-field", props, [], { input: onInput, submit: () => this.submit() });
   }
 
@@ -179,8 +181,14 @@ export class ScenarioForm {
       "ui-combobox",
       { label: this.s.t("fFolder"), value: this.draft.dir, options: this.folders.map((value) => ({ value, icon: "folder" })), hint: this.s.t("fFolderHint") },
       [],
-      { input: ({ value }: { value: string }) => { this.draft.dir = value; }, submit: () => this.submit() },
+      { input: ({ value }: { value: string }) => { this.set("dir", value); }, submit: () => this.submit() },
     );
+  }
+
+  /** A field was typed in. */
+  private set(key: keyof Draft, value: string): void {
+    this.draft[key] = value;
+    this.actions.changed?.(this.values());
   }
 
   private draw(): ElementNode {
@@ -192,7 +200,7 @@ export class ScenarioForm {
       ...(back ? [el("ui-row", { padInline: 3, padBlock: 2 }, [el("ui-button", { size: "small", emphasis: "low", icon: "arrow-left" }, [s.t("back")], { press: back })])] : []),
       el("ui-page-header", { title, meta: s.t("formNote") }, []),
       // The scroll box is this stack's own child: only there does the shell give it the room left.
-      el("ui-scroll", { label: s.t("formFields") }, [
+      el("ui-scroll", { label: s.t("formFields"), keep: "form.fields" }, [
         el("ui-stack", { gap: 4, pad: 3 }, [
           this.requiredField("name", s.t("fName"), s.t("fNameHint")),
           this.folderField(),

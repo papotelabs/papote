@@ -6,8 +6,10 @@
 
 import { isRecord } from "../api/patch";
 import { readStored, readStoredJson, tabStorage, writeStored } from "./browserStorage";
+import { forgetKeptWorkspace } from "./kept";
 import { addressWithoutSecret } from "./secretConversation";
 import { SLUG, keepTab, workspaceHref } from "./routes";
+import { withoutWebAddresses } from "./webAddressParams";
 
 export const LAST_PLACE_KEY = "papote.place.last";
 export const WORKSPACE_PLACES_KEY = "papote.place.ws";
@@ -79,7 +81,10 @@ export function dropStaleRestore(): boolean {
     writeStored(LAST_PLACE_KEY, "/"); // restore ignores "/"
     // The workspace is gone: its own last place goes too.
     const slug = workspaceOfAddress(restored);
-    if (slug !== null) forgetWorkspacePlace(slug);
+    if (slug !== null) {
+      forgetWorkspacePlace(slug);
+      forgetKeptWorkspace(slug);
+    }
   }
   return stale;
 }
@@ -88,8 +93,9 @@ export function dropStaleRestore(): boolean {
 export function rememberPlace(address: string): void {
   const given = keptAddress(address);
   // An address that opens a secret conversation is kept without it, and so is one whose
-  // conversation is not known yet (a reload: the snapshots have not loaded).
-  const a = given === null ? null : keptAddress(addressWithoutSecret(given, true));
+  // conversation is not known yet (a reload: the snapshots have not loaded); a parameter holding a
+  // web address (the Browser tab's `open`, a clicked link) is never kept either.
+  const a = given === null ? null : keptAddress(withoutWebAddresses(addressWithoutSecret(given, true)));
   if (a === null) return;
   writeStored(LAST_PLACE_KEY, a);
   const slug = workspaceOfAddress(a);
