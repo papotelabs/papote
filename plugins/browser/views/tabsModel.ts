@@ -34,6 +34,8 @@ export interface Tab {
   shares: Share[];
   /** The engine's code (`net::ERR_CONNECTION_REFUSED`) while the tab shows the engine's own error page; `null` otherwise. */
   loadError: string | null;
+  /** While `loading`, where the main frame's navigation under way goes; `null` when nothing loads, the engine has not asked yet, or from an older core that never says. */
+  loadingUrl: string | null;
 }
 
 /** `page.tabs`' answer: the tabs and the id of the active one. */
@@ -73,6 +75,7 @@ export function readTab(v: unknown): Tab | null {
     closed: v.closed === true,
     shares,
     loadError: typeof v.loadError === "string" && v.loadError !== "" ? v.loadError : null,
+    loadingUrl: typeof v.loadingUrl === "string" && v.loadingUrl !== "" ? v.loadingUrl : null,
   };
 }
 

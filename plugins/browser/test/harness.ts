@@ -20,6 +20,8 @@ export interface WireTab {
   access: null;
   /** The engine's code while the tab shows the engine's error page. */
   loadError?: string;
+  /** While `loading`, where the main frame's navigation goes; absent from an older core. */
+  loadingUrl?: string;
 }
 
 /** A tab of the person's, `t<n>`. */
@@ -33,7 +35,7 @@ export function agentPage(conversation = "c_abc123def", over: Partial<WireTab> =
 }
 
 /** A tab as the view reads it (tabsModel.ts `Tab`), the person's `t1` by default. */
-export const modelTab = (over: Partial<Tab> = {}): Tab => ({ id: "t1", page: { tab: 1 }, agent: null, url: "http://localhost:5173/", title: "", loading: false, closed: false, shares: [], loadError: null, ...over });
+export const modelTab = (over: Partial<Tab> = {}): Tab => ({ id: "t1", page: { tab: 1 }, agent: null, url: "http://localhost:5173/", title: "", loading: false, closed: false, shares: [], loadError: null, loadingUrl: null, ...over });
 
 export const at = (url: string, over: Record<string, unknown> = {}) => ({ url, title: "", canGoBack: false, canGoForward: false, ...over });
 

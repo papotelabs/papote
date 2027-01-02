@@ -4,7 +4,7 @@
 // refusal), and a tab shown again shows what it had: its load, its failure, what was typed in it.
 
 import type { TabState } from "./model.ts";
-import { initial } from "./model.ts";
+import { barOf, initial } from "./model.ts";
 import { isNewTab, type Tab } from "./tabsModel.ts";
 
 /** The states of the tabs not shown, and the count of each tab's calls (an answer applies only while it is its tab's latest). */
@@ -56,12 +56,65 @@ export function tabStates(): {
  * refusal and what the person typed, else its address. Its page's stream and history are read
  * again (`live` and `history` start over), and a notice of another time is not shown again.
  */
-export function restored(kept: TabState | undefined, tab: Tab | undefined): TabState {
+export function restored(kept: TabState | undefined, tab: Tab | undefined, may = false): TabState {
   const fresh: TabState = { ...initial(), address: tab !== undefined && tab.agent === null && !isNewTab(tab) ? tab.url : "" };
-  if (kept === undefined) return fresh;
+  if (kept === undefined) return followLoad(fresh, tab, may);
   const held = kept.editing || kept.opening !== null || kept.refused !== null;
   // A call's failure that came while the tab was hidden is shown; any other old notice is not.
-  return { ...fresh, address: held ? kept.address : fresh.address, editing: kept.editing, asked: kept.asked, busy: kept.busy, refused: kept.refused, opening: kept.opening, opened: kept.opened, error: kept.unread };
+  const back = { ...fresh, address: held ? kept.address : fresh.address, editing: kept.editing, asked: kept.asked, busy: kept.busy, refused: kept.refused, opening: kept.opening, opened: kept.opened, error: kept.unread, taken: kept.taken };
+  return followLoad(back, tab, may);
+}
+
+/**
+ * The person's tabs whose load was under way when the view started (`prev` null: the first list it
+ * applies), each with the page it had on screen. A tab leaves for good once a list shows it at rest
+ * or at another page (its load committed): a load it begins after is the page's, or an agent's.
+ */
+export function startLoads(prev: ReadonlyMap<string, string> | null, tabs: readonly Tab[]): Map<string, string> {
+  const next = new Map<string, string>();
+  for (const t of tabs) if (t.agent === null && t.loading && (prev === null || prev.get(t.id) === t.url)) next.set(t.id, t.url);
+  return next;
+}
+
+/**
+ * Whether the bar may show where tab `tab`'s load goes (`followLoad`): only for the load under way
+ * when the view started (`startLoads`), or on a tab that loaded nothing yet, with no page on screen
+ * to lend its content to another address. A load a page starts keeps the page's address until it
+ * commits, as in any browser: else a page could send itself to a slow bank.example and stay on
+ * screen under that address.
+ */
+export const mayFollow = (starts: ReadonlyMap<string, string> | null, tab: Tab | undefined): boolean =>
+  tab !== undefined && tab.agent === null && (isNewTab(tab) || (starts !== null && starts.get(tab.id) === tab.url));
+
+/** Whether the bar shows the tab's own load under way (`followLoad`), not an address the view opens. */
+export const followsLoad = (s: TabState): boolean => s.opening !== null && s.opening === s.taken;
+
+/**
+ * Whether the bar shows an address being loaded that the page on screen is not (the tab's load
+ * under way, or one opened from the bar), not what the person types: that page's site mark would
+ * vouch for an address that did not load, so the bar shows none. A plain Reload opens nothing.
+ */
+export const unloaded = (s: TabState, tab: Tab | undefined): boolean => tab !== undefined && s.opening !== null && !s.editing && s.opening !== tab.url;
+
+/**
+ * The tab loads what the view did not ask for, and `may` (`mayFollow`) allows it: the bar shows
+ * where it goes (`loadingUrl`, its redirects too) with the loading state, as for an address opened
+ * in the bar. Never over what the person types, a link's address in the bar, a refusal, a call of
+ * the view's or an address it opens, nor a load Stop let go. Once the tab is at rest, `loadEnded`
+ * gives the bar back to the page; a load that left no page (still about:blank) gives back the
+ * new-tab page; a load no longer allowed (it committed) gives it back to the page on screen.
+ */
+export function followLoad(s: TabState, tab: Tab | undefined, may: boolean): TabState {
+  if (tab === undefined || tab.agent !== null) return s;
+  const back = { ...s, taken: null, opening: null, address: s.editing ? s.address : barOf(tab.url) };
+  if (!tab.loading) {
+    if (s.taken === null) return s;
+    return followsLoad(s) && tab.loadError === null ? back : { ...s, taken: null };
+  }
+  if (!may) return followsLoad(s) ? back : s;
+  const url = tab.loadingUrl;
+  if (url === null || url === s.taken || s.busy || s.editing || s.refused !== null || (s.opening !== null && !followsLoad(s))) return s;
+  return { ...s, opening: url, opened: null, address: url, taken: url };
 }
 
 /** Lists read after the open answered that show the tab at rest where it began, for its load to count as ended there. */

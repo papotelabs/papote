@@ -19,6 +19,8 @@ export interface WhoState {
   tab: Tab | undefined;
   /** What the shown tab failed to load: its page earns no reassuring mark. */
   problem: LoadProblem | null;
+  /** The bar shows a load under way that is not the page on screen (tabStates.ts `unloaded`): no mark vouches for it. */
+  unloaded: boolean;
   /** The window is narrow (`compact`): the chip gives way, so the address bar keeps its room. */
   compact: boolean;
   nameOf(conversation: string): string;
@@ -39,8 +41,8 @@ export function whoParts(slots: { site: Slot; chip: Slot; banner: Slot }, act: W
   let bannerKey: string | null = null;
   return {
     again: () => { siteKey = ""; chipKey = undefined; bannerKey = null; },
-    draw(out, { w, tab, problem, compact, nameOf }) {
-      const kind = siteKind(tab?.url ?? "", problem);
+    draw(out, { w, tab, problem, unloaded, compact, nameOf }) {
+      const kind = siteKind(unloaded ? "" : (tab?.url ?? ""), problem);
       if (kind !== siteKey) {
         siteKey = kind;
         const mark = siteMark(kind);
