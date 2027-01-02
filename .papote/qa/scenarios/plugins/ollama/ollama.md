@@ -9,7 +9,7 @@ Check the Ollama plugin's tab (server state, models, Add model's catalogue) and 
 ## Steps
 1. Start worktree-preview and open its URL; open a workspace, add the Ollama plugin if it is missing, and open its Ollama tab (shown by default).
 2. Open Settings › Marketplace › Ollama; check it lists the network permissions for http://127.0.0.1:11434, https://ollama.com and https://registry.ollama.ai, and the two to start and stop runs.
-3. In the tab's header, check 'Running' with the address, the version and who started it, and 'Refresh' and 'Add model'. When Ollama was started outside Papote, check the 'Started outside Papote' notice and that there is no 'Stop Ollama'. When it is not running, check 'Start Ollama' is offered, do not press it, and skip steps 4 and 8.
+3. In the tab's header, check 'Running' with the address, the version and who started it, and 'Refresh' and 'Add model'. When Ollama was not started from this workspace, check the notice that says so and that there is no 'Stop Ollama'. When it is not running, check 'Start Ollama' is offered and 'Add model' is disabled, do not press Start, and skip steps 4 to 8.
 4. In 'Models', compare the rows with `ollama list`: name, size, 'Loaded' or 'On disk', 'Load' or 'Unload', and the total. Open a row's menu; check 'Update (download again)' and 'Delete…'; close it with Escape.
 5. Press 'Add model' and search 'qwen3'; check the results, none chosen in advance, community models marked, and the exact-name field above them.
 6. Choose 'qwen3'; check its description, its page, its sizes (those on this computer marked 'on disk') and the exact size of the chosen one, all visible at 1280 x 800. Press 'Back to results'; check the search and its results are kept.

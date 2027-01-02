@@ -5,9 +5,13 @@
 //! and the open views (`view.event` `download`).
 //!
 //! **It outlives the plugin's calls, the tab and the plugin's process.** The download is the
-//! core's run, not this component's: closing the tab or the plugin's idle stop leaves it running
-//! (the tray's activity ends with the process, and comes back once the plugin runs again and
-//! finds the run). What is needed to follow it again is kept in the data file [`FILE`].
+//! core's run, not this component's: closing the tab leaves it running, and the backend is kept
+//! alive (`backend.keepAlive`), so its timer goes on following it. A component started again (a
+//! reload, a crash) follows it again from the data file [`FILE`], or reports once how it ended.
+//!
+//! The speed is measured between the oldest and newest of several samples, each taken when the
+//! amount changed (Ollama's bars move by whole percents, so a big layer moves in steps), and is
+//! dropped when the amount has not moved for [`STALL_MS`].
 
 use crate::format::bytes_text;
 use crate::host::Host;
@@ -25,9 +29,13 @@ pub const READ_BYTES: u64 = 64 * 1024;
 /// Where a log read far behind starts again: this far before its end.
 const CATCH_UP_BYTES: u64 = 16 * 1024;
 /// How far back the speed is measured.
-const RATE_WINDOW_MS: u64 = 15_000;
+const RATE_WINDOW_MS: u64 = 30_000;
 /// The least time measured before a speed is said.
 const RATE_MIN_MS: u64 = 2_000;
+/// The fewest samples a speed is measured from.
+const RATE_SAMPLES: usize = 3;
+/// How long the amount may stand still before the speed is dropped.
+pub const STALL_MS: u64 = 10_000;
 
 /// How a download ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,7 +56,10 @@ pub struct Download {
     pub cancelled: bool,
     cursor: u64,
     log: PullLog,
+    /// `(ms, bytes done)`, one each time the amount changed.
     samples: VecDeque<(u64, u64)>,
+    /// When the last tick read the run.
+    seen: u64,
     activity: Option<BackgroundActivity>,
     ended: Option<End>,
 }
@@ -64,6 +75,7 @@ impl Download {
             cursor: 0,
             log: PullLog::default(),
             samples: VecDeque::new(),
+            seen: 0,
             activity: None,
             ended: None,
         }
@@ -105,9 +117,10 @@ impl Download {
     /// Bytes done and in all (none when neither the registry nor the output said).
     pub fn amounts(&self) -> (u64, Option<u64>) {
         let part = |percent: u8, size: u64| size.saturating_mul(u64::from(percent.min(100))) / 100;
+        let succeeded = self.log.succeeded() || self.ended == Some(End::Done);
         if !self.layers.is_empty() {
             let total = self.layers.iter().map(|l| l.size).sum::<u64>();
-            if self.log.succeeded() {
+            if succeeded {
                 return (total, Some(total));
             }
             let done = self
@@ -124,6 +137,9 @@ impl Download {
         }
         let sizes: Option<Vec<u64>> = self.log.bars.values().map(|b| b.size).collect();
         let total = sizes.filter(|s| !s.is_empty()).map(|s| s.iter().sum());
+        if let (true, Some(total)) = (succeeded, total) {
+            return (total, Some(total));
+        }
         let done = self
             .log
             .bars
@@ -133,11 +149,13 @@ impl Download {
         (done, total)
     }
 
-    /// Bytes a second over the last seconds, once measured long enough.
+    /// Bytes a second between the oldest and newest samples, once there are several far enough
+    /// apart; none once the amount stood still for [`STALL_MS`].
     pub fn rate(&self) -> Option<u64> {
         let (first, last) = (self.samples.front()?, self.samples.back()?);
         let span = last.0.saturating_sub(first.0);
-        (span >= RATE_MIN_MS && last.1 > first.1)
+        let moving = self.seen.saturating_sub(last.0) < STALL_MS;
+        (moving && self.samples.len() >= RATE_SAMPLES && span >= RATE_MIN_MS && last.1 > first.1)
             .then(|| (last.1 - first.1).saturating_mul(1000) / span)
     }
 
@@ -168,25 +186,26 @@ impl Download {
         let read = match runs::read(host, &self.run, self.cursor, READ_BYTES) {
             Ok(read) => read,
             // Gone from the core's table (Papote restarted, or someone forgot it): lost.
-            Err(why) if why.contains("unknown") || why.contains("not found") => {
+            Err(why) if runs::is_gone(&why, &self.run) => {
                 return Some(self.end(End::Failed("Papote lost track of the download: look in the Models list whether it is there.".into())));
             }
             // Read again at the next tick.
             Err(_) => return None,
         };
-        self.log.feed(&runs::text_of(&read));
         let record = &read["run"];
-        let cursor = read["cursor"].as_u64().unwrap_or(self.cursor);
-        let end = record["logBytes"].as_u64().unwrap_or(cursor);
-        self.cursor = if end.saturating_sub(cursor) > READ_BYTES {
-            end - CATCH_UP_BYTES
-        } else {
-            cursor
-        };
+        let end = self.take(&read);
+        if !runs::is_live(record) && self.cursor < end {
+            // Ended with more printed than one read holds: its last part says how it ended (the
+            // record came first, so the log is whole by now).
+            let from = self.cursor.max(end.saturating_sub(READ_BYTES));
+            if let Ok(tail) = runs::read(host, &self.run, from, READ_BYTES) {
+                self.take(&tail);
+            }
+        }
         let now = host.now_ms();
         self.sample(now);
-        self.tell_tray();
         if runs::is_live(record) {
+            self.tell_tray();
             return None;
         }
         runs::forget(host, &self.run);
@@ -205,19 +224,48 @@ impl Download {
         Some(self.end(end))
     }
 
+    /// Feeds a read's text and moves the cursor on (near the end when far behind): the log's size.
+    fn take(&mut self, read: &Value) -> u64 {
+        self.log.feed(&runs::text_of(read));
+        let cursor = read["cursor"].as_u64().unwrap_or(self.cursor);
+        let end = read["run"]["logBytes"].as_u64().unwrap_or(cursor);
+        self.cursor = if end.saturating_sub(cursor) > READ_BYTES {
+            end - CATCH_UP_BYTES
+        } else {
+            cursor
+        };
+        end
+    }
+
     fn end(&mut self, end: End) -> End {
         self.activity = None;
         self.ended = Some(end.clone());
         end
     }
 
+    /// A sample when the amount changed; the oldest go once past the window, a few kept.
     fn sample(&mut self, now: u64) {
+        self.seen = now;
         let (done, _) = self.amounts();
+        let Some(&(last_at, last)) = self.samples.back() else {
+            self.samples.push_back((now, done));
+            return;
+        };
+        if done == last {
+            return;
+        }
+        // After a stall the speed is measured afresh, from where it stood.
+        if now.saturating_sub(last_at) >= STALL_MS {
+            self.samples.clear();
+            self.samples.push_back((now, done));
+            return;
+        }
         self.samples.push_back((now, done));
-        while self
-            .samples
-            .front()
-            .is_some_and(|(t, _)| now.saturating_sub(*t) > RATE_WINDOW_MS)
+        while self.samples.len() > RATE_SAMPLES
+            && self
+                .samples
+                .front()
+                .is_some_and(|(t, _)| now.saturating_sub(*t) > RATE_WINDOW_MS)
         {
             self.samples.pop_front();
         }

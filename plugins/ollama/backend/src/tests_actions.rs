@@ -1,9 +1,9 @@
-//! The tab's actions against a stand-in world: starting and stopping Ollama (only the one Papote
-//! started), searching the catalogue, a tag's size, loading and unloading (an embedding model
-//! included), and deleting.
+//! The tab's actions against a stand-in world: starting and stopping Ollama (only the one this
+//! workspace started), searching the catalogue, a tag's size, and deleting. Loading and
+//! unloading are in `tests_load.rs`.
 
-use crate::api::{PS_URL, TAGS_URL, VERSION_URL};
-use crate::follow::{LOAD_LIMIT_MS, START_LIMIT_MS};
+use crate::api::{TAGS_URL, VERSION_URL};
+use crate::follow::START_LIMIT_MS;
 use crate::names::api;
 use crate::runs::{REMOVE, SERVE};
 use crate::testing::{Setup, Shared, events, ok};
@@ -34,6 +34,11 @@ fn start_runs_ollama_serve_and_waits_until_it_answers() {
             params["args"].clone()
         ),
         (json!(SERVE), json!("ollama"), json!(["serve"]))
+    );
+    assert_eq!(
+        params["env"],
+        json!({ "OLLAMA_HOST": crate::api::BASE_URL }),
+        "it listens where the tab reads, whatever the person's OLLAMA_HOST says"
     );
     assert_eq!(setup.result("state.read", json!({}))["starting"], true);
     // A second press while it starts starts nothing more.
@@ -106,6 +111,15 @@ fn a_start_that_ends_says_what_ollama_printed() {
         "ollama serve ended before it answered: listen tcp 127.0.0.1:11434: bind: address already in use"
     );
     assert!(host.run("r1").is_none(), "the ended run is forgotten");
+    // One gone from the core's table will not answer either: said at once, not after 30 s.
+    let host = down();
+    let mut setup = Setup::with(host.clone());
+    setup.result("server.start", json!({}));
+    host.0.borrow_mut().runs.clear();
+    assert_eq!(
+        events(&setup.tick(), "failed")[0]["reason"],
+        "ollama serve ended before it answered"
+    );
 }
 
 #[test]
@@ -147,13 +161,13 @@ fn start_does_nothing_when_ollama_already_answers() {
 }
 
 #[test]
-fn stop_stops_only_the_ollama_papote_started() {
+fn stop_stops_only_the_ollama_this_workspace_started() {
     let host = Shared::default();
     let mut setup = Setup::with(host.clone());
     let why = setup.error("server.stop", json!({}));
     assert_eq!(
         why,
-        "Papote did not start this Ollama, so it does not stop it."
+        "This Ollama was not started from this workspace (another workspace of Papote's may have started it), so it is not stopped from here."
     );
     assert!(
         !host.run_methods().contains(&"run.stop".to_owned()),
@@ -238,100 +252,6 @@ fn a_tags_size_is_read_from_the_registry() {
 }
 
 #[test]
-fn load_and_unload_ask_ollama_to_keep_the_model_or_not() {
-    let host = Shared::default();
-    host.post(&api("/api/generate"), ok(r#"{"done":true}"#));
-    let mut setup = Setup::with(host.clone());
-    assert_eq!(
-        setup.result("model.load", json!({ "name": "llama3.2:latest" })),
-        json!({ "state": "loaded" })
-    );
-    assert_eq!(
-        setup.result("model.unload", json!({ "name": "llama3.2:latest" })),
-        json!({ "state": "unloaded" })
-    );
-    let posts: Vec<String> = host
-        .asked()
-        .into_iter()
-        .filter(|a| a.starts_with("POST"))
-        .collect();
-    assert_eq!(
-        posts,
-        [
-            format!(
-                "POST {} {}",
-                api("/api/generate"),
-                json!({ "model": "llama3.2:latest" })
-            ),
-            format!(
-                "POST {} {}",
-                api("/api/generate"),
-                json!({ "model": "llama3.2:latest", "keep_alive": 0 })
-            ),
-        ]
-    );
-    assert_eq!(events(&setup.sent(), "changed").len(), 1);
-}
-
-#[test]
-fn an_embedding_model_is_loaded_by_embed() {
-    let host = Shared::default();
-    host.post(
-        &api("/api/generate"),
-        Ok((
-            400,
-            br#"{"error":"\"nomic-embed-text:latest\" does not support generate"}"#.to_vec(),
-        )),
-    );
-    host.post(&api("/api/embed"), ok(r#"{"embeddings":[]}"#));
-    let mut setup = Setup::with(host.clone());
-    assert_eq!(
-        setup.result("model.load", json!({ "name": "nomic-embed-text:latest" })),
-        json!({ "state": "loaded" })
-    );
-    assert!(
-        host.asked()
-            .last()
-            .unwrap()
-            .starts_with(&format!("POST {}", api("/api/embed")))
-    );
-}
-
-#[test]
-fn a_slow_load_is_followed_until_ollama_lists_it() {
-    let host = Shared::default();
-    host.post(
-        &api("/api/generate"),
-        Err("it did not finish within 10 s".into()),
-    );
-    host.get(PS_URL, ok(r#"{"models":[]}"#));
-    let mut setup = Setup::with(host.clone());
-    assert_eq!(
-        setup.result("model.load", json!({ "name": "nomic-embed-text:latest" })),
-        json!({ "state": "loading" })
-    );
-    assert_eq!(
-        setup.result("state.read", json!({}))["loading"],
-        json!(["nomic-embed-text:latest"])
-    );
-    assert!(events(&setup.tick(), "changed").is_empty());
-    host.get(
-        PS_URL,
-        ok(r#"{"models":[{"name":"nomic-embed-text:latest"}]}"#),
-    );
-    assert_eq!(events(&setup.tick(), "changed").len(), 1);
-    assert_eq!(setup.result("state.read", json!({}))["loading"], json!([]));
-    // One that never shows is given up, and said.
-    host.get(PS_URL, ok(r#"{"models":[]}"#));
-    setup.result("model.load", json!({ "name": "llama3.2:latest" }));
-    host.later(LOAD_LIMIT_MS);
-    assert_eq!(
-        events(&setup.tick(), "failed")[0]["reason"],
-        "llama3.2:latest did not load within 2 minutes"
-    );
-}
-
-#[test]
 fn an_action_takes_only_a_model_ollama_lists() {
     let host = Shared::default();
     let mut setup = Setup::with(host.clone());
@@ -386,6 +306,7 @@ fn delete_unloads_a_loaded_model_then_runs_ollama_rm() {
         (params["script"].clone(), params["args"].clone()),
         (json!(REMOVE), json!(["rm", "llama3.2:latest"]))
     );
+    assert_eq!(params["env"]["OLLAMA_HOST"], crate::api::BASE_URL);
     assert_eq!(
         setup.result("state.read", json!({}))["removing"],
         "llama3.2:latest"

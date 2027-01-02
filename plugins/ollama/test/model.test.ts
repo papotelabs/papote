@@ -183,6 +183,9 @@ describe("a model's name", () => {
     expect(parseName(" qwen3:8b ")).toEqual({ model: "qwen3", tag: "8b", full: "qwen3:8b" });
     expect(parseName("qwen3")).toEqual({ model: "qwen3", tag: "latest", full: "qwen3:latest" });
     expect(parseName("user/model:q4_K_M")).toEqual({ model: "user/model", tag: "q4_K_M", full: "user/model:q4_K_M" });
+    // `library/` is the library's own, as the backend reads it; another namespace stays.
+    expect(parseName("library/qwen3:8b")).toEqual({ model: "qwen3", tag: "8b", full: "qwen3:8b" });
+    expect(parseName("libraryx/qwen3")?.full).toBe("libraryx/qwen3:latest");
     for (const bad of ["", "a/b/c", "../x", "-x", "qwen3:", "qwen3:8b; rm", "a..b", "qwen3:x..y", "host.com/a/b:c"]) expect(parseName(bad)).toBeNull();
     expect([...localTags("qwen3", [{ name: "qwen3:4b" }, { name: "qwen3-coder:30b" }, { name: "bad name" }])]).toEqual(["4b"]);
   });

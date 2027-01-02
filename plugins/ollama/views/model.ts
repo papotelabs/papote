@@ -128,14 +128,16 @@ const TAG = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,79}$/;
 /**
  * `qwen3:8b`, `qwen3` (the tag `latest`) or `user/model:tag`, split: the model as ollama.com names
  * it and its tag; null when it is no such name (the backend checks it again before any URL).
+ * `library/qwen3` is the library's own `qwen3`, as the backend reads it; another namespace stays.
  */
 export function parseName(text: string): { model: string; tag: string; full: string } | null {
   const trimmed = text.trim();
   const colon = trimmed.indexOf(":");
-  const model = colon === -1 ? trimmed : trimmed.slice(0, colon);
+  const path = colon === -1 ? trimmed : trimmed.slice(0, colon);
   const tag = colon === -1 ? "latest" : trimmed.slice(colon + 1);
-  const parts = model.split("/");
+  const parts = path.split("/");
   if (parts.length > 2 || !parts.every((p) => PART.test(p) && !p.includes("..")) || !TAG.test(tag) || tag.includes("..")) return null;
+  const model = parts.length === 2 && parts[0] === "library" ? (parts[1] ?? path) : path;
   return { model, tag, full: `${model}:${tag}` };
 }
 

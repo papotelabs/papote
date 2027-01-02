@@ -1,12 +1,11 @@
 //! The follow timer (`follow`, every second while anything is followed): the download's progress,
-//! `ollama serve` until Ollama answers (at most [`START_LIMIT_MS`]), a model whose load answered
-//! late until `/api/ps` lists it (at most [`LOAD_LIMIT_MS`]), and `ollama rm` until it ends. Each
-//! change is told to the open views: `download` (the download as `download.rs` draws it),
-//! `changed` (read the state again) and `failed` `{ what, reason }` (a failure for a toast). A
-//! download's end is also told in the bell, for a person who closed the tab: `notify` when it is
-//! done, `notice` when it failed.
+//! `ollama serve` until Ollama answers (at most [`START_LIMIT_MS`]), the `ollama run` of a load
+//! that outlasted its handler until it ends (at most [`LOAD_MAX_MS`], and no longer than
+//! [`LOAD_LIMIT_MS`] without seeing it), and `ollama rm` until it ends. Each change is told to the
+//! open views: `download` (the download as `download.rs` draws it), `changed` (read the state
+//! again) and `failed` `{ what, reason }` (a failure for a toast). A download's end is also told
+//! in the bell, for a person who closed the tab: `notify` when it is done, `notice` when it failed.
 
-use crate::api::{self, PS_URL};
 use crate::download::{self, End};
 use crate::plugin::{FOLLOW, Ollama, Server};
 use crate::runs;
@@ -17,8 +16,10 @@ use std::time::Duration;
 
 /// How long a start waits for Ollama to answer.
 pub const START_LIMIT_MS: u64 = 30_000;
-/// How long a load is waited for.
+/// How long a load is followed without its run being seen alive (the runs could not be listed).
 pub const LOAD_LIMIT_MS: u64 = 120_000;
+/// The longest a load is followed, its run alive or not.
+pub const LOAD_MAX_MS: u64 = 15 * 60_000;
 /// How long a tick's question to Ollama may take.
 const TICK_CHECK: Duration = Duration::from_secs(1);
 
@@ -26,13 +27,13 @@ impl Ollama {
     /// One tick; the timer stops once nothing is followed.
     pub(crate) fn tick(&mut self, out: &mut Outbox) {
         self.tick_download(out);
-        let listed = if self.serve.is_some() || self.removal.is_some() {
+        let listed = if self.serve.is_some() || self.removal.is_some() || self.loading.is_some() {
             runs::list(self.host.as_mut()).ok()
         } else {
             None
         };
         self.tick_serve(listed.as_deref(), out);
-        self.tick_loads(out);
+        self.tick_load(listed.as_deref(), out);
         self.tick_removal(listed.as_deref(), out);
         if !self.busy() {
             self.following = false;
@@ -40,7 +41,7 @@ impl Ollama {
         }
     }
 
-    fn tick_download(&mut self, out: &mut Outbox) {
+    pub(crate) fn tick_download(&mut self, out: &mut Outbox) {
         let Some(d) = self.download.as_mut() else {
             return;
         };
@@ -80,10 +81,11 @@ impl Ollama {
             out.event("changed", Value::Null);
             return;
         }
-        let record = listed.and_then(|l| runs::by_id(l, &run));
-        if let Some(record) = record.filter(|r| !runs::is_live(r)) {
+        let record = listed.map(|l| runs::by_id(l, &run));
+        if let Some(record) = record.filter(|r| !r.is_some_and(runs::is_live)) {
+            // Ended, or gone from a table that was read: either way it will not answer.
             self.serve = None;
-            let lines = self.last_lines(&run, record);
+            let lines = record.and_then(|r| self.last_lines(&run, r));
             runs::forget(self.host.as_mut(), &run);
             let reason = lines.map_or_else(
                 || "ollama serve ended before it answered".to_owned(),
@@ -101,36 +103,61 @@ impl Ollama {
         }
     }
 
-    fn tick_loads(&mut self, out: &mut Outbox) {
-        if self.loads.is_empty() {
-            return;
-        }
-        let Ok(loaded) = self.list(PS_URL, "/api/ps", api::parse_ps) else {
+    /// The `ollama run` of a slow load: done when it ends well, its failure in its own words;
+    /// given up once unseen for [`LOAD_LIMIT_MS`] or followed for [`LOAD_MAX_MS`], even when the
+    /// runs cannot be listed.
+    fn tick_load(&mut self, listed: Option<&[Value]>, out: &mut Outbox) {
+        let Some(load) = self.loading.as_mut() else {
             return;
         };
         let now = self.host.now_ms();
-        let before = self.loads.len();
-        let mut late = Vec::new();
-        self.loads.retain(|(name, since)| {
-            if loaded.iter().any(|m| m["name"] == name.as_str()) {
-                return false;
+        let (name, run) = (load.name.clone(), load.run.clone());
+        let record = listed.map(|l| runs::by_id(l, &run));
+        match record {
+            Some(Some(r)) if runs::is_live(r) => load.seen = now,
+            Some(Some(r)) => {
+                self.loading = None;
+                let lines = if r["state"] == "succeeded" {
+                    None
+                } else {
+                    Some(self.last_lines(&run, r))
+                };
+                runs::forget(self.host.as_mut(), &run);
+                match lines {
+                    None => out.event("changed", Value::Null),
+                    Some(lines) => Self::failed(
+                        out,
+                        "load",
+                        &lines.map_or_else(
+                            || format!("ollama run {name} ended before {name} was loaded"),
+                            |l| format!("{name} did not load: {l}"),
+                        ),
+                    ),
+                }
+                return;
             }
-            if now.saturating_sub(*since) >= LOAD_LIMIT_MS {
-                late.push(name.clone());
-                return false;
+            // Gone from a table that was read: nothing more to wait for.
+            Some(None) => {
+                self.loading = None;
+                out.event("changed", Value::Null);
+                return;
             }
-            true
-        });
-        for name in late {
-            Self::failed(
-                out,
-                "load",
-                &format!("{name} did not load within 2 minutes"),
-            );
+            None => {}
         }
-        if self.loads.len() != before {
-            out.event("changed", Value::Null);
-        }
+        let (since, seen) = (load.since, load.seen);
+        let reason = if now.saturating_sub(since) >= LOAD_MAX_MS {
+            format!(
+                "{name} did not load within 15 minutes, so Papote stopped following it: Unload stops the load"
+            )
+        } else if now.saturating_sub(seen) >= LOAD_LIMIT_MS {
+            format!(
+                "Papote could not see the load of {name} for 2 minutes, so it stopped following it: look in the Models list whether it is loaded"
+            )
+        } else {
+            return;
+        };
+        self.left = self.loading.take();
+        Self::failed(out, "load", &reason);
     }
 
     fn tick_removal(&mut self, listed: Option<&[Value]>, out: &mut Outbox) {

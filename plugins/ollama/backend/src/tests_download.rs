@@ -3,6 +3,7 @@
 //! a failure, one download at a time, an update, and a run that is gone.
 
 use crate::download::FILE;
+use crate::host::Host;
 use crate::runs::PULL;
 use crate::testing::{Setup, Shared, events, notes, ok};
 use serde_json::{Value, json};
@@ -59,7 +60,17 @@ fn a_download_runs_ollama_pull_and_is_followed_on_the_timer() {
         (first[0]["completed"].clone(), first[0]["rate"].clone()),
         (json!(2_000_000_000u64), Value::Null)
     );
-    host.later(4_000);
+    host.later(2_000);
+    host.print(
+        "r1",
+        "\rpulling 3e4cb1417446:  75% \u{2595}\u{2588}\u{258f} 3.0 GB/4.0 GB\n",
+    );
+    assert_eq!(
+        events(&setup.tick(), "download")[0]["rate"],
+        Value::Null,
+        "two samples are not enough"
+    );
+    host.later(2_000);
     host.print("r1", "\rpulling 3e4cb1417446: 100% \u{2595}\u{2588}\u{258f} 4.0 GB\npulling 2d54db2b9bb2:  50% \u{2595}\u{258f} 500 MB/1.0 GB\n");
     let second = events(&setup.tick(), "download");
     assert_eq!(second[0]["completed"], 4_500_000_000u64);
@@ -228,11 +239,27 @@ fn an_update_pulls_a_model_ollama_lists_again() {
 }
 
 #[test]
-fn a_run_that_is_gone_ends_the_download() {
+fn a_run_that_is_gone_ends_the_download_as_lost() {
     let (host, mut setup) = started();
     host.0.borrow_mut().runs.clear();
-    assert_eq!(events(&setup.tick(), "download")[0]["state"], "failed");
+    let sent = setup.tick();
+    let d = &events(&sent, "download")[0];
+    assert_eq!(
+        (d["state"].clone(), d["reason"].clone()),
+        (
+            json!("failed"),
+            json!(
+                "Papote lost track of the download: look in the Models list whether it is there."
+            )
+        ),
+        "the core's own words, run.read: no run r1"
+    );
     assert!(!host.0.borrow().files.contains_key(FILE));
+    assert_eq!(notes(&sent, "notice").len(), 1);
+    assert!(
+        setup.tick().is_empty(),
+        "told once, then nothing is followed"
+    );
 }
 
 #[test]
@@ -249,4 +276,108 @@ fn a_log_far_ahead_is_read_from_near_its_end() {
         d["completed"], 3_000_000_000u64,
         "the end was read at the second tick"
     );
+}
+
+#[test]
+fn an_ended_run_is_read_to_its_end_before_it_is_forgotten() {
+    let (host, mut setup) = started();
+    host.print("r1", &"pulling manifest\n".repeat(8_000));
+    host.print("r1", "Error: max retries exceeded: unexpected EOF\n");
+    host.end("r1", "failed", Some(1));
+    let d = &events(&setup.tick(), "download")[0];
+    assert_eq!(d["reason"], "max retries exceeded: unexpected EOF");
+    assert!(host.run("r1").is_none());
+    // One that succeeded with its last lines unread shows the whole size.
+    let (host, mut setup) = started();
+    host.print(
+        "r1",
+        "pulling 3e4cb1417446:  75% \u{2595}\u{258f} 3.0 GB/4.0 GB\n",
+    );
+    setup.tick();
+    host.print("r1", &"verifying sha256 digest\n".repeat(8_000));
+    host.end("r1", "succeeded", Some(0));
+    let d = &events(&setup.tick(), "download")[0];
+    assert_eq!(
+        (d["state"].clone(), d["completed"].clone()),
+        (json!("done"), json!(5_000_000_000u64))
+    );
+}
+
+/// Prints a bar of the big layer at `percent`, `ms` after the last, and ticks: the download told.
+fn at(host: &Shared, setup: &mut Setup, ms: u64, percent: u8) -> Value {
+    host.later(ms);
+    host.print(
+        "r1",
+        &format!("\rpulling 3e4cb1417446: {percent:>3}% \u{2595}\u{258f} 4.0 GB\n"),
+    );
+    events(&setup.tick(), "download")[0].clone()
+}
+
+#[test]
+fn the_speed_is_measured_between_changes_and_dropped_when_it_stalls() {
+    let (host, mut setup) = started();
+    at(&host, &mut setup, 0, 10);
+    // Ticks with no change add no sample: the speed spans the steps, not the ticks.
+    at(&host, &mut setup, 1_000, 10);
+    at(&host, &mut setup, 1_000, 20);
+    at(&host, &mut setup, 1_000, 20);
+    let d = at(&host, &mut setup, 1_000, 30);
+    assert_eq!(d["rate"], 200_000_000u64, "0.8 GB in 4 s");
+    let d = at(&host, &mut setup, 9_000, 30);
+    assert_eq!(d["rate"], 200_000_000u64, "still within the stall limit");
+    let d = at(&host, &mut setup, 1_000, 30);
+    assert_eq!(
+        (d["rate"].clone(), d["remainingMs"].clone()),
+        (Value::Null, Value::Null),
+        "10 s with no change"
+    );
+    // Moving again, the speed is measured afresh.
+    let d = at(&host, &mut setup, 1_000, 40);
+    assert_eq!(d["rate"], Value::Null);
+}
+
+#[test]
+fn cancel_marks_the_download_only_once_the_stop_is_done() {
+    let (host, mut setup) = started();
+    host.0.borrow_mut().stop_refusal = Some("run.stop: the run could not be stopped".into());
+    assert!(
+        setup
+            .error("download.cancel", json!({}))
+            .contains("could not be stopped")
+    );
+    let saved = host.0.borrow().files[FILE].clone();
+    assert_eq!(
+        serde_json::from_str::<Value>(&saved).unwrap()["cancelled"],
+        false
+    );
+    host.0.borrow_mut().stop_refusal = None;
+    // Done before the stop came: it stays done.
+    host.print("r1", "success\n");
+    host.end("r1", "succeeded", Some(0));
+    assert_eq!(
+        setup.result("download.cancel", json!({})),
+        json!({ "cancelled": false })
+    );
+    assert_eq!(events(&setup.tick(), "download")[0]["state"], "done");
+}
+
+#[test]
+fn the_stand_in_answers_as_the_core_does() {
+    let (host, mut setup) = started();
+    host.print("r1", "pulling manifest\n");
+    host.end("r1", "failed", Some(1));
+    let mut core = host.clone();
+    let stopped = Host::run(&mut core, "run.stop", &json!({ "run": "r1" })).unwrap();
+    assert_eq!(
+        stopped["state"], "failed",
+        "an ended run is answered as it is"
+    );
+    setup.tick();
+    assert!(!host.0.borrow().logs.contains_key("r1"), "its log goes too");
+    assert_eq!(
+        Host::run(&mut core, "run.read", &json!({ "run": "r1" })),
+        Err("run.read: no run r1".into())
+    );
+    setup.result("download.start", json!({ "name": "qwen3:8b" }));
+    assert!(host.run("r2").is_some(), "an id is never given twice");
 }

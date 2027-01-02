@@ -8,7 +8,7 @@ proposedBy: agent
 Check the Ollama plugin when the server is not running, the sandbox refuses an address, the catalogue cannot be read or finds nothing, and no model is there. Never stop the person's Ollama, and never press Download, Update, Load, Unload, Stop Ollama or the confirmation of Delete.
 ## Steps
 1. Start worktree-preview and open its URL; open a workspace and its Ollama tab.
-2. If Ollama is not running (if it runs, do not stop it; say the state cannot be reached and go on), check the tab says so, offers 'Start Ollama', says an Ollama started from Papote stops when Papote closes, and holds 'Add model'. Do not press 'Start Ollama'.
+2. If Ollama is not running (if it runs, do not stop it; say the state cannot be reached and go on), check the tab says so, offers 'Start Ollama', says an Ollama started from Papote stops when Papote closes, and holds 'Add model'. Do not press 'Start Ollama'; skip steps 4 to 6, which need 'Add model'.
 3. Press 'Refresh' several times quickly; check no duplicate row and no endless loading remain.
 4. In 'Add model', search a word with no match, such as 'zzqxnomodel'; check it says nothing was found, not that the catalogue failed.
 5. In the exact-name field, type '../x' then 'a b'; check each is refused as a name and 'Download' is disabled.

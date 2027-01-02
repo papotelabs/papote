@@ -228,7 +228,9 @@ export class AddModel {
   name(): string | null {
     if (this.step === "search") return this.exact === "" ? null : (parseName(this.exact)?.full ?? null);
     if (!this.chosen) return null;
-    return this.tag ? `${this.chosen.name}:${this.tag}` : this.chosen.name;
+    // With no size listed, the name as Ollama writes it (`user/model:latest`), so a tag already
+    // on this computer is seen as such.
+    return this.tag ? `${this.chosen.name}:${this.tag}` : (parseName(this.chosen.name)?.full ?? null);
   }
 
   private nameChanged(now: boolean): MutationRecord[] {

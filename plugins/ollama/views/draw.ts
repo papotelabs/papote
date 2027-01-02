@@ -28,8 +28,8 @@ export async function readState(): Promise<Source> {
  * Reads at once, then every `REFRESH_MS` while the view is shown (the SDK's poller: never two
  * reads at once, an overtaken answer dropped, a read at once when shown again).
  */
-export function startReading(take: (source: Source) => void): Poller {
-  const poll = poller<Source>({ read: readState, onAnswer: take, everyMs: REFRESH_MS });
+export function startReading(take: (source: Source) => void, read: () => Promise<Source> = readState): Poller {
+  const poll = poller<Source>({ read, onAnswer: take, everyMs: REFRESH_MS });
   poll.start();
   return poll;
 }

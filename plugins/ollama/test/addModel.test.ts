@@ -189,17 +189,54 @@ describe("Add model, the model chosen", () => {
     expect(shell.find("ui-chip", (c) => c.props.label === "8b").props.selected).toBe(true);
   });
 
-  it("downloads a community model with no size listed, by its name", async () => {
+  it("downloads a community model with no size listed, by its name with Ollama's tag", async () => {
     await open({ "catalogue.search": () => RESULTS, "download.start": started });
     await search("qwen3");
     await choose("huihui_ai/qwen3-abliterated");
     expect(shell.all("ui-chip")).toEqual([]);
     expect(shell.byText("ui-badge", "Community")).toBeDefined();
     expect(shell.byText("ui-link", "ollama.com/huihui_ai/qwen3-abliterated").props.href).toBe("https://ollama.com/huihui_ai/qwen3-abliterated");
-    expect(shell.textOf(download())).toBe("Download huihui_ai/qwen3-abliterated");
+    expect(shell.textOf(download())).toBe("Download huihui_ai/qwen3-abliterated:latest");
     shell.event(download(), "press");
     await shell.settle();
-    expect(acts(shell).at(-1)).toEqual({ handler: "download.start", args: { name: "huihui_ai/qwen3-abliterated" } });
+    expect(acts(shell).at(-1)).toEqual({ handler: "download.start", args: { name: "huihui_ai/qwen3-abliterated:latest" } });
     expect(shell.all("ui-dialog")).toEqual([]);
+  });
+
+  it("sees a model with no size listed as already here when Ollama has its latest", async () => {
+    const here = { name: "huihui_ai/qwen3-abliterated:latest", size: 1, modifiedAt: null, parameterSize: null, quantization: null, family: null, format: null };
+    await open({ "catalogue.search": () => RESULTS, "state.read": () => ({ ...UP, models: [...UP.models, here] }) });
+    await search("qwen3");
+    await choose("huihui_ai/qwen3-abliterated");
+    expect(text()).toContain("huihui_ai/qwen3-abliterated:latest is already on this computer");
+    expect(download().props.disabled).toBe(true);
+  });
+});
+
+describe("Add model, with the tab around it", () => {
+  it("lets Download go once the download under way ends", async () => {
+    const under = { model: "llama3.2:latest", update: true, state: "running", completed: 1, total: 2, rate: null, remainingMs: null, reason: null };
+    let reads = 0;
+    // Only the first read answers: the event alone must let Download go.
+    await open({ "state.read": () => (++reads === 1 ? { ...UP, download: under } : new Promise(() => undefined)) });
+    shell.event(field("Or type an exact name"), "submit", { value: "qwen3:8b" });
+    await vi.waitFor(() => expect(text()).toContain("5.23 GB to download"));
+    expect(download().props.disabled).toBe(true);
+    shell.viewEvent("download", { ...under, state: "done", completed: 2 });
+    await vi.waitFor(() => expect(download().props.disabled ?? null).toBeNull());
+  });
+
+  it("closes with the page it is drawn in when the locale changes, and draws nothing after", async () => {
+    await open({});
+    shell.event(field("Or type an exact name"), "submit", { value: "qwen3:8b" });
+    await shell.settle();
+    shell.init("shell.tab", {}, "regular", "fr-FR");
+    await shell.settle();
+    expect(shell.all("ui-dialog")).toEqual([]);
+    // A download told now draws in the new page only, never in the dialog that went.
+    shell.viewEvent("download", { model: "qwen3:8b", update: false, state: "running", completed: 1, total: 2, rate: null, remainingMs: null, reason: null });
+    await shell.settle();
+    expect(shell.refused).toEqual([]);
+    expect(shell.all("ui-progress")).toHaveLength(1);
   });
 });

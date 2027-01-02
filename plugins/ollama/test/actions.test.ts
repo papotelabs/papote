@@ -2,7 +2,7 @@
 // (Update, Delete… and nothing that does nothing), the Delete confirmation, the download told by
 // the backend's events with Cancel, and failures told as toasts.
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { FakeShell, Node } from "./fakeShell.ts";
 import { RUNNING, UP, acts, backend, errors, failing, nbsp, start } from "./fixtures.ts";
 import "./loadViews.ts";
@@ -169,6 +169,34 @@ describe("a download", () => {
     shell.viewEvent("download", { nonsense: true });
     await shell.settle();
     expect(shell.refused).toEqual([]);
+  });
+
+  it("keeps what an event told over a read sent before it", async () => {
+    let answer: (v: unknown) => void = () => undefined;
+    let reads = 0;
+    shell = await start("ollama", { "state.read": () => (++reads === 1 ? { ...UP, download: running } : new Promise((done) => { answer = done; })) });
+    shell.event(shell.one("ui-page-toolbar"), "press", { key: "refresh" });
+    await vi.waitFor(() => expect(reads).toBe(2));
+    const done = { ...running, state: "done", completed: running.total };
+    shell.viewEvent("download", done);
+    await vi.waitFor(() => expect(text()).toContain("qwen3:8b downloaded"));
+    // The read sent before the event answers with the download still running.
+    answer({ ...UP, download: running });
+    await vi.waitFor(() => expect(shell.calls.filter((c) => c.handler === "state.read").length).toBeGreaterThan(2));
+    await vi.waitFor(() => expect(shell.all("ui-progress")).toEqual([]));
+    expect(text()).toContain("qwen3:8b downloaded");
+  });
+});
+
+describe("the actions' busy marks", () => {
+  it("are one text in a stable order, whatever the case", async () => {
+    shell = await start("ollama", backend(UP, { "model.load": () => new Promise(() => undefined) }));
+    const { Actions } = await import("../views/actions.ts");
+    const { strings } = await import("../views/strings.ts");
+    const acts = new Actions({ strings: () => strings("en"), redraw: () => undefined, refresh: () => undefined, downloaded: () => undefined });
+    void acts.load("Zeta:latest");
+    void acts.load("alpha:latest");
+    expect(acts.busyKey()).toBe("load:alpha:latest\nload:Zeta:latest");
   });
 });
 

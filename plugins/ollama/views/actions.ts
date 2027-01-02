@@ -40,7 +40,7 @@ export class Actions {
 
   /** What runs now, as one text: a part of the page is drawn again when it changes. */
   busyKey(): string {
-    return [...this.busy].sort().join("\n");
+    return [...this.busy].sort((a, b) => a.localeCompare(b)).join("\n");
   }
 
   /** Runs `handler` as `key` (once at a time); `failure` words its failure; `retry` offers Retry in the toast. */

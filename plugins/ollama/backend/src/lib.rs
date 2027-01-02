@@ -19,6 +19,7 @@ pub mod follow;
 pub mod format;
 pub mod handlers;
 pub mod host;
+pub mod loads;
 pub mod names;
 pub mod plugin;
 pub mod pull_log;
@@ -34,6 +35,8 @@ mod tests;
 mod tests_actions;
 #[cfg(test)]
 mod tests_download;
+#[cfg(test)]
+mod tests_load;
 #[cfg(test)]
 mod tests_parse;
 

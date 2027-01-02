@@ -10,7 +10,7 @@ import { LiveProp, ROOT_ID, el, fail, insert, onEnvironmentChange, onInit, onVie
 import { downloadOf, isFailedEvent, type Download, type LocalModel, type OllamaState } from "../shared/types.ts";
 import { Actions } from "./actions.ts";
 import { AddModel } from "./addModel.ts";
-import { Region, failedPart, loading, partPlace, readPart, serverProblem, small, startReading, type Part, type Source } from "./draw.ts";
+import { Region, failedPart, loading, partPlace, readPart, readState, serverProblem, small, startReading, type Part, type Source } from "./draw.ts";
 import { rowState, totalBytes } from "./model.ts";
 import { deleteConfirm, modelsTable, rowMenu } from "./models.ts";
 import { downloadPanel, notRunning, outsideNotice } from "./places.ts";
@@ -23,10 +23,16 @@ let poll: Poller | null = null;
 let page: ReturnType<typeof build> | null = null;
 /** The download as the backend's events last told it, fresher than the last read. */
 let download: Download | null = null;
+/** How many times the download was told: a read sent before the last telling is older than it. */
+let toldTurn = 0;
+/** The telling each read was sent after. */
+const readTurns = new WeakMap<Source, number>();
 /** The ended download the person dismissed. */
 let dismissed: string | null = null;
 /** Which overlay shows now: a close sent by an older one does not close a newer one. */
 let overlayTurn = 0;
+/** The Add model dialog while it is open: its Download follows the download's state. */
+let addDialog: AddModel | null = null;
 
 const acts = new Actions({
   strings: () => s,
@@ -63,7 +69,7 @@ function badgeOf(st: OllamaState) {
   return { label: s.t("notOllama"), tone: "warning" as const };
 }
 
-/** `http://127.0.0.1:11434 · version 0.5.7 · started by Papote at 09:12 · updated 09:41`. */
+/** `http://127.0.0.1:11434 · version 0.5.7 · started from this workspace at 09:12 · updated 09:41`. */
 function metaOf(st: OllamaState): string {
   const parts = [st.server === "up" ? s.t("metaUp", { url: st.url, version: st.version ?? s.t("unknown") }) : st.server === "down" ? s.t("metaDown", { url: st.url }) : s.t("metaOther", { url: st.url })];
   if (st.origin === "papote" && st.startedAt !== null) parts.push(s.t("byPapote", { time: s.time(st.startedAt) }));
@@ -75,7 +81,8 @@ function metaOf(st: OllamaState): string {
 function itemsOf(st: OllamaState | null): ToolbarItem[] {
   const up = st?.server === "up";
   const items: ToolbarItem[] = [{ key: "refresh", label: s.t("refresh"), icon: "refresh-cw", ...(refreshing ? { disabled: true } : {}) }];
-  // Stop only for the Ollama Papote started: one started outside is not Papote's to stop.
+  // Stop only for the Ollama this workspace started: runs are per workspace, and one started
+  // elsewhere (another workspace included) is not stopped from here.
   if (up && st.origin === "papote") items.push({ key: "stop", label: s.t(acts.isBusy("stop") ? "stopping" : "stop"), icon: "square", ...(acts.isBusy("stop") ? { disabled: true } : {}) });
   items.push({ key: "add", label: s.t("addModel"), icon: "plus", tone: "primary", ...(up ? {} : { disabled: true }) });
   return items;
@@ -122,6 +129,7 @@ const menus = {
 
 function closeOverlay(): void {
   overlayTurn += 1;
+  addDialog = null;
   send(...(page?.overlay.fill(null) ?? []));
 }
 
@@ -144,8 +152,12 @@ function openAdd(): void {
     downloading: () => shownDownload()?.state === "running",
     close: () => { if (turn === overlayTurn) closeOverlay(); },
   });
+  addDialog = dialog;
   send(...page.overlay.fill(dialog.node), ...dialog.first());
 }
+
+/** The open dialog's Download, held or not as the download now stands. */
+const dialogSummary = (): MutationRecord[] => addDialog?.drawSummary() ?? [];
 
 /** The models, or what stands in their place. */
 function drawModels(st: OllamaState): ElementNode {
@@ -199,20 +211,29 @@ function drawPage(): MutationRecord[] {
   return out;
 }
 
+/** `state.read`, marked with the telling of the download it was sent after. */
+async function readMarked(): Promise<Source> {
+  const turn = toldTurn;
+  const next = await readState();
+  readTurns.set(next, turn);
+  return next;
+}
+
 /** A new read. */
 function take(next: Source): void {
   source = next;
-  // A read newer than the events: what it says of the download stands.
-  if (next.state === "ok") download = next.value.download;
-  send(...drawSource());
+  // What a read says of the download stands, unless an event told it since the read was sent.
+  if (next.state === "ok" && (readTurns.get(next) ?? toldTurn) === toldTurn) download = next.value.download;
+  send(...drawSource(), ...dialogSummary());
 }
 
 /** A download's news, from an event or the answer that started it. */
 function told(d: Download): void {
   download = d;
+  toldTurn += 1;
   // A new download: its end is shown, whatever was dismissed before.
   if (d.state === "running") dismissed = null;
-  send(...drawDownload());
+  send(...drawDownload(), ...dialogSummary());
 }
 
 /** Refresh: reads again now, the button disabled until the answer comes. */
@@ -249,6 +270,8 @@ onViewEvent("failed", (data) => {
 onEnvironmentChange(({ locale }, changed) => {
   if (!changed.includes("locale")) return;
   s = strings(locale);
+  // The dialog goes with the page it is drawn in: its timers and late answers with it.
+  addDialog?.close();
   overlayTurn += 1;
   send(...drawPage());
 });
@@ -256,5 +279,5 @@ onEnvironmentChange(({ locale }, changed) => {
 onInit((_context, init) => {
   s = strings(init.locale);
   send(...drawPage());
-  poll ??= startReading(take);
+  poll ??= startReading(take, readMarked);
 });

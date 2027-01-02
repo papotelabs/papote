@@ -1,5 +1,5 @@
 // The tab and the panel against a stand-in shell and backend: what they draw when Ollama runs
-// (started by Papote or outside it), when it does not, when the sandbox refuses or something else
+// (started from this workspace or not), when it does not, when the sandbox refuses or something else
 // answers, and when one list fails. The actions are in actions.test.ts, Add model in
 // addModel.test.ts.
 
@@ -15,11 +15,11 @@ const MUTED = { emphasis: "low", size: "small" };
 const items = () => (shell.one("ui-page-toolbar").props.items as { key: string; disabled?: boolean; label: string }[]);
 
 describe("the Ollama tab", () => {
-  it("draws the models, each with its state, and says Ollama was started outside Papote", async () => {
+  it("draws the models, each with its state, and says Ollama was not started from this workspace", async () => {
     shell = await start("ollama", backend(UP));
     const header = shell.one("ui-page-header").props;
     expect(header).toMatchObject({ title: "Ollama", icon: "cpu", badge: { label: "Running", tone: "success" } });
-    expect(nbsp(String(header.meta))).toMatch(/^http:\/\/127\.0\.0\.1:11434 · version 0\.5\.7 · started outside Papote · updated \d{1,2}:\d{2}( [AP]M)?$/);
+    expect(nbsp(String(header.meta))).toMatch(/^http:\/\/127\.0\.0\.1:11434 · version 0\.5\.7 · not started from this workspace · updated \d{1,2}:\d{2}( [AP]M)?$/);
     expect(items().map((i) => i.key)).toEqual(["refresh", "add"]);
     const [loaded, onDisk] = rows(shell, "The models on this computer");
     expect(loaded?.[0]).toBe("llama3.2:latest 3.2B · Q4_K_M");
@@ -29,17 +29,17 @@ describe("the Ollama tab", () => {
     expect(onDisk).toEqual(["nomic-embed-text:latest 137M · F16", "On disk Not in memory", "262 MB", "last mo.", "Load"]);
     expect(shell.one("ui-time").props).toMatchObject({ mode: "relative", at: Date.parse(RUNNING[0]!.expiresAt) });
     expect(text()).toContain("2 models · 2.14 GB on disk");
-    expect(text()).toContain("Papote did not start this Ollama, so it cannot stop it.");
+    expect(text()).toContain("This Ollama was not started from this workspace: the Ollama app, a terminal or another workspace of Papote's may have started it, so it is not stopped from here.");
     expect(shell.all("ui-icon-button").map((b) => b.props.label)).toEqual(["More actions for llama3.2:latest", "More actions for nomic-embed-text:latest"]);
     expect(shell.calls.map((c) => c.handler)).toEqual(["state.read"]);
   });
 
-  it("offers Stop for an Ollama Papote started, and says when", async () => {
+  it("offers Stop for an Ollama this workspace started, and says when", async () => {
     const at = Date.parse("2027-01-02T09:12:00");
     shell = await start("ollama", backend({ ...UP, origin: "papote", startedAt: at }, { "server.stop": () => ({ stopped: true }) }));
-    expect(String(shell.one("ui-page-header").props.meta)).toContain("started by Papote at ");
+    expect(String(shell.one("ui-page-header").props.meta)).toContain("started from this workspace at ");
     expect(items().map((i) => i.label)).toEqual(["Refresh", "Stop Ollama", "Add model"]);
-    expect(text()).not.toContain("Started outside Papote");
+    expect(text()).not.toContain("Not started from this workspace");
     shell.event(shell.one("ui-page-toolbar"), "press", { key: "stop" });
     await shell.settle();
     expect(shell.calls.map((c) => c.handler)).toEqual(["state.read", "server.stop", "state.read"]);
@@ -51,7 +51,7 @@ describe("the Ollama tab", () => {
     expect(nbsp(String(shell.one("ui-page-header").props.meta))).toMatch(/^Nothing answers at http:\/\/127\.0\.0\.1:11434 · updated /);
     expect(items().find((i) => i.key === "add")?.disabled).toBe(true);
     expect(shell.one("ui-empty").props).toMatchObject({ title: "Ollama is not running", icon: "cpu" });
-    expect(shell.one("ui-empty").props.text).toContain("An Ollama Papote started stops when Papote closes.");
+    expect(shell.one("ui-empty").props.text).toContain("An Ollama started here stops when Papote closes.");
     expect(shell.all("ui-code").map((c) => shell.textOf(c))).toEqual(["ollama serve", "ollama"]);
     expect(shell.byText("ui-link", "ollama.com/download").props.href).toBe("https://ollama.com/download");
     expect(shell.all("ui-table")).toHaveLength(0);
@@ -66,10 +66,13 @@ describe("the Ollama tab", () => {
     expect(shell.byText("ui-button", "Starting…").props.disabled).toBe(true);
   });
 
-  it("says no ollama program was found, with where to get it in Start's place", async () => {
-    shell = await start("ollama", backend({ ...DOWN, programMissing: true }));
-    expect(shell.all("ui-button").map((b) => shell.textOf(b))).not.toContain("Start Ollama");
-    expect(text()).toContain("No ollama program was found on your PATH. Install Ollama from ollama.com/download, then press Refresh.");
+  it("says no ollama program was found, with where to get it, and keeps Start for once it is installed", async () => {
+    shell = await start("ollama", backend({ ...DOWN, programMissing: true }, { "server.start": () => ({ starting: true }) }));
+    expect(text()).toContain("No ollama program was found on your PATH. Install Ollama from ollama.com/download, then press Start Ollama.");
+    expect(shell.byText("ui-link", "ollama.com/download").props.href).toBe("https://ollama.com/download");
+    shell.event(shell.byText("ui-button", "Start Ollama"), "press");
+    await shell.settle();
+    expect(shell.calls.map((c) => c.handler)).toContain("server.start");
   });
 
   it("tells a sandbox refusal and another server apart from Ollama not running", async () => {

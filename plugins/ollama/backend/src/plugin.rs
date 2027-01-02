@@ -51,6 +51,15 @@ pub(crate) struct Watch {
     pub what: String,
 }
 
+/// A load that outlasted its handler: the `ollama run <name>` started for it, since when, and
+/// when the run was last seen alive (ms).
+pub(crate) struct Load {
+    pub name: String,
+    pub run: String,
+    pub since: u64,
+    pub seen: u64,
+}
+
 pub struct Ollama {
     pub(crate) host: Box<dyn Host>,
     pub(crate) download: Option<Download>,
@@ -58,8 +67,10 @@ pub struct Ollama {
     pub(crate) ended: Option<Value>,
     /// `ollama serve` started, until Ollama answers.
     pub(crate) serve: Option<Watch>,
-    /// Models asked to load whose answer did not come in time: name and since when.
-    pub(crate) loads: Vec<(String, u64)>,
+    /// The load followed, one at a time (one live run of [`runs::LOAD`]).
+    pub(crate) loading: Option<Load>,
+    /// A load no longer followed whose run may still live: Unload or Delete of its model stops it.
+    pub(crate) left: Option<Load>,
     /// `ollama rm` under way: `what` is the model.
     pub(crate) removal: Option<Watch>,
     /// The last start found no `ollama` on the `PATH`.
@@ -75,7 +86,8 @@ impl Ollama {
             download: None,
             ended: None,
             serve: None,
-            loads: Vec::new(),
+            loading: None,
+            left: None,
             removal: None,
             missing: false,
             following: false,
@@ -122,7 +134,7 @@ impl Ollama {
             "origin": if up || matches!(origin, Origin::Papote { .. }) { Some(origin.word()) } else { None },
             "startedAt": started_at, "starting": self.serve.is_some(), "programMissing": self.missing,
             "download": download,
-            "loading": self.loads.iter().map(|(name, _)| name.clone()).collect::<Vec<_>>(),
+            "loading": self.loading.iter().map(|l| l.name.clone()).collect::<Vec<_>>(),
             "removing": self.removal.as_ref().map(|w| w.what.clone()),
         }))
     }
@@ -148,31 +160,49 @@ impl Ollama {
         path: &str,
         parse: fn(&[u8]) -> Result<Vec<Value>, String>,
     ) -> Result<Vec<Value>, String> {
-        let (code, body) = self.host.get(url, JSON, MAX_BODY, LIST_TOTAL)?;
+        self.list_within(url, path, parse, LIST_TOTAL)
+    }
+
+    /// As [`Ollama::list`], within `total`.
+    pub(crate) fn list_within(
+        &mut self,
+        url: &str,
+        path: &str,
+        parse: fn(&[u8]) -> Result<Vec<Value>, String>,
+        total: Duration,
+    ) -> Result<Vec<Value>, String> {
+        let (code, body) = self.host.get(url, JSON, MAX_BODY, total)?;
         if code != 200 {
             return Err(format!("Ollama's {path} answered HTTP {code}"));
         }
         parse(&body)
     }
 
-    /// Follows again a download whose run still lives, as the data file names it: the component
-    /// was started again since it began (an idle stop, a reload).
+    /// Takes again the download the data file names, when this component did not start it (a
+    /// reload, a crash): followed while its run lives; one that ended meanwhile is told at once,
+    /// in the bell and the tab, and its file goes, so it is told once. A run the core no longer
+    /// has (Papote restarted) leaves nothing to follow: the file goes.
     fn restore(&mut self, listed: &[Value], out: &mut Outbox) {
         if self.download.is_some() {
             return;
         }
-        let Some(live) = runs::live(listed, runs::PULL) else {
+        let Some(saved) = self.host.read_file(download::FILE).ok().flatten() else {
             return;
         };
-        let saved = self.host.read_file(download::FILE).ok().flatten();
-        let id = live["id"].as_str().unwrap_or_default();
-        if let Some(d) = saved
-            .as_deref()
-            .and_then(Download::restored)
-            .filter(|d| d.run == id)
-        {
-            self.download = Some(d);
-            self.follow(out);
+        let found = Download::restored(&saved)
+            .and_then(|d| runs::by_id(listed, &d.run).map(|r| (d, runs::is_live(r))));
+        match found {
+            Some((d, live)) => {
+                self.download = Some(d);
+                // Followed even when ended: a read that fails now is tried again at the next tick.
+                self.follow(out);
+                if !live {
+                    self.tick_download(out);
+                }
+            }
+            None => {
+                let _ = self.host.write_file(download::FILE, None);
+            }
         }
     }
 
@@ -188,7 +218,7 @@ impl Ollama {
     pub(crate) fn busy(&self) -> bool {
         self.download.is_some()
             || self.serve.is_some()
-            || !self.loads.is_empty()
+            || self.loading.is_some()
             || self.removal.is_some()
     }
 }

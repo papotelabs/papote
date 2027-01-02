@@ -50,7 +50,7 @@ export interface OllamaState {
   modelsError: string | null;
   running: RunningModel[] | null;
   runningError: string | null;
-  /** Who started the server: this plugin, something outside Papote, or not known (a view that does not act for the person); null when not up. */
+  /** Who started the server: this plugin in this workspace, anything else (another workspace included), or not known (a view that does not act for the person); null when not up. */
   origin: Origin | null;
   /** When Papote started it, ms. */
   startedAt: number | null;

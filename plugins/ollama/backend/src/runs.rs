@@ -1,14 +1,21 @@
 //! The `ollama` program, started through the core's runs (`run.*`, `capability:run`), as the
 //! ComfyUI plugin starts ComfyUI: `ollama serve` when Ollama is not running, `ollama pull <name>`
-//! to download (a run outlives the plugin's calls, its process and the tab), `ollama rm <name>`
-//! to delete. The core starts a run only for the person's view (the tab is `actsForPerson`, with
-//! `run.person`); a timer may only list, read and forget. `ollama` is a bare name: the core looks
-//! for it on the person's `PATH` (Ollama's installer puts it there), never in a folder of the
-//! plugin's choosing. Papote ends its runs when it closes, so an Ollama it started stops with it.
+//! to download (a run outlives the plugin's calls, its process and the tab), `ollama run <name>`
+//! for a load that outlasts a handler, `ollama rm <name>` to delete. The core starts a run only
+//! for the person's view (the tab is `actsForPerson`, with `run.person`); a timer may only list,
+//! read and forget. `ollama` is a bare name: the core looks for it on the person's `PATH`
+//! (Ollama's installer puts it there), never in a folder of the plugin's choosing. Papote ends
+//! its runs when it closes, so an Ollama it started stops with it.
 //!
-//! **Stop only what Papote started.** An Ollama that answers while this plugin has no live
-//! `serve` run was started elsewhere (the Ollama app, a terminal): it is never stopped from here.
+//! Every run gets `OLLAMA_HOST` set to the server the tab reads ([`BASE_URL`]): `serve` listens
+//! there, on this computer only, and `pull`, `run` and `rm` talk to it, whatever the person's
+//! `OLLAMA_HOST` says.
+//!
+//! **Stop only what this workspace started.** The core keeps runs per workspace: an Ollama that
+//! answers while this workspace has no live `serve` run was started elsewhere (the Ollama app, a
+//! terminal, another workspace of Papote's): it is never stopped from here.
 
+use crate::api::BASE_URL;
 use crate::host::Host;
 use serde_json::{Value, json};
 
@@ -20,16 +27,17 @@ pub const PROGRAM: &str = "ollama";
 pub const SERVE: &str = "Ollama";
 pub const PULL: &str = "Ollama download";
 pub const REMOVE: &str = "Ollama delete";
+pub const LOAD: &str = "Ollama load";
 
 /// Who started the Ollama that answers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Origin {
-    /// This plugin's live `serve` run, started at this time (ms).
+    /// This plugin's live `serve` run in this workspace, started at this time (ms).
     Papote {
         run: String,
         started_at: Option<u64>,
     },
-    /// Something else: it is never stopped from here.
+    /// Not started from this workspace (maybe from another one): it is never stopped from here.
     Outside,
     /// The runs could not be listed (a view that does not act for the person, a refusal).
     Unknown,
@@ -83,13 +91,19 @@ pub fn origin(runs: Option<&[Value]>) -> Origin {
     }
 }
 
-/// Starts `ollama <args>` as a run of `script`, for the person.
+/// Starts `ollama <args>` as a run of `script`, for the person, against the tab's server.
 pub fn start(host: &mut dyn Host, script: &str, args: &[&str]) -> Result<Value, String> {
     host.run(
         "run.start",
-        &json!({ "v": RUN_API, "script": script, "program": PROGRAM, "args": args }),
+        &json!({ "v": RUN_API, "script": script, "program": PROGRAM, "args": args, "env": { "OLLAMA_HOST": BASE_URL } }),
     )
     .map_err(|why| explain(&why))
+}
+
+/// Whether the core's refusal says run `id` is not in its table (`run.read: no run <id>`):
+/// Papote restarted, or the run was forgotten. Reading it again never finds it.
+pub fn is_gone(why: &str, id: &str) -> bool {
+    why.trim_end().ends_with(&format!("no run {id}"))
 }
 
 /// A refusal of `run.start` in the person's words.

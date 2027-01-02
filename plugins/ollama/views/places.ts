@@ -1,6 +1,6 @@
 // The tab's places around the models (mockups 1, 1b and 2 in .papote/mockups/ollama): the page
-// when Ollama is not running, with Start and the program it starts; the notice of an Ollama
-// started outside Papote, which Papote does not stop; and the download under way, updated in
+// when Ollama is not running, with Start and the program it starts; the notice of an Ollama not
+// started from this workspace, which is not stopped from here; and the download under way, updated in
 // place as the backend's `download` events come, so its Cancel keeps the focus.
 
 import { providerLink, providersLink } from "@papote/plugin/provider";
@@ -16,14 +16,13 @@ const code = (text: string) => () => el("ui-code", {}, [text]);
 
 /**
  * Ollama is not running: Start, or Starting… while Papote waits for it to answer; the program it
- * starts and where to get it; with no program found, the download link in the button's place.
+ * starts and where to get it. With no program found, where to get it, and Start stays for once
+ * it is installed.
  */
 export function notRunning(st: OllamaState, s: Strings, acts: Actions): ElementNode {
   const get = providerLink(DOWNLOAD, s.t("download"));
   const starting = st.starting || acts.isBusy("start");
-  const action = st.programMissing
-    ? []
-    : [el("ui-button", { tone: "primary", icon: "play", disabled: starting }, [s.t(starting ? "startingButton" : "startButton")], { press: () => void acts.start() })];
+  const action = [el("ui-button", { tone: "primary", icon: "play", disabled: starting }, [s.t(starting ? "startingButton" : "startButton")], { press: () => void acts.start() })];
   const program = st.programMissing
     ? [small(s.rich("programMissing", { download: get }), false)]
     : [
@@ -38,7 +37,7 @@ export function notRunning(st: OllamaState, s: Strings, acts: Actions): ElementN
   ]);
 }
 
-/** The notice of an Ollama Papote did not start (mockup 1b): no Stop, and how to stop it. */
+/** The notice of an Ollama not started from this workspace (mockup 1b): no Stop, and how to stop it. */
 export function outsideNotice(s: Strings): ElementNode {
   return el("ui-panel", { label: s.t("outsideTitle") }, [
     el("ui-stack", { gap: 1, pad: 3 }, [

@@ -206,7 +206,7 @@ fn a_download_under_way_is_followed_again_by_a_component_started_anew() {
     assert_eq!(state["download"]["model"], "qwen3:8b");
     assert_eq!(state["download"]["state"], "running");
     assert_eq!(setup.timers().len(), 1, "the follow timer is set");
-    // A file naming another run is not this download: nothing is followed.
+    // A file naming a run the core no longer has (Papote restarted): nothing to follow, the file goes.
     let other = Shared::default();
     other.live("r4", PULL, 1);
     other.0.borrow_mut().files.insert(
@@ -214,6 +214,51 @@ fn a_download_under_way_is_followed_again_by_a_component_started_anew() {
         json!({ "run": "r3", "model": "x:y" }).to_string(),
     );
     assert_eq!(read(&other)["download"], Value::Null);
+    assert!(!other.0.borrow().files.contains_key(crate::download::FILE));
+}
+
+#[test]
+fn a_download_that_ended_while_no_component_followed_it_is_told_once() {
+    let host = Shared::default();
+    host.live("r3", PULL, 1);
+    host.print("r3", "pulling manifest\nsuccess\n");
+    host.end("r3", "succeeded", Some(0));
+    host.0.borrow_mut().files.insert(
+        crate::download::FILE.into(),
+        json!({ "run": "r3", "model": "qwen3:8b", "layers": [] }).to_string(),
+    );
+    let mut setup = Setup::with(host.clone());
+    let state = setup.result("state.read", json!({}));
+    assert_eq!(state["download"]["state"], "done");
+    let sent = setup.sent();
+    assert_eq!(
+        crate::testing::notes(&sent, "notify")[0]["title"],
+        "qwen3:8b downloaded"
+    );
+    assert!(host.run("r3").is_none() && !host.0.borrow().files.contains_key(crate::download::FILE));
+    setup.result("state.read", json!({}));
+    assert!(
+        crate::testing::notes(&setup.sent(), "notify").is_empty(),
+        "never again"
+    );
+}
+
+#[test]
+fn an_ended_download_whose_read_fails_at_first_is_told_at_the_next_tick() {
+    let host = Shared::default();
+    host.live("r3", PULL, 1);
+    host.end("r3", "succeeded", Some(0));
+    host.0.borrow_mut().files.insert(
+        crate::download::FILE.into(),
+        json!({ "run": "r3", "model": "qwen3:8b", "layers": [] }).to_string(),
+    );
+    host.0.borrow_mut().read_refusal = Some("run.read: busy".into());
+    let mut setup = Setup::with(host.clone());
+    setup.result("state.read", json!({}));
+    assert_eq!(setup.timers().len(), 1, "the follow timer is set");
+    assert!(crate::testing::notes(&setup.sent(), "notify").is_empty());
+    host.0.borrow_mut().read_refusal = None;
+    assert_eq!(crate::testing::notes(&setup.tick(), "notify").len(), 1);
 }
 
 #[test]

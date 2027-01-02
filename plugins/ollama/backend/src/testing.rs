@@ -45,13 +45,23 @@ pub struct Fake {
     pub asked: Vec<String>,
     /// The totals each GET was given.
     pub totals: Vec<Duration>,
+    /// The totals each POST was given, with its URL.
+    pub post_totals: Vec<(String, Duration)>,
+    /// How long a request to a URL takes, ms: the clock moves on by it.
+    pub spend: HashMap<String, u64>,
     /// The core's table of runs, and each run's log.
     pub runs: Vec<Value>,
     pub logs: HashMap<String, String>,
+    /// The runs started so far: an id is never given twice, as the core's are not.
+    pub started: u64,
     /// Every `run.*` request.
     pub run_calls: Vec<(String, Value)>,
     /// `run.start` refused with this.
     pub start_refusal: Option<String>,
+    /// `run.stop` refused with this.
+    pub stop_refusal: Option<String>,
+    /// `run.read` refused with this.
+    pub read_refusal: Option<String>,
     /// `run.list` refused (a view that does not act for the person).
     pub list_refused: bool,
     /// A timer's tick is being served: the host refuses `run.start` and `run.stop`, as Papote's does.
@@ -72,10 +82,15 @@ impl Default for Fake {
             posts: HashMap::new(),
             asked: Vec::new(),
             totals: Vec::new(),
+            post_totals: Vec::new(),
+            spend: HashMap::new(),
             runs: Vec::new(),
             logs: HashMap::new(),
+            started: 0,
             run_calls: Vec::new(),
             start_refusal: None,
+            stop_refusal: None,
+            read_refusal: None,
             list_refused: false,
             ticking: false,
             now: 1_000_000,
@@ -101,6 +116,12 @@ impl Shared {
             .or_default()
             .push_back(answer);
         self
+    }
+
+    /// POST answers to `url` from now on: `answer` alone, whatever was queued.
+    pub fn post_only(&self, url: &str, answer: Answer) -> &Self {
+        self.0.borrow_mut().posts.remove(url);
+        self.post(url, answer)
     }
 
     pub fn asked(&self) -> Vec<String> {
@@ -157,15 +178,18 @@ impl Host for Shared {
         let mut fake = self.0.borrow_mut();
         fake.asked.push(format!("GET {url}"));
         fake.totals.push(total);
+        fake.now += fake.spend.get(url).copied().unwrap_or(0);
         fake.gets
             .get(url)
             .cloned()
             .unwrap_or_else(|| Err(format!("the test gives no answer for {url}")))
     }
 
-    fn post(&mut self, url: &str, body: &Value, _total: Duration) -> Answer {
+    fn post(&mut self, url: &str, body: &Value, total: Duration) -> Answer {
         let mut fake = self.0.borrow_mut();
         fake.asked.push(format!("POST {url} {body}"));
+        fake.post_totals.push((url.to_owned(), total));
+        fake.now += fake.spend.get(url).copied().unwrap_or(0);
         let queue = fake.posts.entry(url.to_owned()).or_default();
         let answer = if queue.len() > 1 {
             queue.pop_front()
@@ -191,27 +215,44 @@ impl Host for Shared {
                 if let Some(why) = fake.start_refusal.clone() {
                     return Err(why);
                 }
-                let id = format!("r{}", fake.runs.len() + 1);
+                let script = params["script"].as_str().unwrap_or_default();
+                if let Some(live) = crate::runs::live(&fake.runs, script) {
+                    return Err(format!(
+                        "run.start: {script} is already running, as {}",
+                        live["id"].as_str().unwrap_or_default()
+                    ));
+                }
+                fake.started += 1;
+                let id = format!("r{}", fake.started);
                 let record = json!({ "id": id, "script": params["script"], "state": "running", "logBytes": 0, "startedAt": fake.now, "owner": { "kind": "person" } });
                 fake.runs.push(record.clone());
                 Ok(record)
             }
+            // The core waits for the run's end; one already ended is answered as it is.
             "run.stop" => {
+                if let Some(why) = fake.stop_refusal.clone() {
+                    return Err(why);
+                }
                 let run = fake
                     .runs
                     .iter_mut()
                     .find(|r| r["id"] == id.as_str())
-                    .ok_or("run.stop: unknown run")?;
-                run["state"] = json!("stopped");
+                    .ok_or_else(|| format!("run.stop: no run {id}"))?;
+                if crate::runs::is_live(run) {
+                    run["state"] = json!("stopped");
+                }
                 Ok(run.clone())
             }
             "run.read" => {
+                if let Some(why) = fake.read_refusal.clone() {
+                    return Err(why);
+                }
                 let run = fake
                     .runs
                     .iter()
                     .find(|r| r["id"] == id.as_str())
                     .cloned()
-                    .ok_or("run.read: unknown run")?;
+                    .ok_or_else(|| format!("run.read: no run {id}"))?;
                 let log = fake.logs.get(&id).cloned().unwrap_or_default();
                 let from = (params["cursor"].as_u64().unwrap_or(0) as usize).min(log.len());
                 let to =
@@ -221,7 +262,18 @@ impl Host for Shared {
                 )
             }
             "run.forget" => {
+                let run = fake
+                    .runs
+                    .iter()
+                    .find(|r| r["id"] == id.as_str())
+                    .ok_or_else(|| format!("run.forget: no run {id}"))?;
+                if crate::runs::is_live(run) {
+                    return Err(format!(
+                        "run.forget: the run {id} is still going: stop it first"
+                    ));
+                }
                 fake.runs.retain(|r| r["id"] != id.as_str());
+                fake.logs.remove(&id);
                 Ok(json!({}))
             }
             _ => Err(format!("no {method}")),
