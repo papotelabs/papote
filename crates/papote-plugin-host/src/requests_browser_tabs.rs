@@ -18,7 +18,7 @@ use crate::callers::Caller;
 use crate::requests::Answer;
 use crate::requests_browser::{BrowserAccess, code};
 use crate::requests_browser_access::request_access;
-use crate::requests_browser_home::{is_home, listed_here};
+use crate::requests_browser_home::{foreign_page, is_home, own_pages};
 use crate::rpc_codes::{INVALID_PARAMS, REFUSED};
 use papote_core::ids::ConversationId;
 use papote_core::plugin::browser::{
@@ -304,42 +304,6 @@ fn decorate(
         }
     }
     list
-}
-
-/// The conversations of `list`'s agent pages that are the workspace's, for the person's view
-/// (an agent's list keeps its own page by its caller alone). A page whose conversation the store
-/// could not place is left out, the rest kept ([`listed_here`]).
-async fn own_pages(
-    access: &BrowserAccess,
-    method: &str,
-    caller: &Caller,
-    list: &TabList,
-) -> HashSet<ConversationId> {
-    let mut mine = HashSet::new();
-    if matches!(caller, Caller::Tool(..)) {
-        return mine;
-    }
-    for info in &list.tabs {
-        if let PageOwner::Conversation(id) = &info.page
-            && listed_here(access, method, id).await
-        {
-            mine.insert(id.clone());
-        }
-    }
-    mine
-}
-
-/// The agent page `text` names when it is another workspace's (or nobody's): a view's request
-/// on it is answered as on a page that does not exist, without reaching the engine.
-async fn foreign_page(
-    access: &BrowserAccess,
-    method: &str,
-    text: &str,
-) -> Result<Option<TabRef>, (i64, String)> {
-    Ok(match TabRef::parse(text) {
-        Ok(TabRef::Agent(id)) if !is_home(access, method, &id).await? => Some(TabRef::Agent(id)),
-        _ => None,
-    })
 }
 
 /// `answer`, a tab list decorated as `caller` may see it.
