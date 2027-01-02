@@ -41,6 +41,8 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 - **An agent's `list_tabs` never ends its own share**; it only reads the share of the site the tab shows.
 - **The access card cuts a long site from the left**, keeping its registrable end.
 - **Page words quoted in an error are marked untrusted**: the core's marked spans are kept and the rest of the error is defused.
+- **An agent's page bypasses service workers** (`Network.setBypassServiceWorker`, page and frames): a worker the person's browsing installed for the site answered the agent's requests, documents included, unseen by the guard. The person's tabs are unchanged.
+- **An agent's page on a public site reaches neither this computer nor the local network by WebSocket**, nor through a name that resolves to them: the browser's own Local Network Access refuses it in every frame and worker (measured on Chrome and Edge 159, now pinned by a real-engine test). Not covered: a page that is itself on a local address, and a window's first load.
 - **A `browser:` link with `\` in its address is refused**, so its chip names the host it opens.
 
 ## [0.3.4] - 2026-12-30
