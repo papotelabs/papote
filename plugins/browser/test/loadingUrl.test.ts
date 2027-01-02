@@ -147,12 +147,14 @@ describe("a view started on a loading tab", () => {
     await start(backend(w));
     expect(field().props.value).toBe("https://slow.test/");
     expect(page().props.page).toEqual({ tab: 1 });
-    expect(tabNodes().map((t) => t.props.label)).toEqual(["New tab"]);
+    // Titled by the site it loads, not "New tab", as its bar shows the address.
+    expect(tabNodes().map((t) => t.props.label)).toEqual(["slow.test"]);
     await press("Stop");
     expect(hasButton("Reload")).toBe(true);
     expect(field().props.value).toBe("https://slow.test/");
     await poll();
     expect(field().props.value).toBe("https://slow.test/");
+    expect(tabNodes().map((t) => t.props.label)).toEqual(["New tab"]);
   });
 
   it("after Stop shows the page on screen, though a late list still says the load runs", async () => {

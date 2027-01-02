@@ -24,6 +24,7 @@ import { listCalls } from "./listCalls.ts";
 import { freshRead, listOrder } from "./listOrder.ts";
 import { barOf, clickedOpen, failed, finished, initial, linkAsk, messageOf, moved, offered, refusedTyped, started, stopped, typed, type History, type TabState } from "./model.ts";
 import { OpenStore, openedHistory } from "./openRecord.ts";
+import { closedPages, openIfClosed } from "./pageClosed.ts";
 import type { slot } from "./slot.ts";
 import { noteFor, noteOf, stripOf } from "./tabDraws.ts";
 import { buildWindow, type Window } from "./tabParts.ts";
@@ -33,7 +34,7 @@ import { addressRefusal } from "./typedAddress.ts";
 import { chooseAction, tabMenu } from "./tabMenu.ts";
 import { RecentStore } from "./recentStore.ts";
 import { isNewTab, readTabs, recentSites, sameTabs, type Tab, type Tabs } from "./tabsModel.ts";
-import { followLoad, listedAtRest, loadEnded, mayFollow, restored, startLoads, tabStates, unloaded } from "./tabStates.ts";
+import { followLoad, listedAtRest, loadEnded, loadingAddress, mayFollow, restored, startLoads, tabStates, unloaded } from "./tabStates.ts";
 import { whoParts } from "./who.ts";
 
 /** How often the tab list and the active page's history are read, while the tab is shown. */
@@ -56,6 +57,8 @@ let listError: string | null = null;
 let pollSeq = 0;
 /** The tabs not shown keep their state here, and each tab counts its calls: an answer touches only its own tab, and only while it is that tab's latest call. */
 const others = tabStates();
+/** The tabs whose page is not open in the engine (its idle stop, a crash): the one shown opens its address again, once (pageClosed.ts). */
+const pages = closedPages();
 /** Which tab the bar and the page are drawn for now. */
 let shownId: string | null = null;
 
@@ -138,7 +141,13 @@ function build(): void {
     // The engine's error page reloads; an address refused before the page moved is opened again.
     retry: (problem) => { void (problem.retry === "open" ? open(problem.url) : go("reload")); },
     forget: (host) => { recent.remove(host); draw(); },
-    live: (live) => { s = { ...s, live }; draw(); if (live) void follow(); },
+    live: (live) => {
+      const t = shown();
+      pages.live(t?.id, live);
+      s = { ...s, live }; draw();
+      if (pages.reopen(t, s)) void pages.confirmed(t.id).then((gone) => { if (gone && shown()?.id === t.id && !s.busy && !s.editing) void load(t.url, t.id, { tab: t.id }); else draw(); });
+      if (live) void follow();
+    },
     failed: (message) => { s = failed(s, message); draw(); },
   });
 }
@@ -201,8 +210,8 @@ function draw(): void {
   const live = drivable(t, s);
   // The new-tab page has nothing to reload (its `live` may be the page's drawn before it).
   const blank = isNewTab(t) && s.opening === null && loadProblem(t, s) === null;
-  const nav = navButtons(w, { canBack: person && live && s.history?.canGoBack === true, canForward: person && live && s.history?.canGoForward === true, canReload: person && (s.busy || t.loading || awaited !== null || (live && !blank)), busy: s.busy || t?.loading === true || awaited !== null });
-  stripDraw.draw(out, stripTabs(tabs?.tabs ?? [], t?.id, w, nameOf));
+  const nav = navButtons(w, { canBack: person && live && s.history?.canGoBack === true, canForward: person && live && s.history?.canGoForward === true, canReload: person && (s.busy || t.loading || awaited !== null || (live && !blank) || pages.shut(t)), busy: s.busy || t?.loading === true || awaited !== null });
+  stripDraw.draw(out, stripTabs(tabs?.tabs ?? [], t?.id, w, nameOf, (x) => loadingAddress(x, stateOf(x.id), mayFollow(starts, x), opens.waiting(x))));
   out.push(
     setProp(backBtn, "disabled", nav.back.disabled),
     setProp(forwardBtn, "disabled", nav.forward.disabled),
@@ -216,7 +225,7 @@ function draw(): void {
   if (theirs) out.push(setProp(field, "value", barOf(t.url)));
   else if (switched || !s.editing || s.asked !== null) out.push(setProp(field, "value", waiting !== null && !s.editing ? waiting : s.address));
   const problem = loadProblem(t, s);
-  who.draw(out, { w, tab: t, problem, unloaded: unloaded(s, t) || waiting !== null, compact: environment()?.size === "compact", nameOf });
+  who.draw(out, { w, tab: t, problem, unloaded: unloaded(s, t) || waiting !== null || pages.shut(t), compact: environment()?.size === "compact", nameOf });
   out.push(...body.draw({ w, tab: t, problem, opening: s.opening !== null, sites: recentSites(tabs?.tabs ?? [], recent.seen, recent.removed), sitesUnread: recent.unread }));
   send(...out);
 }
@@ -236,7 +245,8 @@ function setTabs(next: Tabs): void {
       firstTab = act("page.tab_new", {}).then(() => { firstTab = null; });
     }
   } else emptyHandled = false;
-  others.only(new Set(next.tabs.map((t) => t.id))); // a closed tab's state and calls go with it
+  const ids = new Set(next.tabs.map((t) => t.id));
+  others.only(ids); pages.only(ids); // a closed tab's state, calls and closed page go with it
   recent.tabs(next.tabs);
   want(next.tabs); // a conversation not named yet: its title is read
   const now = shown();
@@ -360,7 +370,7 @@ function open(address: string): Promise<void> {
  */
 function load(url: string, on: string | null, args: Record<string, string>, blank = false): Promise<void> {
   if (barOf(url) !== "") recent.opened(url); // a site the person removed and opens again is a recent site again (never about:blank)
-  opens.opened(on, url, Date.now()); // a view that starts before the engine begins the load shows it (openRecord.ts)
+  opens.opened(on, url, Date.now(), errorPageOf(tabs?.tabs.find((t) => t.id === on))); // a view that starts before the engine begins the load shows it (openRecord.ts)
   return run(async () => {
     await call("page.open", { url, ...args });
     await refresh();
@@ -382,7 +392,8 @@ function go(action: "back" | "forward" | "reload" | "stop", args: Record<string,
     void call("page.navigate", { action, ...args }).then(() => refresh(), () => undefined);
     return Promise.resolve();
   }
-  return run(() => call<History>("page.navigate", { action, ...args }));
+  if (action === "reload" && pages.shut(t)) return load(t.url, t.id, { tab: t.id }); // its page is not open: Reload opens its address again (pageClosed.ts)
+  return run(() => call<History>("page.navigate", { action, ...args }).catch((e: unknown) => openIfClosed(e, t, action === "reload")));
 }
 
 /** Reads where the active page is, so the bar follows a link clicked in the page. */

@@ -2,6 +2,7 @@
 // props of each tab of the strip, the toolbar's entries and the address bar's site mark.
 
 import type { TabMark } from "@papote/plugin/view";
+import { hostOf } from "./model.ts";
 import { netKind } from "./netError.ts";
 import type { Words } from "./strings.ts";
 import { securityOf, tabTitle, type Security, type Tab } from "./tabsModel.ts";
@@ -36,18 +37,20 @@ function shareMark(t: Tab, w: Words, nameOf: (conversation: string) => string): 
 
 /**
  * The strip's tabs. A loading tab shows a spinner mark in place of its icon; an agent's page a
- * robot badge naming the agent; a shared tab its share mark (`shareMark`).
+ * robot badge naming the agent; a shared tab its share mark (`shareMark`). A tab loading an address
+ * the bar may show (`loading`, tabStates.ts `loadingAddress`) is titled by its host.
  */
-export function stripTabs(list: readonly Tab[], current: string | undefined, w: Words, nameOf: (conversation: string) => string): StripTab[] {
+export function stripTabs(list: readonly Tab[], current: string | undefined, w: Words, nameOf: (conversation: string) => string, loading: (t: Tab) => string | null = () => null): StripTab[] {
   return list.map((t) => {
     let mark: TabMark | undefined;
     if (t.agent !== null) {
       const name = nameOf(t.agent);
       mark = { icon: "bot", text: name, label: w.t("openedBy", { name }) };
     } else mark = shareMark(t, w, nameOf);
+    const to = loading(t);
     return {
       key: t.id,
-      label: tabTitle(t, { newTab: w.t("newTab"), agentPage: w.t("agentTabTitle") }),
+      label: to !== null ? hostOf(to) : tabTitle(t, { newTab: w.t("newTab"), agentPage: w.t("agentTabTitle") }),
       icon: t.loading ? "loader-circle" : t.agent !== null ? "bot" : "globe",
       closable: true,
       current: t.id === current,
