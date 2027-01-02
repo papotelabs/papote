@@ -197,7 +197,7 @@ Front:
 | Shell | Delete the per-id tables and branches, and the Claude Code limits card; draw rows and meters from the answer. |
 | Plugins | Each provider plugin declares `provider` and moves to the one request. `plugins/claude` and `plugins/anthropic` lose their own request after the aliases' release. |
 
-The change touches the wasm plugins' WIT (`crates/papote-plugin-runner/wit/plugin.wit` defines `claude`, `provider` and `anthropic` interfaces), so it is a contract change for installed plugins: hence the aliases for one release.
+The change touches the wasm plugins' WIT (`crates/papote-plugin-sdk/wit/plugin.wit` defines `claude`, `provider` and `anthropic` interfaces), so it is a contract change for installed plugins: hence the aliases for one release.
 
 ### Decided (2027-01-02)
 

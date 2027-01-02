@@ -1,7 +1,7 @@
 //! The Dashboard plugin's backend (wiki: Dashboard plugin): the workspace's dashboards in
 //! `.papote/dashboard/dashboards.json`, the tab's handlers, the todo operations, the `changed`
 //! event, the Assistant's 13 tools and the Ctrl K provider. A WebAssembly component of the
-//! `papote:plugin@0.1.0` world (crates/papote-plugin-runner/wit/plugin.wit), built on
+//! `papote:plugin@0.1.0` world (crates/papote-plugin-sdk/wit/plugin.wit), built on
 //! `papote-plugin-sdk`, which speaks the protocol and exports the component. Its file grant,
 //! `files.write` on `${workspace}/.papote/dashboard`, is pre-opened as
 //! `/workspace/.papote/dashboard`; it reaches the core's `slot.list` through

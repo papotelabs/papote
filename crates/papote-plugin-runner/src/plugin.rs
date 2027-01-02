@@ -23,10 +23,10 @@ use crate::compiled::TICK;
 use crate::state::{Lines, State};
 use crate::timers::Timers;
 
-/// The generated bindings of the `plugin` world (`wit/plugin.wit`).
+/// The generated bindings of the `plugin` world (`papote-plugin-sdk/wit/plugin.wit`).
 pub mod bindings {
     wasmtime::component::bindgen!({
-        path: "wit",
+        path: "../papote-plugin-sdk/wit",
         world: "plugin",
         imports: {
             // A handle the component holds cannot fail to be found unless the runner lost it:

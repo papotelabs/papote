@@ -3,7 +3,7 @@
 //! own folder `~/.gemini` (read-only, `/roots/.gemini` in the component); and the open incidents
 //! of Google's Gemini services from `https://status.cloud.google.com` over `wasi:http`. A
 //! WebAssembly component of the `papote:plugin@0.1.0` world
-//! (crates/papote-plugin-runner/wit/plugin.wit), built on `papote-plugin-sdk`. No secret, no tool.
+//! (crates/papote-plugin-sdk/wit/plugin.wit), built on `papote-plugin-sdk`. No secret, no tool.
 //!
 //! The component sees no environment variable of the person's (only `PAPOTE_PLUGIN` and
 //! `PAPOTE_WORKSPACE`), so a key set there is not seen: only `~/.gemini/.env` is read, and only

@@ -13,7 +13,7 @@
 use serde_json::{Value, json};
 use std::io::Write;
 
-wit_bindgen::generate!({ path: "../../papote-plugin-runner/wit", world: "plugin" });
+wit_bindgen::generate!({ path: "../../papote-plugin-sdk/wit", world: "plugin" });
 
 use exports::papote::plugin::rpc::Guest;
 use papote::plugin::host;

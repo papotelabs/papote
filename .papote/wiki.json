@@ -1342,7 +1342,7 @@
         },
         {
           "kind": "file",
-          "path": "crates/papote-plugin-runner/wit/plugin.wit"
+          "path": "crates/papote-plugin-sdk/wit/plugin.wit"
         },
         {
           "kind": "file",
@@ -1444,7 +1444,7 @@
         },
         {
           "kind": "file",
-          "path": "crates/papote-plugin-runner/wit/plugin.wit"
+          "path": "crates/papote-plugin-sdk/wit/plugin.wit"
         },
         {
           "kind": "file",
@@ -1570,7 +1570,7 @@
         },
         {
           "kind": "file",
-          "path": "crates/papote-plugin-runner/wit/plugin.wit"
+          "path": "crates/papote-plugin-sdk/wit/plugin.wit"
         },
         {
           "kind": "file",
@@ -1623,7 +1623,7 @@
         },
         {
           "kind": "file",
-          "path": "crates/papote-plugin-runner/wit/plugin.wit"
+          "path": "crates/papote-plugin-sdk/wit/plugin.wit"
         },
         {
           "kind": "file",

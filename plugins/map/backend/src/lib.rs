@@ -1,5 +1,5 @@
 //! The Map plugin's backend, a WebAssembly component of the `papote:plugin@0.1.0` world
-//! (crates/papote-plugin-runner/wit/plugin.wit), built on `papote-plugin-sdk`: the SDK speaks the
+//! (crates/papote-plugin-sdk/wit/plugin.wit), built on `papote-plugin-sdk`: the SDK speaks the
 //! protocol and exports the component, [`plugin::Map`] holds the handlers and tools.
 //!
 //! It runs in the sandbox and reaches only what its grant holds, by the names inside the

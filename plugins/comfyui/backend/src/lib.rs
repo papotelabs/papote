@@ -5,7 +5,7 @@
 //! ComfyUI's own interface is not redrawn: the tab frames it.
 //!
 //! A WebAssembly component of the `papote:plugin@0.1.0` world
-//! (crates/papote-plugin-runner/wit/plugin.wit), built on `papote-plugin-sdk`. The logic is in
+//! (crates/papote-plugin-sdk/wit/plugin.wit), built on `papote-plugin-sdk`. The logic is in
 //! plain modules behind [`host::Host`], tested natively (`cargo test`); only the entry below is
 //! compiled for the component. Never print to stdout: `eprintln!` is the log.
 
