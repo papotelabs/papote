@@ -6,6 +6,10 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Changed
+
+- The plugin is now experimental: the Marketplace lists it only while "Experimental plugins" is on in Settings › Experimental.
+
 ### Fixed
 
 - The tab says why Start ComfyUI is greyed when ComfyUI's folder is not known, and offers Choose folder beside it.
