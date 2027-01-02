@@ -18,11 +18,17 @@ use std::io::ErrorKind;
 /// and why.
 pub type Row = (&'static str, &'static [&'static str], &'static str);
 
-/// The ids of the plugins `plugins/` ships: each direct subfolder holding a `plugin.json`, by its
-/// `id` (`shared/` and `examples/` hold none). Only a manifest that is not there is skipped: one
-/// that cannot be read, is not JSON or has no `id` fails, so no plugin is left out in silence.
+/// The ids of the plugins `plugins/` ships (see [`shipped_names`]).
 fn shipped_plugins() -> BTreeSet<String> {
-    let mut ids = BTreeSet::new();
+    shipped_names().into_keys().collect()
+}
+
+/// The plugins `plugins/` ships, each id with its manifest's `name`: each direct subfolder holding
+/// a `plugin.json` (`shared/` and `examples/` hold none). Only a manifest that is not there is
+/// skipped: one that cannot be read, is not JSON or has no `id` or `name` fails, so no plugin is
+/// left out in silence.
+pub fn shipped_names() -> BTreeMap<String, String> {
+    let mut ids = BTreeMap::new();
     for entry in std::fs::read_dir(root().join("plugins")).expect("plugins/") {
         let manifest = entry
             .expect("an entry of plugins/")
@@ -41,7 +47,10 @@ fn shipped_plugins() -> BTreeSet<String> {
         let id = json["id"]
             .as_str()
             .unwrap_or_else(|| panic!("{} has no `id`", manifest.display()));
-        ids.insert(id.to_owned());
+        let name = json["name"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{} has no `name`", manifest.display()));
+        ids.insert(id.to_owned(), name.to_owned());
     }
     ids
 }
@@ -135,7 +144,7 @@ fn problems(found: &Found, other: &[Row], known: &[Row]) -> Vec<String> {
 
 /// The core production files with their text, by their path from the repository's top. A file
 /// that cannot be read fails, rather than being left out of the check.
-fn core_sources() -> Vec<(String, String)> {
+pub fn core_sources() -> Vec<(String, String)> {
     let mut files = Vec::new();
     rust_files(&root().join("crates"), &mut files);
     files

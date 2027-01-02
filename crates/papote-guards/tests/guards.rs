@@ -9,6 +9,12 @@ mod orphans;
 mod plugin_names;
 #[path = "guards/plugin_names_known.rs"]
 mod plugin_names_known;
+#[path = "guards/plugin_names_md.rs"]
+mod plugin_names_md;
+#[path = "guards/plugin_names_md_known.rs"]
+mod plugin_names_md_known;
+#[path = "guards/plugin_names_md_scan.rs"]
+mod plugin_names_md_scan;
 #[path = "guards/plugin_names_scan.rs"]
 mod plugin_names_scan;
 #[path = "guards/support.rs"]
