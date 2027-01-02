@@ -23,6 +23,7 @@ All notable changes to the QA plugin are listed here. The format follows [Keep a
 ### Changed
 
 - **Run all** runs every scenario the filter shows in one press: the 10-per-press cap is gone, in the tab and in `createBatch`.
+- A run of several scenarios sends its `attachConversation` calls (and, on a Cancel or a failure, its `dropRun` calls) all at once instead of one after another, so the tab waits for one round of answers rather than one per scenario: Run all over hundreds of scenarios no longer waits hundreds of round trips. The backend still takes them in turn; the toasts are unchanged.
 - The **Proposed by agent** badge is gone from the scenario list and the scenario's header; the detail's note still says the agent proposed it.
 - New permission `capability:conversations.read`: the backend reads the workspace's conversation metadata (titles, states, tags, agents, dates, costs and turn counters, never what is said in them), to settle runs whose agent stopped.
 
