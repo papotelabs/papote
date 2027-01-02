@@ -14,9 +14,15 @@ Plugins keep their own release notes in their folders (for example `plugins/file
 - **End and discard** (or **End and clean up**) in the End menu, a conversation's ⋯ or right-click menu, or an agent's card ends the conversation in one click, without the dialog. Its menu item has no "…", End reads **Ending…** meanwhile, and a refusal is shown in a toast with the conversation left open. A link with `?end=discard` still opens the dialog, so a link alone never discards work. Clicked as **End and clean up**, it deletes nothing if the worktree gained unsaved work since that title was shown: the red title comes back and a toast says why.
 - In the end dialog, a press made while the plan is being refreshed runs only if the refreshed plan matches what was shown; otherwise the new plan is shown and a second press ends. A failed refresh turns the button off and says so above the fields, with Retry, and Cancel, Escape and ✕ work while the plan is being refreshed.
 - **New workspace** also offers the **Dashboard**, first and ticked like the others once the workspace has a folder, so a new workspace opens on its Dashboard. What it asks for (its folder in the workspace, running automated notes, seeing the workspace's conversations) is shown before anything is created, like the others'.
+- Plugins get a `grow` prop on `ui-row`: the row takes the free room of the row it is in, and in a row that wraps it goes to the next line as one block, as a growing text field does. The Browser toolbar uses it to keep its address bar and its menu together in a narrow window.
+
+### Changed
+
+- **Browser is no longer experimental**: the Marketplace lists it for everyone, and its tab stands after Terminal, among the stable plugins.
 
 ### Fixed
 
+- **An agent's tab shows its title again**: in the Browser strip, the conversation's name pushed the title out and ran under the ✕. Now the name is cut first, down to its icon, and tabs keep their full width while the strip has room.
 - **Stop sharing** in the Browser tab takes your tab back within about a second while an agent's call waits on it (a `wait_for`, a slow `open`, a `request_access` card), and the agent's call fails saying its access ended. It could wait for that call to end, or be lost after 15 s, and the tab list and the tab menu froze meanwhile. A plugin's runner now answers the calls a plugin only relays to Papote (the Browser tab's tab list and sharing, back, forward, reload) beside the call it is serving; Papote checks them exactly as before.
 - Lowering a shared tab from control to read now stops the agent's control call already under way.
 - An agent asking for access to your tab no longer fails after about two minutes while its card is still shown, and an **Allow** pressed after the agent's call ended grants nothing.

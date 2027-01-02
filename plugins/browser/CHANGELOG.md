@@ -8,10 +8,12 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ### Changed
 
+- **The Browser plugin is no longer experimental**: the Marketplace lists it for everyone, and its tab stands after Terminal, shown as soon as the plugin is added.
 - **A web link the person clicks in Papote opens in the Browser tab at once.** When the shell's context carries `clickedLink`, the same address as the route's `?open=`, the tab loads it in a new tab of the person's and shows it (the active tab is reused only while it is still the new-tab page, shared with no agent and loading nothing); it never replaces a page the person has, nor touches an agent's or a shared tab. Two links clicked quickly open two tabs; the same click arriving again while it opens, a reload or a poll opens nothing more. A failure (the limit on tabs, no browser found, a page that does not load) shows the tab's usual message with the address kept in the bar. An `?open=` with no matching `clickedLink` still only fills the bar and waits for Enter.
 
 ### Fixed
 
+- **An agent's tab shows its title again**: in the Browser strip, the conversation's name pushed the title out and ran under the ✕. Now the name is cut first, down to its icon, and tabs keep their full width while the strip has room.
 - **The Browser tab keeps the keyboard focus.** The strip keeps one node per tab and changes only what changed in it, so a tab's focus survives a new title, a share or another tab being opened; the new-tab page keeps its recent sites when one comes or goes; the URL check panel no longer rebuilds its settings form when a check starts or ends (the minutes being typed stay, and the focus no longer jumps to the address), and Check now stays the same button through its check.
 - **The share dialog says which tab it shares**: its title and host, and "the one you see" only for the tab shown. When the tab went to another host while the dialog was open, nothing is shared: the dialog names the new host, and a second press shares it there.
 - Conversation names are read again when a tab names a conversation not known yet, and a failed read is tried again after a wait that grows (2 s to a minute), never on each poll. A conversation whose title is unknown reads "Conversation …id" (an empty title is still "Untitled conversation (…id)"), and two conversations with the same title carry their short id.
@@ -61,6 +63,9 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 - **An agent's page on a public site reaches neither this computer nor the local network by WebSocket**, nor through a name that resolves to them: the browser's own Local Network Access refuses it in every frame and worker (measured on Chrome and Edge 159, now pinned by a real-engine test). Not covered: a page that is itself on a local address, and a window's first load.
 - **A `browser:` link with `\` in its address is refused**, so its chip names the host it opens.
 - **No site mark beside an address still loading.** While an address opened from the bar loads over another page, the bar no longer shows it beside the old page's "Secure": the mark comes back when the load ends or is stopped, for the page then on screen. A plain Reload keeps its mark, and so does what the person is typing.
+- **No site mark beside a link's address waiting in the bar.** An address a URL check's thumbnail or a `?open=` link puts in the bar, waiting for Enter, no longer sits beside the "Secure" of the page on screen; the mark comes back once the bar shows the page's address again, or when the person types. A link to the page's own address keeps it.
+- **A reload of Papote's window just after Enter keeps the address asked for.** The view keeps the person's last open (tab, address, time) for a few seconds; a view that starts before the engine began that load shows it, and follows the tab's load only when it is that same address (then its redirects). A load the page starts itself is still never followed, and after about 5 s at rest the bar shows the page again. No address with a user name or password is kept.
+- **The menu no longer stands alone on the toolbar's second line.** In a narrow window (about 480 px, 400 px with no site mark), the address bar, the share chip and the ⋮ menu stay together: on the first line with the buttons, or on the second line, which they fill. On an older Papote, the bar keeps its own width with the menu beside it.
 
 ## [0.3.4] - 2026-12-30
 

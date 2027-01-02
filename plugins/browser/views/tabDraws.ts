@@ -1,10 +1,12 @@
 // Two parts of the Browser tab's window (tab.ts) that redraw only when what they show changed: the
-// strip of tabs, and the slim note under the toolbar.
+// strip of tabs, and the slim note under the toolbar (and what it says).
 
 import { el, setProp, text, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import type { StripTab } from "./chromeModel.ts";
 import { keyedChildren } from "./keyed.ts";
+import type { TabState } from "./model.ts";
 import type { Slot } from "./slot.ts";
+import type { Words } from "./strings.ts";
 
 /** The props of a tab that change in place; `key` never does (a tab's node is its id's). */
 const TAB_PROPS = ["label", "icon", "closable", "current", "mark"] as const;
@@ -30,6 +32,17 @@ export interface Note {
   message: string;
   tone: "danger" | "warning";
   retry: { label: string; press(): void } | null;
+}
+
+/**
+ * What the slim line under the toolbar shows for state `s`: an error, or a link's ask (warning),
+ * else none. The tab list's failure (`listError`) has Retry, which clears it and reads the list
+ * again; any other error has Dismiss, as nothing it could retry.
+ */
+export function noteFor(s: Pick<TabState, "error" | "asked">, listError: string | null, w: Words, act: { clear(): void; retry(): void }): Note | null {
+  if (s.error && s.error === listError) return { message: s.error, tone: "danger", retry: { label: w.t("retry"), press: () => { act.clear(); act.retry(); } } };
+  if (s.error) return { message: s.error, tone: "danger", retry: { label: w.t("dismiss"), press: act.clear } };
+  return s.asked !== null ? { message: w.t("linkAsks"), tone: "warning", retry: null } : null;
 }
 
 /** The slim line under the toolbar in `slot`, or nothing (`null`). `again`: the next draw rebuilds it. */

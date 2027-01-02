@@ -50,11 +50,13 @@ export function FieldFrame(props: Notes & { id: string; label: string; labelHidd
 }
 
 /**
- * A field that grows in its row. In a row that wraps (`data-wrap`, layout.tsx) it asks for 14rem:
- * with less room left it takes the next line, where it may still shrink. Only while `Noted` has no
- * box (`contents`): in its column with a note, a basis would be a height.
+ * A box that grows in its row: a field, `Noted`'s column, a `ui-row` with `grow` (layout.tsx). In a
+ * row that wraps (`data-wrap`) it asks for 14rem: with less room left it takes the next line, where
+ * it may still shrink. Only as the row's own child, or through `Noted` with no box (`contents`): a
+ * field in its column with a note, or in a row that does not wrap (a growing row inside a wrapping
+ * one), has no basis, and fills what it stands in.
  */
-export const GROW = "flex-1 min-inline-0 [[data-wrap]>.contents>&]:basis-[14rem]";
+export const GROW = "flex-1 min-inline-0 [[data-wrap]>&]:basis-[14rem] [[data-wrap]>.contents>&]:basis-[14rem]";
 
 /**
  * Puts `children` and a note in a column when there is a note; without one the wrapper takes no
@@ -67,7 +69,7 @@ export const GROW = "flex-1 min-inline-0 [[data-wrap]>.contents>&]:basis-[14rem]
 export function Noted(props: Notes & { id: string; grow?: boolean; children: JSX.Element }) {
   const noted = () => props.hint !== undefined || props.error !== undefined;
   return (
-    <div class={cx("ui-field-noted", noted() ? cx("flex min-inline-0 flex-col gap-1", props.grow === true && "flex-1 [[data-wrap]>&]:basis-[14rem]") : "contents")}>
+    <div class={cx("ui-field-noted", noted() ? cx("flex flex-col gap-1", props.grow === true ? GROW : "min-inline-0") : "contents")}>
       {props.children}
       <FieldNote id={props.id} hint={props.hint} error={props.error} />
     </div>

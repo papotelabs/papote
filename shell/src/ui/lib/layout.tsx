@@ -8,6 +8,7 @@ import type { Align, Emphasis, Gap, Justify, Size, Tone } from "@papote/plugin";
 import { gapStepOf } from "../../plugins/components";
 import { Icon } from "./Icon";
 import { chipCaretLook, chipLabelLook, chipLook, chipMaxWidthStyle, chipMinWidthStyle, type ChipJoin } from "./chipLook";
+import { GROW } from "./FieldNote";
 import { GAP, TONE_FILL, TONE_TEXT, inset, type Inset } from "./look";
 import { lib } from "./libStrings";
 import { classes, cx, toneAttr, type Native } from "./native";
@@ -83,13 +84,17 @@ export function Stack(props: Box) {
  */
 export const ROW_SHRINK = "[&>.ui-row:has(.truncate)]:min-inline-0 [&>.ui-stack:has(.truncate)]:min-inline-0";
 
-export function Row(props: Box & { justify?: Justify; wrap?: boolean }) {
-  const [own, rest] = splitProps(props, ["gap", "align", "justify", "wrap", "pad", "padInline", "padBlock", "children", "class"]);
+/**
+ * `grow`: takes the free room of the row it is in, and in a row that wraps asks for a growing
+ * field's 14rem (`GROW`), so what it holds goes to the next line as one block.
+ */
+export function Row(props: Box & { justify?: Justify; wrap?: boolean; grow?: boolean }) {
+  const [own, rest] = splitProps(props, ["gap", "align", "justify", "wrap", "grow", "pad", "padInline", "padBlock", "children", "class"]);
   return (
     <div
       {...rest}
       class={classes(
-        cx("ui-row flex flex-row", ROW_SHRINK, GAP[gapStepOf(own.gap)], ALIGN[own.align ?? "center"], own.justify && JUSTIFY[own.justify], own.wrap === true && "flex-wrap", inset(own)),
+        cx("ui-row flex flex-row", ROW_SHRINK, GAP[gapStepOf(own.gap)], ALIGN[own.align ?? "center"], own.justify && JUSTIFY[own.justify], own.wrap === true && "flex-wrap", own.grow === true && GROW, inset(own)),
         own.class,
       )}
       data-align={own.align}

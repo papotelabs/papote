@@ -89,12 +89,27 @@ export const mayFollow = (starts: ReadonlyMap<string, string> | null, tab: Tab |
 /** Whether the bar shows the tab's own load under way (`followLoad`), not an address the view opens. */
 export const followsLoad = (s: TabState): boolean => s.opening !== null && s.opening === s.taken;
 
+/** `url` as the engine writes it (`https://docs.rs` is `https://docs.rs/`); the text itself when it is no URL. */
+const hrefOf = (url: string): string => {
+  try {
+    return new URL(url).href;
+  } catch {
+    return url;
+  }
+};
+
 /**
- * Whether the bar shows an address being loaded that the page on screen is not (the tab's load
- * under way, or one opened from the bar), not what the person types: that page's site mark would
- * vouch for an address that did not load, so the bar shows none. A plain Reload opens nothing.
+ * Whether the bar shows an address that the page on screen is not, and not what the person types:
+ * one being loaded (the tab's load under way, or one opened from the bar), or a link's address
+ * waiting for their Enter (model.ts `offered`: a URL check's thumbnail, a `?open=`). That page's
+ * site mark would vouch for an address that did not load, so the bar shows none. A plain Reload
+ * opens nothing; a link to the page's own address keeps its mark.
  */
-export const unloaded = (s: TabState, tab: Tab | undefined): boolean => tab !== undefined && s.opening !== null && !s.editing && s.opening !== tab.url;
+export const unloaded = (s: TabState, tab: Tab | undefined): boolean => {
+  if (tab === undefined) return false;
+  if (s.opening !== null && !s.editing) return s.opening !== tab.url;
+  return s.asked !== null && s.editing && s.address === s.asked && hrefOf(s.asked) !== hrefOf(tab.url);
+};
 
 /**
  * The tab loads what the view did not ask for, and `may` (`mayFollow`) allows it: the bar shows

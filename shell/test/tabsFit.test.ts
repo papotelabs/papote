@@ -46,6 +46,24 @@ describe("a tab of the browser look", () => {
     expect(tab?.classList.contains("min-inline-[7.5rem]")).toBe(true);
     expect(tab?.querySelector(".ui-tab-x")?.classList.contains("flex-none")).toBe(true);
   });
+
+  // The list is as wide as its tabs ask: a flex basis is left out of that, and squeezed them beside free room.
+  it("asks for its 15rem as a width, so the list leaves it that room", () => {
+    const tab = mount({ closable: true }, "browser").querySelector<HTMLElement>("[data-key]");
+    expect(tab?.classList.contains("inline-[15rem]")).toBe(true);
+    expect(tab?.classList.contains("flex-[0_1_auto]")).toBe(true);
+  });
+
+  it("has its mark give way, cut down to its icon, so the title shows and the ✕ stays clear", () => {
+    const mark = { icon: "bot", text: "Stop sharing check", label: "opened by an agent" };
+    const pill = mount({ closable: true, mark }, "browser").querySelector(".ui-tab-mark");
+    expect(pill?.classList.contains("flex-none")).toBe(false);
+    expect(pill?.classList.contains("flex-[0_2_auto]")).toBe(true);
+    expect(pill?.classList.contains("overflow-hidden")).toBe(true);
+    dispose?.();
+    const other = mount({ closable: true, mark }).querySelector(".ui-tab-mark");
+    expect(other?.classList.contains("flex-none")).toBe(true);
+  });
 });
 
 describe("a tab's mark", () => {

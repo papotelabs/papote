@@ -48,10 +48,11 @@ const STRIP_BROWSER = cx("ui-tabs-list relative flex min-inline-0 flex-[0_1_auto
 /**
  * A tab of the browser look: 15rem, shrinking with the others down to 7.5rem, room for its icon,
  * about 7 letters and its ✕; fuller still, the strip scrolls. Below that, the icon and the ✕
- * spilled under the next tab, whose button took the click on ✕.
+ * spilled under the next tab, whose button took the click on ✕. 15rem is its width, not its flex
+ * basis: the list, as wide as its tabs ask, would leave a basis out and squeeze them beside free room.
  */
 const TAB_BROWSER = cx(
-  "ui-tab group inline-flex min-inline-[7.5rem] flex-[0_1_15rem] items-center whitespace-nowrap rounded-t-md text-xs text-muted hover:bg-surface",
+  "ui-tab group inline-flex inline-[15rem] min-inline-[7.5rem] flex-[0_1_auto] items-center whitespace-nowrap rounded-t-md text-xs text-muted hover:bg-surface",
   "data-current:bg-surface data-current:text-text",
 );
 /** The "+" after the last tab of the browser look. */
@@ -111,9 +112,11 @@ const TAB_LABEL_FIT = cx(
 const TAB_LABEL_TEXT = "[grid-area:1/1] inline-0 min-inline-full overflow-hidden text-ellipsis";
 /** A tab's second mark: the Terminal mockup's `.tm-agent` pill; an icon alone, a compact pill as wide on both sides. */
 const TAB_MARK = cx(
-  "ui-tab-mark inline-flex flex-none items-center gap-[0.2rem] rounded-pill bg-accent-soft",
+  "ui-tab-mark inline-flex items-center gap-[0.2rem] rounded-pill bg-accent-soft",
   "text-xs font-semibold text-accent-text [&_.ui-icon]:inline-[0.75rem] [&_.ui-icon]:block-[0.75rem]",
 );
+/** In the browser look a mark gives up its text, cut, down to its icon, before the label is lost or the ✕ covered. */
+const TAB_MARK_BROWSER = "min-inline-[1.35rem] flex-[0_2_auto] overflow-hidden [&_.ui-icon]:flex-none";
 const TAB_MARK_PAD_TEXT = "ps-[0.3rem] pe-[0.4rem] py-[0.05rem]";
 const TAB_MARK_PAD_ICON = "px-[0.3rem] py-[0.1rem]";
 /** The mark's text, cut with an ellipsis past 10rem (the label's limit is 16rem). */
@@ -340,7 +343,7 @@ export function Tabs(props: TabsProps) {
             <Show when={tab.editing === true} fallback={<button
               type="button"
               role="tab"
-              class={cx(TAB_BUTTON, tab.closable === true && "pe-1", browser() && "min-inline-0 flex-1 justify-start text-start")}
+              class={cx(TAB_BUTTON, tab.closable === true && "pe-1", browser() && "min-inline-0 flex-1 justify-start text-start [&>.ui-icon]:flex-none")}
               data-preview={tab.preview === true ? "" : undefined}
               aria-selected={tab.current === true ? "true" : "false"}
               tabindex={tab.current === true || (!hasCurrent() && i() === 0) ? 0 : -1}
@@ -369,7 +372,7 @@ export function Tabs(props: TabsProps) {
                 when={browser()}
                 fallback={<span class={cx(TAB_LABEL_FIT, tab.preview === true && "italic")} data-label={tab.label}><span class={TAB_LABEL_TEXT}>{tab.label}</span></span>}
               >
-                <span class={cx(TAB_LABEL, tab.preview === true && "italic", "flex-1 text-start")}>{tab.label}</span>
+                <span class={cx(TAB_LABEL, tab.preview === true && "italic", "flex-[1_1_auto] text-start")}>{tab.label}</span>
               </Show>
               <Show when={tab.dot === true}>
                 <span class="ui-tab-dot mx-[0.2rem] inline-[7px] flex-none block-[7px] rounded-[50%] bg-pending-text" aria-hidden="true" />
@@ -379,7 +382,7 @@ export function Tabs(props: TabsProps) {
                 {(mark) => (
                   <>
                     <Show when={mark().icon !== undefined || mark().text !== undefined}>
-                      <span class={cx(TAB_MARK, mark().text === undefined ? TAB_MARK_PAD_ICON : TAB_MARK_PAD_TEXT)} aria-hidden="true">
+                      <span class={cx(TAB_MARK, browser() ? TAB_MARK_BROWSER : "flex-none", mark().text === undefined ? TAB_MARK_PAD_ICON : TAB_MARK_PAD_TEXT)} aria-hidden="true">
                         <Show when={mark().icon}>{(icon) => <Icon name={icon()} />}</Show>
                         <Show when={mark().text}>{(text) => <span class={TAB_MARK_TEXT}>{text()}</span>}</Show>
                       </span>
