@@ -42,6 +42,7 @@ export const OTHER_SENSE: Row[] = [
   row("shell/src/state/wikiLinks.ts", ["wiki"], "the Markdown `wiki` node type"),
   row("shell/src/terminal/TerminalWidget.tsx", ["terminal"], "the error surface name (`InvestigateError surface`)"),
   row("shell/src/terminal/harness.tsx", ["terminal"], "a `data-harness` label of the test page"),
+  row("shell/src/terminal/keptTerminal.ts", ["terminal"], "the kept names `terminal.zoom` and `terminal.find` of the terminal widget (`ui-terminal`, drawn by any plugin's view), as `editor.find` and `log.ui` name theirs"),
   row("shell/src/ui/SignIn.tsx", ["browser"], "the i18n key `browser.notHttps`"),
   row("shell/src/ui/brand/agentLook.ts", ["typescript"], "a language name: the alias of `ts` and `js`"),
   row("shell/src/ui/dock/PromptSourcesButton.tsx", ["files"], "the prompt strings keys `files` and `files.none`"),
