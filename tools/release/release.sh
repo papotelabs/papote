@@ -20,9 +20,10 @@
 #
 # Run by the person in Git Bash, never by an agent. Everything is asked at the start, then it runs
 # to the end alone, the GitHub release published included: the go-ahead (the notes are shown first),
-# the GitHub token (github; checked at once) and the update key's password (build, which checks it
-# before compiling). Both secrets are hidden, kept in this script's memory, put in the environment
-# of their own step only, never written or printed, and cleared right after it.
+# the GitHub token (github; checked at once), the crates.io token (publish's crates step; taken from
+# CARGO_REGISTRY_TOKEN when set, not asked with PAPOTE_SKIP_CRATES=1) and the update key's password
+# (build, which checks it before compiling). The secrets are hidden, kept in this script's memory,
+# put in the environment of their own step only, never written or printed, and cleared right after it.
 #
 # Defaults: PAPOTE_RELEASE_KEYS=C:/projects/keys/release, PAPOTE_RELEASE_PAGES=C:/projects/papotelabs-releases
 # (the clone of papotelabs/releases). A Git Bash path (/c/...) in a path variable is turned into a
@@ -30,8 +31,11 @@
 set -euo pipefail
 # rust-toolchain.toml pins the Rust the release is built with: an inherited override would replace it.
 unset RUSTUP_TOOLCHAIN
-# The two secrets, asked below: unset first, so that no step inherits one from the terminal.
-unset update_password github_token TAURI_SIGNING_PRIVATE_KEY_PASSWORD PAPOTE_GITHUB_TOKEN
+# The secrets, asked below: unset first, so that no step inherits one from the terminal. A crates.io
+# token set in the terminal is kept in memory, for publish alone.
+unset update_password github_token crates_token
+crates_token=${CARGO_REGISTRY_TOKEN:-}
+unset TAURI_SIGNING_PRIVATE_KEY_PASSWORD PAPOTE_GITHUB_TOKEN CARGO_REGISTRY_TOKEN
 cd "$(dirname "$0")/../.."
 
 STEPS="build publish github pages verify"
@@ -171,6 +175,17 @@ if runs github; then
   [ -n "$github_token" ] || die "no token given"
   PAPOTE_GITHUB_TOKEN=$github_token r github-token || die "the GitHub token does not work: nothing was started"
 fi
+if runs publish && [ -z "${PAPOTE_SKIP_CRATES:-}" ]; then
+  if [ -n "$crates_token" ]; then
+    echo "The crates.io token is taken from CARGO_REGISTRY_TOKEN."
+  else
+    echo "A crates.io API token (scopes publish-new and publish-update), for the plugin crates; PAPOTE_SKIP_CRATES=1 leaves them out."
+    read -rsp 'crates.io token: ' crates_token; echo
+    [ -n "$crates_token" ] || die "no crates.io token given"
+  fi
+else
+  unset crates_token
+fi
 if runs build; then
   read -rsp 'Update key password: ' update_password; echo
   [ -n "$update_password" ] || die "no password given"
@@ -179,7 +194,7 @@ echo "Nothing more is asked."
 
 # Tells how to resume when a step fails.
 current=
-trap 'code=$?; unset update_password github_token; if [ $code -ne 0 ] && [ -n "$current" ]; then echo; echo "Stopped at $current. Fix the cause, then: tools/release/release.sh --from $current" >&2; fi' EXIT
+trap 'code=$?; unset update_password github_token crates_token; if [ $code -ne 0 ] && [ -n "$current" ]; then echo; echo "Stopped at $current. Fix the cause, then: tools/release/release.sh --from $current" >&2; fi' EXIT
 
 if runs build; then
   current=build
@@ -191,7 +206,12 @@ fi
 if runs publish; then
   current=publish
   step "publish"
-  r publish --channel "$channel" --notes-file "$notes"
+  if [ -n "${crates_token:-}" ]; then
+    CARGO_REGISTRY_TOKEN=$crates_token r publish --channel "$channel" --notes-file "$notes"
+  else
+    r publish --channel "$channel" --notes-file "$notes"
+  fi
+  unset crates_token
 fi
 
 if runs github; then

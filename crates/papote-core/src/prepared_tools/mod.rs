@@ -120,7 +120,7 @@ fn preset_schema() -> Value {
             "places": { "type": "array", "items": { "type": "string" }, "minItems": 1,
                 "maxItems": crate::presets::MAX_PLACES,
                 "description": "Where it is offered (`start`, `new-menu`, \
-    `conversation/message`, a plugin's place such as `files.tree-row`): required for a preset of \
+    `conversation/message`, a plugin's place such as `acme.tree-row`): required for a preset of \
     the person's own, never set on a plugin's." },
             "title": { "type": "string", "minLength": 1,
                 "maxLength": crate::presets::MAX_TITLE_CHARS },

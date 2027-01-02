@@ -204,6 +204,18 @@ fn after_item(toks: &[Tok], start: usize) -> usize {
 /// The string literals of the production code in `text`: what is under `#[cfg(test)]` is left out
 /// (`#![cfg(test)]` leaves the whole file out), the code after it is read.
 pub fn literals(text: &str) -> Vec<String> {
+    production_strings(text).into_iter().map(|s| s.0).collect()
+}
+
+/// The arguments of the `include_str!("…")` calls of the production code in `text`, as written.
+pub fn include_strs(text: &str) -> Vec<String> {
+    let all = production_strings(text);
+    all.into_iter().filter(|s| s.1).map(|s| s.0).collect()
+}
+
+/// The production strings of `text` (see [`literals`]), each with whether it is the argument of
+/// an `include_str!(` call.
+fn production_strings(text: &str) -> Vec<(String, bool)> {
     let toks = lex(text);
     let mut found = Vec::new();
     let mut i = 0;
@@ -223,7 +235,11 @@ pub fn literals(text: &str) -> Vec<String> {
             }
         }
         if let Tok::Str(s) = &toks[i] {
-            found.push(s.clone());
+            let included = i >= 3
+                && is_ident(toks.get(i - 3), "include_str")
+                && is_punct(toks.get(i - 2), '!')
+                && is_punct(toks.get(i - 1), '(');
+            found.push((s.clone(), included));
         }
         i += 1;
     }

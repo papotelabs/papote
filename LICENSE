@@ -9,11 +9,11 @@ Licensed Work:        Papote Version 0.1.0 or later. The Licensed Work is (c) 20
                       The plugin SDK is not part of the Licensed Work: the
                       folders crates/papote-plugin-sdk,
                       crates/papote-plugin-common, packages/plugin,
-                      packages/plugin-common and bindings, and the file
-                      crates/papote-plugin-runner/wit/plugin.wit, are licensed
-                      under the Apache License, Version 2.0, as the LICENSE
-                      file in each of those folders, and the header of that
-                      file, state.
+                      packages/plugin-common, plugins/shared and bindings, and
+                      the file crates/papote-plugin-sdk/wit/plugin.wit, are
+                      licensed under the Apache License, Version 2.0, as the
+                      LICENSE file in each of those folders, and the header of
+                      that file, state.
 Additional Use Grant: You may make production use of the Licensed Work, including
                       for commercial purposes, provided that Your use is not one
                       of the following:

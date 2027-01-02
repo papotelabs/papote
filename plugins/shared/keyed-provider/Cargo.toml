@@ -6,20 +6,26 @@
 # (plugins/Cargo.toml), as the backends are; `cargo test` here runs its tests natively.
 [package]
 name = "papote-keyed-provider-plugin"
-version = "0.0.1"
+description = "What Papote plugins for providers that take an API key share: the status.read handler over the core's provider.status, the check of its answer, and the test stand-ins."
+# Its own version, not the app's: see "Publishing the plugin crates" in tools/release/README.md.
+version = "0.1.0"
 edition = "2024"
 rust-version = "1.90"
-license = "BUSL-1.1"
-publish = false
+license = "Apache-2.0"
+publish = true
+repository = "https://github.com/papotelabs/papote"
+readme = "README.md"
+keywords = ["papote", "plugin", "wasm", "provider", "api-key"]
+categories = ["wasm", "development-tools"]
 
 [features]
 # The stand-in host and the checks the plugins' tests share.
 testing = ["dep:papote-plugin-support", "papote-plugin-support/testing"]
 
 [dependencies]
-papote-plugin-sdk = { path = "../../../crates/papote-plugin-sdk" }
-papote-plugin-support = { path = "../plugin-support", optional = true }
+papote-plugin-sdk = { path = "../../../crates/papote-plugin-sdk", version = "0.1" }
+papote-plugin-support = { path = "../plugin-support", version = "0.1", optional = true }
 serde_json = "1.0"
 
 [dev-dependencies]
-papote-plugin-support = { path = "../plugin-support", features = ["testing"] }
+papote-plugin-support = { path = "../plugin-support", version = "0.1", features = ["testing"] }

@@ -35,7 +35,7 @@ use fetch::fetch;
 use serde_json::{Value, json};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-wit_bindgen::generate!({ path: "../wit", world: "plugin" });
+wit_bindgen::generate!({ path: "../../papote-plugin-sdk/wit", world: "plugin" });
 
 use exports::papote::plugin::rpc::Guest;
 use papote::plugin::{

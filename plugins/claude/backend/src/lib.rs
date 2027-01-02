@@ -1,7 +1,7 @@
 //! The Claude plugin's backend (wiki: Claude plugin): the Claude Code line and the plan quota from
 //! the core's `claude.status` (`papote:plugin/claude`), and the status of Claude's services from
 //! `https://status.claude.com` over `wasi:http`, its one grant. A WebAssembly component of the
-//! `papote:plugin@0.1.0` world (crates/papote-plugin-runner/wit/plugin.wit), built on
+//! `papote:plugin@0.1.0` world (crates/papote-plugin-sdk/wit/plugin.wit), built on
 //! `papote-plugin-sdk`, which speaks the protocol and exports the component. No file, no program,
 //! no secret, no tool.
 //!

@@ -23,7 +23,7 @@ A process is idle while none of these is under way: a call to it (tool, handler,
 
 ## Protocol
 
-JSON-RPC 2.0, one message per line on stdio, with MCP's `initialize`, `tools/list` and `tools/call`; a wasm backend sees the same messages through `rpc.handle` ([plugin.wit](file:crates/papote-plugin-runner/wit/plugin.wit)). Nothing but messages may go to stdout.
+JSON-RPC 2.0, one message per line on stdio, with MCP's `initialize`, `tools/list` and `tools/call`; a wasm backend sees the same messages through `rpc.handle` ([plugin.wit](file:crates/papote-plugin-sdk/wit/plugin.wit)). Nothing but messages may go to stdout.
 
 ```mermaid
 sequenceDiagram

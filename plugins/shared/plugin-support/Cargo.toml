@@ -9,11 +9,17 @@
 # `cargo test -p papote-plugin-support` runs its tests natively.
 [package]
 name = "papote-plugin-support"
-version = "0.0.1"
+description = "What Papote plugin backends share beyond the SDK: git hardening, host path comparison, line diff, URL redaction, a JSON file store, an untrusted-content fence and the core's request trait."
+# Its own version, not the app's: see "Publishing the plugin crates" in tools/release/README.md.
+version = "0.1.0"
 edition = "2024"
 rust-version = "1.90"
-license = "BUSL-1.1"
-publish = false
+license = "Apache-2.0"
+publish = true
+repository = "https://github.com/papotelabs/papote"
+readme = "README.md"
+keywords = ["papote", "plugin", "wasm", "git", "diff"]
+categories = ["wasm", "development-tools"]
 
 [features]
 # The helpers the plugins' protocol tests share.
@@ -25,10 +31,10 @@ stored-file = ["papote-plugin-sdk/version"]
 [dependencies]
 # `hardening::run_git` runs git through the SDK's programs, in the component; `testing` uses it
 # too.
-papote-plugin-sdk = { path = "../../../crates/papote-plugin-sdk" }
+papote-plugin-sdk = { path = "../../../crates/papote-plugin-sdk", version = "0.1" }
 # `core_request::ask` reads the core's answer; `testing` builds requests.
 serde_json = "1.0"
 
 [dev-dependencies]
 # The tests of `stored_file` (it is built for them even without the feature).
-papote-plugin-sdk = { path = "../../../crates/papote-plugin-sdk", features = ["version"] }
+papote-plugin-sdk = { path = "../../../crates/papote-plugin-sdk", version = "0.1", features = ["version"] }

@@ -7,11 +7,17 @@
 # workspace (plugins/Cargo.toml), as the backends are; `cargo test` here runs its tests natively.
 [package]
 name = "papote-cli-provider-plugin"
-version = "0.0.1"
+description = "What Papote plugins for command-line providers share: a Statuspage summary reader, the statusRefreshMinutes setting, program version detection, and the test stand-ins."
+# Its own version, not the app's: see "Publishing the plugin crates" in tools/release/README.md.
+version = "0.1.0"
 edition = "2024"
 rust-version = "1.90"
-license = "BUSL-1.1"
-publish = false
+license = "Apache-2.0"
+publish = true
+repository = "https://github.com/papotelabs/papote"
+readme = "README.md"
+keywords = ["papote", "plugin", "wasm", "cli", "provider"]
+categories = ["wasm", "development-tools"]
 
 [features]
 # The stand-in network and the scenarios the plugins' tests share.
@@ -19,9 +25,9 @@ testing = ["dep:papote-plugin-support", "papote-plugin-support/testing"]
 
 [dependencies]
 # The protocol, the component entry and `programs`; `http`: the GET of the status page.
-papote-plugin-sdk = { path = "../../../crates/papote-plugin-sdk", features = ["http"] }
-papote-plugin-support = { path = "../plugin-support", optional = true }
+papote-plugin-sdk = { path = "../../../crates/papote-plugin-sdk", version = "0.1", features = ["http"] }
+papote-plugin-support = { path = "../plugin-support", version = "0.1", optional = true }
 serde_json = "1.0"
 
 [dev-dependencies]
-papote-plugin-support = { path = "../plugin-support", features = ["testing"] }
+papote-plugin-support = { path = "../plugin-support", version = "0.1", features = ["testing"] }

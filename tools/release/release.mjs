@@ -3,7 +3,9 @@
 //
 //   node tools/release/release.mjs init                       the repository, with the four role keys
 //   node tools/release/release.mjs build                      the signed installer (+ the listed plugins)
-//   node tools/release/release.mjs publish [--notes-file F] [--version V] [--channel stable|beta] [--offline]
+//   node tools/release/release.mjs publish [--notes-file F] [--version V] [--channel stable|beta] [--offline] [--skip-crates]
+//   node tools/release/release.mjs crates [--dry-run]         the plugin crates on crates.io (crates.mjs); publish ends with it
+//                                                             (PAPOTE_SKIP_CRATES=1 or --skip-crates skips it there)
 //   node tools/release/release.mjs plugins <zip|id>... [--channel stable|beta] [--offline]
 //                                                             plugin packages alone, no installer (plugins.mjs)
 //   node tools/release/release.mjs github [--version V] [--channel stable|beta] [--draft] [--repo owner/name]
@@ -31,6 +33,7 @@ import { papotePublish } from "../release-common/publish.mjs";
 import { putCargoOnPath } from "../release-common/which.mjs";
 import { loadList } from "../release-plugins/list.mjs";
 import { build } from "./build.mjs";
+import { publishCrates, requireToken, SKIP_VARIABLE } from "./crates.mjs";
 import { checkGitHubToken, github } from "./github.mjs";
 import { checkTimestampKey } from "./metadata.mjs";
 import { pages, pushPages, syncPages, waitForPages } from "./pages.mjs";
@@ -39,7 +42,7 @@ import { INSTALLER_BASE, PAGES_URL, hasRepository, releaseRepositories, requireR
 import { printStatus } from "./status.mjs";
 import { verify } from "./verify.mjs";
 
-const USAGE = "give a command: init, build, publish [--notes-file F] [--channel stable|beta], plugins <zip|id>... [--channel stable|beta] [--offline], github [--version V] [--channel stable|beta] [--draft], github-token, pages, refresh [--only snapshot|timestamp], status [--remote], verify [--version V] [--channel stable|beta], timestamp-key";
+const USAGE = "give a command: init, build, publish [--notes-file F] [--channel stable|beta] [--skip-crates], crates [--dry-run], plugins <zip|id>... [--channel stable|beta] [--offline], github [--version V] [--channel stable|beta] [--draft], github-token, pages, refresh [--only snapshot|timestamp], status [--remote], verify [--version V] [--channel stable|beta], timestamp-key";
 
 /** papote-publish on the release repository, built for release. @param {import("./paths.mjs").Settings} s @param {string[]} args */
 const run = (s, args) => papotePublish(s.repoDir, args, { profile: "release" });
@@ -66,9 +69,31 @@ export function packageOf(zip, ids) {
   return { id, version };
 }
 
+/** Whether `publish` leaves the crates out: `--skip-crates` or PAPOTE_SKIP_CRATES set (the release test's). @param {string[]} args @param {NodeJS.ProcessEnv} env */
+export function cratesSkipped(args, env) {
+  return args.includes("--skip-crates") || Boolean(env[SKIP_VARIABLE]);
+}
+
+/**
+ * The crates step after `publish`: a failure is reported as one message that says what stands
+ * (nothing is undone) and how to run the step again alone.
+ * @param {{ env: NodeJS.ProcessEnv, version: string }} o
+ * @param {typeof publishCrates} [publishFn]
+ */
+export async function cratesAfterPublish({ env, version }, publishFn = publishCrates) {
+  try {
+    await publishFn({ env });
+  } catch (e) {
+    if (!(e instanceof Error)) throw e;
+    fail(`Papote ${version} is published locally and nothing was undone, but the plugin crates step failed: ${e.message}. Run it again alone: node tools/release/release.mjs crates`);
+  }
+}
+
 /** @param {import("./paths.mjs").Settings} s @param {string[]} args @param {NodeJS.ProcessEnv} env */
 async function publish(s, args, env) {
   requireRepository(s);
+  const withCrates = !cratesSkipped(args, env);
+  if (withCrates) requireToken(env); // before anything is signed
   const version = option(args, "version") ?? workspaceVersion();
   if (!isVersion(version)) fail(`--version ${version} is not ${VERSION_FORMS}`);
   const channel = channelFor(version, option(args, "channel"));
@@ -103,7 +128,10 @@ async function publish(s, args, env) {
     else console.log(`${id} ${v} is already published: skipped.`);
   }
   run(s, ["feed", "--base-url", PAGES_URL, "--installer-base", INSTALLER_BASE]);
-  console.log("Published locally. Next: node tools/release/release.mjs github, then pages");
+  console.log("Published locally.");
+  if (withCrates) await cratesAfterPublish({ env, version });
+  else console.log(`Plugin crates skipped (${args.includes("--skip-crates") ? "--skip-crates" : SKIP_VARIABLE}).`);
+  console.log("Next: node tools/release/release.mjs github, then pages");
 }
 
 /**
@@ -154,7 +182,8 @@ async function main() {
   const known = {
     init: { options: ["keys"] },
     build: { options: ["keys"] },
-    publish: { options: ["keys", "notes-file", "version", "channel"], flags: ["offline"] },
+    publish: { options: ["keys", "notes-file", "version", "channel"], flags: ["offline", "skip-crates"] },
+    crates: { options: ["keys"], flags: ["dry-run"] },
     plugins: { options: ["keys", "channel"], flags: ["offline"] },
     github: { options: ["keys", "version", "channel", "repo"], flags: ["draft"] },
     "github-token": { options: ["keys", "repo"] },
@@ -174,6 +203,7 @@ async function main() {
   if (command === "init") init(s, env);
   else if (command === "build") await build(s, env);
   else if (command === "publish") await publish(s, args, env);
+  else if (command === "crates") await publishCrates({ env, dryRun: args.includes("--dry-run") });
   else if (command === "plugins") await plugins(s, args, env);
   else if (command === "github") await github(s, args, env);
   else if (command === "github-token") await checkGitHubToken(args, env);

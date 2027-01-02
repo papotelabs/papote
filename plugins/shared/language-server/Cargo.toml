@@ -6,17 +6,23 @@
 # (plugins/Cargo.toml), as the backends are; `cargo +1.90.0 test` here runs its tests natively.
 [package]
 name = "papote-language-server-plugin"
-version = "0.0.1"
+description = "What Papote plugins that drive a language server share on top of papote-plugin-common: the component's entry, idle and settings-driven restarts, start limits, capped answers and the test fakes."
+# Its own version, not the app's: see "Publishing the plugin crates" in tools/release/README.md.
+version = "0.1.0"
 edition = "2024"
 rust-version = "1.90"
-license = "BUSL-1.1"
-publish = false
+license = "Apache-2.0"
+publish = true
+repository = "https://github.com/papotelabs/papote"
+readme = "README.md"
+keywords = ["papote", "plugin", "wasm", "lsp", "language-server"]
+categories = ["wasm", "development-tools"]
 
 [features]
 # The fake server, the fake workspace and the helpers the plugins' tests share.
 testing = []
 
 [dependencies]
-papote-plugin-sdk = { path = "../../../crates/papote-plugin-sdk" }
-papote-plugin-common = { path = "../../../crates/papote-plugin-common" }
+papote-plugin-sdk = { path = "../../../crates/papote-plugin-sdk", version = "0.1" }
+papote-plugin-common = { path = "../../../crates/papote-plugin-common", version = "0.1" }
 serde_json = "1.0"

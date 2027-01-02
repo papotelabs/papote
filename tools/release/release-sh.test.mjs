@@ -75,6 +75,7 @@ function inCheckout(version, branch, use) {
 line="$*"
 [ -z "$PAPOTE_GITHUB_TOKEN" ] || line="$line +token"
 [ -z "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" ] || line="$line +password"
+[ -z "$CARGO_REGISTRY_TOKEN" ] || line="$line +crates"
 printf '%s\\n' "$line" >> "$NODE_ARGS_LOG"
 case "$2" in
   build) cat > /dev/null ;;
@@ -88,7 +89,7 @@ esac
     /** @type {NodeJS.ProcessEnv} */
     const env = {};
     for (const [k, v] of Object.entries(process.env)) {
-      if (!/^(path|papote_.*|github_token|tauri_.*|rustup_toolchain)$/i.test(k)) env[k] = v;
+      if (!/^(path|papote_.*|github_token|tauri_.*|cargo_registry_token|rustup_toolchain)$/i.test(k)) env[k] = v;
     }
     env.PATH = [bin, ...withoutNode(process.env.PATH ?? process.env.Path ?? "")].join(path.delimiter);
     Object.assign(env, {
@@ -143,27 +144,51 @@ test("release.sh --only github passes Cargo.toml's version to github (a stable p
 test("release.sh asks everything before the build, and gives each secret to its own step only", { skip }, () =>
   inCheckout("0.2.0-beta.1", "dev", ({ tmp, run }) => {
     const { origin } = releaseFolders(tmp, "0.2.0-beta.1");
-    // Go on y, a dummy token, a dummy password; the build swallows anything left.
-    const r = run([], "y\nnot-a-token\nnot-a-password\n");
+    // Go on y, a dummy GitHub token, a dummy crates.io token, a dummy password; the build swallows anything left.
+    const r = run([], "y\nnot-a-token\nnot-a-crates-token\nnot-a-password\n");
     assert.equal(r.status, 0, r.out);
     assert.deepEqual(r.calls.map((c) => c.replace(/--notes-file \S+/, "--notes-file N")), [
       "github-token +token",
       "build +password",
-      "publish --channel beta --notes-file N",
+      "publish --channel beta --notes-file N +crates",
       "github --version 0.2.0-beta.1 --channel beta +token",
       "pages",
       "status --remote",
       "verify --channel beta",
     ]);
     assert.match(r.out, /What this version changes\./, "the notes are shown before the go-ahead");
-    assert.ok(!r.out.includes("not-a-token") && !r.out.includes("not-a-password"), "no secret is printed");
+    assert.ok(!["not-a-token", "not-a-crates-token", "not-a-password"].some((s) => r.out.includes(s)), "no secret is printed");
     assert.equal(git(origin, ["branch", "--list", "release-login-check"]).trim(), "", "the trial push sends nothing");
+  }));
+
+test("release.sh takes the crates.io token from CARGO_REGISTRY_TOKEN, for publish alone", { skip }, () =>
+  inCheckout("0.2.0-beta.1", "dev", ({ tmp, run }) => {
+    releaseFolders(tmp, "0.2.0-beta.1");
+    // Go on y, a dummy GitHub token; no build, so no password, and no crates.io question.
+    const r = run(["--from", "publish"], "y\nnot-a-token\n", { CARGO_REGISTRY_TOKEN: "from-the-shell" });
+    assert.equal(r.status, 0, r.out);
+    assert.deepEqual(r.calls.slice(0, 3).map((c) => c.replace(/--notes-file \S+/, "--notes-file N")), [
+      "github-token +token",
+      "publish --channel beta --notes-file N +crates",
+      "github --version 0.2.0-beta.1 --channel beta +token",
+    ]);
+    assert.ok(!r.calls.slice(3).some((c) => c.includes("+crates")), "no later step has the token");
+    assert.ok(!r.out.includes("from-the-shell"), "the token is not printed");
+  }));
+
+test("release.sh asks no crates.io token with PAPOTE_SKIP_CRATES", { skip }, () =>
+  inCheckout("0.2.0-beta.1", "dev", ({ tmp, run }) => {
+    releaseFolders(tmp, "0.2.0-beta.1");
+    const r = run(["--only", "publish"], "y\n", { PAPOTE_SKIP_CRATES: "1" });
+    assert.equal(r.status, 0, r.out);
+    assert.deepEqual(r.calls.map((c) => c.replace(/--notes-file \S+/, "--notes-file N")), ["publish --channel beta --notes-file N"]);
+    assert.doesNotMatch(r.out, /crates\.io token/);
   }));
 
 test("release.sh starts nothing when the GitHub token is refused", { skip }, () =>
   inCheckout("0.2.0-beta.1", "dev", ({ tmp, run }) => {
     releaseFolders(tmp, "0.2.0-beta.1");
-    const r = run([], "y\nnot-a-token\nnot-a-password\n", { TOKEN_CHECK_EXIT: "1" });
+    const r = run([], "y\nnot-a-token\nnot-a-crates-token\nnot-a-password\n", { TOKEN_CHECK_EXIT: "1" });
     assert.equal(r.status, 1, r.out);
     assert.deepEqual(r.calls, ["github-token +token"]);
     assert.match(r.out, /the GitHub token does not work: nothing was started/);

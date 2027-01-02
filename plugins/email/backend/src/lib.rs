@@ -1,7 +1,7 @@
 //! The Email plugin's backend: reads the person's mail from Gmail (REST API), Microsoft 365 and
 //! Outlook (Graph) and IMAP servers (over implicit TLS), and lends four read-only tools to agents.
 //! A WebAssembly component of the `papote:plugin@0.1.0` world
-//! (crates/papote-plugin-runner/wit/plugin.wit), built on `papote-plugin-sdk`.
+//! (crates/papote-plugin-sdk/wit/plugin.wit), built on `papote-plugin-sdk`.
 //!
 //! **Read only.** It asks Google for `gmail.readonly` and Microsoft for `Mail.Read` alone, sends
 //! only GETs to their APIs, opens IMAP folders with `EXAMINE` and fetches with `BODY.PEEK`. It

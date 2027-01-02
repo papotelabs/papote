@@ -32,7 +32,7 @@ pub const MAX_LIMIT: usize = 100;
 pub const READ_ACTIVITY_DESCRIPTION: &str = "Reads this workspace's Activity feed, newest first: \
 what plugins reached (network, programs, files…), the tools agents called, what agents asked of \
 the person or of other agents, what the person did (answers, messages, stops), and the events \
-plugins reported (`git.pull-request.merged`). Filter with `interface`, `kind` (a prefix: `git.` \
+plugins reported (`acme.item.done`). Filter with `interface`, `kind` (a prefix: `acme.` \
 or `request.`), `plugin` (an id, or `papote` for the core's own), `outcome`, `conversation`, and \
 the time window `since`/`until` (RFC 3339 text or milliseconds). Pages: `limit` (up to 100) and \
 `before`, the `next` number of the previous page. Entries hold no secret, no tool arguments and \
@@ -56,7 +56,7 @@ pub fn read_activity_schema() -> Value {
             ], "description": "Only entries of this interface." },
             "kind": { "type": "string", "minLength": 1, "maxLength": 100,
                 "description": "Only entries whose kind starts with this text, \
-    e.g. `git.pull-request.merged`, `git.`, `request.`, `user.answer`, `tool.call`." },
+    e.g. `acme.item.done`, `acme.`, `request.`, `user.answer`, `tool.call`." },
             "plugin": { "type": "string", "minLength": 1, "maxLength": 64,
                 "description": "Only this plugin's entries (its id), or `papote`." },
             "outcome": { "type": "string",

@@ -9,7 +9,7 @@ import { basename, dirname, resolve } from "node:path";
 export const COMMON_INPUTS = [
   "packages", "bindings", "pnpm-lock.yaml", "pnpm-workspace.yaml", "Cargo.toml", ".cargo",
   "rust-toolchain.toml", "rust-toolchain", "crates/papote-plugin-sdk", "crates/papote-plugin-common",
-  "crates/papote-plugin-runner/wit", "plugins/shared", "plugins/.cargo",
+  "plugins/shared", "plugins/.cargo",
 ];
 
 /**
