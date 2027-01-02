@@ -11,7 +11,7 @@ You need the Files plugin to read and write them: when `files.*` is not among yo
 
 ## Where agent files live
 - `.papote/agents/<name>.md`: the workspace's own agents. Names are lowercase, with no `.`.
-- `.papote/agents/overrides/<name>.md`: the workspace's replacement of Papote's own agent (`assistant`, `papote.agent-writer`) or of a plugin's (`docker.engineer`): its description, model, tools and body.
+- `.papote/agents/overrides/<name>.md`: the workspace's replacement of Papote's own agent (`assistant`, `papote.agent-writer`) or of a plugin's (`acme.engineer`): its description, model, tools and body.
 - A plugin's agents (`<plugin>.<name>`): edit the plugin's own file only when the plugin is developed in this workspace (its folder is inside the workspace's); an installed plugin's file is overwritten by its next update, so override it instead.
 - Papote's own files (`crates/papote-core/src/agents/*.md`, `crates/papote-core/src/rules.md`) only when the workspace is Papote's source; they ship with the next build.
 - Papote does not read `.claude/agents/`, `AGENTS.md` or `CLAUDE.md` as agents.
@@ -27,7 +27,7 @@ You need the Files plugin to read and write them: when `files.*` is not among yo
 YAML between `---` lines. Quote a value that holds `: `, or the file does not load.
 - `name`: lowercase, short, the job (`reviewer`, `release-manager`).
 - `description`: what it does, then **"Use when…"**, and "Not for… (other-agent)" when a neighbour is close. Other agents choose it from this line alone.
-- `tools`: only what the job needs, as dotted names (`files.read`, `git.*`, `papote.ask`). An agent that must not edit gets no write tool: a sentence saying "never edit" is not a guard. Use a plugin's `*` only when the agent uses most of its tools. `disallowedTools` removes some from a `*`.
+- `tools`: only what the job needs, as dotted names (`acme.read`, `acme.*`, `papote.ask`). An agent that must not edit gets no write tool: a sentence saying "never edit" is not a guard. Use a plugin's `*` only when the agent uses most of its tools. `disallowedTools` removes some from a `*`.
 - `upfrontTools`: optional, for an agent offered many tools (no `tools`, or wide globs): the few it uses in almost every conversation, as in `tools`. Their definitions are sent at the start of each request and the others' loaded when needed; it never changes what the agent may use. Left out, every tool is sent upfront, which suits a short `tools` list.
 - `model`: a tier, `best` for hard judgement (debugging, review, design), `balanced` for writing within known rules, `fast` for routine work. `effort`: `low`, `medium`, `high` or `max`. Leave both out to inherit the conversation's.
 - `icon` (a Lucide icon name, `search-check`) and `color` (`fig`, `lagoon`, `sage`, `iris`, `honey` or `neutral`): optional, each on its own, for the agent's avatar; left out, both are derived from its name.

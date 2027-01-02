@@ -23,12 +23,13 @@ Already clean, as the audit found (not re-checked one by one on 2027-01-01, and 
 
 ## The guards
 
-Two tests, one per side, both run in CI (`.github/workflows/ci.yml`: `cargo test` for the workspace, and the shell's Vitest):
+Three tests, all run in CI (`.github/workflows/ci.yml`: `cargo test` for the workspace, and the shell's Vitest):
 
+- [plugin_names_md.rs](file:crates/papote-guards/tests/guards/plugin_names_md.rs), run by `cargo test -p papote-guards`, for the core's shipped Markdown (described below). Its scanner is [plugin_names_md_scan.rs](file:crates/papote-guards/tests/guards/plugin_names_md_scan.rs) and its tables are in [plugin_names_md_known.rs](file:crates/papote-guards/tests/guards/plugin_names_md_known.rs).
 - [plugin_names.rs](file:crates/papote-guards/tests/guards/plugin_names.rs), run by `cargo test -p papote-guards`, for the Rust crates under `crates/`. Its scanner is [plugin_names_scan.rs](file:crates/papote-guards/tests/guards/plugin_names_scan.rs) and its tables are in [plugin_names_known.rs](file:crates/papote-guards/tests/guards/plugin_names_known.rs).
 - [pluginNames.test.ts](file:shell/test/pluginNames.test.ts), run by Vitest, for `shell/src`, `packages/plugin/src` and `packages/plugin-common/src`. Its scanner is [pluginNamesScan.ts](file:shell/test/pluginNamesScan.ts) and its tables are in [pluginNamesKnown.ts](file:shell/test/pluginNamesKnown.ts).
 
-Both work the same way. A string literal in core production code names a shipped plugin when it is exactly a plugin's id, or starts with the id followed by `.` or `__` (`files.read`, `git__push`). The ids are read from `plugins/*/plugin.json`, so a new plugin is covered at once. Tests and comments are not read. The shell's guard also reads a table keyed by plugins: an object literal whose property names include two or more plugin ids, quoted or not.
+The two code guards work the same way. A string literal in core production code names a shipped plugin when it is exactly a plugin's id, or starts with the id followed by `.` or `__` (`files.read`, `git__push`). The ids are read from `plugins/*/plugin.json`, so a new plugin is covered at once. Tests and comments are not read. The shell's guard also reads a table keyed by plugins: an object literal whose property names include two or more plugin ids, quoted or not.
 
 Each guard has two tables of its own, one row per file, that hold today's cases:
 
@@ -45,12 +46,14 @@ What the guards do not see, and the rule still covers:
 - A name in another shape: `GIT_PLUGIN_TOKEN`, `secret:anthropic/apiKey`, "the Browser plugin's setting" inside a sentence.
 - A name built at run time (`format!("{id}.status")`, a template with `${…}`).
 - In TypeScript, a single unquoted property name (`{ files: … }`): unquoted names are read only in a table, as said above.
-- Text in prompts and in Markdown (`agents/*.md`, `plugin_authoring.md`, `workspace_recipes.md`, `permissions.md`), and JSON and CSS files.
+- Text in prompts and in Markdown other than what the Markdown guard reads, and JSON and CSS files.
 - Names of files and types.
 
 In Rust, a file that is test code only because its parent declares it under `#[cfg(test)]` is read as production code; the two such files have a row that says so.
 
-Review and the rule in the agents' instructions cover what the guards do not see. A third guard, over the core's Markdown, is decided (see [Decisions](#decisions)) and has its pull request below.
+Review and the rule in the agents' instructions cover what the guards do not see.
+
+The Markdown guard (pull request 2 below, decided in [Decisions](#decisions)) reads every `.md` file that a production `include_str!` under `crates/` reads, found from those calls so a new one is covered: the agent files, `rules.md`, `permissions.md`, `new_workspace.md`, `plugin_authoring.md`, `workspace_recipes.md` and the use-case pages under `docs/use-cases/`. HTML comments are read, since the conditional blocks live in them; bare words in prose are not. A case is a plugin's tool or slot (a shipped id followed by `.` or `__` and a name: `acme.push`, `acme__add_panel`), a condition term (`tool:<id>…`, `plugin:<id>`), or the manifest `name` followed by `tab`, `plugin`, `panel` or `pane` ("the Acme tab"). It has its own `OTHER_SENSE` (permission kinds such as `files.read`, an OAuth scope, host capabilities such as `browser.person`) and `KNOWN` (the agent writer's and the Teacher's tools and the `tool:files.write` condition of `permissions.md`, for pull request 8; the configurator, the recipes and the use-case pages, for pull request 9), checked as the other guards check theirs.
 
 The guards already caught one case: `shell/src/state/webLinks.ts` landed on `dev` on 2027-01-01, after the audit, and the shell's guard failed on it in the pull request's CI run; it is now a `KNOWN` row of group 1.
 

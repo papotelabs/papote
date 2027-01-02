@@ -82,7 +82,7 @@ fn the_plugin_authoring_guide_holds_the_example_as_it_is() {
         );
     }
     assert!(
-        !guide.contains("dashboard"),
+        !guide.to_lowercase().contains("dashboard"),
         "the plugin guide names the Dashboard plugin: its sections are in the Dashboard's guide"
     );
     // The panel's file, and its manifest entry, are the Dashboard guide's.
