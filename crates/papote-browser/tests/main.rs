@@ -15,6 +15,7 @@ mod disguise;
 mod engine;
 mod input;
 mod layout;
+mod local_network;
 mod origin;
 mod page_idle;
 mod pages;
