@@ -3,6 +3,7 @@
 // scrolls in its own column; the panel itself never scrolls. Every class list is written whole for
 // Tailwind; colours are the theme's tokens, so both themes follow.
 
+import { TEXT_LINK } from "../lib/linkLook";
 import { cx } from "../lib/native";
 
 /**
@@ -31,7 +32,7 @@ export const LINE = "m-0 px-2 py-1 text-xs text-muted";
 /** "5 not set up · Set up ›" at the Provider column's end. */
 export const OFF = "mbs-auto flex min-block-[2rem] flex-none items-center gap-2 px-[0.625rem] text-xs text-muted whitespace-nowrap";
 export const OFF_TEXT = "min-inline-0 truncate cursor-help underline decoration-dotted underline-offset-2";
-export const OFF_LINK = "ms-auto text-xs text-accent-text underline underline-offset-2";
+export const OFF_LINK = cx("ms-auto text-xs", TEXT_LINK);
 /** The plan's usage under the Model column's list. */
 export const PLAN = "flex-none border-bs border-border pbs-1";
 

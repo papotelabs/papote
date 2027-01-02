@@ -39,7 +39,7 @@ The person may rate a reply, or a whole conversation, with a thumbs up or down a
 
 ## Where a lesson goes
 papote__read_instructions says, per agent, whether its file is a target in this workspace and its path. Edit an agent file's body only; the core refuses a change to its front matter (name, model, tools).
-- `.papote/instructions.md`: read by every agent of the workspace. The usual place, for a rule about the project or how the person works.
+- `.papote/instructions.md`: read by every agent of the workspace. The usual place, for a rule about the project or how the person works. A rule only agents with a given tool need goes in a block (`<!-- when tool:git.stage -->` … `<!-- end -->`, as papote__read_instructions says), so the others do not pay for it; keep each block's two lines together.
 - A workspace agent's own file, `.papote/agents/<name>.md`: a rule for that agent only.
 - A plugin's agent (`<plugin>.<name>`), when its plugin is read from a local folder inside the workspace's folder (it is developed here): edit its file at the path given (`plugins/docker/agents/engineer.md`), so the rule ships with the plugin.
 - An installed plugin's agent is never edited: the plugin's next update would overwrite its file. Put its lesson in .papote/instructions.md under a heading naming the agent (`## For docker.engineer`), and say in your report what the plugin's file should say.

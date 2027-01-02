@@ -107,10 +107,8 @@ pub struct CommandPorts {
 /// command ports, beside the other core tools.
 pub fn command_tools() -> Vec<ToolSpec> {
     use input::*;
-    let tool = |name: &str, description: &str, input_schema| ToolSpec {
-        name: wire_name(name),
-        description: description.to_owned(),
-        input_schema,
+    let tool = |name: &str, description: &str, input_schema| {
+        ToolSpec::new(wire_name(name), description, input_schema)
     };
     vec![
         tool(RUN_TRIMMED, RUN_TRIMMED_DESCRIPTION, run_trimmed_schema()),

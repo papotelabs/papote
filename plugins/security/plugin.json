@@ -182,5 +182,5 @@
     "prepare": {}
   },
   "guide": "GUIDE.md",
-  "note": "Leaked-secret findings in the workspace's repository and its scanners (security.scan, security.run_all, security.stop, security.allow, security.revoke, security.allowlist, security.setup, security.prepare); scanners are off until the person turns them on. Call guide for security before a scan or marking a finding safe."
+  "note": "Leaked-secret and other security findings in the workspace's repository, and the scanners that find them, off until the person turns them on."
 }

@@ -89,11 +89,7 @@ pub(super) fn with_agents() -> (World, Arc<Files>) {
 }
 
 pub(super) fn tool(name: &str) -> ToolSpec {
-    ToolSpec {
-        name: name.into(),
-        description: String::new(),
-        input_schema: json!({ "type": "object" }),
-    }
+    ToolSpec::new(name, String::new(), json!({ "type": "object" }))
 }
 
 /// Starts a conversation of `agent` and makes it the world's.

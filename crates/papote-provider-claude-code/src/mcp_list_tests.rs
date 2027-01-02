@@ -1,11 +1,11 @@
 use super::*;
 
 fn tool(name: &str) -> ToolSpec {
-    ToolSpec {
-        name: name.into(),
-        description: format!("The tool {name}."),
-        input_schema: json!({"type": "object", "properties": {"path": {"type": "string"}}}),
-    }
+    ToolSpec::new(
+        name,
+        format!("The tool {name}."),
+        json!({"type": "object", "properties": {"path": {"type": "string"}}}),
+    )
 }
 
 fn offer(search: bool, deferred: &[&str]) -> Offer {

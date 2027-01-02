@@ -16,11 +16,11 @@ use crate::view::PatchOp;
 use serde_json::json;
 
 fn dice_tool() -> ToolSpec {
-    ToolSpec {
-        name: "demo__roll_dice".into(),
-        description: "Rolls dice.".into(),
-        input_schema: json!({ "type": "object" }),
-    }
+    ToolSpec::new(
+        "demo__roll_dice",
+        "Rolls dice.",
+        json!({ "type": "object" }),
+    )
 }
 
 #[test]

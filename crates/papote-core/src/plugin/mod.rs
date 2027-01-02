@@ -55,6 +55,7 @@ pub mod live_grant;
 pub mod local_folder;
 pub mod loopback;
 pub mod manifest;
+pub mod manifest_instructions;
 pub mod mark;
 pub mod mcp;
 pub mod missing_program;

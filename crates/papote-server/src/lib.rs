@@ -55,6 +55,7 @@ mod fs_watch;
 pub mod general;
 mod general_methods;
 mod git_clone;
+mod git_folder;
 mod global_settings;
 pub mod http;
 mod hub;

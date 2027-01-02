@@ -46,6 +46,10 @@ pub(super) struct RunAgent {
     pub caller: Option<ToolFilter>,
     /// Taken outside any workspace: no longer the conversation's once it moves into one.
     pub outside: bool,
+    /// Its own file's `upfrontTools` ([`crate::agent_file::mark_deferred`]): which tools a
+    /// step lists upfront, the others deferred. `None`: every tool upfront. Never a bound on
+    /// what is offered.
+    pub upfront: Option<Vec<String>>,
 }
 
 impl RunAgent {
@@ -297,6 +301,7 @@ impl Engine {
                     handed: Vec::new(),
                     caller: None,
                     outside,
+                    upfront: None,
                 });
             };
             // As the workspace has it: its override, when one loads; else Papote's shipped
@@ -306,6 +311,7 @@ impl Engine {
                 own: a.filter(),
                 handed: Vec::new(),
                 caller: None,
+                upfront: a.entry.upfront_tools,
                 instructions: Some(a.instructions),
                 source: a.source,
                 outside,
@@ -321,6 +327,7 @@ impl Engine {
                 handed: Vec::new(),
                 caller: None,
                 outside,
+                upfront: None,
             });
         }
         let found = match slug {
@@ -332,6 +339,7 @@ impl Engine {
                 own: a.filter(),
                 handed: Vec::new(),
                 caller: None,
+                upfront: a.entry.upfront_tools,
                 instructions: Some(a.instructions),
                 source: a.source,
                 outside,
@@ -346,6 +354,7 @@ impl Engine {
                 handed: Vec::new(),
                 caller: None,
                 outside,
+                upfront: None,
             },
         })
     }

@@ -4070,6 +4070,108 @@
       "page": "wiki/design/files-search-redesign.md"
     },
     {
+      "id": "c693ac8e-64cb-4377-ad3c-c58385d702f7",
+      "name": "Agents › Instructions",
+      "description": "What an agent is told at each step and how Papote writes it: the parts in order, the setup they are judged against, `<!-- when … -->` blocks in Papote's rules and a workspace's instructions, the Permissions section written from the level's rows, a plugin's note and instructions, and the size bound. Checked against the code on 2027-01-01.",
+      "dir": "features/agents",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/instructions.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/instructions.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/conditions.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/rules.md"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/permissions.md"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/permission_text.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/permission_items/level.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/plugin_text.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/manifest_instructions.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/git_folder.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/tests/instructions_size.rs"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/plugin.json"
+        }
+      ],
+      "page": "wiki/features/agents/agents-instructions.md"
+    },
+    {
+      "id": "da63486a-a8e9-40ab-bea0-ef02615f7a7f",
+      "name": "Agents › Tools loaded on demand",
+      "description": "Which of an agent's tools have their definitions sent at the start of a request and which are only named and loaded by the model when needed: an agent file's `upfrontTools`, a plugin's `\"upfront\": true`, and how the Claude Code provider defers them through its ToolSearch and keeps a resumed session's start. Checked against the code on 2027-01-01.",
+      "dir": "features/agents",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/agent_file/upfront.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/agent_file/parse.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/tool_list.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/provider.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/manifest_permissions.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-provider-claude-code/src/kept.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-provider-claude-code/src/mcp_list.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/agents/assistant.md"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/agents/agent-writer.md"
+        }
+      ],
+      "page": "wiki/features/agents/agents-tools-loaded-on-demand.md"
+    },
+    {
       "id": "8c63524d-8d79-45ca-934c-d13cbcb34f04",
       "name": "Core without plugin-specific code",
       "description": "Plan of 2027-01-01, its open questions decided on 2027-01-02, not built: the rule that the core holds no code or text made for one shipped plugin, the guards that check it, what still breaks it (five groups) with the general mechanism decided for each, and an order of pull requests.",

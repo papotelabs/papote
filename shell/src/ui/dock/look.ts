@@ -6,6 +6,7 @@
 // they follow the panel's own width (26rem is its default), which no window breakpoint matches.
 
 import type { ConversationState } from "@bindings/ConversationState";
+import { TEXT_LINK } from "../lib/linkLook";
 import { DISCLOSURE, TOUCH } from "../lib/look";
 import type { MdLook } from "../lib/MarkdownTree";
 import { DOC_LOOK } from "../lib/markdownLook";
@@ -104,7 +105,7 @@ export const STOP_ERROR = "m-0 flex-none border-be border-border px-3 py-1";
 export const RUN_BANNER = "m-0 flex-none border-be border-border bg-surface-2 px-3 py-2 text-xs text-muted [overflow-wrap:anywhere]";
 
 /** A link-looking button or link inside text. `tool-link` marks it for a parent that places it (a store page's back link, storeLook.ts). */
-export const TOOL_LINK = "tool-link border-0 bg-transparent p-0 text-[length:inherit] text-accent-text underline underline-offset-2";
+export const TOOL_LINK = cx("tool-link border-0 bg-transparent p-0 text-[length:inherit]", TEXT_LINK);
 
 /* ---------- Faces and dots ---------- */
 
@@ -185,7 +186,8 @@ export const MESSAGES = cx(
 const MSG_SKIPPED = "[content-visibility:auto] [contain-intrinsic-block-size:auto_4rem]";
 export const MSG_USER = cx(
   MSG_SKIPPED,
-  "max-inline-[94%] self-end rounded-ss-lg rounded-se-lg rounded-es-lg rounded-ee-sm bg-accent px-3 py-2 text-sm text-on-accent [&_a]:text-on-accent",
+  // Its links underlined in the colour that reads on the accent: the soft line (linkLook.ts) does not.
+  "max-inline-[94%] self-end rounded-ss-lg rounded-se-lg rounded-es-lg rounded-ee-sm bg-accent px-3 py-2 text-sm text-on-accent [&_a]:text-on-accent [&_a]:decoration-current",
   CHIPS_ON_ACCENT, // its link chips, in the colours that read on the accent
   "@max-[26rem]/dock:max-inline-[88%]",
 );

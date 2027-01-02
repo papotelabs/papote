@@ -12,6 +12,7 @@ use super::tag_tools::unknown_conversation;
 use super::tools::ToolStep;
 use crate::housekeeping::{parse_title, rename_target, renamed};
 use crate::ids::ConversationId;
+use crate::title_marks::plain_title;
 use serde_json::Value;
 
 /// `papote.rename`'s error for another conversation, called outside any workspace.
@@ -30,7 +31,8 @@ impl Engine {
             Ok(target) => target,
             Err(e) => return failed(e),
         };
-        let title = match parse_title(input) {
+        // An agent's title is shown as plain text: its Markdown marks go.
+        let title = match parse_title(input).and_then(|t| plain_title(&t)) {
             Ok(title) => title,
             Err(e) => return failed(e),
         };

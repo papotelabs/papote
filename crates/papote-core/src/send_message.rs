@@ -110,11 +110,11 @@ pub fn send_message_schema() -> Value {
 /// `papote.send_message` as a conversation of a workspace has it once its agent's file names
 /// it or it was added there.
 pub fn send_message_tool() -> ToolSpec {
-    ToolSpec {
-        name: wire_name(SEND_MESSAGE),
-        description: SEND_MESSAGE_DESCRIPTION.to_owned(),
-        input_schema: send_message_schema(),
-    }
+    ToolSpec::new(
+        wire_name(SEND_MESSAGE),
+        SEND_MESSAGE_DESCRIPTION,
+        send_message_schema(),
+    )
 }
 
 /// Starts driving a turn the engine saved in a conversation no caller is waiting on: the turn

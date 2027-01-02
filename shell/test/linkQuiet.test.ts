@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // A quiet `ui-link` (`emphasis: "low"`) and a cut one (`truncate`): ui/lib/Link.tsx and the view's
-// bridge (RemoteControls.tsx). Without either prop a link keeps its accent colour and underline.
+// bridge (RemoteControls.tsx). Without either prop a link is in its text's colour over the soft
+// underline (ui/lib/linkLook.ts).
 
 import { createComponent } from "solid-js";
 import { render } from "solid-js/web";
@@ -59,15 +60,19 @@ async function draw(nodes: unknown[]): Promise<HTMLElement> {
 }
 
 describe("linkLook", () => {
-  it("keeps the accent and the underline when no emphasis is asked", () => {
-    expect(linkLook(undefined, undefined, undefined)).toBe("ui-link underline underline-offset-2 text-accent-text");
-    expect(linkLook("danger", "high", false)).toBe("ui-link underline underline-offset-2 text-bad-text");
+  it("is in the text's colour over the soft underline when no emphasis is asked; danger keeps its colour", () => {
+    expect(linkLook(undefined, undefined, undefined)).toBe(
+      "ui-link ui-text-link underline decoration-1 underline-offset-3 text-[inherit] decoration-link-line hover:decoration-current focus-visible:decoration-current",
+    );
+    expect(linkLook("danger", "high", false)).toBe("ui-link ui-text-link underline decoration-1 underline-offset-3 text-bad-text decoration-current");
   });
 
   it("is muted with no underline at rest when quiet, the text's colour and underline on hover and focus", () => {
     const quiet = linkLook(undefined, "low", undefined).split(" ");
     expect(quiet).toEqual(expect.arrayContaining(["text-muted", "no-underline", "hover:underline", "focus-visible:underline", "hover:text-text", "focus-visible:text-text"]));
     expect(quiet).not.toContain("underline");
+    // Not a row's title: a row leaves a quiet link as it is (linkLook.ts's ROW_LINKS).
+    expect(quiet).not.toContain("ui-text-link");
     expect(linkLook("danger", "low", undefined).split(" ")).toEqual(expect.arrayContaining(["text-bad-text", "no-underline"]));
   });
 
@@ -94,7 +99,7 @@ describe("a view's ui-link", () => {
     const host = await draw([link("plain", {}, "status.claude.com")]);
     const a = host.querySelector('[data-node="plain"]');
     expect(a?.tagName).toBe("A");
-    expect(classOf(a)).toEqual(expect.arrayContaining(["underline", "text-accent-text"]));
+    expect(classOf(a)).toEqual(expect.arrayContaining(["ui-text-link", "underline", "text-[inherit]", "decoration-link-line"]));
     expect(classOf(a)).not.toContain("truncate");
     expect(a?.getAttribute("title")).toBe("https://status.example.com/i/1");
   });
@@ -113,5 +118,26 @@ describe("a view's ui-link", () => {
     const host = await draw([link("odd", { truncate: "true" }, "somewhere")].map((n) => ({ ...n, props: { ...n.props, href: "not a link" } })));
     const span = host.querySelector('[data-link-state="unresolved"]');
     expect(classOf(span)).toContain("truncate");
+  });
+});
+
+/** The underline rules a row draws its links with (ROW_LINKS), each naming the link under the row. */
+const ROW_RULES = ["[&_.ui-text-link]:font-medium", "[&_.ui-text-link]:no-underline", "[&:hover_.ui-text-link]:underline", "[&_.ui-text-link:focus-visible]:underline"];
+
+describe("a link that is a row's title", () => {
+  it("is drawn by an item list's row: heavier, underlined only when the row is hovered or the link focused", async () => {
+    const row = { id: "row", kind: "element", tag: "ui-list-item", props: { key: "c_1", icon: "bot" }, events: [], children: [link("title", {}, "Fix the build")] };
+    const host = await draw([{ id: "list", kind: "element", tag: "ui-item-list", props: { label: "Working now" }, events: [], children: [row] }]);
+    const a = host.querySelector('[data-node="title"]');
+    expect(classOf(a)).toContain("ui-text-link");
+    expect(classOf(a?.closest(".ui-select-item") ?? null)).toEqual(expect.arrayContaining(ROW_RULES));
+  });
+
+  it("is drawn by a table's row the same way", async () => {
+    const tr = { id: "tr", kind: "element", tag: "ui-table-row", props: { key: "r1" }, events: [], children: [link("cell", {}, "main.rs")] };
+    const host = await draw([{ id: "table", kind: "element", tag: "ui-table", props: { label: "Files", columns: [{ label: "Name" }] }, events: [], children: [tr] }]);
+    const a = host.querySelector('[data-node="cell"]');
+    expect(classOf(a)).toContain("ui-text-link");
+    expect(classOf(a?.closest("tr") ?? null)).toEqual(expect.arrayContaining(["ui-table-row", ...ROW_RULES]));
   });
 });

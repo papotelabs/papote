@@ -327,12 +327,14 @@ fn offer(job: &TitleJob, title: &str) -> TitleOffer {
     }
 }
 
-/// The title in a model's `answer`: the answer without the quotes around it and the full
-/// stops after it, then held to the rules of `papote.rename` (one line of 1 to 60 visible
-/// characters). The error says which rule it breaks.
+/// The title in a model's `answer`: the answer without its Markdown marks
+/// ([`crate::title_marks`]), the quotes around it and the full stops after it, then held to
+/// the rules of `papote.rename` (one line of 1 to 60 visible characters). An answer of marks
+/// alone is none. The error says which rule it breaks.
 pub(super) fn title_in(answer: &str) -> Result<String, String> {
     const QUOTES: [char; 9] = ['"', '\'', '“', '”', '‘', '’', '«', '»', '`'];
-    let bare = answer
+    let plain = crate::title_marks::without_marks(answer);
+    let bare = plain
         .trim()
         .trim_matches(QUOTES)
         .trim()
@@ -361,9 +363,25 @@ mod tests {
     }
 
     #[test]
+    fn a_title_is_the_answer_without_its_markdown_marks() {
+        assert_eq!(
+            title_in("**Git PRs, cleanup & status report**"),
+            Ok("Git PRs, cleanup & status report".into())
+        );
+        assert_eq!(
+            title_in("Recovering *The Message* save progress analysis"),
+            Ok("Recovering The Message save progress analysis".into())
+        );
+        assert_eq!(title_in("# \"**Fix it.**\"\n"), Ok("Fix it".into()));
+        assert_eq!(title_in("Edit __init__.py"), Ok("Edit __init__.py".into()));
+        assert_eq!(title_in("Why 2 * 3"), Ok("Why 2 * 3".into()));
+    }
+
+    #[test]
     fn an_answer_that_is_no_title_is_refused() {
         let too_long = "x".repeat(61);
-        for bad in ["", "  ", "\"\"", "...", "Two\nlines", too_long.as_str()] {
+        let bad_ones = ["", "  ", "\"\"", "...", "Two\nlines", too_long.as_str()];
+        for bad in bad_ones.into_iter().chain(["**", "****", "# ", "``"]) {
             assert!(title_in(bad).is_err(), "{bad:?}");
         }
     }

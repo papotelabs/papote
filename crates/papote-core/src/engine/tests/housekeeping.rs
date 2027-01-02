@@ -87,6 +87,28 @@ fn tag_and_rename_change_the_header_and_publish_it() {
 }
 
 #[test]
+fn an_agents_rename_loses_its_markdown_marks() {
+    let w = world();
+    w.provider.push_tool_call(
+        "toolu_1",
+        "papote__rename",
+        json!({ "title": "**Git PRs, cleanup & status report**" }),
+    );
+    w.provider
+        .push_tool_call("toolu_2", "papote__rename", json!({ "title": "****" }));
+    w.provider.push_text("Done.");
+    w.send("Label this.");
+
+    let title = "Git PRs, cleanup & status report";
+    assert_eq!(
+        result_of(&w, "toolu_1"),
+        (format!("Title is now: {title}."), false)
+    );
+    assert!(result_of(&w, "toolu_2").1, "marks alone are no title");
+    assert_eq!(w.conversation().title, title);
+}
+
+#[test]
 fn close_ends_the_conversation_when_the_turn_completes() {
     let w = world();
     w.provider

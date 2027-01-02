@@ -147,6 +147,34 @@ async fn a_granted_tool_is_listed_by_the_next_segment_and_called() {
     assert!(!read.2, "the new segment's agent ran it: {read:?}");
 }
 
+/// The Assistant's `upfrontTools` leave `papote.rename` out: the first segment lists it by name
+/// only. The prompt does not mention the tool search: the sentence the session starts with says
+/// how to load it. A call that succeeds went through `ToolSearch`, since `claude` calls no
+/// deferred tool it has not loaded.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "runs the real claude on the person's subscription"]
+async fn a_tool_deferred_from_the_first_segment_is_loaded_and_called() {
+    let Some(w) = live().await else { return };
+    let text = "Rename this conversation to \"Live deferred check\" with Papote's tool for \
+                renaming conversations. Then reply with the single word done.";
+    let run = w.engine.send(&w.conv, text).await.unwrap();
+    w.engine.drive(&run).await.unwrap();
+    let messages = w.store.messages(&w.conv).await.unwrap();
+    let calls = calls(&messages);
+    for c in &calls {
+        eprintln!("{c:?}");
+    }
+    let turn = w.store.turn(&run).await.unwrap().unwrap();
+    assert_eq!(turn.status, TurnStatus::Completed);
+    let at = |name: &str| calls.iter().position(|c| c.0 == name);
+    let (search, renamed) = (at("ToolSearch").unwrap(), at("papote.rename").unwrap());
+    assert!(search < renamed, "loaded first: {calls:?}");
+    assert!(calls[search].1.contains("papote.rename"), "{calls:?}");
+    assert!(!calls[renamed].2, "then called: {calls:?}");
+    let conv = w.store.conversation(&w.conv).await.unwrap().unwrap();
+    assert_eq!(conv.title, "Live deferred check");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "runs the real claude on the person's subscription"]
 async fn a_call_of_a_tool_not_listed_is_answered() {

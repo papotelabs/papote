@@ -15,7 +15,8 @@ export type PowerChanges = {
  */
 agentsAdded: Array<string>, 
 /**
- * Its `note`, the text it puts in every agent's instructions, is new or changed.
+ * Its `note` or its `instructions`, the text it puts in agents' instructions, is new or
+ * changed.
  */
 noteChanged: boolean, 
 /**
