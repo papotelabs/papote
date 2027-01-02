@@ -7,11 +7,11 @@ proposedBy: agent
 ## Goal
 Check the Browser tab's strip: opening, switching, duplicating and closing tabs, the tab menu, the new-tab page and its recent sites.
 ## Steps
-1. Start worktree-preview, open its URL, open a workspace and its Browser tab. Check one tab named 'New tab' shows the new-tab page: the title 'New tab', the line that agents' pages are always open as tabs, and the focus in the address bar.
+1. Start worktree-preview, open its URL and open a workspace. If it has no Browser tab, add the Browser plugin from Settings › Plugins › Marketplace. Open the Browser tab. Check one tab named 'New tab' shows the new-tab page: the title 'New tab', the line that agents' pages are always open as tabs, and the focus in the address bar.
 2. Type 'https://example.com' in the address bar and press Enter; check the tab takes the page's title, 'Example Domain'.
 3. Press the strip's 'New tab' button; check a second tab opens, becomes the current one and lists 'example.com' under 'Recent sites'.
 4. Click the 'example.com' chip; check it opens in this tab, not in a third one.
-5. Switch to the first tab and back; check the page, the address bar and the current tab always match.
+5. In this second tab, open 'https://www.iana.org', so the two tabs show different sites. Switch to the first tab and back; check the page, the address bar and the current tab always match: example.com in the first, www.iana.org in the second.
 6. Open 'More actions' (or right-click a tab) and choose 'Duplicate'; check a new tab with the same address opens and becomes the current one.
 7. Right-click a tab that is not the current one and choose 'Reload'; check the current tab does not change.
 8. On one tab, choose 'Close your other tabs'; check only that tab is left and it is current.
