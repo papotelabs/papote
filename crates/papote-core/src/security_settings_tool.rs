@@ -218,7 +218,7 @@ pub fn set_security_settings_schema() -> Value {
     let item = json!({
         "type": "string",
         "minLength": 1,
-        "description": "`kind:target`, a value or a glob (`program:bash`, `tool:git.*`)."
+        "description": "`kind:target`, a value or a glob (`program:bash`, `tool:acme.*`)."
     });
     let rule = json!({
         "type": "object",
