@@ -161,7 +161,7 @@ impl Engine {
             match self.step(run, stop).await? {
                 StepEnd::ToolCalls => {}
                 // A message queued while the model answered: the turn goes on with it.
-                StepEnd::Done if self.read_queued(run).await? => {}
+                StepEnd::Done if self.read_queued_at_end(run).await? => {}
                 StepEnd::Done => {
                     self.complete(run).await?;
                     return Ok(Driven::Ended);
@@ -233,7 +233,7 @@ impl Engine {
             Default::default()
         };
         // What the call is given, recorded on the answer it makes and kept with it.
-        let (system, files) = self.system_prompt_for(run).await?;
+        let (system, files) = self.system_prompt_for(run, &tools).await?;
         let (record, prompt_texts) = files.record(&system);
         let prompt_sources = Some(record);
         let request = ModelRequest {
@@ -264,6 +264,8 @@ impl Engine {
             created_at: self.ports.clock.now(),
             blocks: Vec::new(),
             prompt_sources,
+            // The run's own agent: after a handoff, the drive starts over with the new one.
+            agent: Some(run.choice.agent.clone()),
         };
         run.conv.message_count = run.conv.message_count.saturating_add(1);
         self.commit(ChangeSet {
@@ -382,6 +384,8 @@ impl Engine {
         self.turn_ended(&run.conv, &run.turn);
         self.end_turn_lends(run);
         if run.conv.state == ConversationState::Ended {
+            // Its folder may be removed while it is ended: a reopen asks `resolve` again.
+            self.forget_folder(&run.conv.id);
             self.end_page(&run.conv.id).await;
         }
         if run.conv.state == ConversationState::YourTurn {
@@ -458,7 +462,9 @@ impl Engine {
 pub(super) fn cap_reached(turn: &Turn) -> Option<TurnCap> {
     if turn.step_allowance != 0 && turn.steps >= turn.step_allowance {
         Some(TurnCap::Steps)
-    } else if turn.cost_allowance_micros != 0 && turn.cost_micros >= turn.cost_allowance_micros {
+    } else if turn.cost_allowance_micros != 0
+        && turn.cap_spent_micros() >= turn.cost_allowance_micros
+    {
         Some(TurnCap::Cost)
     } else {
         None

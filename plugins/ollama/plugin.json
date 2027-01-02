@@ -5,7 +5,7 @@
   "description": "Ollama on this computer: whether it runs, its version, the local models and the models loaded now, on a page and as a Dashboard panel.",
   "category": "Tools",
   "icon": "cpu",
-  "version": "0.1.8",
+  "version": "0.1.11",
   "api": 1,
   "experimental": true,
   "publisher": {
@@ -13,7 +13,7 @@
     "url": "https://papote.dev"
   },
   "license": "BUSL-1.1",
-  "releaseNotes": "First version: an Ollama tab (whether Ollama runs, its version, the local models with their size, and the models loaded now), hidden until **Show the tab** is on in the plugin's settings, and an Ollama panel for the Dashboard. It reads http://127.0.0.1:11434 and nothing else.",
+  "releaseNotes": "Rebuilt for Papote 0.3.0, whose Ollama provider now gives each call a context that holds the whole conversation; nothing else changes in the plugin. No new permission.",
   "keywords": [
     "ollama",
     "local models",

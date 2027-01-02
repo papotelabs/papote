@@ -2,7 +2,7 @@ import type { ActivityEntry } from "@bindings/ActivityEntry";
 import type { ActivitySnapshot } from "@bindings/ActivitySnapshot";
 import { describe, expect, it } from "vitest";
 import { Topics } from "../src/api/topics";
-import { countOutcome, formatBytes, formatCost, formatTokens, matches, mergeRuns, metaParts, newestFirst, pluginsSeen, rowMeta } from "../src/state/activity";
+import { countOutcome, dataParts, isPlainText, rowText, typeInterface, formatBytes, formatCost, formatTokens, matches, mergeRuns, metaParts, newestFirst, pluginsSeen, rowMeta } from "../src/state/activity";
 import { parseActivityPlugin, parseRightPane, searchWithActivityPlugin, searchWithRightPane } from "../src/state/routes";
 import { FakeTransport, settle } from "./fakes";
 
@@ -82,10 +82,10 @@ describe("activity filters and labels", () => {
   ];
 
   it("filters by plugin and by outcome", () => {
-    expect(log.filter((e) => matches(e, { plugin: null, outcome: "all" }))).toHaveLength(3);
-    expect(log.filter((e) => matches(e, { plugin: null, outcome: "refused" })).map((e) => e.number)).toEqual([1]);
-    expect(log.filter((e) => matches(e, { plugin: "files", outcome: "all" })).map((e) => e.number)).toEqual([3, 2]);
-    expect(log.filter((e) => matches(e, { plugin: "files", outcome: "refused" }))).toHaveLength(0);
+    expect(log.filter((e) => matches(e, { plugin: null, outcome: "all", type: "all" }))).toHaveLength(3);
+    expect(log.filter((e) => matches(e, { plugin: null, outcome: "refused", type: "all" })).map((e) => e.number)).toEqual([1]);
+    expect(log.filter((e) => matches(e, { plugin: "files", outcome: "all", type: "all" })).map((e) => e.number)).toEqual([3, 2]);
+    expect(log.filter((e) => matches(e, { plugin: "files", outcome: "refused", type: "all" }))).toHaveLength(0);
   });
 
   it("lists the plugins seen and counts outcomes", () => {
@@ -178,6 +178,46 @@ describe("?rpane", () => {
     expect(searchWithRightPane("?rpane=activity&plugin=files", "activity")).toBe("?rpane=activity&plugin=files");
     expect(searchWithRightPane("?rpane=activity&plugin=files", null)).toBe("");
     expect(searchWithRightPane("?rpane=activity&plugin=files", "git:changes")).toBe("?rpane=git%3Achanges");
+  });
+
+  it("filters by type: plugin uses are the sandbox's interfaces, the others one interface each", () => {
+    const log = [entry(1), entry(2, { interface: "tool", plugin: "papote" }), entry(3, { interface: "model" }), entry(4, { interface: "event" }), entry(5, { interface: "user" }), entry(6, { interface: "request" })];
+    const of = (type: Parameters<typeof matches>[1]["type"]) => log.filter((e) => matches(e, { plugin: null, outcome: "all", type })).map((e) => e.number);
+    expect(of("all")).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(of("plugin")).toEqual([1]);
+    expect(of("tool")).toEqual([2]);
+    expect(of("event")).toEqual([4]);
+    expect(of("request")).toEqual([6]);
+    expect(typeInterface("all")).toBeNull();
+    expect(typeInterface("plugin")).toBeNull();
+    expect(typeInterface("user")).toBe("user");
+  });
+
+  it("shows a summary as the row's text, the kind and the decision, and no plugin for the core's records", () => {
+    const answer = entry(1, { interface: "user", plugin: "papote", target: "c_1", kind: "user.answer", data: { decision: "declined", secret: "x" } });
+    expect(rowText(answer)).toBe("Declined a card");
+    const core = (kind: string, over: Partial<ActivityEntry> = {}) => entry(9, { interface: "user", plugin: "papote", target: "c_1", kind, ...over });
+    expect(rowText(core("user.message"))).toBe("Sent a message");
+    expect(rowText(core("user.stop"))).toBe("Stopped a turn");
+    expect(rowText(core("user.conversation.close"))).toBe("Closed a conversation");
+    expect(rowText(core("user.conversation.reopen"))).toBe("Reopened a conversation");
+    expect(rowText(core("user.answer", { data: { decision: "answered" } }))).toBe("Answered a card");
+    expect(rowText(core("user.setting", { target: "activityKeepDays" }))).toBe("Changed a setting: activityKeepDays");
+    expect(rowText(core("user.setting"))).toBe("Changed a setting");
+    expect(rowText(core("request.ask", { interface: "request" }))).toBe("Asked a question");
+    expect(rowText(core("request.agent.nested", { interface: "request" }))).toBe("Called an agent (nested)");
+    expect(rowText(core("user.future"))).toBe("user.future");
+    expect(rowText(core("tool.call", { interface: "tool", target: "files.read" }))).toBe("files.read");
+    expect(isPlainText(core("user.message"))).toBe(true);
+    expect(isPlainText(core("tool.call", { interface: "tool", target: "files.read" }))).toBe(false);
+    expect(rowText(entry(2, { interface: "event", plugin: "git", kind: "git.pull-request.merged", summary: "PR #4 merged" }))).toBe("PR #4 merged");
+    expect(metaParts(answer)).toEqual(["You", "user.answer", "declined"]);
+    expect(dataParts(answer)).toEqual(["declined"]);
+    expect(dataParts(entry(3, { data: "text" }))).toEqual([]);
+    expect(dataParts(entry(4, { data: { decision: 3 } }))).toEqual([]);
+    expect(rowMeta(answer, "Papote").plugin).toBeNull();
+    expect(rowMeta(entry(5, { interface: "tool", plugin: "papote", kind: "tool.call" }), "Papote")).toMatchObject({ plugin: null, parts: ["Tool call", "tool.call"] });
+    expect(rowMeta(entry(6, { interface: "event", plugin: "git", kind: "git.x" }), "Git")).toMatchObject({ plugin: "Git", parts: ["Event", "git.x"] });
   });
 
   it("reads and writes the plugin filter", () => {

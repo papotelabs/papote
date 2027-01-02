@@ -9,6 +9,7 @@ import { createSignal } from "solid-js";
 import { createStore } from "solid-js/store";
 import { browserStorage, readStored, storedIds, writeStored } from "./browserStorage";
 import type { SetupReplacement } from "./preparedFlow";
+import { isSecretId } from "./secretConversation";
 import { serverKeyPrefix } from "./serverStorage";
 
 const FIELDS: readonly SetupField[] = ["agent", "provider", "model"];
@@ -51,6 +52,8 @@ export function noteOf(conversation: string): readonly SetupReplacement[] {
 export function setNote(conversation: string, replaced: readonly SetupReplacement[]): void {
   const copy = replaced.map((r) => ({ ...r }));
   setNotes(conversation, copy.length === 0 ? undefined : copy);
+  // A secret conversation's note stays in memory: nothing of it reaches storage.
+  if (isSecretId(conversation)) return;
   writeStored(key(conversation), copy.length === 0 ? null : JSON.stringify(copy));
 }
 

@@ -1,5 +1,6 @@
 // The top bar's Back and Forward (wiki: App shell and workspace, "Back and Forward"): after the
-// logo, before the "/" and the workspace switcher; each disabled with nowhere to go in this
+// logo's box, before the line and the workspace switcher; each 32px square in the 48px bar from
+// regular width (the mockups' `.hb`); each disabled with nowhere to go in this
 // window's history; in a window under 44rem wide they start the bar's second row, with their 44px
 // targets (topbarLook.ts's BAR). Their keys are the keymap's
 // `papote.history.back` and `papote.history.forward` (state/shellCommands.ts), rebindable, and
@@ -13,13 +14,16 @@ import { canBack, canForward, goBack, goForward } from "../../state/router";
 import { BACK_COMMAND, FORWARD_COMMAND } from "../../state/shellCommands";
 import { IconButton } from "../lib";
 import { cx } from "../lib/native";
-import { HISTORY_NAV, TB_ICON } from "./topbarLook";
+import { HISTORY_NAV } from "./topbarLook";
+
+/** Each button's box from regular width, a 32px square (the library's 44px target below it). */
+const NAV_BOX = "regular:inline-[2rem] regular:block-[2rem]";
 
 /**
  * Muted, the text colour on hover; a 1.15rem chevron (`svg.` outranks the button's own icon
  * size), mirrored right to left, where Back points right.
  */
-const NAV_BUTTON = cx(TB_ICON, "text-muted enabled:hover:text-text disabled:hover:bg-transparent [&_svg.ui-icon]:inline-[1.15rem] [&_svg.ui-icon]:block-[1.15rem] rtl:[&_svg.ui-icon]:-scale-x-100");
+const NAV_BUTTON = cx(NAV_BOX, "text-muted enabled:hover:text-text disabled:hover:bg-transparent [&_svg.ui-icon]:inline-[1.15rem] [&_svg.ui-icon]:block-[1.15rem] rtl:[&_svg.ui-icon]:-scale-x-100");
 
 /** "Back (Alt ←)": the command's title and its first key now, when it has one. */
 function titleOf(def: KeyCommandDef): string {

@@ -3,6 +3,7 @@
 
 import { afterEach, expect, vi } from "vitest";
 import { FakeShell, type Node } from "./fakeShell.ts";
+import "./loadTab.ts";
 
 export type Row = Record<string, unknown>;
 

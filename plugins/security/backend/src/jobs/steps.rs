@@ -113,7 +113,7 @@ impl InDocker {
 fn container(program: &str, how: InDocker, tool: &[String], timeout_ms: u32) -> Container {
     let mut argv = vec![program.to_owned()];
     argv.extend(tool.iter().cloned());
-    Container { argv, network: how.network == Network::Needed, workdir: how.workdir, cache: how.cache, timeout_ms }
+    Container { argv, network: how.network == Network::Needed, workdir: how.workdir, cache: how.cache, timeout_ms, hide: Vec::new() }
 }
 
 /// A step that runs `program` in the workspace, or, when it is missing and Docker is allowed, in
@@ -156,7 +156,25 @@ pub fn gitleaks_step(kind: Kind, timeout_ms: u32, docker_allowed: bool) -> Step 
 
 #[cfg(test)]
 mod tests {
-    use super::file_url;
+    use super::{Kind, file_url, gitleaks_step};
+    use crate::container::DOCKERFILE;
+
+    /// The repository at `/src` belongs to another user than `scanner`: git reads it only when it
+    /// is a safe.directory, in the system config (a local clone's upload-pack drops `GIT_CONFIG_*`).
+    #[test]
+    fn the_image_trusts_the_mounted_repository_for_gitleaks_and_trufflehog() {
+        let trusted: Vec<&str> = DOCKERFILE
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix("git config --system --add safe.directory "))
+            .map(|rest| rest.trim_end_matches(['\\', ';', ' ']))
+            .collect();
+        assert_eq!(trusted, ["/src", "/src/.git"], "never a wildcard");
+        assert!(!DOCKERFILE.contains("GIT_CONFIG_NOSYSTEM"), "the system config must stay read");
+        let setup = DOCKERFILE.find("safe.directory /src/.git").unwrap();
+        assert!(setup < DOCKERFILE.find("USER scanner").unwrap(), "written as root, before the user switches");
+        // The two scanners that run git read the repository at those paths.
+        assert_eq!(gitleaks_step(Kind::GitleaksGit, 1_000, true).docker.unwrap().argv[..3], ["gitleaks", "git", "/src"]);
+    }
 
     #[test]
     fn a_drive_path_takes_two_slashes_and_a_unix_path_three() {

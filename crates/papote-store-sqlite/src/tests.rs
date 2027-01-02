@@ -1,7 +1,6 @@
 //! The store against real SQLite: in memory, and a file reopened as after a restart.
 
 use super::SqliteStore;
-use papote_core::agent_default::AgentDefault;
 use papote_core::card::{Card, CardBody, CardStatus, TurnFailedData, TurnFailedReason};
 use papote_core::conversation::{
     Conversation, ConversationState, PreparedBy, Turn, TurnStatus, Workspace, WorkspaceSettings,
@@ -25,6 +24,7 @@ pub(crate) fn records() -> ChangeSet {
         workspace: Some(slug.clone()),
         title: "Hello".into(),
         tags: Vec::new(),
+        meta: Vec::new(),
         state: ConversationState::Working,
         agent: "assistant".into(),
         provider: "anthropic".into(),
@@ -34,8 +34,7 @@ pub(crate) fn records() -> ChangeSet {
         model_chosen: false,
         effort_chosen: false,
         cost_micros: 12,
-        // The two messages below: the store sets it from them.
-        message_count: 2,
+        message_count: 2, // The two messages below: the store sets it from them.
         outside_session: None,
         next_message: None,
         compactions: Vec::new(),
@@ -47,8 +46,10 @@ pub(crate) fn records() -> ChangeSet {
         working_folder: None,
         proposed_by: None,
         prepared_by: None,
+        preset_title: None,
         tool_bound: Vec::new(),
         automation: None,
+        secret: false,
         waiting_for_place_since: None,
         created_at: Timestamp(1),
         updated_at: Timestamp(2),
@@ -61,6 +62,8 @@ pub(crate) fn records() -> ChangeSet {
         step_allowance: 100,
         cost_micros: 12,
         cost_allowance_micros: 5_000_000,
+        plan_micros: None,
+        plan_mark: None,
         interrupted: false,
         started_at: Timestamp(1),
         ended_at: None,
@@ -70,17 +73,18 @@ pub(crate) fn records() -> ChangeSet {
         pool: Some(run.clone()),
     };
     let messages = (3..5)
-        .map(|n| Message {
-            id: MessageId::parse(&format!("m_{}", id(n))).unwrap(),
-            conversation_id: conv_id.clone(),
-            turn_id: run.clone(),
-            role: if n == 3 { Role::User } else { Role::Assistant },
-            status: MessageStatus::Complete,
-            created_at: Timestamp(n.into()),
-            blocks: vec![Block::Text {
-                text: format!("text {n}"),
-            }],
-            prompt_sources: None,
+        .map(|n| {
+            Message::new(
+                MessageId::parse(&format!("m_{}", id(n))).unwrap(),
+                conv_id.clone(),
+                run.clone(),
+                if n == 3 { Role::User } else { Role::Assistant },
+                MessageStatus::Complete,
+                Timestamp(n.into()),
+                vec![Block::Text {
+                    text: format!("text {n}"),
+                }],
+            )
         })
         .collect();
     let card = Card {
@@ -358,69 +362,6 @@ async fn a_newer_database_is_refused() {
     let conn = rusqlite::Connection::open_in_memory().unwrap();
     conn.pragma_update(None, "user_version", 99).unwrap();
     assert!(SqliteStore::with(conn).is_err());
-}
-
-#[tokio::test]
-async fn the_general_agent_default_is_kept_per_workspace_replaced_and_cleared() {
-    let store = SqliteStore::open_in_memory().unwrap();
-    let dev = WorkspaceSlug::parse("dev").unwrap();
-    let other = WorkspaceSlug::parse("other").unwrap();
-    let parse = |v| serde_json::from_value::<AgentDefault>(v).unwrap();
-    assert_eq!(store.general_agent_default(&dev).await.unwrap(), None);
-    let first = parse(serde_json::json!({ "provider": "anthropic" }));
-    let second = parse(serde_json::json!({ "effort": "low", "approvalMode": "never" }));
-    store
-        .set_general_agent_default(&dev, Some(first))
-        .await
-        .unwrap();
-    store
-        .set_general_agent_default(&dev, Some(second.clone()))
-        .await
-        .unwrap();
-    assert_eq!(
-        store.general_agent_default(&dev).await.unwrap(),
-        Some(second)
-    );
-    assert_eq!(store.general_agent_default(&other).await.unwrap(), None);
-    store.set_general_agent_default(&dev, None).await.unwrap();
-    assert_eq!(store.general_agent_default(&dev).await.unwrap(), None);
-}
-
-#[tokio::test]
-async fn agent_defaults_are_kept_per_workspace_replaced_and_cleared() {
-    let store = SqliteStore::open_in_memory().unwrap();
-    let dev = WorkspaceSlug::parse("dev").unwrap();
-    let other = WorkspaceSlug::parse("other").unwrap();
-    let parse = |v| serde_json::from_value::<AgentDefault>(v).unwrap();
-    let first = parse(serde_json::json!({ "provider": "anthropic", "model": "m" }));
-    let second = parse(serde_json::json!({ "provider": "anthropic", "effort": "low" }));
-    store
-        .set_agent_default(&dev, "assistant", Some(first))
-        .await
-        .unwrap();
-    store
-        .set_agent_default(&dev, "assistant", Some(second.clone()))
-        .await
-        .unwrap();
-    store
-        .set_agent_default(&dev, "git.engineer", Some(second.clone()))
-        .await
-        .unwrap();
-    let saved = store.agent_defaults(&dev).await.unwrap();
-    assert_eq!(saved.len(), 2);
-    assert_eq!(saved["assistant"], second, "replaced, not added");
-    assert!(store.agent_defaults(&other).await.unwrap().is_empty());
-    store
-        .set_agent_default(&dev, "assistant", None)
-        .await
-        .unwrap();
-    let saved = store.agent_defaults(&dev).await.unwrap();
-    assert_eq!(saved.keys().collect::<Vec<_>>(), ["git.engineer"]);
-    // Clearing what is not there is not an error.
-    store
-        .set_agent_default(&other, "assistant", None)
-        .await
-        .unwrap();
 }
 
 #[tokio::test]

@@ -24,7 +24,7 @@ Comment `recheck` to run the check again. You keep the copyright in your contrib
 
 `rust-toolchain.toml` pins 1.90.0 with rustfmt and clippy. `.cargo/config.toml` links with `rust-lld` on `x86_64-pc-windows-msvc`; Windows is the platform the scripts are written and used on.
 
-**Supported OSes: Windows; other platforms untested.** The only installer built is the Windows NSIS one. The Rust code has Unix branches (`cfg(unix)`) and the manifest has Linux and macOS run overrides, but nothing has been run off Windows. CI also builds and tests on `ubuntu-latest`: that shows the code compiles and the tests pass there, not that the app is supported on Linux. macOS and Linux bundles are planned.
+**Supported OS: Windows.** The only installer built is the Windows NSIS one; macOS and Linux bundles are planned. Linux has had a first trial: on 2026-12-30 a debug build of the app started in an Ubuntu 24.04 container and most plugins worked, but it has not been tried on a real desktop session, and what is missing there is on the wiki's [Roadmap](.papote/wiki/wip/roadmap.md#platforms-and-remote). CI also builds and tests on `ubuntu-latest`, which shows that the code compiles and the tests pass there, not that the app is supported. macOS is untested.
 
 ## Build and run from source
 
@@ -57,7 +57,7 @@ Run these before opening a pull request.
 
 A plugin's `pnpm test` runs vitest, then `cargo fmt --check` and `cargo test` on its backend; its `pnpm lint` runs `cargo clippy ... -- -D warnings` on the backend (see for example `plugins/git/package.json`). `cargo test` also regenerates the TypeScript types in `bindings/` (ts-rs, `TS_RS_EXPORT_DIR` in `.cargo/config.toml`): commit them with the change that alters the Rust types.
 
-CI (`.github/workflows/ci.yml`) runs these checks on every pull request. Its jobs run on `windows-latest` and `ubuntu-latest`. The required checks are "Rust (windows-latest)", "Shell (windows-latest)" and "Plugins (windows-latest)": they must pass before a merge. The Ubuntu ones ("Rust (ubuntu-latest)" and so on) become required once they are green; for now only the Windows ones are. It runs the workspace-level `cargo clippy` with `-D warnings`, so a warning fails it; the flag is not set in a config file. The workflow files are in `.github/workflows/`.
+CI (`.github/workflows/ci.yml`) runs these checks on every pull request. Its jobs run on `windows-latest` and `ubuntu-latest`. The required checks are "Rust", "Shell" and "Plugins", each on both systems ("Rust (windows-latest)", "Rust (ubuntu-latest)" and so on): all six must pass before a merge. It runs the workspace-level `cargo clippy` with `-D warnings`, so a warning fails it; the flag is not set in a config file. The workflow files are in `.github/workflows/`.
 
 ### Branches
 
@@ -70,7 +70,7 @@ Open every pull request against `dev`, the default branch. Betas (`0.2.0-beta.1`
 - the main check: how far behind the base (`origin/dev`) the branch is, and a conflict test (`git merge-tree`, the working tree untouched); a conflict fails, merge the base first;
 - the 500-line limit on changed files (`guards.rs` for Rust, eslint's `max-lines` for TypeScript): split the file, never raise the limit;
 - Rust touched: `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked` for `papote-guards` and each touched crate, then a check that `bindings/` did not change; a warning tells when an added line gates code on the OS (`cfg(windows)` and so on), which CI's other OS lints differently;
-- a plugin or package touched: its `typecheck`, `lint` and `test` scripts and its backend's `cargo fmt --check` (`packages/plugin` is rebuilt first);
+- a plugin or package touched: its `typecheck`, `lint` and `test` scripts and its backend's `cargo fmt --check` (`packages/plugin` is rebuilt first), and `papote-guards` when its Rust changed;
 - `shell/` touched: `pnpm typecheck`, `pnpm lint` and `vitest run --changed <merge base>`; `tools/release/` touched: its tests; `scripts/` touched: their tests and eslint;
 - a scan of the added lines for what Semgrep, CodeQL and Gitleaks flag (a process started through a shell, bidirectional control characters, token-shaped strings, a secret formatted into a message), and Gitleaks over your commits when `gitleaks` is on the PATH.
 
@@ -78,11 +78,13 @@ Flags: `--base <ref>` (default `origin/dev`; `origin/main` for a fix to `main`),
 
 ## Rules the design sets
 
-The backend design (crate boundaries, "Every spawn goes through `papote-process`") sets three rules, checked by the `papote-guards` crate when you run `cargo test`:
+The backend design (crate boundaries, "Every spawn goes through `papote-process`") sets these rules, checked by the `papote-guards` crate when you run `cargo test`:
 
 - No IO crates in `papote-core`: it holds domain types and traits only; adapters do the IO.
 - No raw `std::process::Command` or `tokio::process::Command` outside `papote-process`.
 - No file over 500 lines.
+- No `.rs` file left out of its crate: a `mod` line or a `Cargo.toml` target leads to each, in `crates/` and `plugins/`. Cargo skips the others in silence, so their tests never run.
+- No code made for one plugin in the core (`crates/`, `shell/`, `packages/`): the core names no shipped plugin (its id, tools, slots, handlers, settings or files), in code or in the text it ships (prompts, tool descriptions, guides), and never behaves differently for one. When a plugin needs something from the core, the core changes in a general way that any plugin can use through its manifest (a field, a slot, a host capability, a contract component). Two guards fail on a core string literal that names a plugin, outside the tables that hold today's cases: `plugin_names.rs` in `papote-guards`, and `shell/test/pluginNames.test.ts` in the shell's tests. Make the code general rather than add a row, unless the word means something else there.
 
 The design docs are being rewritten and will be published later.
 
@@ -147,4 +149,4 @@ Papote's own agents are `crates/papote-core/src/agents/*.md` and each plugin's a
 
 ## Licence
 
-Papote is under the [Business Source License 1.1](LICENSE) (see also [NOTICE](NOTICE)). The plugin SDK (`crates/papote-plugin-sdk`, `crates/papote-plugin-common`, `packages/plugin`, `packages/plugin-common`, `bindings` and `crates/papote-plugin-runner/wit/plugin.wit`) is under the Apache License 2.0; each folder has its own `LICENSE`. The example plugins to read before writing your own live in their own repository, [papotelabs/papote-example-plugins](https://github.com/papotelabs/papote-example-plugins), with their own licence.
+Papote is under the [Business Source License 1.1](LICENSE) (see also [NOTICE](NOTICE)). The plugin SDK (`crates/papote-plugin-sdk`, `crates/papote-plugin-common`, `packages/plugin`, `packages/plugin-common`, `plugins/shared/*`, `bindings` and `crates/papote-plugin-sdk/wit/plugin.wit`) is under the Apache License 2.0; each folder has its own `LICENSE`. The example plugins to read before writing your own live in their own repository, [papotelabs/papote-example-plugins](https://github.com/papotelabs/papote-example-plugins), with their own licence.

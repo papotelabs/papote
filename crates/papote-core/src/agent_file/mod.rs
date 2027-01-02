@@ -13,20 +13,27 @@
 //! A file that breaks a rule (no front matter, no `name` or `description`, a bad value, a name
 //! taken) is listed with its [`AgentProblem`] and not loaded: no conversation can run it. A key
 //! Papote does not know is kept in [`AgentEntry::ignored`], and a Claude Code tool name with no
-//! equivalent in [`AgentEntry::unmapped_tools`]; a bare model id in [`AgentEntry::ignored_model`]; none stops the file from loading.
+//! equivalent in [`AgentEntry::unmapped_tools`]; a bare model id in [`AgentEntry::ignored_model`];
+//! a bad `icon` or `color`, cosmetic only, in [`AgentEntry::ignored_values`] ([`look`]); none
+//! stops the file from loading.
 
 mod edit;
 mod filter;
 mod list;
+mod look;
 mod parse;
+mod upfront;
 
 pub use edit::{FileEdit, edit_tools};
+pub(crate) use filter::glob as tool_glob;
 pub use filter::{ALWAYS_PRESENT, ToolFilter};
 pub use list::{
     agent_writer_agent, assemble, assemble_with, assistant_agent, assistant_entry, settings_agent,
     teacher_agent, workspace_configurator_agent,
 };
+pub use look::AgentColor;
 pub use parse::{ParsedAgent, parse, parse_override};
+pub use upfront::{mark_deferred, upfront};
 
 use crate::choice::{ChoicePatch, Effort};
 use serde::{Deserialize, Serialize};
@@ -98,7 +105,8 @@ pub enum AgentModel {
     },
 }
 
-/// Why an agent file is not loaded, for Settings › Agents.
+/// Why an agent file is not loaded, or why a value of it was ignored
+/// ([`AgentEntry::ignored_values`]), for Settings › Agents.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -163,15 +171,38 @@ pub struct AgentEntry {
     pub tools: Option<Vec<String>>,
     /// The denylist, as Papote names; it wins over `tools`.
     pub disallowed_tools: Vec<String>,
+    /// The file's `upfrontTools`, as Papote names: the tools whose definitions a provider that
+    /// can defer the others sends at the start of the request ([`mark_deferred`]). Absent: every
+    /// tool upfront. Never what the agent is offered or may call.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub upfront_tools: Option<Vec<String>>,
     /// A bare model id the file names (`claude-opus-4-6`), ignored with a warning: the agent
     /// runs on the usual model order. Absent: none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub ignored_model: Option<String>,
-    /// Front-matter keys Papote does not know, ignored (`color`).
+    /// Front-matter keys Papote does not know, ignored (`permissionMode`).
     pub ignored: Vec<String>,
     /// Tool names with no Papote equivalent, ignored (`NotebookEdit`).
     pub unmapped_tools: Vec<String>,
+    /// The file's `icon`, a Lucide icon name of the right shape (the shell draws a placeholder
+    /// for one Lucide lacks); absent: the shell derives the icon from the name. Never set on the
+    /// Assistant, which always wears Papote's own mark.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub icon: Option<String>,
+    /// The file's `color`; absent: the shell derives the colouring from the name. Never set on
+    /// the Assistant.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub color: Option<AgentColor>,
+    /// Values of known fields ignored with a warning, each with its field and the values
+    /// accepted: a bad `icon` or `color`, or either on the Assistant. The agent loads without
+    /// them. Absent: none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<AgentProblem>>", optional)]
+    pub ignored_values: Vec<AgentProblem>,
     /// Why the file is not loaded; absent: it is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -314,6 +345,17 @@ pub trait AgentFiles: Send + Sync {
     async fn read_text(&self, folder: &str, path: &str) -> Result<Option<String>, String> {
         let _ = (folder, path);
         Ok(None)
+    }
+
+    /// Whether `folder` (a workspace's) is a Git repository as the Git plugin opens one: the
+    /// top of a repository whose git directory lies inside it (`.git` a folder, or a file whose
+    /// `gitdir:` leads inside); a subfolder of a repository, or a worktree of one elsewhere, is
+    /// not. Read at each step for the conditions of the instructions
+    /// ([`crate::conditions::Condition::Git`]), so a look at the disk and no process. `false`
+    /// when it cannot tell.
+    async fn is_git_repository(&self, folder: &str) -> bool {
+        let _ = folder;
+        false
     }
 
     /// Writes `text` to `path` under `folder`: a lesson the person applied, or an override

@@ -15,7 +15,10 @@ mod docker;
 mod fixture;
 mod hardening;
 mod hostile;
+mod ignored;
+mod inspection;
 mod limits;
+mod moved;
 mod paging;
 mod panel;
 mod tab;
@@ -614,7 +617,9 @@ fn gitleaks_runs_in_the_background_and_its_secret_joins_the_plugins_own_finding(
     tick(&mut p);
     let after = call(&mut p, "scan", json!({})).unwrap();
 
-    assert_eq!(started["notes"][0], "Gitleaks started: it runs in the background, for minutes. Call scan later to read what it found.");
+    // First, that Gitleaks has not read the commit yet; then that it started.
+    assert!(started["notes"][0].as_str().unwrap().contains("Gitleaks (running)"), "{}", started["notes"]);
+    assert_eq!(started["notes"][1], "Gitleaks started: it runs in the background, for minutes. Call scan later to read what it found.");
     assert_eq!(scan_state(&started, "gitleaks")["state"], "running");
     assert!(!timers.is_empty(), "the jobs timer is set");
     let calls = spawned.borrow();
@@ -665,7 +670,8 @@ fn gitleaks_missing_with_docker_off_is_unavailable_and_says_why() {
     let started = call(&mut p, "scan", json!({ "start": ["gitleaks"] })).unwrap();
     let after = call(&mut p, "scan", json!({})).unwrap();
 
-    assert!(started["notes"][0].as_str().unwrap().starts_with("Gitleaks was not started: neither gitleaks"), "{}", started["notes"]);
+    assert!(started["notes"][0].as_str().unwrap().contains("Gitleaks (unavailable)"), "{}", started["notes"]);
+    assert!(started["notes"][1].as_str().unwrap().starts_with("Gitleaks was not started: neither gitleaks"), "{}", started["notes"]);
     assert!(spawned.borrow().is_empty());
     assert!(fake.borrow().calls.is_empty(), "Docker is not asked when the setting says never");
     let state = scan_state(&after, "gitleaks");
@@ -816,20 +822,6 @@ fn trivy_config_numbers_a_rules_findings_in_a_file_by_line() {
     assert_eq!(by_line(9), fingerprint(&["misconfig", "DS-0002", "Dockerfile", "1"]));
     assert_eq!((found[0]["severity"].clone(), found[0]["fix"].clone()), (json!("high"), json!("Specify a USER")));
     assert_eq!(found[0]["link"], "https://avd.aquasec.com/misconfig/ds-0002");
-}
-
-#[test]
-fn trivy_gets_ninety_percent_of_the_scanners_time_limit_and_skips_build_folders() {
-    let lab = repo();
-    let (mut p, spawned) = plugin_with(&lab, json!({ "trivyConfig": true, "trivyConfigTimeout": 10 }), &[("trivy", printed("{}"))]);
-
-    run_scanner(&mut p, "trivyConfig");
-
-    let calls = spawned.borrow();
-    let args = &calls[0].args;
-    assert!(args.windows(2).any(|w| w == ["--timeout", "540s"]), "{args:?}");
-    assert!(args.windows(2).any(|w| w == ["--skip-dirs", "**/node_modules,**/target,**/dist,**/.git"]), "{args:?}");
-    assert_eq!(args.last().map(String::as_str), Some("."));
 }
 
 #[test]
@@ -1035,7 +1027,7 @@ fn docker_not_running_is_said_plainly_with_what_to_do() {
     let lab = repo();
     let down = "docker: error during connect: in the default daemon configuration on Windows, the docker client must be run with elevated privileges to connect: open //./pipe/docker_engine: The system cannot find the file specified.";
     // The engine answers its probe, then fails running the container: the run fails, said plainly.
-    let (mut p, _, _) = plugin_docker(&lab, json!({ "semgrep": true }), &[], docker::FakeDocker::ready().prints("semgrep", failing(1, down)));
+    let (mut p, _, _) = plugin_docker(&lab, json!({ "semgrep": true }), &[], docker::FakeDocker::ready().prints("papote-semgrep", failing(1, down)));
     let after = run_scanner(&mut p, "semgrep");
     let message = scan_state(&after, "semgrep")["message"].as_str().unwrap().to_owned();
     assert!(message.starts_with("Docker could not run Semgrep's image: the Docker engine is not running"), "{message}");

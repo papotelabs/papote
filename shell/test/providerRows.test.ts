@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-// Providers that are listed but not set up: the agent chip's Provider row lists them greyed with the
-// reason, the composer's strip says a message would fail, and the readings behind both.
+// Providers that are listed but not set up: the agent chip's Provider column counts them on one
+// line whose tooltip and description give each reason, the composer's strip says a message would
+// fail, and the readings behind both.
 
 import type { ChoiceOptions } from "@bindings/ChoiceOptions";
 import type { ProviderStatus } from "@bindings/ProviderStatus";
@@ -129,18 +130,21 @@ describe("the agent chip's Provider row", () => {
     onChoose: () => Promise.resolve(), onLeave: () => undefined,
   }));
 
-  it("lists a provider not set up greyed and unpickable, with why and the way to set it up", () => {
+  it("lists the providers set up as rows, then one line for the others, why each in its tooltip and description", () => {
     setChoices({ status: "ready", error: null, options });
     setProviderRows({ view });
     const host = panel();
-    const button = (id: string) => host.querySelector<HTMLButtonElement>(`[data-pp-choices="provider"] [data-value="${id}"]`);
-    expect(button("claude-code")?.disabled).toBe(false);
-    expect(button("anthropic")?.disabled).toBe(true);
-    expect(button("anthropic")?.title).toContain("key refused");
-    expect(button("mammouth")?.disabled).toBe(true);
+    const rows = [...host.querySelectorAll('[data-pp-choices="provider"] [role="option"]')].map((o) => o.getAttribute("data-value"));
+    expect(rows).toEqual(["claude-code"]);
+    const line = host.querySelector<HTMLElement>('[data-pp="provider-unusable"]');
+    expect(line?.querySelector("[title]")?.textContent).toBe("4 not set up");
+    expect(line?.querySelector("[title]")?.getAttribute("title")).toContain("Anthropic API: not set up, key refused.");
     expect(host.querySelector('[data-unusable="anthropic"]')?.textContent).toBe("Anthropic API: not set up, key refused.");
     expect(host.querySelector('[data-unusable="mammouth"]')?.textContent).toBe("Mammouth: not set up, no API key.");
-    expect(host.querySelector('[data-action="provider-setup"]')?.getAttribute("href")).toContain("agents/providers");
+    const link = host.querySelector('[data-action="provider-setup"]');
+    expect(link?.getAttribute("href")).toContain("agents/providers");
+    // The link's description is the list of reasons, so a screen reader hears them on it.
+    expect(document.getElementById(link?.getAttribute("aria-describedby") ?? "")?.textContent).toContain("Ollama: not set up, not running.");
   });
 
   it("adds nothing while every provider is usable", () => {
@@ -148,7 +152,7 @@ describe("the agent chip's Provider row", () => {
     setProviderRows({ view: { ...view, providers: view.providers.slice(0, 1) } });
     const host = panel();
     expect(host.querySelector('[data-pp="provider-unusable"]')).toBeNull();
-    expect(host.querySelectorAll('[data-pp-choices="provider"] button')).toHaveLength(1);
+    expect(host.querySelectorAll('[data-pp-choices="provider"] [role="option"]')).toHaveLength(1);
   });
 });
 

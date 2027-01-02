@@ -50,11 +50,11 @@ beforeAll(() => {
 });
 afterEach(() => { dispose?.(); dispose = undefined; document.body.innerHTML = ""; });
 
-function bar(widthRem: number): HTMLElement {
+function bar(widthRem: number, settings = false): HTMLElement {
   media.set(widthRem);
   const host = document.createElement("div");
   document.body.append(host);
-  dispose = render(() => createComponent(Topbar, { workspace: null, settings: false }), host);
+  dispose = render(() => createComponent(Topbar, { workspace: null, settings }), host);
   const header = host.querySelector<HTMLElement>("[data-topbar]");
   if (!header) throw new Error("no bar");
   return header;
@@ -62,20 +62,41 @@ function bar(widthRem: number): HTMLElement {
 
 /** The bar's landmarks, in the page's order. */
 function order(header: HTMLElement): string[] {
-  const parts = header.querySelectorAll<HTMLElement>('[data-part="dev-pill"], [data-part="history-nav"], #workspace-switcher, [data-part="bar-tools"], [data-part="bar-break"], [data-part="bar-tabs"], [data-action="sign-out-topbar"]');
+  const parts = header.querySelectorAll<HTMLElement>('[data-part="dev-pill"], [data-part="history-nav"], #workspace-switcher, [data-part="bar-search"], [data-part="bar-tools"], [data-part="bar-break"], [data-part="bar-tabs"], [data-action="sign-out-topbar"]');
   return Array.from(parts, (p) => p.dataset.part ?? p.dataset.action ?? p.id);
 }
 
 describe("the top bar's order", () => {
   it("is the order it is drawn in, at each width", () => {
-    // The break, hidden but under 44rem, has no box of its own at these widths; Sign out is in the tools there.
-    expect(order(bar(80))).toEqual(["dev-pill", "history-nav", "workspace-switcher", "bar-break", "bar-tabs", "bar-tools", "sign-out-topbar"]);
+    // The break, hidden but under 44rem, has no box of its own at these widths; Sign out is in the
+    // tools there. From regular width the search field stands between the start and the end, and
+    // the tabs are not in the bar (the tabs rail holds them, TabsRail.tsx).
+    expect(order(bar(80))).toEqual(["dev-pill", "history-nav", "workspace-switcher", "bar-break", "bar-search", "bar-tools", "sign-out-topbar"]);
     dispose?.();
     expect(order(bar(46))).toEqual(["dev-pill", "history-nav", "workspace-switcher", "bar-break", "bar-tools", "sign-out-topbar", "bar-tabs"]);
     dispose?.();
     // Under 44rem Sign out ends the second row, after Back and Forward and the dev pill: the
     // first row's room goes to the workspace's name (a 360px phone showed "Ho…" for Home).
     expect(order(bar(24))).toEqual(["workspace-switcher", "bar-tools", "bar-break", "history-nav", "dev-pill", "sign-out-topbar", "bar-tabs"]);
+  });
+
+  it("keeps the utilities together at the bar's end from regular width: no auto margin among them", () => {
+    // An auto margin in the end column takes its free room, leaving the items before it by the search.
+    const header = bar(80);
+    const end = header.querySelector<HTMLElement>('[data-part="bar-end"]');
+    expect(end?.querySelector('[data-action="open-settings"]')).not.toBeNull();
+    const pushed = [...(end?.querySelectorAll<HTMLElement>("*") ?? [])].filter((el) =>
+      [...el.classList].some((c) => /^(regular:|wide:)?m[se]-auto$/.test(c) || /^(regular:|wide:)?mx-auto$/.test(c)),
+    );
+    expect(pushed.map((el) => el.dataset.action ?? el.dataset.part ?? el.tagName)).toEqual([]);
+    // Below regular width the gear still ends the row.
+    expect(header.querySelector('[data-action="open-settings"]')?.classList.contains("max-regular:ms-auto")).toBe(true);
+  });
+
+  it("marks the gear on a Settings page by its icon's colour alone, a box on hover only", () => {
+    const gear = bar(80, true).querySelector<HTMLElement>('[data-action="open-settings"]');
+    expect(gear?.getAttribute("aria-current")).toBe("page");
+    expect([...(gear?.classList ?? [])].filter((c) => c.startsWith("aria-[current=page]:"))).toEqual(["aria-[current=page]:text-[var(--core)]"]);
   });
 
   it("moves the dev pill back after the logo when the window widens, keeping its focus", () => {

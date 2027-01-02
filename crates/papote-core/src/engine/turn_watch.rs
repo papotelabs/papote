@@ -45,7 +45,9 @@ impl Engine {
             let pending = conversations.iter().any(|c| {
                 matches!(
                     c.state,
-                    ConversationState::Working | ConversationState::NeedsYou
+                    ConversationState::Working
+                        | ConversationState::NeedsYou
+                        | ConversationState::Interrupted
                 )
             });
             // An automation's run is a turn in progress in a conversation no listing shows.

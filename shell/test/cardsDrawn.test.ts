@@ -106,12 +106,12 @@ describe("the per-card timers", () => {
 });
 
 describe("the turn-failed card", () => {
-  it("offers Try again, as the rest of the shell says it, and sends the retry", () => {
+  it("offers Retry, as the plugins and the rest of the shell say it, and sends the retry", () => {
     answerCard.mockClear();
     const host = mount(card("turn-failed", { reason: "other", provider: "p", model: "m", message: "boom" }));
     const again = host.querySelector<HTMLButtonElement>('[data-action="retry"]');
-    expect(again?.textContent).toBe("Try again");
-    expect(host.textContent).not.toContain("Retry");
+    expect(again?.textContent).toBe("Retry");
+    expect(host.textContent).not.toContain("Try again");
     again?.click();
     expect(answerCard).toHaveBeenCalledWith("k1", { kind: "turn-failed", choice: "retry" });
   });
@@ -166,6 +166,10 @@ describe("a question option's preview", () => {
     expect(preview?.textContent).toBe("# five\n**as typed**");
     expect(preview?.querySelector("h1, strong")).toBeNull();
     expect(preview?.closest("[data-value]")?.getAttribute("data-value")).toBe("5 seconds");
+    // A Tab stop so the keys scroll a wide sketch, named for what it is when the focus lands on it.
+    expect(preview?.getAttribute("tabindex")).toBe("0");
+    expect(preview?.getAttribute("role")).toBe("group");
+    expect(preview?.getAttribute("aria-label")).toBe("Preview of 5 seconds");
     radio(host, "5 seconds")?.click();
     expect(shown(host)).toBe(preview);
     radio(host, "15 seconds")?.click();
@@ -268,6 +272,23 @@ describe("the budget card's settled line", () => {
     const other = mount(card("budget-paused", data, { status: "declined", outcome: null }));
     expect(other.textContent).not.toContain("continued");
     expect(other.textContent).toContain("budget-paused fallback");
+  });
+});
+
+describe("the budget card on a subscription", () => {
+  it("says the turn's use of the plan's window in percent, and what Continue once allows", () => {
+    const host = mount(card("budget-paused", { scope: "turn", cap: "cost", spent: 5, limit: 5, unit: "plan-percent", measured: true }));
+    expect(host.textContent).toContain("Turn limit reached: 5 % in this turn");
+    expect(host.querySelector("[data-action='continue-once']")?.getAttribute("title")).toBe("Allows another 5 %, then pauses again");
+    dispose?.();
+    const dollars = mount(card("budget-paused", { scope: "turn", cap: "cost", spent: 5, limit: 5, unit: "usd", currency: "USD" }));
+    expect(dollars.textContent).toContain("Turn limit reached: $5.00 in this turn");
+  });
+
+  it("says the plan's usage was not reported rather than 0 %", () => {
+    const host = mount(card("budget-paused", { scope: "turn", cap: "cost", spent: 0, limit: 5, unit: "plan-percent", measured: false }));
+    expect(host.textContent).toContain("the plan's usage was not reported, so the cap could not be checked");
+    expect(host.textContent).not.toContain("0 %");
   });
 });
 

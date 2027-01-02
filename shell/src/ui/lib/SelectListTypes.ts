@@ -49,6 +49,11 @@ export interface SelectListProps<T, G = never> extends Omit<Native<HTMLDivElemen
   /** The sort in force (null: the caller's order), owned by the caller; without it the list keeps its own, unsorted at first. */
   sort?: SortState | null;
   onSortChange?: (sort: SortState | null) => void;
+  /**
+   * Where the sort menu goes: above the rows (the default), or `none`, the caller drawing
+   * SelectListBar's `SortMenu` itself (in its head), with `sort` and `onSortChange` its own.
+   */
+  sortMenu?: "above" | "none";
   /** Rearranges a group's items after the sort (a tree's order, with some rows left out); reactive. */
   arrange?: (items: readonly T[]) => readonly T[];
   /**

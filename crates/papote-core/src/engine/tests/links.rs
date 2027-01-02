@@ -19,7 +19,7 @@ use crate::link::record::{LinkAuth, LinkStatus};
 use crate::link::{Link, LinkId, LinkRegistry, LinkStore};
 use crate::message::{Block, Role};
 use crate::permission_items::Size;
-use crate::plugin::activity::{ActivityInterface, ActivityOutcome};
+use crate::plugin::activity::{Activity, ActivityInterface, ActivityOutcome};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
@@ -210,11 +210,28 @@ fn a_link_tool_is_offered_held_on_the_gate_and_brings_its_image_back() {
     assert_eq!(l.w.turn(&run).status, TurnStatus::Completed);
 
     let logged = l.w.sink.activities();
-    let entry = logged.iter().find(|a| a.target == "acme.search").unwrap();
+    let is_link =
+        |a: &&Activity| a.target == "acme.search" && a.interface == ActivityInterface::Mcp;
+    let entry = logged.iter().find(is_link).unwrap();
     assert_eq!(entry.plugin.to_string(), "acme");
-    assert_eq!(entry.interface, ActivityInterface::Mcp);
     assert_eq!(entry.outcome, ActivityOutcome::Allowed);
     assert!(entry.reason.as_deref().unwrap().contains(" ms"));
+    // As the agent's other tool calls: the kind and the conversation, and one entry for the call
+    // (the link's own), plus the request its gate card made.
+    assert_eq!(entry.kind.as_deref(), Some("tool.call"));
+    assert_eq!(
+        entry.conversation.as_deref(),
+        Some(l.w.conv.to_string().as_str())
+    );
+    assert_eq!(logged.iter().filter(is_link).count(), 1);
+    let tool_calls = |a: &&Activity| a.interface == ActivityInterface::Tool;
+    assert_eq!(logged.iter().filter(tool_calls).count(), 0, "not doubled");
+    let gate = logged
+        .iter()
+        .find(|a| a.interface == ActivityInterface::Request)
+        .unwrap();
+    assert_eq!(gate.kind.as_deref(), Some("request.gate"));
+    assert_eq!(gate.target, "acme.search");
 }
 
 #[test]

@@ -17,6 +17,7 @@ fn conv(compactions: Vec<Compaction>) -> Conversation {
         workspace: None,
         title: String::new(),
         tags: Vec::new(),
+        meta: Vec::new(),
         state: ConversationState::YourTurn,
         agent: "assistant".into(),
         provider: "anthropic".into(),
@@ -38,8 +39,10 @@ fn conv(compactions: Vec<Compaction>) -> Conversation {
         working_folder: None,
         proposed_by: None,
         prepared_by: None,
+        preset_title: None,
         tool_bound: Vec::new(),
         automation: None,
+        secret: false,
         waiting_for_place_since: None,
         created_at: Timestamp(1),
         updated_at: Timestamp(1),
@@ -56,6 +59,7 @@ fn msg(id: u8, turn: u8, role: Role, text: &str) -> Message {
         created_at: Timestamp(1),
         blocks: vec![Block::Text { text: text.into() }],
         prompt_sources: None,
+        agent: None,
     }
 }
 

@@ -6,6 +6,27 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.1.11] - 2027-01-02
+
+### Changed
+
+- Rebuilt for Papote 0.3.0.
+
+## [0.1.8] - 2026-12-31
+
+### Fixed
+
+- On Linux and macOS, `rust.build` and `rust.test` link again, and rust-analyzer runs a trusted project's build scripts and proc macros: rustc said "linker `cc` not found" (rust-analyzer: "Failed to run build scripts of some packages"), because the programs the plugin runs get a `PATH` of its granted programs' folders only. cargo is now given the system's C compiler by its path, `--config target.'cfg(all())'.linker='/usr/bin/cc'`, and gcc the folder of its own `ld` and `as`, `--config env.COMPILER_PATH='/usr/bin'`: on every `rust.build` and `rust.test` run, and as rust-analyzer's `cargo.extraArgs` while the project is trusted. Nothing else of `/usr/bin` reaches the `PATH`. A linker the project or you set for a target still wins; one set for a `cfg(…)` makes cargo refuse both. Untrusted, rust-analyzer's configuration, variables and `PATH` are unchanged. Windows is unchanged. A build script that compiles C (the `cc` crate) still finds no `cc` on the `PATH`. No new permission.
+
+## [0.1.7] - 2026-12-31
+
+### Fixed
+
+- rust-analyzer starts again on a project whose build scripts are not trusted (the default): every rust-analyzer tool answered "an environment value was refused (RUSTC_WRAPPER …)" since Papote started refusing compiler-wrapper variables. cargo and rust-analyzer still run with no compiler wrapper (Papote now lets a plugin set those two variables empty, and to nothing else), and the toolchain the project names is pinned in rust-analyzer's own settings rather than as a `RUSTUP_TOOLCHAIN` variable, which Papote refuses: the cargo and rustc rust-analyzer runs use it, and rust-analyzer itself is the one of your default toolchain.
+- On such a project, `definition`, `hover`, `references`, `symbols` and `diagnostics` give real answers again: rust-analyzer had stayed on an empty project, waiting for a reload it never ran with its automatic reloads off. Each time it asks for one (or, on its first load, says anything else but ok), the plugin checks the project's toolchain and cargo files again, then lets that one reload through, and checks them again once it ended, judged from what rust-analyzer said after it got the reload. A reload let through that starts no load within 10 seconds fails the project's load with rust-analyzer's own words, rather than answer from an empty project. The automatic reloads lent for it are taken back before the plugin's call ends, and a rust-analyzer that does not give them back within 2 seconds is stopped. A file changed to run a program stops rust-analyzer with the same refusal as at a start, at the latest before it loads the project again, and a changed toolchain restarts it on the new one. A question asked while the project loads says so (`busy`, "loading the project") rather than answer nothing.
+- In the Files editor, while such a project loads, go to definition, hover, references, completion and the other questions about the project get nothing yet instead of rust-analyzer's empty answer; formatting, the outline, folding and diagnostics still work, and unsaved text still reaches rust-analyzer. A project that failed to load gets nothing too, and completion no longer asks again for ever.
+- A toolchain without the `rust-src` component no longer makes every tool refuse a project that is not trusted: rust-analyzer loads it without the standard library, the project's own code answers, and `rust.status` passes on its warning, which names `rustup component add rust-src`.
+
 ## [0.1.6] - 2026-12-30
 
 ### Changed

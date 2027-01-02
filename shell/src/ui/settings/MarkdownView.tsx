@@ -1,5 +1,5 @@
 // A plugin's Markdown (`about`, `releaseNotes`), from the safe tree of state/markdown.ts, drawn by
-// the library's MarkdownTree: no HTML string is ever parsed. Links open in the system browser
+// the library's MarkdownTree: no HTML string is ever parsed. Links open as web links (the Browser tab or the system browser)
 // (`target=_blank`, no opener, no referrer; in the desktop app through openExternal); images load
 // through `plugin.asset`. A store page keeps no local link (renderableMarkdown drops them).
 
@@ -7,6 +7,7 @@ import { Match, Show, Switch, createMemo } from "solid-js";
 import { renderableMarkdown } from "../../state/markdown";
 import { parsesInline } from "../../state/markdownJob";
 import { createParsedMarkdown } from "../../state/parsedMarkdown";
+import { ZoomableImg } from "../lib/diagrams/ZoomableImg";
 import { MarkdownPlain } from "../lib/MarkdownPlain";
 import { usePluginAsset } from "../../state/pluginDetails";
 import { MdBlocks, type CodeCopy, type MdDraw, type MdLook } from "../lib/MarkdownTree";
@@ -85,7 +86,7 @@ function MdImage(props: { plugin: string; path: string; alt: string }) {
         <span class={MD_IMG_MISSING} aria-busy="true">{props.alt || "Image"}…</span>
       </Match>
       <Match when={(() => { const a = asset(); return a.status === "ready" ? a.url : null; })()}>
-        {(src) => <img class={MD_IMG} src={src()} alt={props.alt} loading="lazy" decoding="async" />}
+        {(src) => <ZoomableImg class={MD_IMG} src={src()} alt={props.alt} loading="lazy" />}
       </Match>
     </Switch>
   );

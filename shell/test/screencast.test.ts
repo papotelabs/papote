@@ -113,6 +113,7 @@ describe("ScreencastReader", () => {
       maxHeight: 600,
       devicePixelRatio: 2,
       quality: 60,
+      colorScheme: "light",
     });
     expect(reader.state.phase).toBe("starting");
     socket().reply(lastCall("screencast.start").id, { stream: 4, live: true });
@@ -263,6 +264,29 @@ describe("ScreencastReader", () => {
     expect(calls("screencast.start")).toHaveLength(2);
   });
 
+  it("sends the theme as colorScheme, and restarts when it changes", async () => {
+    const { reader, calls, startStreaming } = await setup();
+    reader.setColorScheme("dark");
+    expect(calls("screencast.start")).toHaveLength(0);
+    await startStreaming(7);
+    expect(calls("screencast.start")[0]?.params.colorScheme).toBe("dark");
+    reader.setColorScheme("dark");
+    expect(calls("screencast.start")).toHaveLength(1);
+    expect(calls("screencast.stop")).toHaveLength(0);
+    reader.setColorScheme("light");
+    expect(calls("screencast.stop").map((c) => c.params)).toEqual([{ stream: 7 }]);
+    expect(calls("screencast.start")).toHaveLength(2);
+    expect(calls("screencast.start").at(-1)?.params).toMatchObject({ colorScheme: "light", maxWidth: 800, maxHeight: 600 });
+  });
+
+  it("does not start a stream for a theme change while paused", async () => {
+    const { reader, calls } = await setup();
+    reader.setTarget(TARGET);
+    reader.setColorScheme("dark");
+    expect(calls("screencast.start")).toHaveLength(0);
+    expect(reader.state.phase).toBe("paused");
+  });
+
   it("shows a refusal and asks again only on retry", async () => {
     const { reader, socket, lastCall, calls } = await setup();
     reader.setTarget(TARGET);
@@ -374,6 +398,19 @@ describe("take over (piece 13)", () => {
     t.reader.setVisible(false);
     expect(t.reader.state.held).toBe(false);
     expect(t.calls("screencast.stop")).toHaveLength(1);
+  });
+});
+
+describe("a resize undone", () => {
+  it("keeps the stream when the size comes back before it settles", async () => {
+    const t = await setup();
+    await t.startStreaming(7);
+    t.reader.setSize({ width: 900, height: 600 });
+    t.reader.setSize({ width: 800, height: 600 });
+    t.fireTimers();
+    await settle();
+    expect(t.calls("screencast.start")).toHaveLength(1);
+    expect(t.calls("screencast.stop")).toHaveLength(0);
   });
 });
 

@@ -28,6 +28,7 @@ flowchart TD
 - It reads only the conversations the person selected. If the person rated replies, it reads those ratings first ([[Export and rating]]).
 - A lesson can change the workspace's instructions or an agent's file, never an agent file's header, and never a file of an installed plugin. A file is never allowed to grow past the workspace's size limit.
 - At most 8 lessons come from one call.
+- A rule only some agents need (those with a given tool, in a Git repository) goes into `.papote/instructions.md` inside a `<!-- when … -->` block ([[Agents › Instructions#Blocks]]); `papote.read_instructions` states the syntax above the file. A lesson added at the end of a file that ends inside a block closes that block first, so it reaches every agent. A lesson that leaves the workspace's instructions or the rules with more broken blocks than before (a `when` inside a block, an `end` with none open, a block left open) is refused ([lesson.rs](file:crates/papote-core/src/learn/lesson.rs)).
 
 ## What the teacher sees of the instructions
 

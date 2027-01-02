@@ -171,10 +171,12 @@ describe("the new-tab page", () => {
 
 describe("the address bar", () => {
   it("opens what is typed, trimmed, in the active tab, and follows the page's address", async () => {
-    await start(backend(world()));
+    const w = world();
+    // The page the open reaches: the tab list that follows names it.
+    await start(backend(w, { "page.open": () => { const tab = w.tabs[0]; if (tab) tab.url = "https://docs.rs/"; return {}; } }));
     await send(field(), "submit", { value: "  docs.rs  " });
     expect(calls("page.open")).toEqual([{ url: "docs.rs", tab: "t1" }]);
-    expect(field().props.value).toBe("http://localhost:5171/");
+    expect(field().props.value).toBe("https://docs.rs/");
   });
 
   it("keeps what the person is typing when the page moves", async () => {
@@ -204,13 +206,15 @@ describe("the address bar", () => {
   });
 
   it.each(["javascript:alert(1)", "file:///C:/Windows/win.ini", "data:text/html,<script>1</script>", "javascript://%0aalert(1)"])(
-    "sends %s to the backend as typed, which refuses it, and shows the refusal",
+    "refuses %s in the view: no open call, the note says why, the tab is not busy",
     async (url) => {
-      await start(backend(world(), { "page.open": () => { throw new Error("page.open: only http, https and about:blank addresses open"); } }));
+      await start(backend(world()));
       await send(field(), "submit", { value: url });
-      expect(opened()).toEqual([url]);
-      expect(note()).toContain("only http, https and about:blank");
+      expect(opened()).toEqual([]);
+      expect(note()).toContain("does not open in the Browser tab");
       expect(noteNode().props.tone).toBe("danger");
+      expect(button("Reload").label).toBe("Reload");
+      expect(() => button("Stop")).toThrow();
     },
   );
 
@@ -282,14 +286,14 @@ describe("the buttons", () => {
   it("keep the tab's actions in the overflow menu", async () => {
     await start(backend(world()));
     // Back, Forward and Reload first, the address taking the room, the menu last; no dropdown of tabs.
-    const row = shell.nodes.get(shell.one("ui-text-field", { label: "Address" }).id);
-    const parent = [...shell.nodes.values()].find((n) => n.children.includes(row?.id ?? ""));
-    const labels = (parent?.children ?? []).map((id) => shell.nodes.get(id)).map((n) => (n?.tag === "ui-icon-button" ? String(n.props.label) : n?.tag === "ui-text-field" ? "address" : "-"));
-    expect(labels).toEqual(["Back", "Forward", "Reload", "-", "address", "-", "More actions"]);
+    const parentOf = (id: string) => [...shell.nodes.values()].find((n) => n.children.includes(id));
+    const group = parentOf(shell.one("ui-text-field", { label: "Address" }).id);
+    const flat = (ids: readonly string[]): string[] => ids.map((id) => shell.nodes.get(id)).flatMap((n) => (n?.tag === "ui-icon-button" ? [String(n.props.label)] : n?.tag === "ui-text-field" ? ["address"] : n?.id === group?.id ? flat(n?.children ?? []) : ["-"]));
+    expect(flat(parentOf(group?.id ?? "")?.children ?? [])).toEqual(["Back", "Forward", "Reload", "-", "address", "-", "More actions"]);
     expect(shell.all("ui-page-toolbar")).toEqual([]);
     expect(shell.all("ui-badge").map((b) => shell.text(b))).toEqual(["Local"]);
     await send(shell.one("ui-icon-button", { label: "More actions" }), "press");
-    expect(shell.all("ui-menu-item").map((i) => i.props.label)).toEqual(["Reload", "Duplicate", "Share with an agent…", "Close", "Close other tabs"]);
+    expect(shell.all("ui-menu-item").map((i) => i.props.label)).toEqual(["Reload", "Duplicate", "Share with an agent…", "Close", "Close your other tabs"]);
     expect(shell.one("ui-menu").props.anchor).toBe(shell.one("ui-icon-button", { label: "More actions" }).id);
     await send(shell.one("ui-menu"), "close", { reason: "escape" });
     await press("Duplicate");
@@ -375,9 +379,9 @@ describe("an agent's tab", () => {
     expect(calls("page.navigate")).toEqual([]);
   });
 
-  it("is named as an untitled conversation with its short id when no title is known", async () => {
+  it("is named as a conversation with its short id when no title is known", async () => {
     await start(backend(world({ tabs: [person(1), agent] }), { "page.conversations": () => { throw new Error("no method"); } }));
-    expect(tabByLabel("serde").props.mark).toMatchObject({ text: "Untitled conversation (…123def)" });
+    expect(tabByLabel("serde").props.mark).toMatchObject({ text: "Conversation …123def" });
   });
 
   it("goes back to the person's tab on a select, and when the agent's page closes", async () => {

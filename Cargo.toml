@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.2.1"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.90"
 license = "BUSL-1.1"
@@ -126,6 +126,14 @@ sha1 = "0.10.7"
 trash = "5.4.0"
 # The `pattern` of a plugin setting (papote-core). Already in the tree through other crates.
 regex = "1.13"
+# The prepared-conversation template language (papote-core only). Pure. No `multi_template`
+# (it holds include, extends and import), no loader, no macros: only the built-in filters.
+# `debug`: an undefined value's error names the expression (`env.X` is undefined), which tells a
+# prepared conversation's missing env variable from another undefined value.
+# `unstable_machinery`: the lexer's tokens, to read `fact["pr-number"]` lookups the engine's
+# `undeclared_variables` leaves out (papote-core `prepared_template/keys.rs`). Its API may change
+# in a minor release of MiniJinja: check that file when upgrading.
+minijinja = { version = "3.1.0", default-features = false, features = ["builtins", "json", "urlencode", "fuel", "debug", "unstable_machinery"] }
 # The front matter of agent files (papote-core only): YAML, as Claude Code writes it. Pure.
 serde_yaml_ng = "0.10.0"
 # The secret store (papote-secret-store only): XChaCha20-Poly1305 for the file, Argon2id for

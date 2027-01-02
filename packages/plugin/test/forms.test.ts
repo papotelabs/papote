@@ -3,7 +3,8 @@
 
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { COMPONENTS, type ComponentEvents, type ComponentProps } from "../src/components";
-import { ICON_CATALOGUE, isCatalogueIcon, type KvEntry } from "../src/forms";
+import { COMMON_ICONS, ICON_CATALOGUE, isCatalogueIcon, type KvEntry } from "../src/forms";
+import { LUCIDE_ICON_NAMES } from "../src/lucideNames";
 import { createView, type Port } from "../src/view/view";
 
 const port: Port = { postMessage: () => undefined, addEventListener: () => undefined };
@@ -73,8 +74,18 @@ describe("the icon catalogue", () => {
     for (const name of ICON_CATALOGUE) expect(name).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
   });
 
+  it("offers the common icons first, then the whole Lucide library", () => {
+    expect(ICON_CATALOGUE.slice(0, COMMON_ICONS.length)).toEqual([...COMMON_ICONS]);
+    expect(new Set(ICON_CATALOGUE)).toEqual(new Set([...COMMON_ICONS, ...LUCIDE_ICON_NAMES]));
+    expect(ICON_CATALOGUE.length).toBeGreaterThan(1000);
+    // Each common icon is a current name, so it is not offered twice under two names.
+    for (const name of COMMON_ICONS) expect(LUCIDE_ICON_NAMES, name).toContain(name);
+  });
+
   it("tells a name of the catalogue from anything else", () => {
     expect(isCatalogueIcon("bot")).toBe(true);
+    expect(isCatalogueIcon("zodiac-virgo")).toBe(true);
+    expect(isCatalogueIcon("toString")).toBe(false);
     expect(isCatalogueIcon("no-such-icon")).toBe(false);
     expect(isCatalogueIcon(3)).toBe(false);
   });

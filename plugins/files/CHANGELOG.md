@@ -6,6 +6,37 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.15.12] - 2027-01-02
+
+### Added
+
+- The image preview can be zoomed, panned, fitted and maximised (`ui-image` with `zoom`).
+- **Search in all files** highlights the matches in each line of the results. A line whose first match would fall out of view in a narrow side is shown cut before it, starting with “…”. The Files tab's `search.file` answers each line's matches as `ranges` (UTF-16 columns of the text sent, at most 100 a line, none past the cut of a long line, none for an empty match); the agent's `files.search` answer is unchanged. No new permission.
+
+### Changed
+
+- An instruction text too large to show says its limit in MB (4 MB, 1 KB being 1,024 bytes), as the rest of Papote writes sizes.
+- Rebuilt for Papote 0.3.0.
+
+### Fixed
+
+- **Search in all files** found nothing in a large folder when `rg` was not granted: Files' own search listed the whole folder before reading any file, so the tab's time ran out first and it said "No match". It now reads each file as it finds it, so a search cut at its time lists what it found; and a search cut before it found anything says so, with the reason (searched without rg), instead of "No match". The `search.run` answer's `searchedWith` is read by the tab. No new permission.
+- **Search in all files:** a click on a file's row shows or hides its matching lines, as Enter and → do; only its chevron did.
+- **Search in all files:** the start page, "No match" and its **Turn off Match case** are compact, so their words, their button and the recent searches stay in view in a short results pane; **Search as plain text** is drawn as a button.
+- **Search in all files:** a file whose lines cannot be read no longer turns the count into "Search failed": the count stays, and a note under it names the file, with **Search again**.
+- **Search in all files:** a result whose file was deleted or moved (from the Explorer, or found gone when its lines are asked or it is opened) leaves the list, the count follows, and a note says so with **Search again**. Opening such a file says "Could not open src/two.js: it is no longer on disk (deleted or moved)", naming it once, with **Close**.
+- **A narrow window** (the tab under 40rem) no longer stacks the Explorer or Search over the file, leaving each a strip: they take turns, as a tab's pane and its page do. Opening a file (from the tree, a search result, Go to file, a link) shows its page, with **Back to Explorer** or **Back to Search** above it; selecting, opening a folder, searching and the row menu stay in the list; no file open shows the list. Widening shows both again, with the file, the search and unsaved text as they were.
+- **Settings:** Respect .gitignore, Largest file the editor opens, and the agent's read and one-file search limits have a help line.
+- **Go to symbol in workspace** (Ctrl T) opens with an empty field, the `#` implied: the `#` it held opened selected, so the first letter typed replaced it and the dialog became Go to file. A `#` typed in Go to file still searches symbols.
+- **A file with unsaved edits deleted or moved on disk** keeps its editor, its text and its Unsaved mark, and a strip says it was deleted, with **Save again** and **Discard and close**; closing its tab asks to save. Save (Ctrl S, Save again, the close dialog's Save) writes the file back as it was opened, then the edits; auto save leaves it alone. The strip stays through a Markdown file's Text and Rendered (which says the file is no longer on disk and keeps the switch), and a clash with the disk shown before the deletion comes back with the file. A Files tab opened again on such a file (after another workspace tab) shows the kept edits instead of "Could not open … file not found". The new handler `editor.recreate` never writes over an entry. No new permission.
+- **New file** or **New folder** with a name longer than the disk takes says the name is too long, quoting its start, instead of "file not found" and the whole path. A name only some disks take (accents, other scripts) is left to the disk. A file made with content that fails to write no longer leaves an empty file behind.
+- **Compare** (a clash with the disk) takes the height its column gives it beside the editor, its lines scrolling inside, instead of spilling under the editor.
+- An empty workspace folder says "Nothing here yet." over the tree, with **New file** and **New folder**.
+- **Rendered** (and an SVG's **Preview**) with unsaved edits has **Save**, and Ctrl S saves there: the file is saved in Text, then shown Rendered again with the saved text.
+- A broken image or PDF no longer says "could not be shown" twice: under the shell's own words, the line says the file may be damaged and what to do, not a retry that cannot help.
+- An empty Markdown file, Rendered, says it is empty, with a button to write in it as Text, instead of a blank pane.
+- A file over **Largest file the editor opens** says so under its path (its size, the limit and the setting's name), and in a toast once; it had only a Read-only mark.
+
 ## [0.15.9] - 2026-12-30
 
 ### Changed

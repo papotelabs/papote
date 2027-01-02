@@ -12,6 +12,7 @@ mod activity;
 mod attachments;
 mod automations;
 mod claude_processes_migration;
+mod codec;
 mod commands;
 mod commit;
 mod deletions;
@@ -39,6 +40,7 @@ pub use search::SearchIndexing;
 pub use upgrade::OpenError;
 
 use async_trait::async_trait;
+use codec::{bodies, decode, encode, skipped, tag};
 use papote_core::agent_default::AgentDefault;
 use papote_core::card::Card;
 use papote_core::conversation::{Conversation, Turn, TurnStatus, Workspace};
@@ -50,7 +52,6 @@ use papote_core::presets::{PresetChange, PresetId, PresetRows};
 use papote_core::store::{ChangeSet, DeletedConversation, Store, StoreError};
 use papote_core::time::Timestamp;
 use rusqlite::{Connection, OptionalExtension, params};
-use serde::Serialize;
 use serde::de::DeserializeOwned;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -148,37 +149,6 @@ impl SqliteStore {
     }
 }
 
-/// The decoded `body` of every row `sql` returns. A row whose body no longer decodes (one
-/// written before a type changed without a migration) is **skipped and reported** on the
-/// server's error output, not failed: one bad row must not make a whole listing (a
-/// workspace's conversations, a conversation's messages, the bell) unreadable. Nothing is
-/// lost on disk. A read of one record by its key ([`SqliteStore::one`]) and the tables of
-/// settings (levels, defaults, presets, key bindings) still fail on a bad row: there a
-/// skipped row would silently stand for a different setting.
-fn bodies<T: DeserializeOwned>(
-    conn: &mut Connection,
-    sql: &str,
-    params: impl rusqlite::Params,
-) -> Result<Vec<T>, StoreError> {
-    let mut stmt = conn.prepare_cached(sql).map_err(backend)?;
-    let rows = stmt
-        .query_map(params, |row| row.get::<_, String>(0))
-        .map_err(backend)?;
-    let mut out = Vec::new();
-    for row in rows {
-        match decode(&row.map_err(backend)?) {
-            Ok(value) => out.push(value),
-            Err(e) => skipped(&sql.split_whitespace().collect::<Vec<_>>().join(" "), &e),
-        }
-    }
-    Ok(out)
-}
-
-/// Reports a row the listing `what` skipped because its body no longer decodes.
-fn skipped(what: &str, error: &StoreError) {
-    eprintln!("papote-store-sqlite: a row that no longer decodes was skipped ({what}): {error}");
-}
-
 impl SqliteStore {
     /// The schema version the database is at (`user_version`), for tests of the migrations.
     #[cfg(test)]
@@ -186,23 +156,6 @@ impl SqliteStore {
         let conn = self.conn.lock().unwrap_or_else(|p| p.into_inner());
         conn.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
             .map_or(0, |v| usize::try_from(v).unwrap_or(0))
-    }
-}
-
-fn decode<T: DeserializeOwned>(body: &str) -> Result<T, StoreError> {
-    serde_json::from_str(body).map_err(|e| StoreError::Corrupt(e.to_string()))
-}
-
-fn encode(value: &impl Serialize) -> Result<String, StoreError> {
-    serde_json::to_string(value).map_err(|e| StoreError::Corrupt(e.to_string()))
-}
-
-/// The text a serde enum serializes to (`running`), for indexed columns.
-fn tag(value: &impl Serialize) -> Result<String, StoreError> {
-    match serde_json::to_value(value).map_err(|e| StoreError::Corrupt(e.to_string()))? {
-        serde_json::Value::String(s) => Ok(s),
-        serde_json::Value::Null => Ok(String::new()),
-        other => Ok(other.to_string()),
     }
 }
 
@@ -311,6 +264,13 @@ impl Store for SqliteStore {
     async fn commit(&self, changes: ChangeSet) -> Result<(), StoreError> {
         if changes.is_empty() {
             return Ok(());
+        }
+        // A last line of defence: a secret conversation lives in memory only, and the wrapper
+        // in front of this store never gives one to it.
+        if changes.conversations.iter().any(|c| c.secret) {
+            return Err(StoreError::Backend(
+                "a secret conversation is never written to the database".into(),
+            ));
         }
         self.run(move |conn| commit::write_all(conn, &changes))
             .await
@@ -478,9 +438,15 @@ impl Store for SqliteStore {
 }
 
 #[cfg(test)]
+mod activity_feed_tests;
+#[cfg(test)]
 mod activity_model_tests;
 #[cfg(test)]
 mod activity_tests;
+#[cfg(test)]
+mod agent_default_tests;
+#[cfg(test)]
+mod meta_tests;
 #[cfg(test)]
 mod migration_tests;
 #[cfg(test)]

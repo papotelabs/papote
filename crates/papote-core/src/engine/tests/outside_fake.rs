@@ -36,6 +36,9 @@ pub(super) enum Do {
     Ask(&'static str),
     /// A plan report with this status.
     Plan(&'static str),
+    /// A plan report of the five-hour window: its utilization (0 to 1) and when it resets, in
+    /// Unix seconds.
+    FiveHour(f64, u64),
     /// A predicted next message.
     Suggest(&'static str),
     Fail(ProviderErrorKind),
@@ -100,6 +103,8 @@ pub(super) struct FakeAgent {
     pub inbox: Arc<FakeInbox>,
     /// Its segments take no message while they run: they wait for the next segment.
     pub no_inbox: std::sync::atomic::AtomicBool,
+    /// Whether the agent can run a secret conversation (keeps no session).
+    pub no_session: std::sync::atomic::AtomicBool,
     /// When set, a start and a compaction wait for a process slot until it is raised, saying
     /// so on their request.
     pub slot: Mutex<Option<Arc<Flag>>>,
@@ -245,6 +250,20 @@ impl SegmentStream for Stream {
                 using_overage: false,
                 reported_at: None,
             }),
+            Do::FiveHour(utilization, resets_at) => SegmentEvent::Plan(crate::outside::PlanUsage {
+                status: "allowed".into(),
+                limit_type: Some("five_hour".into()),
+                resets_at: Some(resets_at),
+                five_hour: Some(crate::outside::PlanWindow {
+                    utilization,
+                    resets_at: Some(resets_at),
+                }),
+                seven_day: None,
+                seven_day_overage: None,
+                models: None,
+                using_overage: false,
+                reported_at: None,
+            }),
             Do::Suggest(text) => SegmentEvent::Suggestion(text.into()),
             Do::Ask(id) => SegmentEvent::ToolRequest(ToolRequest {
                 call_id: ToolCallId(id.into()),
@@ -283,6 +302,9 @@ impl SegmentStream for Stream {
 impl OutsideAgent for FakeAgent {
     fn new_session_id(&self) -> String {
         "s-1".into()
+    }
+    fn keeps_no_session(&self) -> bool {
+        self.no_session.load(Ordering::SeqCst)
     }
     async fn start(
         &self,

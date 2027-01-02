@@ -15,4 +15,12 @@ cli: ClaudeCli,
  * The plan's usage as last reported by any conversation ([`latest_plan`]), its
  * `reportedAt` always set; `null` before any turn ran on Claude Code.
  */
-plan: PlanUsage | null, };
+plan: PlanUsage | null, 
+/**
+ * `true` while a reading of the plan (`claude -p /usage`, or the refresh's Detect it
+ * follows) is still running as this answers, not waited for since a plan was known or
+ * past what this answer could wait: `plan` is what was known before it, and asking again
+ * later gets its result. Absent once nothing runs, a reading that ended without a plan
+ * included.
+ */
+planPending?: boolean, };

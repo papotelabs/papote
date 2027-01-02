@@ -53,6 +53,7 @@ async fn a_plain_prompt_starts_answers_and_ends_under_the_memory_cap() {
         budget_micros: Some(200_000),
         limits,
         slot_wait: Default::default(),
+        secret: false,
     };
     let began = Instant::now();
     let mut segment = provider.start(request).await.unwrap();

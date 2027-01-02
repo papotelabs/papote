@@ -3,11 +3,15 @@
 //! Prepared conversations, Errors: such a preset still opens, with the workspace's defaults).
 //! Pure: the caller reads the plugins' snapshot, the stored changes and the choice options.
 
+use super::inputs::PresetInput;
+use super::upgrade::jinja_form;
 use super::{OWN, PresetChange, PresetId};
 use crate::choice::{ChoiceOptions, ChoicePatch};
+use crate::plugin::prepared::{PlaceNeeds, core_place_facts, lacking_facts, template_info};
 use crate::plugin::slots::MenuEntry;
 use crate::plugin::view::PluginsSnapshot;
 use crate::plugin::when::When;
+use crate::prepared_template::{TemplateSyntax, TemplateUses};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use ts_rs::TS;
@@ -21,16 +25,32 @@ pub struct PreparedPreset {
     pub id: PresetId,
     /// The plugin that shipped it, or `own`: the `{plugin}` fact.
     pub plugin: String,
-    /// Where it is offered.
+    /// The first of `places`: the field shells read before `places` existed, kept until they
+    /// read the list.
     pub place: String,
+    /// Where it is offered, one or more.
+    pub places: Vec<String>,
     /// The label.
     pub title: String,
     /// An icon name; absent: the wand.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub icon: Option<String>,
-    /// The template.
+    /// The template, in `syntax`.
     pub prompt: String,
+    /// Which language `prompt` is in: `legacy` (`{fact}`) or `jinja`.
+    pub syntax: TemplateSyntax,
+    /// The inputs the Start dialog asks for.
+    pub inputs: Vec<PresetInput>,
+    /// Whether it opens the Start dialog (and sends at once): it has inputs or names `env.*`.
+    /// Otherwise it opens unsent in the composer.
+    pub needs_dialog: bool,
+    /// The places that lack a fact the template names: greyed there ("needs fact"). Only places
+    /// whose facts the core knows are listed.
+    pub needs: Vec<PlaceNeeds>,
+    /// The names the template spells out, per namespace, sorted; empty when it does not check.
+    #[serde(default)]
+    pub uses: TemplateUses,
     /// The setup; absent: the workspace's defaults.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -128,8 +148,18 @@ pub fn narrow(mut change: PresetChange, entry: &MenuEntry) -> PresetChange {
     if change.icon == entry.icon {
         change.icon = None;
     }
-    if change.prompt.as_ref() == Some(&shipped.prompt) {
+    // The list shows a legacy prompt converted: saved back unchanged, it is no change.
+    let same_prompt = change.prompt.as_ref().is_some_and(|p| {
+        (*p == shipped.prompt && change.syntax == shipped.syntax)
+            || (change.syntax == TemplateSyntax::Jinja
+                && jinja_form(&shipped.prompt, shipped.syntax).as_ref() == Some(p))
+    });
+    if same_prompt {
         change.prompt = None;
+        change.syntax = TemplateSyntax::default();
+    }
+    if change.inputs.as_deref() == Some(shipped.inputs.as_slice()) {
+        change.inputs = None;
     }
     if change.choice == shipped.choice
         || (change.choice.as_ref().is_some_and(is_default) && shipped.choice.is_none())
@@ -202,11 +232,13 @@ fn of_plugin(
         .clone()
         .or_else(|| shipped.and_then(|p| p.choice.clone()))
         .filter(|c| !is_default(c));
+    let own_prompt = change.prompt.is_some();
     PreparedPreset {
         missing: missing(choice.as_ref(), options),
         id,
         plugin: plugin.to_owned(),
         place: entry.place.clone(),
+        places: entry.each_place().map(str::to_owned).collect(),
         title: change
             .title
             .clone()
@@ -218,6 +250,18 @@ fn of_plugin(
             .clone()
             .or_else(|| shipped.map(|p| p.prompt.clone()))
             .unwrap_or_default(),
+        syntax: match shipped {
+            Some(p) if !own_prompt => p.syntax,
+            _ => change.syntax,
+        },
+        inputs: change
+            .inputs
+            .clone()
+            .or_else(|| shipped.map(|p| p.inputs.clone()))
+            .unwrap_or_default(),
+        needs_dialog: false,
+        needs: Vec::new(),
+        uses: TemplateUses::default(),
         choice,
         group: entry.group.clone(),
         priority: entry.priority,
@@ -227,19 +271,63 @@ fn of_plugin(
         edited: change.title.is_some()
             || change.icon.is_some()
             || change.prompt.is_some()
+            || change.inputs.is_some()
             || change.choice.is_some(),
+    }
+    .derived()
+}
+
+impl PreparedPreset {
+    /// With `needs`, `needs_dialog` and `uses` read off its template, places and inputs, and a
+    /// legacy prompt shown converted to MiniJinja (when the conversion fits the cap; else it
+    /// stays legacy). The names are read before the conversion, from the text as stored.
+    fn derived(mut self) -> Self {
+        let Ok(info) = template_info(&self.prompt, self.syntax) else {
+            return self;
+        };
+        let places: Vec<&str> = self.places.iter().map(String::as_str).collect();
+        self.needs = lacking_facts(&places, &info.fact, core_place_facts);
+        self.needs_dialog = !self.inputs.is_empty() || !info.env.is_empty();
+        self.uses = TemplateUses::from(&info);
+        if let Some(converted) = jinja_form(&self.prompt, self.syntax) {
+            self.prompt = converted;
+            self.syntax = TemplateSyntax::Jinja;
+        }
+        self
+    }
+}
+
+/// The preset a draft of the editor makes (Test start, the live check): `draft` over plugin
+/// preset `shipped` (`(plugin, entry)`) as a change of it, else a preset of the person's own
+/// with id `id`. Not checked: the caller renders or checks it.
+pub fn draft_preset(
+    id: PresetId,
+    shipped: Option<(&str, &MenuEntry)>,
+    draft: &PresetChange,
+    options: &ChoiceOptions,
+) -> PreparedPreset {
+    match shipped {
+        Some((plugin, entry)) => of_plugin(id, plugin, entry, Some(draft), options),
+        None => of_own(id, draft, options),
     }
 }
 
 fn of_own(id: PresetId, change: &PresetChange, options: &ChoiceOptions) -> PreparedPreset {
     let choice = change.choice.clone().filter(|c| !is_default(c));
+    let places: Vec<String> = change.each_place().into_iter().map(str::to_owned).collect();
     PreparedPreset {
         missing: missing(choice.as_ref(), options),
         plugin: OWN.to_owned(),
-        place: change.place.clone().unwrap_or_default(),
+        place: places.first().cloned().unwrap_or_default(),
+        places,
         title: change.title.clone().unwrap_or_else(|| id.to_string()),
         icon: change.icon.clone(),
         prompt: change.prompt.clone().unwrap_or_default(),
+        syntax: change.syntax,
+        inputs: change.inputs.clone().unwrap_or_default(),
+        needs_dialog: false,
+        needs: Vec::new(),
+        uses: TemplateUses::default(),
         choice,
         group: None,
         priority: 0,
@@ -249,6 +337,7 @@ fn of_own(id: PresetId, change: &PresetChange, options: &ChoiceOptions) -> Prepa
         edited: false,
         id,
     }
+    .derived()
 }
 
 /// What of `choice` the workspace lacks: an agent not available, a provider not configured, a

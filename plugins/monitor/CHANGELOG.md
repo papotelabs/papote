@@ -6,6 +6,24 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.1.25] - 2027-01-02
+
+### Changed
+
+- Rebuilt for Papote 0.3.0.
+
+## [0.1.22] - 2026-12-31
+
+### Fixed
+
+- The tab's scroll bar no longer runs up beside the header: the page tabs and the page are one body under the header, which the shell scrolls while the header stays still. The page tabs still scroll away with the page.
+
+## [0.1.21] - 2026-12-30
+
+### Fixed
+
+- On Linux, a process's threads (such as papote-server's `tokio-rt-worker`) are no longer listed as processes of their own, each with the process's whole memory: the status bar, the totals and the alerts counted Papote's memory many times over.
+
 ## [0.1.20] - 2026-12-30
 
 ### Changed

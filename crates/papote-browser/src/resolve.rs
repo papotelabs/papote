@@ -12,8 +12,16 @@
 //! - **Cached** for [`TTL`], at most [`MAX_CACHED`] names, so a page of a hundred images on one
 //!   CDN costs one lookup.
 //! - **Known gap:** Chromium resolves the name again itself when it connects. A name whose
-//!   answer changes between the two lookups (DNS rebinding with a short TTL) still passes; the
-//!   engine has no per-request way to pin the address it connects to.
+//!   answer changes between the two lookups (DNS rebinding with a short TTL) gets past this
+//!   check; the engine has no per-request way to pin the address it connects to. The engine's
+//!   own Local Network Access then refuses it for a sub-resource, a frame or a socket of a
+//!   page from a public address, judged by the address it connects to ([`crate::guard`];
+//!   measured on Chrome and Edge 159). It stays open for a top-level load (the page moving
+//!   itself, a window it opens): measured, a public page's move to a name rebound to
+//!   `127.0.0.1` reached it. Accepted for now: the rebinding needs a name of the attacker's
+//!   answering twice within the 60 s the guard trusts it, and the agent to then read the
+//!   page. What would close it is a proxy that connects to the address it checked
+//!   (`launch.rs` takes one), at the cost of the person's own tabs, which share the engine.
 
 use papote_core::plugin::browser::PageAccess;
 use std::collections::HashMap;

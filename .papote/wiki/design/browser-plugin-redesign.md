@@ -1,6 +1,6 @@
 # Browser plugin redesign
 
-Proposal, not built. Today the Browser tab shows one page of the person (address bar, Back, Forward, Reload) and a Page picker to watch an agent's headless page read-only, with Take over and Release. "Not yet: several pages in the tab."
+Proposal of 2026-12-24. The tab strip, sharing a tab and the control card are built since; what the code does is kept on the [[WIP]] page's Browser entry, and the rules built differently from this proposal are dated below. Before it, the Browser tab showed one page of the person (address bar, Back, Forward, Reload) and a Page picker to watch an agent's headless page read-only, with Take over and Release.
 
 The redesign draws a Chrome window **inside** Papote's Browser tab. Two tab levels exist and must not be confused: Papote's own tabs (Chat, Git, Browser…, the thin header at the top of every mockup) and the browser's tabs (the rounded tabs under it, which belong to the plugin's view). Because Papote's `ui-tabs` cannot draw favicons, a spinner, an agent badge or overflow, the plugin view draws its own tab strip.
 
@@ -10,7 +10,7 @@ The redesign draws a Chrome window **inside** Papote's Browser tab. Two tab leve
 - **Control is shared**: while an agent has control, the person can still click, type and scroll. There is no lockout and no "Take back control". The tab shows who can control it, with Stop sharing and Revoke, and the agent's cursor and actions live next to the person's own.
 - **Shared profile**: agents' pages keep using the person's signed-in profile, as today.
 - **Permission lasts for a session, per site**: "Allow on <site> until restart" lasts until Papote restarts and covers only the site of the granted page. If the agent navigates to another site, it asks again.
-- **The person wins a conflict**: if the person types in a field the agent is acting on, the agent's action on that field pauses, the agent is told, and it retries afterwards.
+- **The person wins a conflict**: if the person types in a field the agent is acting on, the agent's action on that field pauses, the agent is told, and it retries afterwards. **Built 2027-01-02** wider: see Conflicts below.
 - **One controller at a time**: several agents may read a tab, but only one controls it. Another agent asking for control waits until the first finishes or the person decides.
 - **Agents' pages are always tabs**, each with a robot badge.
 - **When a conversation ends**, the agent's tab stays open as a normal tab for the person, and the agent's access is revoked.
@@ -93,6 +93,8 @@ When an agent calls a browser tool on a page it has no right to, the person gets
 **Control-request flow.** An agent calls a browser tool on a page. Papote checks, in order: a live share that covers the call; a session grant for that site; else it shows the card. States: *Pending* (the agent waits, the tab pulses; also while another agent controls the tab, until it finishes or the person decides), *Allowed once* (this call), *Allowed on <site> until restart* (every call on that site until Papote restarts), *Denied* (the agent gets a refusal it can read), *Revoked* (the running call stops, the agent is told). If the agent navigates to another site, the grant does not carry over and the card appears again. While control lasts, the person is never locked out; the agent's cursor and current step are shown, and the page content stays marked untrusted for the agent.
 
 **Conflicts.** The person wins. When the person types in a field the agent is acting on, the agent's action on that field pauses, the agent is told, and it retries afterwards.
+
+**Built 2027-01-02**, on the whole tab rather than one field: for 3 s after the person typed in the page, an agent's `click`, `type` and `press` fail on any field (moving the focus would take the person's next keys), with a message saying why, and the agent may try again; it is checked again right before each focus, key and text ([typing.rs](file:crates/papote-browser/src/typing.rs)). Stop sharing, the tab list, back, forward and reload answer within about a second while an agent's call runs, and the agent's call then fails saying its access ended ([[Plugin system › Runtime]]); lowering a share to read stops a control call under way. A shared tab answers the agent for the shared site only: an answer from a tab that left it is dropped. `open` on a shared tab refuses a window size and `localStorage`: the tab keeps the person's.
 
 ## Open questions
 

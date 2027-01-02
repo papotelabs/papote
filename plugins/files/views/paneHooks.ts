@@ -23,6 +23,10 @@ export interface PaneHooks {
   cursor(path: string, line: number, col: number): void;
   /** Alt Left or Alt Right in the editor, or the mouse's back or forward button over it. */
   history(direction: "back" | "forward"): void;
+  /** The tab of `path` closes (its edits were dropped: nothing is asked). Absent: it stays open. */
+  close?(path: string): void;
+  /** `path` could not be opened, being no longer on disk: the Search side drops its results. */
+  gone?(path: string): void;
   strings(): Strings;
   /** Where each open file's editor was, to bring a clean one back there (viewState.ts). */
   views: ViewMemory;

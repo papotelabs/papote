@@ -3,6 +3,7 @@
 // `init`ed and given their context.
 
 import { FakeShell as CommonFakeShell, type Message } from "@papote/plugin-common/testing";
+import { specFaults } from "./specCheck.ts";
 
 export type { Handler, Message, Node } from "@papote/plugin-common/testing";
 
@@ -60,6 +61,14 @@ export class FakeShell extends CommonFakeShell {
   /** The views' own store (`viewState`), as Papote keeps it for the plugin in the workspace. */
   readonly state = new Map<string, unknown>();
 
+  /**
+   * After each batch of records, what the shell would refuse of the tree (specCheck.ts) is added to
+   * `refused`, which every test already expects empty: the shell drops such a node with no error.
+   */
+  protected override afterRecords(): void {
+    for (const fault of specFaults(this.nodes)) if (!this.refused.includes(fault)) this.refused.push(fault);
+  }
+
   override install(): void {
     stopEarlierTimers();
     super.install();
@@ -92,9 +101,9 @@ export class FakeShell extends CommonFakeShell {
     this.initView("shell.pane", { pane: "changes", tab: "git", route: { tab: "git", path, query } }, size);
   }
 
-  /** `init` of the Review pane, the work area at `path` with `query`. */
-  initReview(path: string[] = [], query: Record<string, string> = {}): void {
-    this.initView("shell.pane", { pane: "review", tab: "git", route: { tab: "git", path, query } }, "compact");
+  /** `init` of the Review pane, the work area at `path` with `query`; the pane `compact` unless `size` says. */
+  initReview(path: string[] = [], query: Record<string, string> = {}, size = "compact"): void {
+    this.initView("shell.pane", { pane: "review", tab: "git", route: { tab: "git", path, query } }, size);
   }
 
   reviewContext(path: string[], query: Record<string, string> = {}): void {
@@ -138,7 +147,11 @@ export class FakeShell extends CommonFakeShell {
     this.settleWaitsForCalls = false;
   }
 
+  /** The path of the tab's address last told by `context`; null before any. */
+  toldPath: string[] | null = null;
+
   context(path: string[], query: Record<string, string> = {}): void {
+    this.toldPath = path;
     this.sendContext({ tab: "git", path, query });
   }
 

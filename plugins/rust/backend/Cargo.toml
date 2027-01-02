@@ -1,5 +1,5 @@
 # The Rust plugin's backend (wiki: Rust plugin): a WebAssembly component of the
-# `papote:plugin@0.1.0` world (crates/papote-plugin-runner/wit/plugin.wit) that runs rust-analyzer
+# `papote:plugin@0.1.0` world (crates/papote-plugin-sdk/wit/plugin.wit) that runs rust-analyzer
 # through the runner's `papote:plugin/process` and speaks LSP to it. Built for wasm32-wasip2 by
 # `pnpm build` (scripts/build-backend.mjs) into dist/backend/rust.wasm, which plugin.json names.
 # In the plugins' workspace (plugins/Cargo.toml), not Papote's. `cargo test` runs its logic natively, against a fake
@@ -7,7 +7,7 @@
 # `cargo +1.90.0 …` or `RUSTUP_TOOLCHAIN=1.90.0 pnpm …`.
 [package]
 name = "papote-plugin-rust"
-version = "0.1.6"
+version = "0.1.11"
 edition = "2024"
 rust-version = "1.90"
 license = "BUSL-1.1"

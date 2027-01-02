@@ -211,6 +211,10 @@ pub struct Manifest {
     /// understate it: the add card lists every tool with its size, and the person's Risk sizes
     /// table overrides it.
     pub tool_sizes: BTreeMap<String, Size>,
+    /// The tools it marks essential (`tools.<name>.upfront`), by bare name: their definitions
+    /// are sent at the start of a request even to an agent whose `upfrontTools` does not name
+    /// them ([`crate::agent_file::mark_deferred`]). Never what is offered or permitted.
+    pub tool_upfront: BTreeSet<String>,
     /// The tools a level asks about, by bare name, with the reason the gate's card gives:
     /// made from [`Manifest::tool_sizes`] (medium: `changes-workspace`; large: `hard-to-undo`
     /// unless the older `confirm` map gave another reason).
@@ -233,6 +237,9 @@ pub struct Manifest {
     pub guide: Option<String>,
     /// Short note for the instructions.
     pub note: Option<String>,
+    /// What it asks Papote to tell an agent, each entry where its `when` holds, written with
+    /// the note ([`super::manifest_instructions`]); checked strictly at load.
+    pub instructions: Vec<super::manifest_instructions::PluginInstruction>,
     /// Not ready for everyone: the Marketplace lists it only while Settings › Experimental's
     /// "Experimental plugins" is on, and marks it. A plugin already added stays added.
     pub experimental: bool,
@@ -343,10 +350,11 @@ pub fn parse(text: &str) -> Result<Manifest, ManifestError> {
     if let Some(backend) = &raw.backend {
         check_backend(backend, &permissions, raw.power).map_err(invalid)?;
     }
-    let (tools, tool_sizes, confirm) =
+    let (tools, tool_sizes, confirm, tool_upfront) =
         perms::read_tools(raw.tools, raw.confirm, &mut warnings).map_err(invalid)?;
     check_requires(&raw.requires, &mut warnings).map_err(invalid)?;
     warn_files(raw.guide.as_deref(), &raw.agents, &mut warnings);
+    let instructions = super::manifest_instructions::read(raw.instructions).map_err(invalid)?;
     let settings =
         super::settings::schema::parse_all(&raw.settings.entries, &permissions).map_err(invalid)?;
     let settings_order = raw.settings.order;
@@ -354,6 +362,7 @@ pub fn parse(text: &str) -> Result<Manifest, ManifestError> {
     let contribute = contribute::parse(raw.contribute, &mut warnings).map_err(invalid)?;
     contribute::check_tabs_after(&id, &contribute.tabs).map_err(invalid)?;
     prepared::check_place_facts(&id, &offer, &contribute).map_err(invalid)?;
+    prepared::check_no_env(&id, &contribute).map_err(invalid)?;
     super::tab_places::check_marks_fit(&id, &contribute.tabs).map_err(invalid)?;
     check_contribute_needs(&contribute, &permissions, raw.backend.is_some(), &settings)
         .map_err(invalid)?;
@@ -380,6 +389,7 @@ pub fn parse(text: &str) -> Result<Manifest, ManifestError> {
         requests,
         tools,
         tool_sizes,
+        tool_upfront,
         confirm,
         settings,
         settings_order,
@@ -388,6 +398,7 @@ pub fn parse(text: &str) -> Result<Manifest, ManifestError> {
         agents: raw.agents,
         guide: raw.guide,
         note: raw.note,
+        instructions,
         experimental: raw.experimental,
         power: raw.power,
         ui: raw.ui,

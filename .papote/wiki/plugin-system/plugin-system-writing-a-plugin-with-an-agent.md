@@ -16,7 +16,7 @@ A new workspace gets a power plugin at once: the Assistant on Home creates the w
 
 ## What it is told
 
-- Every agent of a workspace gets the permissions text ([permissions.md](file:crates/papote-core/src/permissions.md)), which says: read the guide before writing or changing a plugin.
+- An agent of a workspace offered both `files.write` and `papote.guide` is told in its Permissions section ([permissions.md](file:crates/papote-core/src/permissions.md)) to read the guide before writing or changing a plugin.
 - `papote.guide` with plugin `papote` answers [plugin_authoring.md](file:crates/papote-core/src/plugin_authoring.md) from the core, with no plugin behind it: the workflow, the strict manifest, views, the native backend, slots and a whole example. A plugin's own `guide` file is read with its id.
 
 ## The loop

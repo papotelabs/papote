@@ -1,20 +1,28 @@
-// The "All tabs" button at the end of the header's tab strip and its list (the library's
-// popover, as the workspace switcher's): every tab, hidden ones dimmed, in the person's order.
-// A click selects a row, a double-click or Enter opens its tab; its eye (Space, from the keyboard) shows or hides it in the strip; rows move by a drag or Alt+↑/↓
-// (SelectList's own moves); Reset order goes back to the plugins' order, greyed while the order is
+// The "All tabs" button, at the foot of the tabs rail (`look: "rail"`, TabsRail.tsx) or at the end
+// of the compact top bar's strip, and its list (the library's popover, as the workspace
+// switcher's): every tab, hidden ones dimmed, in the person's order.
+// A filter under its title, which takes the focus as the list opens (the popover's first field),
+// keeps the rows whose title holds its text (case and surrounding spaces aside), hidden ones too;
+// it is empty each time the list opens and when the workspace changes. ↓ goes to the rows, Enter
+// opens the first row found, Escape empties the filter, then closes the list; ↑ on the first row
+// goes back to it. No row found: a line says so, as a status.
+// A click selects a row, a double-click or Enter opens its tab; its eye (Space, from the keyboard) shows or hides it; rows move by a drag or Alt+↑/↓
+// (SelectList's own moves) while the filter is empty: among some rows alone, a move's place is
+// unclear. Reset order goes back to the plugins' order, greyed while the order is
 // that one. A row's right-click menu has the eye's Show or Hide and Reset order (frameMenus.ts).
-// The list opens under the button and never over the bar: its height is what the window leaves
-// below (28rem at most) and its rows scroll inside. While the open tab is hidden, or scrolled out
-// of the strip's view, the button is current (the accent underline), shows that tab's icon, and
-// its name says which of the two.
+// From the strip the list opens under the button, never over the bar; from the rail, beside it.
+// Its height is what the window leaves under the top bar (28rem at most): the title, the filter
+// and Reset order stay, the rows scroll inside. While the open tab is hidden, or scrolled out of the list's view, the button is current
+// (the strip's accent underline, the rail's filled row), shows that tab's icon, and its name says
+// which of the two; otherwise the rail's counts the tabs scrolled out of its view.
 
-import { Match, Show, Switch, createEffect, createSignal, createUniqueId, onCleanup } from "solid-js";
+import { Match, Show, Switch, createEffect, createMemo, createSignal, createUniqueId, on, onCleanup, type JSX } from "solid-js";
 import type { TopicState } from "../../api/topics";
 import type { PluginTab } from "../../state/plugins";
 import { conversationParam, navigate, viewWorktree } from "../../state/router";
 import { tabPlaceHref } from "../../state/tabPlaces";
 import { tabt } from "../../state/tabStrings";
-import { Button, Popover, SelectList } from "../lib";
+import { Button, Popover, SelectList, TextField } from "../lib";
 import { iconButtonLook } from "../lib/Button";
 import { contextMenu } from "../lib/contextMenu";
 import { Icon, LucideIcon } from "../lib/Icon";
@@ -25,6 +33,7 @@ import { POP_ITEM_TEXT, POP_LABEL, POP_SEP } from "../dock/look";
 import { InvestigateError } from "../InvestigateButton";
 import { allTabsEntries } from "./frameMenus";
 import { TAB_ICON, TAB_XP, TOUCH } from "./topbarLook";
+import { RAIL_ALL, RAIL_CHEVRON, RAIL_ICON, RAIL_LABEL, RAIL_MORE, RAIL_ROW } from "./tabsRailLook";
 
 /** The button's place: the bar's full height, its underline while it stands for the open tab. */
 const ALL_WRAP = "flex flex-none items-stretch border-be-2 border-be-transparent has-[[aria-current=page]]:border-be-accent";
@@ -74,6 +83,12 @@ export interface AllTabsProps {
   onHide: (segment: string, hide: boolean) => void;
   onMove: (segment: string, to: ReorderTarget) => void;
   onReset: () => void;
+  /** Drawn as a row of the tabs rail rather than at the strip's end. */
+  look?: "strip" | "rail";
+  /** The rail's tabs scrolled out of its view, which the button counts. */
+  outOfView?: number;
+  /** The rail's tooltip handlers for the button (railTip.tsx), given its name. */
+  tip?: (name: () => string) => Pick<JSX.HTMLAttributes<HTMLButtonElement>, "onPointerEnter" | "onPointerLeave" | "onPointerDown" | "onFocus" | "onBlur">;
 }
 
 export function AllTabs(props: AllTabsProps) {
@@ -84,17 +99,23 @@ export function AllTabs(props: AllTabsProps) {
     close();
     navigate(tabPlaceHref(props.slug, t.segment, conversationParam(), viewWorktree(props.slug)));
   };
-  /** The open tab the button stands for: hidden, or out of the strip's view. */
+  /** The open tab the button stands for: hidden, or out of the list's view. */
   const stood = () => props.hiddenCurrent ?? props.awayCurrent ?? null;
+  const rail = () => props.look === "rail";
+  /** The rail's tabs out of its view, counted while the button stands for no tab. */
+  const more = () => (rail() && !stood() ? props.outOfView ?? 0 : 0);
   const label = () => {
     const t = stood();
-    if (!t) return tabt("all.button");
-    return tabt(props.hiddenCurrent ? "all.buttonHidden" : "all.buttonAway", { title: t.tab.title });
+    if (t) return tabt(props.hiddenCurrent ? "all.buttonHidden" : "all.buttonAway", { title: t.tab.title });
+    return more() > 0 ? tabt("all.buttonMore", { count: more() }) : tabt("all.button");
   };
   const [room, setRoom] = createSignal(listRoom(0, window.innerHeight));
+  /** From the rail the list stands beside the button, under the top bar: its room starts there. */
   const measure = () => {
     const b = button();
-    if (b) setRoom(listRoom(b.getBoundingClientRect().bottom, window.innerHeight));
+    if (!b) return;
+    const from = rail() ? document.querySelector("[data-topbar]")?.getBoundingClientRect().bottom ?? 0 : b.getBoundingClientRect().bottom;
+    setRoom(listRoom(from, window.innerHeight));
   };
   createEffect(() => {
     if (!open()) return;
@@ -102,39 +123,103 @@ export function AllTabs(props: AllTabsProps) {
     window.addEventListener("resize", measure);
     onCleanup(() => { window.removeEventListener("resize", measure); });
   });
+  /** Beside the rail: toward the page, the left right to left. */
+  const placement = () => {
+    if (!rail()) return "bottom-end";
+    const b = button();
+    return b && getComputedStyle(b).direction === "rtl" ? "left-start" : "right-start";
+  };
   const keysHintId = createUniqueId();
-  /** Space on a row shows or hides its tab, the eye's action (the list keeps Enter, the arrows and Alt+arrows). */
-  const toggleByKey = (e: KeyboardEvent) => {
-    if (e.key !== " " || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+  const filterHintId = createUniqueId();
+  const [query, setQuery] = createSignal("");
+  const needle = () => query().trim().toLowerCase();
+  const filtering = () => needle() !== "";
+  /** The rows the filter keeps, in the person's order. */
+  const found = createMemo(() => {
+    const q = needle();
+    return q === "" ? props.tabs : props.tabs.filter((t) => t.tab.title.toLowerCase().includes(q));
+  });
+  // Another workspace's tabs: its filter starts empty.
+  createEffect(on(() => props.slug, () => { setQuery(""); }, { defer: true }));
+  /** The list opens, or closes, with an empty filter. */
+  const toggle = () => {
+    setQuery("");
+    setOpen(!open());
+  };
+  /** SelectList's move of one row (`multiple={false}`). */
+  const move = (keys: string[], to: ReorderTarget) => {
+    const key = keys[0];
+    if (key !== undefined) props.onMove(key, to);
+  };
+  let field: HTMLInputElement | undefined;
+  let list: HTMLElement | undefined;
+  const plain = (e: KeyboardEvent) => !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
+  /** ↓ to the first row, Enter opens the first found, Escape empties a filter with text (overlay.ts's OWN_ESCAPE leaves it to the field). */
+  const onFieldKey = (e: KeyboardEvent) => {
+    if (!plain(e) || e.isComposing) return;
+    if (e.key === "ArrowDown") {
+      const row = list?.querySelector<HTMLElement>('[role="option"]');
+      if (!row) return;
+      e.preventDefault();
+      row.focus();
+    } else if (e.key === "Enter" && filtering()) {
+      e.preventDefault();
+      const first = found()[0];
+      if (first) go(first);
+    } else if (e.key === "Escape" && query() !== "") {
+      e.preventDefault();
+      setQuery("");
+    }
+  };
+  /**
+   * Space on a row shows or hides its tab, the eye's action (the list keeps Enter, the arrows and
+   * Alt+arrows); ↑ on the first row goes back to the filter.
+   */
+  const onRowKey = (e: KeyboardEvent) => {
+    if (!plain(e)) return;
     const target = e.target instanceof Element ? e.target : null;
-    const segment = target?.closest('[role="option"]')?.querySelector<HTMLElement>("[data-tab]")?.dataset.tab;
+    const row = target?.closest('[role="option"]');
+    if (e.key === "ArrowUp" && row && row === list?.querySelector('[role="option"]') && field) {
+      e.preventDefault();
+      field.focus();
+      return;
+    }
+    const segment = e.key === " " ? row?.querySelector<HTMLElement>("[data-tab]")?.dataset.tab : undefined;
     if (segment === undefined) return;
     e.preventDefault();
     props.onHide(segment, !props.hidden.has(segment));
   };
+  const anchorRef = (el: HTMLButtonElement) => { setButton(el); props.anchorRef(el); };
   return (
     <>
-      <span class={ALL_WRAP}>
-        <Button
-          ref={(el: HTMLButtonElement) => { setButton(el); props.anchorRef(el); }}
-          emphasis="low"
-          class={ALL_BUTTON}
-          id="all-tabs"
-          aria-label={label()}
-          title={label()}
-          aria-controls="all-tabs-pop"
-          aria-current={stood() ? "page" : undefined}
-          data-action="all-tabs"
-          onPress={() => setOpen(!open())}
-        >
-          <Show when={stood()}>
-            {(t) => <span class={TAB_ICON} data-tab={t().segment}><LucideIcon name={t().tab.icon} /></span>}
-          </Show>
-          <Icon name="chevron-down" />
-        </Button>
-      </span>
+      <Show
+        when={rail()}
+        fallback={
+          <span class={ALL_WRAP}>
+            <Button
+              ref={anchorRef}
+              emphasis="low"
+              class={ALL_BUTTON}
+              id="all-tabs"
+              aria-label={label()}
+              title={label()}
+              aria-controls="all-tabs-pop"
+              aria-current={stood() ? "page" : undefined}
+              data-action="all-tabs"
+              onPress={toggle}
+            >
+              <Show when={stood()}>
+                {(t) => <span class={TAB_ICON} data-tab={t().segment}><LucideIcon name={t().tab.icon} /></span>}
+              </Show>
+              <Icon name="chevron-down" />
+            </Button>
+          </span>
+        }
+      >
+        <RailAllButton anchorRef={anchorRef} label={label()} stood={stood()} more={more()} tip={props.tip} onPress={toggle} />
+      </Show>
       {/* The popover sets the button's aria-haspopup and aria-expanded. */}
-      <Popover open={open()} anchor={button()} placement="bottom-end" label={tabt("all.list")} id="all-tabs-pop" class={LIST_POP} onClose={close}>
+      <Popover open={open()} anchor={button()} placement={placement()} label={tabt("all.list")} id="all-tabs-pop" class={LIST_POP} onClose={close}>
        <div class={LIST_BOX} style={{ "max-block-size": `${String(room())}px` }} data-part="all-tabs-box">
         {/* Its title: the popover is named so already, so not a heading of the page's outline. */}
         <p class={cx(POP_LABEL, "m-0")} aria-hidden="true">{tabt("all.list")}</p>
@@ -151,18 +236,33 @@ export function AllTabs(props: AllTabsProps) {
             <p class="px-2 text-xs text-muted">{tabt("all.none")}</p>
           </Match>
           <Match when={props.tabs.length > 0}>
+            <span class="sr-only" id={filterHintId}>{tabt("all.filterKeys")}</span>
+            <TextField
+              ref={(el) => { field = el; }}
+              search
+              label={tabt("all.filter")}
+              labelHidden
+              placeholder={tabt("all.filter")}
+              class="flex-none"
+              value={query()}
+              aria-describedby={filterHintId}
+              data-field="all-tabs-filter"
+              // overlay.ts's OWN_ESCAPE: the popover leaves this Escape to the field.
+              data-own-escape={query() === "" ? "false" : "true"}
+              onInput={setQuery}
+              onKeyDown={onFieldKey}
+            />
+            <Show when={found().length > 0} fallback={<p class="m-0 px-2 text-xs text-muted" role="status" data-part="all-tabs-no-match">{tabt("all.noMatch", { query: query().trim() })}</p>}>
             <SelectList
+              ref={(el) => { list = el; }}
               label={tabt("all.list")}
-              items={props.tabs}
+              items={found()}
               itemKey={(t) => t.segment}
               multiple={false}
               onActivate={go}
               current={(t) => t.segment === props.current}
-              onReorder={(keys, to) => {
-                const key = keys[0];
-                if (key !== undefined) props.onMove(key, to);
-              }}
-              onKeyDown={toggleByKey}
+              onReorder={filtering() ? undefined : move}
+              onKeyDown={onRowKey}
               aria-describedby={keysHintId}
               data-part="all-tabs-list"
             >
@@ -207,6 +307,7 @@ export function AllTabs(props: AllTabsProps) {
                 );
               }}
             </SelectList>
+            </Show>
           </Match>
         </Switch>
         <span class={POP_SEP} />
@@ -216,5 +317,44 @@ export function AllTabs(props: AllTabsProps) {
        </div>
       </Popover>
     </>
+  );
+}
+
+/**
+ * All tabs as a row of the rail: the grid icon (or the tab it stands for) and its label, the count
+ * of the tabs out of view, the chevron toward the list; its name says what the count or the stood
+ * tab means, and its label stays in the name while the rail shows its icons alone.
+ */
+function RailAllButton(props: {
+  anchorRef: (el: HTMLButtonElement) => void;
+  label: string;
+  stood: PluginTab | null;
+  more: number;
+  tip: AllTabsProps["tip"];
+  onPress: () => void;
+}) {
+  return (
+    <Button
+      ref={props.anchorRef}
+      emphasis="low"
+      class={cx(RAIL_ROW, RAIL_ALL)}
+      id="all-tabs"
+      label={props.label}
+      aria-controls="all-tabs-pop"
+      aria-current={props.stood ? "page" : undefined}
+      data-action="all-tabs"
+      data-more={props.more > 0 ? String(props.more) : undefined}
+      onPress={() => { props.onPress(); }}
+      {...props.tip?.(() => props.label)}
+    >
+      <span class={RAIL_ICON} data-tab={props.stood?.segment}>
+        <LucideIcon name={props.stood?.tab.icon ?? "layout-grid"} />
+      </span>
+      <span class={RAIL_LABEL}>{tabt("all.button")}</span>
+      <Show when={props.more > 0}>
+        <span class={RAIL_MORE} aria-hidden="true" data-part="all-tabs-more">{tabt("all.moreBadge", { count: props.more })}</span>
+      </Show>
+      <span class={RAIL_CHEVRON}><Icon name="chevron-right" /></span>
+    </Button>
   );
 }

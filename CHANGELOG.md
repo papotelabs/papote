@@ -6,6 +6,64 @@ Plugins keep their own release notes in their folders (for example `plugins/file
 
 ## [Unreleased]
 
+## [0.3.0] - 2027-01-02
+
+### Added
+
+- **Secret conversations** (▾ beside **New**): kept in memory only, never saved, recorded or indexed, and wiped when you close them or when Papote restarts. They do not work with the Gemini CLI or Codex. Your messages still go to the AI provider you chose.
+- **ComfyUI** plugin, experimental (the Marketplace lists it with **Experimental plugins** on in Settings › Experimental): ComfyUI's own interface in a tab, started and stopped from Papote, and images any model can ask for, shown in the conversation with their facts. It needs ComfyUI on your computer.
+- **Prepared conversations** can ask for values before they start (text, choices, files, conversations) in a Start dialog that shows the message they will send, and are started from the ▾ next to **＋ New**. Their text is a template; prepared conversations written with `{fact}` keep working. Agents can read and change them.
+- **New workspace** offers the Dashboard, Files, Git and Terminal to start with, ticked once the workspace has a folder, so a new workspace opens on its Dashboard. What each one asks for is shown before anything is created, and you can untick any of it; a plugin that could not be added is named with the reason, and **Retry** adds it without creating the workspace again.
+- **Activity** also lists agents' tool calls and requests, your own actions, and what plugins report (Git's commits, pushes, branches, worktrees and pull requests); agents read it with `papote.read_activity`.
+- A conversation that opened a pull request shows it as a pill in the conversation list, coloured by its state (open, draft, merged, closed), with **Show changes** in its menu.
+- **Images** in replies, Markdown, the Files preview and QA evidence can be zoomed, moved, fitted and shown full size.
+- **All tabs** has a filter that finds a tab by its title, hidden tabs included.
+- In a narrow window, a plugin's pane and its page take turns on the screen, with a **Back to …** button, instead of sharing it; widening keeps what was typed and scrolled.
+- **Notifications**: choose the corner toasts appear in; the bell has **Delete all**, an × removes one entry, and opening a conversation removes its own entries. Papote's own notices get their own bubble in the dock.
+- An interrupted conversation (a restart cut its turn off) says so, and offers **Resume** in its menus.
+- Search fields have a clear button that brings the full list back.
+- Agents: an agent's file may set its icon and colour (the icon is the role, the colour the field), picked from every Lucide icon in a searchable picker. An agent is told when a conversation it started changes state.
+- For plugins: `ui-splitter`'s `narrow`, `ui-row`'s `grow`, end actions marked `immediate`, a manifest `guide` read with `papote__guide`, conversation metadata pills, activity events, and permissions asked again when an updated plugin needs more.
+
+### Changed
+
+- **The workspace's tabs are on the left**, in a rail you can collapse, instead of in the top bar, with a Marketplace link at its foot; they stay visible on Settings pages. Narrow windows keep the strip of tabs.
+- **Settings save at once**, with no Save button: switches and choices when you change them, typed fields when you press Enter or leave them, and "Saved." next to the setting changed. Forms confirmed as a whole, such as keys and MCP servers, keep their button.
+- **On a Claude plan, cost is a percent of the plan's 5-hour window**, no longer dollars. The cost cap per turn follows: 5 means 5 % of the window on a plan, and $5 with an API key. The cap is at most $10,000.
+- **End and discard acts at once.** In a conversation with its own worktree, it removes the worktree and its branch in one click, with no dialog, uncommitted work included, and says how to restore the branch when its commits are on no other branch. **End and clean up** deletes nothing if unsaved work appeared meanwhile. A link with `?end=discard` still opens the dialog.
+- **The End button** beside Send, in a conversation with its own worktree, offers the ways to end it (merge, push, discard…) instead of ending it at once.
+- **Deleting a workspace also deletes what its plugins saved for it** on this computer (Terminal's tabs and profiles, Runner's history and script approvals, each plugin's data and cache). Its conversations are kept, under No workspace.
+- **A web link you click opens in the Browser tab** when the workspace has the Browser plugin; Ctrl+click or a middle click still opens your own browser. The **Browser** is no longer experimental: the Marketplace lists it for everyone.
+- **The agent chip** opens a wide panel: agent, then provider, then model, with effort and approval always in view. **Tools** moved to **Tools…** in the conversation's ⋯ menu.
+- **Notifications appear at the bottom left** by default.
+- **Git's Review** starts on a list of conversations, pull requests and branches to review, and shows one file at a time, the list of files in its pane, with keys to mark a file viewed and go to the next.
+- Agents answer in a message before they show a question card. Their instructions are shorter, and with Claude Code the Assistant loads most of its tools only when it needs them.
+- The top bar's search is an icon that opens the search, and the conversation list's search opens from a magnifying glass. The conversation header and list show a two-row status line, state first.
+- A plugin's error notification shows up to 600 characters, offers **Investigate**, and stays long enough to be read.
+- Links are quieter: the colour of their text, over a thin underline. Sizes are written the same way everywhere, 1 KB being 1,024 bytes.
+- The Terminal's "N terminals running" item left the status bar.
+- The 26 bundled plugins are rebuilt for Papote 0.3.0: Anthropic API 0.1.10, Browser 0.3.7, Calendar 0.1.8, Claude 0.1.24, ComfyUI 0.1.2, Dashboard 0.2.8, Diagrams 0.1.23, Docker 0.0.25, Files 0.15.12, Gemini 0.1.10, Git 0.6.8, Mammouth 0.1.9, Map 0.1.8, Mistral 0.1.9, Mockups 0.1.23, Monitor 0.1.25, Ollama 0.1.11, OpenAI 0.1.7, Runner 0.2.8, Rust 0.1.11, Screenshot 1.0.23, Security 0.1.9, Terminal 0.2.8, TypeScript 0.1.9, Web search 0.1.7 and Wiki 0.3.23.
+
+### Fixed
+
+- With **Ollama**, the model no longer forgets the earlier turns of a conversation: each call gets a context large enough for the conversation and the answer, up to the model's maximum, and a conversation too long for the model stops with "context full" instead of being cut without a word. A larger context takes more memory, so a model that no longer fits on the GPU runs slower.
+- **A plugin whose new version needs more permissions** asks for them when the window connects, instead of failing silently; nothing is granted until you confirm, and a permission already covered by a wider one you granted is not asked again.
+- **Browser**: a slow page or an address that does not answer no longer blocks the tab, and **Stop** works at once; the address bar never says "Secure" for a page that did not load; recent sites survive a reload; with many tabs open each keeps a usable width and the strip scrolls, so × no longer closes the wrong tab; a tab whose page the browser closed opens again when chosen; no black block while a page loads in the light theme.
+- **Browser, sharing a tab with an agent**: **Stop sharing** takes your tab back at once, even while the agent's call runs; a shared tab answers the agent for the shared site only, even when it moves to another; while you type in the tab an agent cannot click or type in it; a host allowed from a card is still refused when it leads to a private network address; agents' pages no longer get answers from service workers your own browsing installed.
+- **Security**: a scan that was interrupted or is out of date no longer looks like "all clear", and Gitleaks, Trivy and Semgrep no longer run out of time in Docker on large folders.
+- **Files**: **Search in all files** finds text in large folders without `rg` and highlights the matches; a file deleted on disk while it has unsaved edits keeps your text and offers **Save again**.
+- **Git**: the tab and its panes follow changes made outside Papote; a conflict where one side deleted the file can be resolved; the commit box says why **Commit** is greyed and keeps your message when you leave the tab.
+- **Rust**: rust-analyzer works again on projects you have not trusted, and builds link on Linux and macOS.
+- **Monitor**, on Linux: a process's threads are no longer counted as processes of their own.
+- **Claude**: the plan quota no longer reads "not loaded" while Claude Code is slow to report it; the last one known stays shown meanwhile.
+- A key an AI provider refuses is reported without the provider's own words, which could quote part of the key.
+- A conversation whose folder was removed says so instead of failing to start, worktrees made at the same time wait their turn instead of timing out, and a deleted conversation is no longer opened from a cached view.
+- A diff of a new or deleted file no longer shows an empty line on the side with no text, and a diff too large to compare says how large it is and where the limit lies.
+- A new workspace with the name of a deleted one no longer opens the deleted workspace's ended terminals.
+- The top bar shows the workspace's name and branch whole when there is room, and they never overlap in a narrow window.
+- New conversation titles no longer show raw Markdown marks such as `**`.
+- Accessibility: the diff can be scrolled from the keyboard, every workspace page has a heading, and buttons are named by their visible words.
+
 ## [0.2.1] - 2026-12-30
 
 ### Changed

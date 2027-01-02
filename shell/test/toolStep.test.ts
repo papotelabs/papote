@@ -45,6 +45,13 @@ describe("a finished tool call", () => {
     expect(details?.querySelector("code")?.textContent).toBe("files.read");
     expect(details?.querySelector('[data-step-part="input"] pre')?.textContent).toBe('{\n  "path": "a.txt"\n}');
     expect(details?.querySelector('[data-step-part="result"] pre')?.textContent).toBe("hello");
+    // A Tab stop so the keys scroll a long text, a group named by its part's heading.
+    const pre = details?.querySelector<HTMLElement>('[data-step-part="result"] pre');
+    expect(pre?.getAttribute("tabindex")).toBe("0");
+    expect(pre?.getAttribute("role")).toBe("group");
+    const named = details?.querySelector(`[id="${pre?.getAttribute("aria-labelledby") ?? "none"}"]`);
+    expect(named?.parentElement?.getAttribute("data-step-part")).toBe("result");
+    expect(named?.textContent).not.toBe("");
     button?.click();
     expect(host.querySelector("[data-step-details]")).toBeNull();
   });

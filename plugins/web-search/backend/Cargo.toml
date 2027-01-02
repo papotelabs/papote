@@ -1,11 +1,11 @@
 # The Web search plugin's backend: a WebAssembly component of the `papote:plugin@0.1.0` world
-# (crates/papote-plugin-runner/wit/plugin.wit), built for wasm32-wasip2 by `pnpm build`
+# (crates/papote-plugin-sdk/wit/plugin.wit), built for wasm32-wasip2 by `pnpm build`
 # (scripts/build-backend.mjs) into dist/backend/web-search.wasm, which plugin.json names. In the
 # plugins' workspace (plugins/Cargo.toml), not Papote's; built on papote-plugin-sdk. Its one tool
 # sends one GET to the Brave Search API. `cargo test` runs its logic natively.
 [package]
 name = "papote-plugin-web-search"
-version = "0.1.4"
+version = "0.1.7"
 edition = "2024"
 rust-version = "1.90"
 license = "BUSL-1.1"

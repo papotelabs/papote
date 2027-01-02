@@ -5,7 +5,7 @@
 
 export { Button, ButtonLink, IconButton, type ButtonLinkProps, type ButtonProps, type IconButtonProps } from "./Button";
 export { Dialog, DialogFooter, Tooltip, TOOLTIP_DELAY_MS, type DialogProps } from "./Dialog";
-export { Checkbox, Segmented, Select, SwitchControl, TextArea, TextField, type Choice } from "./fields";
+export { Checkbox, ClearSearchButton, Segmented, Select, SwitchControl, TextArea, TextField, type Choice } from "./fields";
 export { Glyph, LucideIcon, iconFor } from "./Icon";
 export { Badge, Chip, Code, Divider, Heading, Row, Spinner, Stack, Text, type HeadingLevel } from "./layout";
 export { Avatar, Empty, Grid, GridCell, Panel, Progress, Scroll, Table, TableCell, TableGrip, TableRow, TableSpanCell, type TableReorder } from "./display";
@@ -37,6 +37,7 @@ export { CommitList, type CommitListProps } from "./git/CommitList";
 export { Conflict, type ConflictProps } from "./git/Conflict";
 export { Slider, type SliderProps } from "./Slider";
 export { SelectList, type ActivateVia, type SelectListProps, type SelectListRow } from "./SelectList";
+export { SortMenu, type SortMenuProps } from "./SelectListBar";
 export { applyMove, type ReorderTarget, type SortDirection, type SortOption, type SortState } from "./listOrder";
 export { Rail, RAIL_BADGE_MAX, type RailEntry, type RailProps } from "./Rail";
 export { SplitView, Splitter, type SplitShare, type SplitterProps } from "./Splitter";

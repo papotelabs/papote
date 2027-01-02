@@ -35,10 +35,11 @@ export * from "./viewState.js";
 export * from "./automation.js";
 export * from "./background.js";
 export * from "./slot.js";
+export type * from "./splitter.js";
 export * from "./frame.js";
 export * from "./links.js";
 export * from "./sandboxRefusal.js";
 // The one set of time and size forms, for the shell too (pure: `Intl` only).
 export { formats, sizeText, type Formats } from "./view/format.js";
-export type * from "./list.js";
+export * from "./list.js";
 export type * from "./contract.js";

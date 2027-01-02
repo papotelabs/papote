@@ -115,7 +115,7 @@ pub fn pull(git: &mut Git, repo: &Repo, limits: &Limits, mode: Mode) -> Result<V
     let urls = network::urls(git, &remote, false).map_err(|m| not_run(git, m))?;
     let theirs = tracked.strip_prefix("refs/heads/").unwrap_or(&tracked);
     let work = crate::activity::begin(&format!("pull:{remote}"), format!("Pulling {remote}/{theirs}"));
-    let output = match network::run(git, &urls, false, &["fetch", "--recurse-submodules=no", "--end-of-options", &remote]) {
+    let output = match crate::fetch::run_fetch(git, repo, &urls, &remote) {
         Ok(output) => output,
         Err(message) => return Ok(not_run(git, message)),
     };
@@ -163,5 +163,6 @@ pub fn pull(git: &mut Git, repo: &Repo, limits: &Limits, mode: Mode) -> Result<V
         _ => "merge",
     };
     work.done();
+    crate::events::pull(git, &remote, &branch, behind, mode.name(), Some(made));
     Ok(done(behind, Some(made)))
 }

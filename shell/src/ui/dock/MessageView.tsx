@@ -9,7 +9,8 @@
 // The instructions a reply's model call was given sit beside that name line; a later reply of the
 // turn shows them only when they changed (PromptSourcesButton.tsx); a reply folded whole into a
 // tool group has its change shown by the group (ToolGroup.tsx).
-// A right-click on a message offers Copy text, Copy as Markdown | Copy link to message (dockMenus.ts).
+// A right-click on a message offers Copy text, Copy as Markdown | Copy link to message (dockMenus.ts),
+// then what plugins and prepared conversations lend the place `conversation/message` (messageLends.ts).
 
 import type { Message } from "@bindings/Message";
 import { For, Match, Show, Switch, createMemo } from "solid-js";
@@ -18,14 +19,16 @@ import { linksOf } from "../../state/linkText";
 import { LinkedText, useLinkResolution } from "../links/LinkedText";
 import { BlockView } from "./Blocks";
 import { IncomingBubble } from "./IncomingBubble";
-import { parseIncoming } from "./incomingMessage";
+import { incomingIn, markedOf, noticeIn, secretNoticeIn } from "./markedMessage";
+import { NoticeBubble } from "./NoticeBubble";
+import { SecretNotice } from "./SecretNotice";
 import { MessageFiles } from "./MessageFiles";
 import { MessageImages } from "./MessageImages";
 import { ToolGroup, type ToolsView } from "./ToolGroup";
 import { TurnHead, WaitLine, type TurnView } from "./TurnLines";
 import { waitOf } from "../../state/turn";
 import * as L from "./look";
-import { contextMenu } from "../lib/contextMenu";
+import { contextMenu, type MenuEntry } from "../lib/contextMenu";
 import { shownText } from "../lib/shownText";
 import { conversationCopy } from "./conversationCopy";
 import { conversationLink, messageEntries } from "./dockMenus";
@@ -33,8 +36,11 @@ import { tt } from "../../state/turnStrings";
 import type { PromptView } from "../../state/promptSources";
 import { PromptSourcesButton } from "./PromptSourcesButton";
 
-/** Declares `el`'s menu: its text as shown (the `data-message-text` paragraphs) and as written. */
-function messageMenu(el: HTMLElement, message: () => Message): void {
+/**
+ * Declares `el`'s menu: its text as shown (the `data-message-text` paragraphs) and as written, then
+ * what the plugins and presets of its conversation's workspace lend a message (messageLends.ts).
+ */
+function messageMenu(el: HTMLElement, message: () => Message, lends: () => MessageLends | undefined): void {
   contextMenu(el, () => {
     const m = message();
     const markdown = m.blocks.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("\n\n");
@@ -42,9 +48,12 @@ function messageMenu(el: HTMLElement, message: () => Message): void {
     const text = Array.from(el.querySelectorAll<HTMLElement>("[data-message-text]"), shownText).join("\n\n");
     const link = conversationLink(location.origin, m.conversationId, m.id);
     // Its link is said copied in a toast; its text is not (the title is no part of either).
-    return messageEntries({ text, markdown, link }, conversationCopy(() => ""));
+    return [...messageEntries({ text, markdown, link }, conversationCopy(() => "")), ...(lends()?.(m) ?? [])];
   });
 }
+
+/** What a message's menu adds after its copy items (messageLends.ts's `useMessageLends`). */
+export type MessageLends = (message: Message) => MenuEntry[];
 
 /**
  * `resultOf`: the result of a tool call of the conversation, by the call's id; `turn`: where its turn stands.
@@ -61,6 +70,8 @@ export function MessageView(props: {
   task?: string;
   /** A reply's instructions, by message id (state/promptSources.ts); absent: none shown. */
   prompt?: (id: string) => PromptView | undefined;
+  /** What its menu adds after the copy items; absent: the copy items alone. */
+  lends?: MessageLends;
 }) {
   const streaming = () => props.message.status === "streaming";
   /** The live turn's wait line at this reply's end (its name line holds it when it opens the turn). */
@@ -77,23 +88,28 @@ export function MessageView(props: {
     return linksOf(texts);
   });
   useLinkResolution(links);
-  /** The message read as one another conversation's agent sent (a lone text block; not a nested run's task). */
-  const incoming = createMemo(() => {
-    const [only, ...more] = props.message.blocks;
-    if (props.message.role !== "user" || props.task !== undefined || only?.type !== "text" || more.length > 0) return null;
-    return parseIncoming(only.text);
-  });
+  /** The message read as one another conversation's agent sent, or a notice Papote wrote (not a nested run's task). */
+  const marked = createMemo(() => (props.task === undefined ? markedOf(props.message) : null));
+  const incoming = () => incomingIn(marked());
+  const notice = () => noticeIn(marked());
+  const secretNotice = () => secretNoticeIn(marked());
   /** The instructions its model call was given (on the turn's name line), drawn alone on a later reply when they changed. */
   const prompt = () => props.prompt?.(props.message.id);
   const changedPrompt = () => { const v = prompt(); return v?.changes ? v : undefined; };
   return (
     <Switch>
       <Match when={incoming()}>
-        {(m) => <IncomingBubble message={m()} id={props.message.id} ref={(el) => { messageMenu(el, () => props.message); }} />}
+        {(m) => <IncomingBubble message={m()} id={props.message.id} ref={(el) => { messageMenu(el, () => props.message, () => props.lends); }} />}
+      </Match>
+      <Match when={notice()}>
+        {(n) => <NoticeBubble notice={n()} id={props.message.id} ref={(el) => { messageMenu(el, () => props.message, () => props.lends); }} />}
+      </Match>
+      <Match when={secretNotice()}>
+        {(body) => <SecretNotice body={body()} id={props.message.id} ref={(el) => { messageMenu(el, () => props.message, () => props.lends); }} />}
       </Match>
       <Match when={props.message.role === "user"}>
         <div
-          ref={(el) => { messageMenu(el, () => props.message); }}
+          ref={(el) => { messageMenu(el, () => props.message, () => props.lends); }}
           class={props.task !== undefined ? L.NESTED_TASK : L.MSG_USER}
           id={props.message.id}
           tabindex="-1"
@@ -114,7 +130,7 @@ export function MessageView(props: {
       </Match>
       <Match when={props.message.role === "assistant"}>
         <div
-          ref={(el) => { messageMenu(el, () => props.message); }}
+          ref={(el) => { messageMenu(el, () => props.message, () => props.lends); }}
           class={L.MSG_AGENT}
           id={props.message.id}
           tabindex="-1"
@@ -128,7 +144,7 @@ export function MessageView(props: {
               when={props.turn.isHead(props.message.id)}
               fallback={
                 <>
-                  <span class="sr-only">{props.turn.agent()}:</span>
+                  <span class="sr-only">{props.turn.author(props.message.id)}:</span>
                   <Show when={changedPrompt()}>
                     {(v) => <div class={L.MSG_HEAD}><PromptSourcesButton message={props.message.id} view={v()} /></div>}
                   </Show>

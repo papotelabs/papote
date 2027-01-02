@@ -12,9 +12,10 @@
 //! ([`crate::tool_gate::CallGate::Card`]): the message runs in the other conversation under
 //! **its** agent, tools and approval level, so the person decides each time, unless they set
 //! the sending conversation to never ask. The other exception is a conversation the caller
-//! started (`papote.call_agent` mode `start`, directly or through the ones it started): the
-//! person allowed the start, the conversation runs on the caller's level and budget, so the
-//! message is delivered with no card.
+//! started (`papote.call_agent` mode `start`, directly or through the ones it started) that
+//! runs on the caller's approval level: the level's rule for `conversation.child:send` decides
+//! (the shipped levels but Ask every let it through), and a message it allows is delivered with
+//! no card, on the caller's budget.
 //!
 //! The message is stored there as a `user` message, since that is what starts a turn and what
 //! a running turn reads from its queue, but between two markers that name the sending
@@ -56,9 +57,10 @@ pub const SEND_MESSAGE_DESCRIPTION: &str = "Sends a message into another convers
 workspace, as a request from you to the agent there. `conversation` is its id (c_...); `message` \
 is Markdown. The person is asked first, on a card that shows the conversation's title and the \
 message, at every approval level but one that never asks (where it is sent at once); a decline \
-is an error with their reason. Not asked when the conversation is one you started with \
-papote__call_agent (mode `start`, or one it started): the message is delivered at once, and a \
-turn it starts there draws on your budget pool. Once confirmed, or when not asked: an \
+is an error with their reason. A conversation you started with papote__call_agent (mode \
+`start`, or one it started), on your approval level, is judged apart, as `conversation.child:send`: \
+where that allows it the message is delivered at once with no card, and a turn it starts there \
+draws on your budget pool. Once confirmed, or when not asked: an \
 idle conversation starts a turn with the message; one with a turn in progress reads it as it \
 reads a message the person queued, at that turn's next step or in its next turn. The message is \
 marked there as coming from this conversation and its agent, not from the person, and the \
@@ -108,11 +110,11 @@ pub fn send_message_schema() -> Value {
 /// `papote.send_message` as a conversation of a workspace has it once its agent's file names
 /// it or it was added there.
 pub fn send_message_tool() -> ToolSpec {
-    ToolSpec {
-        name: wire_name(SEND_MESSAGE),
-        description: SEND_MESSAGE_DESCRIPTION.to_owned(),
-        input_schema: send_message_schema(),
-    }
+    ToolSpec::new(
+        wire_name(SEND_MESSAGE),
+        SEND_MESSAGE_DESCRIPTION,
+        send_message_schema(),
+    )
 }
 
 /// Starts driving a turn the engine saved in a conversation no caller is waiting on: the turn
@@ -242,6 +244,15 @@ pub fn incoming_text(from: &Sender<'_>, message: &str) -> String {
     format!("{}\n{body}\n{INCOMING_CLOSE}", incoming_open(from))
 }
 
+/// A notice Papote itself writes into a conversation, as [`incoming_text`] stores a message:
+/// between the same markers, so it is told apart from the person's text and counts as one
+/// from an agent ([`from_agent`]). `head` is one line with no brackets, saying what it is;
+/// `body` is quoted data, any marker inside it defused.
+pub(crate) fn notice_text(head: &str, body: &str) -> String {
+    let body = defuse_stems(body, &STEMS);
+    format!("{OPEN_STEM}: {head}]\n{body}\n{INCOMING_CLOSE}")
+}
+
 /// Whether `text` is a message stored by [`incoming_text`]: one an agent sent, not the person.
 /// Any marker inside a sent message is defused, so the person's own text starts with it only
 /// by typing it, which leaves the message on the pool, never off it.
@@ -263,7 +274,7 @@ pub fn title_source(text: &str) -> &str {
 pub fn in_progress(state: ConversationState) -> bool {
     matches!(
         state,
-        ConversationState::Working | ConversationState::NeedsYou
+        ConversationState::Working | ConversationState::NeedsYou | ConversationState::Interrupted
     )
 }
 

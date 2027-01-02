@@ -7,7 +7,7 @@ import { fill } from "../../state/catalog";
 const EN = {
   "dialog.close": "Close",
   "link.unresolved": "Papote cannot open this link yet",
-  "link.outside": "(opens outside Papote)",
+  "link.outside": "(opens in a browser)",
   /** A rail item's name when it carries a badge (a count). */
   "rail.badge": "{label}: {badge}",
   /** A tree row's chevron in a table. */
@@ -17,8 +17,12 @@ const EN = {
   "spinner.loading": "Loading",
   /** A select whose value is none of its options. */
   "select.choose": "Choose…",
+  /** A filter field's clear button. */
+  "field.clearSearch": "Clear search",
   /** A select's label drawn inline before its value, in a page toolbar (`Whitespace: All`). */
   "select.inlineLabel": "{label}:",
+  /** A list box option's description when it has a toggle (a star): what it does, and its key. */
+  "listbox.toggle": "{label}: {key}",
 } as const;
 
 export type LibStringKey = keyof typeof EN;

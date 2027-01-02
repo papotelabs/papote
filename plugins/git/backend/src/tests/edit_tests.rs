@@ -197,6 +197,42 @@ fn an_agents_commit_names_its_conversation_in_a_trailer_and_the_persons_does_not
 }
 
 #[test]
+fn an_agents_amend_that_keeps_the_message_names_its_conversation_once() {
+    let lab = repo();
+    let ws = lab.ws();
+    let mut p = plugin(&lab);
+    settings(&mut p, &json!({ "userName": "Grace", "userEmail": "grace@example.com" }));
+    let trailers = |ws: &Path| sh(ws, &["log", "-1", "--format=%(trailers:key=Papote-Conversation,valueonly)"]);
+    let conversation = |id: &str| json!({ "papote/conversation": { "id": id, "title": "Fix the parser" } });
+    write(&ws, "b.txt", "bee\n");
+    call(&mut p, "stage", json!({ "paths": ["b.txt"] })).unwrap();
+    call_meta(&mut p, "commit", json!({ "message": "Add bee" }), conversation("c_1")).unwrap();
+    // Another conversation amends it keeping the message: both are named, the commit's lines are both's.
+    write(&ws, "c.txt", "sea\n");
+    call(&mut p, "stage", json!({ "paths": ["c.txt"] })).unwrap();
+    call_meta(&mut p, "commit", json!({ "message": "", "amend": true }), conversation("c_2")).unwrap();
+    assert_eq!(trailers(&ws), "c_1\nc_2");
+    assert!(sh(&ws, &["log", "-1", "--format=%B"]).starts_with("Add bee\n\n"));
+    // The same conversation again: its trailer is not written twice.
+    write(&ws, "d.txt", "dee\n");
+    call(&mut p, "stage", json!({ "paths": ["d.txt"] })).unwrap();
+    call_meta(&mut p, "commit", json!({ "message": "", "amend": true }), conversation("c_2")).unwrap();
+    assert_eq!(trailers(&ws), "c_1\nc_2");
+}
+
+#[test]
+fn an_amend_with_neither_a_message_nor_a_change_staged_is_refused_and_head_stays() {
+    let lab = repo();
+    let ws = lab.ws();
+    let mut p = plugin(&lab);
+    settings(&mut p, &json!({ "userName": "Grace", "userEmail": "grace@example.com" }));
+    let head = sh(&ws, &["rev-parse", "HEAD"]);
+    let answer = handler(&mut p, "commit", json!({ "message": "", "amend": true })).unwrap();
+    assert!(refused(&answer, "nothing-staged").contains("would change nothing"), "{answer}");
+    assert_eq!(sh(&ws, &["rev-parse", "HEAD"]), head);
+}
+
+#[test]
 fn commit_falls_back_to_the_repositorys_own_identity_and_says_what_is_missing() {
     let lab = repo();
     let ws = lab.ws();
@@ -314,8 +350,19 @@ fn commit_amends_the_last_commit_and_runs_no_hook_and_no_signing() {
 
     write(&ws, "b.txt", "bee\n");
     ok(&handler(&mut p, "stage", json!({ "paths": ["b.txt"] })).unwrap());
-    ok(&handler(&mut p, "commit", json!({ "message": "Two" })).unwrap());
+    ok(&handler(&mut p, "commit", json!({ "message": "Two\n\nWith a body" })).unwrap());
     assert_eq!(sh(&ws, &["rev-list", "--count", "HEAD"]), "2");
+    assert!(!ws.join("hook-ran.txt").exists());
+
+    // Amending with no message takes what is staged and keeps the last commit's message whole.
+    write(&ws, "c.txt", "sea\n");
+    ok(&handler(&mut p, "stage", json!({ "paths": ["c.txt"] })).unwrap());
+    let kept = handler(&mut p, "commit", json!({ "message": " ", "amend": true })).unwrap();
+    ok(&kept);
+    assert_eq!((kept["amended"].clone(), kept["summary"].clone()), (json!(true), json!("Two")));
+    assert_eq!(sh(&ws, &["rev-list", "--count", "HEAD"]), "2");
+    assert_eq!(sh(&ws, &["log", "-1", "--format=%B"]), "Two\n\nWith a body");
+    assert!(sh(&ws, &["show", "--name-only", "--format=", "HEAD"]).contains("c.txt"));
     assert!(!ws.join("hook-ran.txt").exists());
 }
 
@@ -399,6 +446,8 @@ fn the_manifest_lists_the_tools_confirms_the_writes_and_declares_the_token_and_s
         assert_eq!(manifest["settings"][key]["type"], "string", "{key}");
     }
     // `pulls.summary`, the Dashboard's Pull requests panel's, is the 31st, `review.foldTest` the 32nd,
-    // `conversation.diff` (See diff in a conversation's menu) the 33rd.
-    assert_eq!(crate::handlers::NAMES.len(), 33);
+    // `conversation.diff` (See diff in a conversation's menu) the 33rd, `review.share` (the Review
+    // pane and screen telling each other) the 34th, `review.started` (the reviews begun) the 35th,
+    // `pull.show_changes` (a pull request's pill) the 36th, `review.ahead` (the Branches rows' commits) the 37th.
+    assert_eq!(crate::handlers::NAMES.len(), 37);
 }

@@ -8,7 +8,7 @@ const EN = {
   "item": "{title}…",
   "loading": "Reading what this would do…",
   "planFailed": "What this would do could not be read: {message}",
-  "retry": "Try again",
+  "retry": "Retry",
   "pluginsFailed": "What this card's choices do could not be read: {message}",
   "blockers": "This cannot be done yet",
   "warnings": "Warnings",
@@ -20,6 +20,8 @@ const EN = {
   "choice.cancel": "Cancel…",
   "picked.action": "✓ {choice}: {action}",
   "ended": "The conversation has ended.",
+  "nowLoses": "Nothing was done: the folder now holds unsaved work, and {action} deletes it.",
+  "notChecked": "Nothing was done: whether the folder holds unsaved work could not be checked, and {action} deletes any. {message}",
   "settled.label": "{action}: done",
 } as const;
 

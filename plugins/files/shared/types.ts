@@ -79,12 +79,19 @@ export interface SearchRun {
   moreFiles?: number;
   /** The search stopped at its time limit: what was found until then. */
   partial?: boolean;
+  /** What searched: `"rg"`, or `"files (without rg: <why>)"`. */
+  searchedWith?: string;
 }
+
+/** A UTF-16 range of a text, `from` included and `to` excluded. */
+export type TextRange = [number, number];
 
 /** A line of `search.file`. */
 export interface SearchLine {
   line: number;
   text: string;
+  /** Its matches as UTF-16 columns of `text`, in order; none when absent (an older backend). */
+  ranges?: TextRange[];
 }
 
 /** `search.file { path, query, … }`: the matching lines of one file; `more` not listed. */
@@ -189,6 +196,7 @@ export function isSearchRun(v: unknown): v is SearchRun {
     isCount(v.matches) &&
     (v.moreFiles === undefined || isCount(v.moreFiles)) &&
     (v.partial === undefined || typeof v.partial === "boolean") &&
+    (v.searchedWith === undefined || typeof v.searchedWith === "string") &&
     Array.isArray(v.files) &&
     v.files.every((f) => isObject(f) && isRelPath(f.path) && isCount(f.count))
   );
@@ -201,8 +209,13 @@ export function isSearchFile(v: unknown): v is SearchFile {
     isCount(v.total) &&
     (v.more === undefined || isCount(v.more)) &&
     Array.isArray(v.matches) &&
-    v.matches.every((m) => isObject(m) && isCount(m.line) && typeof m.text === "string")
+    v.matches.every((m) => isObject(m) && isCount(m.line) && typeof m.text === "string" && (m.ranges === undefined || isRanges(m.ranges)))
   );
+}
+
+/** A list of `[from, to]` pairs of counts; their order and bounds are the row's to check (searchLabel.ts). */
+function isRanges(v: unknown): v is TextRange[] {
+  return Array.isArray(v) && v.every((r) => Array.isArray(r) && r.length === 2 && isCount(r[0]) && isCount(r[1]));
 }
 
 const ACTIONS: ReadonlySet<string> = new Set<string>([...MENU_ITEMS, ...COMMANDS]);

@@ -33,6 +33,34 @@ pub struct ClaudeStatus {
     /// The plan's usage as last reported by any conversation ([`latest_plan`]), its
     /// `reportedAt` always set; `null` before any turn ran on Claude Code.
     pub plan: Option<PlanUsage>,
+    /// `true` while a reading of the plan (`claude -p /usage`, or the refresh's Detect it
+    /// follows) is still running as this answers, not waited for since a plan was known or
+    /// past what this answer could wait: `plan` is what was known before it, and asking again
+    /// later gets its result. Absent once nothing runs, a reading that ended without a plan
+    /// included.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub plan_pending: bool,
+}
+
+impl ClaudeStatus {
+    /// The answer of `cli` and `plan`, no reading pending: what code outside papote-core
+    /// builds, so a field added here breaks none of it.
+    pub fn new(cli: ClaudeCli, plan: Option<PlanUsage>) -> Self {
+        Self {
+            cli,
+            plan,
+            plan_pending: false,
+        }
+    }
+
+    /// This answer with [`ClaudeStatus::plan_pending`] set to `pending`.
+    pub fn with_plan_pending(self, pending: bool) -> Self {
+        Self {
+            plan_pending: pending,
+            ..self
+        }
+    }
 }
 
 /// The provider's last detection of `claude` ([`ClaudeCheck`]), in the answer's words.
@@ -138,7 +166,10 @@ pub trait ClaudeStatusSource: Send + Sync {
     /// The detection held and the latest plan report. With `refresh`, runs the provider's
     /// Detect first (joining one already running) and answers its result; that Detect also
     /// chooses the default provider again and replaces the engine's set, as Settings' Detect
-    /// does. Without, runs nothing.
+    /// does. Either way the source may read the plan anew (the server: `claude -p /usage`,
+    /// at most every two minutes); a reading not waited for (the server waits only while no
+    /// plan is known) or slower than the answer can wait is reported with
+    /// [`ClaudeStatus::plan_pending`] and goes on, for a later call.
     async fn status(&self, refresh: bool) -> Result<ClaudeStatus, ClaudeStatusUnavailable>;
 
     /// `anthropic.status` ([`crate::plugin::anthropic_status`]): where the Anthropic API key

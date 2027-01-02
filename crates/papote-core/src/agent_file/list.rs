@@ -30,9 +30,13 @@ fn blank_entry(name: String, origin: AgentOrigin, path: Option<String>) -> Agent
         effort: None,
         tools: None,
         disallowed_tools: Vec::new(),
+        upfront_tools: None,
         ignored_model: None,
         ignored: Vec::new(),
         unmapped_tools: Vec::new(),
+        icon: None,
+        color: None,
+        ignored_values: Vec::new(),
         problem: None,
         override_path: None,
         override_problem: None,
@@ -128,7 +132,8 @@ pub fn assemble(
 
 /// [`assemble`], with the workspace's `overrides` ([`super::OVERRIDES_DIR`]): the one named
 /// like one of Papote's own agents or a loaded plugin agent replaces its description, model,
-/// effort, tools and instructions; its own `name` is not read (and may be left out), the agent
+/// effort, tool lists (`upfrontTools` included: one it leaves out is every tool upfront) and
+/// instructions; its own `name` is not read (and may be left out), the agent
 /// keeps its name and origin (a plugin's stays bounded by [`super::lent_allowlist`]). One that
 /// does not load leaves the agent as it was, with [`AgentEntry::override_problem`]. Overrides of
 /// no such agent are not listed.
@@ -225,17 +230,33 @@ fn overridden(mut agent: Agent, file: Option<AgentText>) -> Agent {
 }
 
 impl AgentEntry {
-    /// Takes what `p` says of the agent, its name aside (the caller settles it): description,
-    /// model, effort, tool lists and warnings. Returns its body, the agent's instructions.
+    /// Takes what `p` says of the agent, its name aside (the caller settles it, before):
+    /// description, model, effort, tool lists, look and warnings. The Assistant takes no look:
+    /// it always wears Papote's own mark, so an `icon` or `color` its override sets is listed
+    /// as ignored. Returns its body, the agent's instructions.
     fn take_parsed(&mut self, p: ParsedAgent) -> String {
         self.description = p.description;
         self.model = p.model;
         self.effort = p.effort;
         self.tools = p.tools;
         self.disallowed_tools = p.disallowed_tools;
+        self.upfront_tools = p.upfront_tools;
         self.ignored_model = p.ignored_model;
         self.ignored = p.ignored;
         self.unmapped_tools = p.unmapped_tools;
+        self.ignored_values = p.ignored_values;
+        if self.name == ASSISTANT {
+            let set = [("icon", p.icon.is_some()), ("color", p.color.is_some())];
+            for (field, _) in set.into_iter().filter(|(_, set)| *set) {
+                self.ignored_values
+                    .push(super::look::assistant_ignores(field));
+            }
+            self.icon = None;
+            self.color = None;
+        } else {
+            self.icon = p.icon;
+            self.color = p.color;
+        }
         p.body
     }
 }

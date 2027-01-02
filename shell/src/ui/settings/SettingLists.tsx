@@ -1,10 +1,14 @@
 // The list editors of a plugin's settings page (wiki: Plugin manifest, "The form"): a list of text
 // (a glob list when its format is `glob`: one removable entry each, an add field, Browse… and a
-// note on globs) and a list of paths (one PathField per entry). Each edits the page's draft; Save
-// writes it. Browse… lists the plugin's own granted folders only, and adds the pick relative to
-// the workspace folder (wiki: File selector, "The first plugin use: plugin settings").
+// note on globs) and a list of paths (one PathField per entry). Each change of the list is saved at
+// once: an entry added (Enter, Add, a pick, or text left in the add field when the focus leaves the
+// list), removed, or a path committed; a change refused is not drawn (the list shows what is saved),
+// and an entry refused goes back to the add field. Escape in the add field empties it. Browse… lists the
+// plugin's own granted folders only, and adds the pick relative to the workspace folder (wiki: File
+// selector, "The first plugin use: plugin settings"). The path fields save as they commit
+// (PathField's `saveAtOnce`), Escape putting the path in use back.
 
-import { For, Show, createSignal } from "solid-js";
+import { For, Show, createEffect, createSignal, on } from "solid-js";
 import { shellBrowser } from "../../state/fs";
 import { OUTSIDE_WORKSPACE, globEntryOf, pathValueOf, withEntry } from "../../state/pluginSettings";
 import { Button, FileDialog, IconButton, PathField, TextField, type FileBrowser, type PickMode } from "../lib";
@@ -36,6 +40,8 @@ export function StringList(props: {
   setting: string;
   title: string;
   items: readonly string[];
+  /** The entries the core refused, for the add field one after the other: the list shows only what is saved. */
+  returned?: readonly string[];
   glob: boolean;
   disabled: boolean;
   browse?: ListBrowse;
@@ -45,6 +51,27 @@ export function StringList(props: {
   const [flash, setFlash] = createSignal<number | null>(null);
   const [note, setNote] = createSignal<string | null>(null);
   const [open, setOpen] = createSignal(false);
+  // Each refusal (a save clears the last one as it starts) puts its entry back, unless something else was typed since.
+  // Several refused at once come back one after the other: the next takes the field once the last was added.
+  const [waiting, setWaiting] = createSignal<readonly string[]>([]);
+  createEffect(on(() => props.returned, (texts) => {
+    const fresh = (texts ?? []).filter((text) => text !== adding() && !waiting().includes(text));
+    if (fresh.length === 0) return;
+    if (adding().trim() !== "") {
+      // Something is in the field: the refused entries wait behind it.
+      setWaiting([...waiting(), ...fresh]);
+      return;
+    }
+    setFlash(null);
+    setAdding(fresh[0] ?? "");
+    setWaiting([...waiting(), ...fresh.slice(1)]);
+  }));
+  /** The add field once its text was taken: the next refused entry, else empty. */
+  const emptied = () => {
+    const [next, ...rest] = waiting();
+    setWaiting(rest);
+    setAdding(next ?? "");
+  };
 
   /** Adds `entry`, or marks the row that already holds it. */
   const add = (entry: string) => {
@@ -63,8 +90,17 @@ export function StringList(props: {
     props.onChange(props.items.filter((_, i) => i !== index));
   };
 
+  /** Text left in the add field when the focus leaves it for outside the list is added, as Enter would. */
+  const left = (e: FocusEvent & { currentTarget: HTMLDivElement }) => {
+    const next = e.relatedTarget;
+    if (!(e.target instanceof HTMLInputElement) || (next instanceof Node && e.currentTarget.contains(next))) return;
+    if (adding().trim() === "" || props.disabled) return;
+    add(adding());
+    emptied();
+  };
+
   return (
-    <div class="flex flex-col gap-2" data-list={props.setting}>
+    <div class="flex flex-col gap-2" data-list={props.setting} onFocusOut={left}>
       <Show when={props.items.length > 0} fallback={<p class="m-0 text-xs text-muted">{st("list.empty")}</p>}>
         <ul class={LIST}>
           <For each={props.items}>
@@ -88,14 +124,23 @@ export function StringList(props: {
           data-part="add-entry"
           onInput={(v) => { setAdding(v); setNote(null); }}
           onKeyDown={(e) => {
-            if (e.key !== "Enter" || e.isComposing) return;
-            // Enter adds the entry; it does not save the form.
+            if (e.isComposing) return;
+            if (e.key === "Escape" && adding() !== "") {
+              // Empties the field only: a panel or dialog around keeps Escape for the next press.
+              e.preventDefault();
+              e.stopPropagation();
+              emptied();
+              setNote(null);
+              return;
+            }
+            if (e.key !== "Enter") return;
+            // Enter adds the entry, saved at once; it does not submit the form.
             e.preventDefault();
             add(adding());
-            setAdding("");
+            emptied();
           }}
         />
-        <IconButton icon="plus" label={st("list.add")} disabled={props.disabled || adding().trim() === ""} data-action="add-entry" onPress={() => { add(adding()); setAdding(""); }} />
+        <IconButton icon="plus" label={st("list.add")} disabled={props.disabled || adding().trim() === ""} data-action="add-entry" onPress={() => { add(adding()); emptied(); }} />
         <Show when={props.browse}>
           {(b) => (
             <Button
@@ -137,8 +182,16 @@ export function StringList(props: {
   );
 }
 
+/** What a path field of a setting tells besides its committed path: typing, and Escape. */
+interface PathTyping {
+  /** Typed, not yet committed (the field checks it first). */
+  onType?: (text: string) => void;
+  /** Escape: the path in use is shown again; true when another text was shown. */
+  onRevert?: () => boolean;
+}
+
 /** One path setting's field, its value relative to the workspace folder (wiki: File selector). */
-export function SettingPath(props: {
+export function SettingPath(props: PathTyping & {
   setting?: string;
   label: string;
   labelHidden?: boolean;
@@ -163,8 +216,11 @@ export function SettingPath(props: {
       error={props.error}
       data-setting-field={props.setting}
       start={folder() ?? undefined}
+      saveAtOnce
       resolve={(text) => { const f = folder(); return f === null ? text : resolveIn(f, text); }}
       accept={(path) => { const f = folder(); return f === null || relativeTo(f, path) === null ? OUTSIDE_WORKSPACE : null; }}
+      onInput={(text) => { props.onType?.(text); }}
+      onRevert={() => props.onRevert?.() === true}
       onChange={(pick) => {
         const f = folder();
         if (pick.path === "" || f === null) {
@@ -182,7 +238,7 @@ export function SettingPath(props: {
  * A folder of this computer (`pathScope: "absolute"`): typed or picked anywhere on the machine, kept
  * as its absolute path, checked to exist (and to be writable when the setting needs `files.write`).
  */
-export function SettingFolder(props: {
+export function SettingFolder(props: PathTyping & {
   setting: string;
   label: string;
   value: string;
@@ -205,11 +261,18 @@ export function SettingFolder(props: {
       data-setting-field={props.setting}
       data-scope="absolute"
       start={props.value === "" ? undefined : props.value}
+      saveAtOnce
+      onInput={(text) => { props.onType?.(text); }}
+      onRevert={() => props.onRevert?.() === true}
       onChange={(pick) => { props.onChange(pick.path); }}
     />
   );
 }
 
+/**
+ * A list of paths, one field each. Add opens an empty field of its own, outside the list until a
+ * path is committed in it: an empty entry is no change, so nothing is saved for it.
+ */
 export function PathList(props: {
   setting: string;
   title: string;
@@ -219,28 +282,47 @@ export function PathList(props: {
   disabled: boolean;
   browse: ListBrowse;
   onChange: (items: string[]) => void;
+  /** An entry typed in, not yet committed: the list as it would be. */
+  onType?: (items: string[]) => void;
 }) {
+  const [adding, setAdding] = createSignal(false);
   const set = (index: number, value: string) => { props.onChange(props.items.map((v, i) => (i === index ? value : v))); };
+  const typed = (index: number, text: string) => { props.onType?.(props.items.map((v, i) => (i === index ? text : v))); };
+  const entry = (label: string, value: string, onChange: (v: string) => void, onType: (t: string) => void) => (
+    <SettingPath
+      label={label}
+      value={value}
+      mode={props.mode}
+      extensions={props.extensions}
+      disabled={props.disabled}
+      browse={props.browse}
+      onChange={onChange}
+      onType={onType}
+    />
+  );
   return (
     <div class="flex flex-col gap-2" data-list={props.setting}>
       <For each={props.items}>
-        {(entry, i) => (
-          <div class={PATH_ROW} data-entry={entry}>
-            <SettingPath
-              label={st("path.label", { title: props.title, n: i() + 1 })}
-              value={entry}
-              mode={props.mode}
-              extensions={props.extensions}
-              disabled={props.disabled}
-              browse={props.browse}
-              onChange={(v) => { set(i(), v); }}
-            />
-            <IconButton icon="x" label={st("list.remove", { entry })} disabled={props.disabled} data-action="remove-entry" onPress={() => { props.onChange(props.items.filter((_, k) => k !== i())); }} />
+        {(path, i) => (
+          <div class={PATH_ROW} data-entry={path}>
+            {entry(st("path.label", { title: props.title, n: i() + 1 }), path, (v) => { set(i(), v); }, (t) => { typed(i(), t); })}
+            <IconButton icon="x" label={st("list.remove", { entry: path })} disabled={props.disabled} data-action="remove-entry" onPress={() => { props.onChange(props.items.filter((_, k) => k !== i())); }} />
           </div>
         )}
       </For>
+      <Show when={adding()}>
+        <div class={PATH_ROW} data-entry="">
+          {entry(
+            st("path.label", { title: props.title, n: props.items.length + 1 }),
+            "",
+            (v) => { if (v !== "") { setAdding(false); props.onChange([...props.items, v]); } },
+            (t) => { props.onType?.([...props.items, t]); },
+          )}
+          <IconButton icon="x" label={st("list.removeNew")} disabled={props.disabled} data-action="remove-entry" onPress={() => { setAdding(false); }} />
+        </div>
+      </Show>
       <div>
-        <IconButton icon="plus" label={st("list.addLabel", { title: props.title })} disabled={props.disabled} data-action="add-entry" onPress={() => { props.onChange([...props.items, ""]); }} />
+        <IconButton icon="plus" label={st("list.addLabel", { title: props.title })} disabled={props.disabled || adding()} data-action="add-entry" onPress={() => { setAdding(true); }} />
       </div>
     </div>
   );

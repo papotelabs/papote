@@ -5,7 +5,7 @@
 import { ask as askBackend, type Outcome } from "@papote/plugin/view";
 import { asCompare, asCompareFile, type Compare, type CompareFile } from "../shared/compare.ts";
 import { asBranches, type Branches } from "../shared/branches.ts";
-import { asMarked, asPulls, asReview, asReviewFile, type Marked, type Pulls, type Review, type ReviewFile, type ReviewRefused, type ReviewSource } from "../shared/review.ts";
+import { asAhead, asMarked, asPulls, asReview, asReviewFile, asStarted, type Ahead, type Marked, type Pulls, type Review, type ReviewFile, type ReviewRefused, type ReviewSource, type StartedOk } from "../shared/review.ts";
 import { asWorktrees, type Worktrees } from "../shared/worktrees.ts";
 import { withFolder } from "./folder.ts";
 import {
@@ -21,6 +21,7 @@ import {
   type BlameOk,
   type Changes,
   type Committed,
+  type ConflictDeleted,
   type ConflictOk,
   type DiffSideName,
   type EditRefusal,
@@ -86,17 +87,25 @@ export class Backend {
     return ask("push", setUpstream ? { setUpstream } : {}, asPushed, this.unreadable);
   }
 
-  /** A page of the log: `skip` commits left out, at most `limit`, of the history of `path` when given. */
-  history(skip: number, path = ""): Promise<Outcome<History>> {
-    return ask("history", path === "" ? { skip } : { skip, path }, asHistory, this.unreadable);
+  /** A page of the log: `skip` commits left out, at most `limit` (else the setting), of the history of `path` when given. */
+  history(skip: number, path = "", limit?: number): Promise<Outcome<History>> {
+    const args: Record<string, unknown> = { skip };
+    if (path !== "") args.path = path;
+    if (limit !== undefined) args.limit = limit;
+    return ask("history", args, asHistory, this.unreadable);
   }
 
   blame(path: string): Promise<Outcome<BlameOk | NoText>> {
     return ask("blame", { path }, asBlame, this.unreadable);
   }
 
-  conflict(path: string): Promise<Outcome<ConflictOk | NoText>> {
+  conflict(path: string): Promise<Outcome<ConflictOk | ConflictDeleted | NoText>> {
     return ask("conflict", { path }, asConflict, this.unreadable);
+  }
+
+  /** `resolve` with `delete`: deletes a file one side deleted, which marks its conflict resolved. */
+  resolveDeleted(path: string): Promise<Outcome<Resolved | EditRefusal>> {
+    return ask("resolve", { path, delete: true }, asResolved, this.unreadable);
   }
 
   /** `resolve`: writes the text the person chose over the conflicted file; it stages nothing. */
@@ -130,6 +139,21 @@ export class Backend {
   /** `branches`: the local and remote branches, for the Review panel's pickers. */
   branches(): Promise<Outcome<Branches>> {
     return ask("branches", {}, asBranches, this.unreadable);
+  }
+
+  /** `review.started`: the reviews begun, newest mark first, whichever folder is looked at (the marks are the repository's). */
+  reviewStarted(): Promise<Outcome<StartedOk>> {
+    return askBackend("review.started", {}, asStarted, this.unreadable);
+  }
+
+  /** `review.ahead`: how many commits each branch of the folder looked at has that `base` has not, for the Review pane's Branches rows. */
+  reviewAhead(base: string): Promise<Outcome<Ahead>> {
+    return ask("review.ahead", { base }, asAhead, this.unreadable);
+  }
+
+  /** `changes` of the main checkout, whichever folder the view looks at: its uncommitted files for the Review pane's list. */
+  mainChanges(): Promise<Outcome<Changes>> {
+    return askBackend("changes", {}, asChanges, this.unreadable);
   }
 
   /** `review.pulls`: the open pull requests of the repository's GitHub remote. */

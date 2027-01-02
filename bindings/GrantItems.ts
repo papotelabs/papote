@@ -24,4 +24,14 @@ origins?: Record<string, import("./GrantOrigin").GrantOrigin>,
  * when the person allowed it, all or none. Set and read through
  * [`PluginGrant::grant_account`] and [`PluginGrant::account_scopes`].
  */
-accountScopes?: Record<string, string[]>, };
+accountScopes?: Record<string, string[]>, 
+/**
+ * The items the manifest asked for that the person was shown and said no to for now:
+ * left unticked at **Add** or on an update card, the update card dismissed, or taken out
+ * of Granted on the plugin's page. Neither granted nor blocked (a card may still ask for
+ * one when the plugin tries it); only kept out of what an update, a Reload or a start
+ * lists as new ([`super::new_asks::asked_beyond`]), so the person is not asked again
+ * for what they already answered. Empty in a grant saved before it (all of it is asked
+ * once more). Set through [`PluginGrant::dismiss`].
+ */
+dismissed?: string[], };

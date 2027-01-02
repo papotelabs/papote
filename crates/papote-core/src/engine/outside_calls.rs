@@ -26,10 +26,13 @@ impl Engine {
         agent: &dyn OutsideAgent,
         notice: Option<String>,
     ) -> Result<(SessionStart, bool), EngineError> {
+        // A secret conversation's agent keeps no session: every segment is a new one, which
+        // reads the whole record as its transcript ([`SegmentRequest::secret`]).
+        let secret = run.conv.secret;
         if let Some(s) = run
             .session_mut()
             .as_mut()
-            .filter(|s| s.provider == provider)
+            .filter(|s| s.provider == provider && !secret)
         {
             let start = SessionStart::Resume(s.session_id.clone());
             if s.notice.take().is_some() {
@@ -38,12 +41,18 @@ impl Engine {
             return Ok((start, false));
         }
         let id = agent.new_session_id();
+        // What the conversation used of a plan stays when its session is replaced.
+        let (plan_micros, plan_cost_micros) = run
+            .session()
+            .map_or((0, 0), |s| (s.plan_micros, s.plan_cost_micros));
         *run.session_mut() = Some(Box::new(OutsideSession {
             provider: provider.to_owned(),
             session_id: id.clone(),
             model: None,
             synced: None,
             plan: None,
+            plan_micros,
+            plan_cost_micros,
             notice,
         }));
         self.save_header(run).await?;

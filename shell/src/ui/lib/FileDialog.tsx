@@ -308,7 +308,7 @@ export function FileDialog(props: FileDialogProps) {
 
   return (
     <Dialog open={props.open} title={title()} size="wide" onClose={(reason) => { props.onClose(reason); }} id={props.id} data-node={props["data-node"]}>
-      <div class={BODY} onKeyDown={onKeys} ref={(el) => { contextMenu(el, () => menuOf({ open: null, typed: null, path: here() }, () => undefined)); }}>
+      <div class={BODY} role="presentation" onKeyDown={onKeys} ref={(el) => { contextMenu(el, () => menuOf({ open: null, typed: null, path: here() }, () => undefined)); }}>
         <div class={PATH_ROW}>
           <IconButton ref={(el: HTMLButtonElement) => { upButton = el; }} icon="arrow-up" label={ft("dialog.up")} disabled={upTarget() === null} data-action="file-dialog-up" onPress={up} />
           <TextField

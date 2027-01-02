@@ -80,21 +80,17 @@ pub struct FakePlugins {
     on_stop_runs: Mutex<Option<StopRunsHook>>,
     pub(crate) settings: super::fake_settings::FakeSettings,
     pub(crate) callers: super::fake_callers::FakeCallers,
+    pub(crate) workspace_files: super::fake_workspace_files::FakeWorkspaceFiles,
+    /// Off by default: handler calls answer at once ([`super::fake_one_at_a_time::OneAtATime::start`]).
+    pub one_at_a_time: super::fake_one_at_a_time::OneAtATime,
 }
 
 #[path = "fake_script.rs"]
 mod script;
 
-/// What the fake runs inside [`PluginHost::stop_runs_under`], before it answers: a test reads
-/// the engine's state at that moment (whether the filler was called, the card answered).
-#[derive(Clone)]
-pub struct StopRunsHook(pub std::sync::Arc<dyn Fn() + Send + Sync>);
-
-impl std::fmt::Debug for StopRunsHook {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("StopRunsHook")
-    }
-}
+#[path = "fake_handlers.rs"]
+mod handlers;
+pub use handlers::StopRunsHook;
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|p| p.into_inner())
@@ -137,6 +133,10 @@ impl PluginHost for FakePlugins {
 
     fn secret_changed(&self, plugin: &PluginId, id: &str, set: bool) {
         lock(&self.secrets_changed).push((plugin.clone(), id.to_owned(), set));
+    }
+
+    async fn forget_workspace_files(&self, workspace: &WorkspaceSlug) -> Result<(), String> {
+        self.workspace_files.forget(workspace)
     }
 
     async fn call_tool(
@@ -214,29 +214,19 @@ impl PluginHost for FakePlugins {
         handler: &str,
         args: Value,
     ) -> Result<Value, PluginError> {
-        lock(&self.handler_calls).push((plugin.to_owned(), handler.to_owned(), args));
-        let key = (plugin.to_owned(), handler.to_owned());
-        if let Some(outcome) = lock(&self.method_answers).get(&key) {
-            return outcome.clone();
-        }
-        if let Some(outcome) = lock(&self.handler_answers).get(plugin) {
-            return outcome.clone();
-        }
-        lock(&self.handler_outcomes)
-            .pop_front()
-            .unwrap_or_else(|| not_found(NotFoundReason::Undeclared, format!("{plugin}.{handler}")))
+        self.serve_handler(plugin, handler, args)
     }
 
     async fn call_handler_within(
         &self,
-        workspace: &WorkspaceSlug,
+        _workspace: &WorkspaceSlug,
         plugin: &str,
         handler: &str,
         args: Value,
         timeout: std::time::Duration,
     ) -> Result<Value, PluginError> {
-        lock(&self.handler_timeouts).push((handler.to_owned(), timeout));
-        self.call_handler(workspace, plugin, handler, args).await
+        self.serve_handler_within(plugin, handler, args, timeout)
+            .await
     }
 
     async fn refresh_status(

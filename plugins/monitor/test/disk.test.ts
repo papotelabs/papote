@@ -8,6 +8,7 @@ import { diskEstimate } from "../views/pages/alerts/model.ts";
 import { changeSpan, dataRows, itemsWord, ordered, DATA_ORDER, shareOf, sumChanges, volumeParts, workspaceRows } from "../views/pages/disk/model.ts";
 import { diskView } from "../views/pages/disk.ts";
 import { FakeShell, type Handler } from "./fakeShell.ts";
+import "./loadTab.ts";
 import { ALERTS, AT, DISK, backend } from "./fixtures.ts";
 
 const MB = 1024 ** 2;

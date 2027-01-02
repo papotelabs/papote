@@ -84,25 +84,24 @@ describe("a move to another page", () => {
     t.hold();
     await go(t, [], COMMIT);
     expect([title(t), spinners(t), t.shell.all("ui-commit-list")]).toEqual(["Commit bbbbbbb", ["Reading the review…"], []]);
-    expect(t.shell.one("ui-page-toolbar").props.items).toEqual([expect.objectContaining({ key: "history" }), expect.objectContaining({ key: "refresh" })]);
-    await t.release(() => expect(t.shell.all("ui-tree")).toHaveLength(1));
+    await t.release(() => expect(t.shell.all("ui-diff")).toHaveLength(1));
     expect(spinners(t)).toEqual([]);
   });
 
   it("draws another review at once when the Review pane picks one, and keeps a review read again", async () => {
     const t = await start([], { view: "review", kind: "branches", base: PARENT, head: HEAD });
-    expect(t.shell.all("ui-tree")).toHaveLength(1);
-    // Refresh reads the same review: the files stay while it does.
+    expect(t.shell.all("ui-diff")).toHaveLength(1);
+    // Refresh reads the same review: the file stays while it does.
     t.hold();
     t.shell.event(t.shell.one("ui-page-toolbar"), "press", { key: "refresh" });
     await t.shell.settle();
-    expect([t.shell.all("ui-tree").length, spinners(t)]).toEqual([1, []]);
+    expect([title(t), spinners(t)]).toEqual(["a.ts", []]);
     await t.release(() => expect(t.shell.all("ui-diff")).toHaveLength(1));
     // Uncommitted changes picked in the pane: the old review goes at once.
     t.hold();
     await go(t, [], FOLDER);
-    expect([title(t), spinners(t), t.shell.all("ui-tree")]).toEqual(["Review", ["Reading the review…"], []]);
-    await t.release(() => expect(t.shell.all("ui-list-item").length + t.shell.all("ui-tree").length).toBeGreaterThan(0));
+    expect([title(t), spinners(t), t.shell.all("ui-diff")]).toEqual(["Review", ["Reading the review…"], []]);
+    await t.release(() => expect(title(t)).toBe("b.ts"));
   });
 
   it("draws another file's header over a spinner, not the diff left", async () => {
@@ -142,7 +141,7 @@ describe("a move to another page", () => {
     await click();
     expect(t.shell.sent("navigate")).toHaveLength(1);
     await go(t, [], COMMIT);
-    expect(t.shell.all("ui-tree")).toHaveLength(1);
+    expect(t.shell.all("ui-diff")).toHaveLength(1);
     t.hold();
     await go(t, [], {});
     const before = t.shell.sent("navigate").length;

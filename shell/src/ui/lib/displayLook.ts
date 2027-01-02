@@ -43,12 +43,12 @@ export const PANEL_MISSING = "border-dashed bg-bg";
  * rounded as a field, its own padding, its children 4 px apart, as tall as its content.
  */
 export const PANEL_TONED = "ui-panel relative flex min-inline-0 flex-none flex-col gap-1 overflow-hidden rounded-sm border px-3 py-2 text-xs";
-/** A toned panel's border, fill and text; its links in its text's colour, as the mockup's `.tool-link` in it. */
+/** A toned panel's border, fill and text; its links in its text's colour, underlined in it, as the mockup's `.tool-link` in it. */
 const PANEL_TONE: Record<Exclude<Tone, "neutral">, string> = {
   primary: "border-accent-line bg-accent-soft text-text",
-  success: "border-ok-border bg-ok-bg text-ok-text [&_.ui-link]:text-current [&_.ui-link]:font-semibold",
-  warning: "border-pending-border bg-pending-bg text-pending-text [&_.ui-link]:text-current [&_.ui-link]:font-semibold",
-  danger: "border-bad-border bg-bad-bg text-bad-text [&_.ui-link]:text-current [&_.ui-link]:font-semibold",
+  success: "border-ok-border bg-ok-bg text-ok-text [&_.ui-link]:text-current [&_.ui-link]:decoration-current [&_.ui-link]:font-semibold",
+  warning: "border-pending-border bg-pending-bg text-pending-text [&_.ui-link]:text-current [&_.ui-link]:decoration-current [&_.ui-link]:font-semibold",
+  danger: "border-bad-border bg-bad-bg text-bad-text [&_.ui-link]:text-current [&_.ui-link]:decoration-current [&_.ui-link]:font-semibold",
 };
 
 /** The panel's classes: the framed surface, or with a tone other than `neutral` the notice box (`missing` is then not drawn). */

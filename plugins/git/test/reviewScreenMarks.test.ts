@@ -1,9 +1,10 @@
-// The Review screen's v key while the backend has not answered a mark yet (views/reviewDiff.ts):
-// the screen moves on at once, so quick presses mark one file after another.
+// The Review screen's v key (the manifest's command `review-viewed`) while the backend has not
+// answered a mark yet (views/reviewDiff.ts): the screen moves on at once, so quick presses mark one
+// file after another.
 
 import { describe, expect, it, vi } from "vitest";
 import { FakeShell, preload } from "./fakeShell.ts";
-import { NO_MODS, rowOf, shown, startScreen, texts } from "./reviewScreenFixtures.ts";
+import { rowOf, shown, startScreen, texts } from "./reviewScreenFixtures.ts";
 
 await preload(() => import("../views/tab.ts"));
 
@@ -21,7 +22,7 @@ function heldMark(): { sent: string[]; release: () => void; handler: (args: Reco
 }
 
 async function pressV(shell: FakeShell): Promise<void> {
-  shell.event(shell.one("ui-tree"), "key", { name: "v", mods: NO_MODS });
+  shell.viewEvent("review-viewed");
   await shell.settle();
 }
 
@@ -36,7 +37,7 @@ describe("v before the backend answers", () => {
     expect(shown(shell)).toBe("c.ts");
     expect(mark.sent).toEqual(["a.ts", "b.ts"]);
     mark.release();
-    await vi.waitFor(() => expect(texts(shell)).toContain("2 of 3 viewed"));
+    await vi.waitFor(() => expect(texts(shell)).toContain("1 file left to view"));
     expect(shown(shell)).toBe("c.ts");
   });
 

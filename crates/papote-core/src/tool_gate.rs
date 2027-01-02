@@ -21,13 +21,16 @@ use crate::edit_conversation::EDIT_CONVERSATION;
 use crate::global_settings_tool::SET_GLOBAL_SETTINGS;
 use crate::link_mcp::LINK_MCP;
 use crate::permission_tools::REQUEST_PERMISSION;
+use crate::prepared_tools::{DELETE_PREPARED, SET_PREPARED};
 use crate::propose::PROPOSE_PLUGIN;
+use crate::read_activity::READ_ACTIVITY;
 use crate::request_tool::REQUEST_TOOL;
 use crate::restart_plugin::RESTART_PLUGIN;
 use crate::security_settings_tool::SET_SECURITY_SETTINGS;
 use crate::send_message::SEND_MESSAGE;
 use crate::set_conversation_state::SET_CONVERSATION_STATE;
 use crate::settings_tool::SET_SETTINGS;
+use crate::start_tools::{CLOSE_CONVERSATION, STOP_CONVERSATION, WAIT_CONVERSATION};
 
 /// How a call of a tool is judged.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,8 +48,9 @@ pub enum CallGate {
     AskAct(&'static str),
     /// On the person's own card at every level but one that never asks, where it goes ahead
     /// unless a Deny of `tool:<name>` refuses it (`papote.propose_plugin`,
-    /// `papote.send_message`, which also sends with no card to a conversation the caller
-    /// started; `papote.link_mcp`, whose card the person fills in, always shows).
+    /// `papote.send_message`, which a conversation the caller started on its level judges by
+    /// `conversation.child:send` instead; `papote.link_mcp`, whose card the person fills in,
+    /// always shows).
     Card,
     /// Not at all: the level is not asked (`papote.get_settings`, `papote.ask`).
     None,
@@ -78,6 +82,8 @@ pub fn is_judged_core_tool(name: &str) -> bool {
             | SET_CONVERSATION_STATE
             | CREATE_WORKSPACE
             | RELOAD_PLUGIN_SOURCE
+            | READ_ACTIVITY
+            | DELETE_PREPARED
     )
 }
 
@@ -91,6 +97,9 @@ pub fn call_gate(name: &str) -> CallGate {
         SET_SETTINGS | SET_AGENT_DEFAULTS | SET_GLOBAL_SETTINGS => {
             CallGate::Act("settings.change:*")
         }
+        // The workspace's presets (`settings.change:preparedConversations`); a prompt naming
+        // `env.*` asks on every level that asks at all ([`crate::prepared_tools::must_ask`]).
+        SET_PREPARED => CallGate::Act("settings.change:*"),
         // Which level the conversation runs on (`settings.change:approvalLevels`, always
         // large); a move to a level that lets more through asks whatever the answer.
         SET_CONVERSATION_LEVEL => CallGate::Act("settings.change:*"),
@@ -105,6 +114,10 @@ pub fn call_gate(name: &str) -> CallGate {
         REQUEST_TOOL => CallGate::Act("tool.add:*"),
         // A locked row: it asks on every level that asks at all.
         DELETE_WORKSPACE => CallGate::Act("workspace.delete:*"),
+        // Only a conversation the caller started: `conversation.child:wait|stop|close`.
+        WAIT_CONVERSATION | STOP_CONVERSATION | CLOSE_CONVERSATION => {
+            CallGate::Act("conversation.child:*")
+        }
         ADD_PLUGIN_SOURCE | PROPOSE_PLUGIN | LINK_MCP | SEND_MESSAGE => CallGate::Card,
         _ if is_judged_core_tool(name) => CallGate::Tool,
         _ if name.split_once('.').is_some_and(|(o, _)| o == CORE_OWNER) => CallGate::None,
@@ -128,6 +141,7 @@ mod tests {
             SET_CONVERSATION_STATE,
             RELOAD_PLUGIN_SOURCE,
             CREATE_WORKSPACE,
+            READ_ACTIVITY,
         ] {
             assert_eq!(call_gate(name), CallGate::Tool, "{name}");
         }
@@ -148,6 +162,8 @@ mod tests {
             size(RELOAD_PLUGIN_SOURCE),
             crate::permission_items::Size::Small
         );
+        // Reading the feed is a permission of its own, medium, like reading a conversation.
+        assert_eq!(size(READ_ACTIVITY), crate::permission_items::Size::Medium);
         assert_eq!(call_gate(SET_SETTINGS), CallGate::Act("settings.change:*"));
         assert_eq!(
             call_gate(SET_AGENT_DEFAULTS),
@@ -194,6 +210,9 @@ mod tests {
             REQUEST_PERMISSION,
             REQUEST_TOOL,
             DELETE_WORKSPACE,
+            WAIT_CONVERSATION,
+            STOP_CONVERSATION,
+            CLOSE_CONVERSATION,
         ] {
             let (CallGate::Act(glob) | CallGate::AskAct(glob)) = call_gate(name) else {
                 panic!("{name} has no act")

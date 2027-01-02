@@ -239,7 +239,7 @@ fn asker(caller: callers::Caller) -> Result<Asker, String> {
             caller: Caller::Person,
             working_folder: None,
         }),
-        view @ callers::Caller::View(_) => Err(view
+        view @ (callers::Caller::View(_) | callers::Caller::Ending(_)) => Err(view
             .page_owner()
             .err()
             .unwrap_or_else(|| "this view does not act for the person".to_owned())),

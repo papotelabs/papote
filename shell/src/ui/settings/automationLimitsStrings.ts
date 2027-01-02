@@ -5,7 +5,7 @@ import { catalogue } from "../../state/catalog";
 
 const EN = {
   title: "Automations",
-  intro: "Agents that a plugin runs on its own, on a schedule: an automated note of the Dashboard. Each run is a conversation nobody watches.",
+  intro: "Agents that a plugin runs on its own, on a schedule, such as an automated note. Each run is a conversation nobody watches.",
   "concurrency.label": "Runs at once",
   "concurrency.hint": "{min} to {max}, across all of Papote; {default} by default. A lower number never stops a run that is going on.",
   "kept.label": "Runs kept per automation",
@@ -14,7 +14,7 @@ const EN = {
   invalid: "Enter a whole number from {min} to {max}. It stays {current} until then.",
   loading: "Reading the settings…",
   loadFailed: "Could not read these settings: {message}",
-  retry: "Try again",
+  retry: "Retry",
 } as const;
 
 export type AutomationLimitsKey = keyof typeof EN;

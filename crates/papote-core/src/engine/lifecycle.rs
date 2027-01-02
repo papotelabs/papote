@@ -11,14 +11,19 @@
 //!
 //! **Deletion.** [`Engine::delete`] hides the conversation at once (the store's
 //! `mark_deleted`: gone from every list and lookup, so every action on it is `not found`) and
-//! publishes `null` at its key on `conversations` and its workspace's topic. For the undo
+//! publishes `null` at its key on `conversations` and its workspace's topic, and tells the sink
+//! its own topic is gone ([`crate::view::EventSink::gone`]: the server drops the cached
+//! snapshot, so a later `sub` loads from the store and is answered `not found`). For the undo
 //! window ([`DEFAULT_UNDO_WINDOW_MS`]) [`Engine::restore`] brings it back whole. After it,
 //! [`Engine::purge_due`] removes it for good; the engine never waits on time itself, so it
 //! tells the server's [`PurgeTimer`] of each deletion, whoever made it (the person, a
 //! rejection, an agent's `papote.delete_conversation`), and the server calls
 //! [`Engine::purge_due`] when the window ends. At the next start [`Engine::finish_deletions`]
 //! purges every deletion still pending, whatever its window: an Undo belongs to the run of
-//! Papote it was offered in.
+//! Papote it was offered in. A conversation started by another (`papote.call_agent` mode
+//! `start`) has its parent told once its deletion is final, at the purge: a notice queued in the
+//! parent, never a wake, and none when the parent deleted it itself; an Undo tells nothing
+//! ([`super::child_deleted`]).
 //!
 //! **Working folder.** A conversation may have a folder of its own, made by the plugin filling
 //! `conversation.workingFolder` ([`super::working_folder`]); a deletion does not touch it yet:
@@ -31,6 +36,7 @@
 //! ends (the person's **End**, or its agent's `papote.close`) and when it is
 //! purged, rather than live on until the browser's idle stop ([`Engine::with_browser`]).
 
+use super::child_notice::started_parent;
 use super::{Engine, EngineError};
 use crate::conversation::{Conversation, ConversationState, TurnStatus};
 use crate::housekeeping::parse_title;
@@ -96,6 +102,18 @@ impl Engine {
         id: &ConversationId,
         target: ConversationState,
     ) -> Result<Conversation, EngineError> {
+        self.set_state_by(id, target, None).await
+    }
+
+    /// [`Engine::set_state`] made by the conversation `actor` (`papote.set_conversation_state`),
+    /// or by the person (`None`). The direct parent ending a child it started is its own act,
+    /// told to nobody ([`super::child_notice`]).
+    pub(super) async fn set_state_by(
+        &self,
+        id: &ConversationId,
+        target: ConversationState,
+        actor: Option<&ConversationId>,
+    ) -> Result<Conversation, EngineError> {
         self.refuse_hidden(id).await?;
         let _hold = self.hold(id)?;
         let mut conv = self.conversation(id).await?;
@@ -103,8 +121,16 @@ impl Engine {
         if conv.state == target {
             return Ok(conv);
         }
+        // Closing a secret conversation drops it, with the ones started from it.
+        if conv.secret && target == ConversationState::Ended {
+            self.drop_secret_held(&conv).await?;
+            conv.state = target;
+            return Ok(conv);
+        }
         conv.state = target;
         conv.updated_at = self.ports.clock.now();
+        let _own = (actor.is_some() && started_parent(&conv) == actor)
+            .then(|| self.child_notes.closing_own(id));
         self.commit(ChangeSet {
             conversations: vec![conv.clone()],
             ..Default::default()
@@ -112,6 +138,9 @@ impl Engine {
         .await?;
         self.publish_conversation(&conv);
         if target == ConversationState::Ended {
+            // Its folder may be removed while it is ended: the first turn after a reopen asks
+            // the filler as a session's first turn does, a failure included.
+            self.forget_folder(id);
             self.end_page(id).await;
         }
         Ok(conv)
@@ -165,7 +194,9 @@ impl Engine {
         let mut conv = self.conversation(id).await?;
         if matches!(
             conv.state,
-            ConversationState::Working | ConversationState::NeedsYou
+            ConversationState::Working
+                | ConversationState::NeedsYou
+                | ConversationState::Interrupted
         ) {
             return Err(conflict());
         }
@@ -203,7 +234,9 @@ impl Engine {
             let conv = self.conversation(id).await?;
             if matches!(
                 conv.state,
-                ConversationState::Working | ConversationState::NeedsYou
+                ConversationState::Working
+                    | ConversationState::NeedsYou
+                    | ConversationState::Interrupted
             ) {
                 return Ok(None);
             }
@@ -216,9 +249,25 @@ impl Engine {
     /// told of. `Conflict` while a turn
     /// runs; a conversation waiting on a card may be deleted (its turn goes with it).
     pub async fn delete(&self, id: &ConversationId) -> Result<(), EngineError> {
+        self.delete_by(id, None).await
+    }
+
+    /// [`Engine::delete`] made by the conversation `actor` (`papote.delete_conversation`), or
+    /// by the person (`None`). The direct parent deleting a child it started is its own act: its
+    /// purge queues it no notice ([`super::child_deleted`]).
+    pub(super) async fn delete_by(
+        &self,
+        id: &ConversationId,
+        actor: Option<&ConversationId>,
+    ) -> Result<(), EngineError> {
         let _hold = self.hold(id)?;
         let conv = self.conversation(id).await?;
-        self.delete_held(&conv).await
+        let own = actor.is_some() && started_parent(&conv) == actor;
+        let deleted = self.delete_held(&conv).await;
+        if own && deleted.is_ok() {
+            self.child_notes.own_delete(id, true);
+        }
+        deleted
     }
 
     /// [`Engine::delete`] of `conv`, which the caller holds and read under that hold.
@@ -228,11 +277,20 @@ impl Engine {
                 "a turn is running; stop it before deleting the conversation".into(),
             ));
         }
+        // A secret conversation is dropped for good, with the ones started from it.
+        if conv.secret {
+            return self.drop_secret_held(conv).await;
+        }
+        // A plugin's change of its items, in flight, publishes them before the `null` below.
+        let quiet = self.meta_quiet().await;
         self.ports
             .store
             .mark_deleted(&conv.id, self.ports.clock.now())
             .await?;
         self.publish_removed(conv);
+        // The conversation's own topic has no value now: a sink that cached it drops it.
+        self.ports.sink.gone(&Topic::Conversation(conv.id.clone()));
+        drop(quiet);
         if let Some(timer) = &self.purge_timer {
             timer.deleted(self.undo_window_ms);
         }
@@ -263,6 +321,8 @@ impl Engine {
                 format!("deleted conversation {id}"),
             )
         })?;
+        // Back whole, as never deleted: a later deletion is judged anew.
+        self.child_notes.own_delete(id, false);
         self.publish_conversation(&conv);
         self.undo_rejection(&conv).await?;
         Ok(conv)
@@ -288,7 +348,8 @@ impl Engine {
     ) -> Result<Vec<ConversationId>, EngineError> {
         let mut purged = Vec::new();
         for deleted in self.ports.store.deleted_conversations().await? {
-            let id = deleted.conversation.id;
+            let conv = deleted.conversation;
+            let id = conv.id.clone();
             if !due(deleted.deleted_at.0) {
                 continue;
             }
@@ -305,6 +366,8 @@ impl Engine {
                 .into_iter()
                 .filter(|t| matches!(t.status, TurnStatus::Running | TurnStatus::Waiting))
                 .collect();
+            // Read while it is still there; told once it is gone for good.
+            let notice = self.deletion_notice(&conv).await;
             self.ports.store.purge_conversation(&id).await?;
             for turn in &open {
                 self.turn_over(&turn.id);
@@ -312,6 +375,7 @@ impl Engine {
             self.forget(&id);
             self.close_page(&id).await;
             self.tell_outside_agents(&id).await;
+            self.tell_deleted(&conv, notice).await;
             purged.push(id);
         }
         Ok(purged)
@@ -340,6 +404,7 @@ impl Engine {
             .remove(id);
         self.forget_title_jobs(id);
         self.started.forget(id);
+        self.child_notes.forget(id);
         self.origins.forget(id);
         self.folders_known
             .lock()
@@ -367,7 +432,7 @@ impl Engine {
 
     /// Publishes `null` at `conv`'s key on `conversations` and its workspace's topic: it
     /// leaves the lists (the snapshots' entries are `Conversation | null` for this).
-    fn publish_removed(&self, conv: &Conversation) {
+    pub(super) fn publish_removed(&self, conv: &Conversation) {
         let gone: Option<&Conversation> = None;
         let op = || PatchOp::set(path!["conversations", conv.id.to_string()], &gone);
         self.ports.sink.publish(&Topic::Conversations, vec![op()]);
@@ -381,15 +446,15 @@ impl Engine {
 
 /// Whether the person may move a conversation from `from` to `to`.
 fn check_change(from: ConversationState, to: ConversationState) -> Result<(), EngineError> {
-    use ConversationState::{Done, Ended, NeedsYou, Working, YourTurn};
+    use ConversationState::{Done, Ended, Interrupted, NeedsYou, Working, YourTurn};
     match (from, to) {
-        (_, Working | NeedsYou) => Err(EngineError::Invalid(
+        (_, Working | NeedsYou | Interrupted) => Err(EngineError::Invalid(
             "only your-turn, done or ended can be set".into(),
         )),
         (Working, _) => Err(EngineError::Conflict(
             "a turn is running; stop it first".into(),
         )),
-        (NeedsYou, _) => Err(EngineError::Conflict(
+        (NeedsYou | Interrupted, _) => Err(EngineError::Conflict(
             "a card waits for an answer; answer it or stop the turn first".into(),
         )),
         (Ended, Done) => Err(EngineError::Conflict(

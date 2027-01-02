@@ -296,9 +296,18 @@ impl Store for MemoryStore {
             t.workspaces.insert(w.slug.clone(), w);
         }
         let mut touched: Vec<ConversationId> = Vec::new();
-        for c in changes.conversations {
+        for mut c in changes.conversations {
             touched.push(c.id.clone());
+            // As the SQLite store does: a saved header never changes the items plugins attached.
+            if let Some(saved) = t.conversations.get(&c.id) {
+                c.meta = saved.meta.clone();
+            }
             t.conversations.insert(c.id.clone(), c);
+        }
+        for (id, items) in changes.conversation_meta {
+            if let Some(conv) = t.conversations.get_mut(&id) {
+                conv.meta = items;
+            }
         }
         for (conv, m) in changes.messages_removed {
             t.messages.remove(m.as_str());

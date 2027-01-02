@@ -8,6 +8,9 @@
 import type { Tone } from "./contract.js";
 import type { KeyEvents, KeyPayload, Keyed, Mods } from "./components.js";
 
+/** How many of a row's `marks` the shell draws; the rest are left plain. */
+export const MAX_ROW_MARKS = 32;
+
 /** The shell's own row height: `compact` (the default) for a file tree, `regular` for a roomier list. */
 export type Density = "compact" | "regular";
 
@@ -114,6 +117,14 @@ export interface ListItemProps {
   icon?: string;
   /** The row's text, also what type-ahead matches. Children (a `ui-badge`, a `ui-text`) follow it. */
   label?: string;
+  /**
+   * Parts of `label` drawn highlighted (a search's matches): `[from, to]` in UTF-16 units, `from`
+   * included and `to` excluded, sorted and not overlapping. The shell skips a range that is not
+   * two integers, is empty, falls outside the label or overlaps the one before; it widens one that
+   * would split a surrogate pair, and draws at most {@link MAX_ROW_MARKS}. The label's text and
+   * accessible name stay the same.
+   */
+  marks?: [number, number][];
   /** A `ui-item-list` row's second line, in muted text (a path, a time). Not drawn in a virtual list. */
   detail?: string;
   /** A `ui-item-list` row's value for each of the list's sort options, by the option's `id`. */

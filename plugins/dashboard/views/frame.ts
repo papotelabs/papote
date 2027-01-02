@@ -63,6 +63,15 @@ function marks(state: PanelState): { other: boolean; lent: boolean; missing: boo
   return { other, lent: other && !missing, missing };
 }
 
+/**
+ * Which of the panels named alike a panel is, in reading order (`n` of `count`, with `count` at
+ * least 2): their regions would else bear one name (axe `landmark-unique`). Grid.ts counts them.
+ */
+export interface Twin {
+  n: number;
+  count: number;
+}
+
 /** What a frame holds. `dispose`: the frame was dropped; an answer that comes later must touch nothing. */
 type Body = { node: ElementNode; update(panel: PanelData): MutationRecord[]; dispose?(): void };
 
@@ -91,6 +100,8 @@ export class Frame {
   /** The frame: the head, a divider, then the body (in its scroll box when the height is fixed). */
   private readonly frame: ElementNode<"ui-panel">;
   private placed: Placed<PanelData>;
+  /** Which of the panels named alike this one is; `null` when no other is. */
+  private twin: Twin | null;
 
   private readonly host: PanelHost;
 
@@ -100,10 +111,12 @@ export class Frame {
     state: PanelState,
     /** A Note just added opens on its text. */
     open = false,
+    twin: Twin | null = null,
   ) {
     this.host = host;
     const w = host.w;
     this.placed = placed;
+    this.twin = twin;
     this.state = state;
     this.shape = shapeOf(state);
     this.title = text(placed.title);
@@ -163,11 +176,20 @@ export class Frame {
     return "name" in this.state ? this.state.name : pluginName(this.host.data.list, this.placed.plugin);
   }
 
-  /** The frame's name as a region: its title, and the plugin a lent panel comes from. */
+  /** The frame's name as a region: its title (and which of the panels named alike it is), and the plugin a lent panel comes from. */
   private frameLabel(title: string): string {
     const { other, missing } = marks(this.state);
-    if (!other) return title;
-    return this.host.w.t(missing ? "frameFrom" : "frameLent", { title, plugin: this.pluginName() });
+    const w = this.host.w;
+    const named = this.twin === null ? title : w.t("frameTwin", { title, n: this.twin.n, count: this.twin.count });
+    if (!other) return named;
+    return w.t(missing ? "frameFrom" : "frameLent", { title: named, plugin: this.pluginName() });
+  }
+
+  /** The records that name the frame as panel `twin.n` of those named alike, or alone (`null`). */
+  retwin(twin: Twin | null): MutationRecord[] {
+    if (twin?.n === this.twin?.n && twin?.count === this.twin?.count) return [];
+    this.twin = twin;
+    return [setProp(this.frame, "label", this.frameLabel(this.placed.title))];
   }
 
   private cellProps(p: Placed<PanelData>) {
@@ -277,7 +299,7 @@ class LentBody implements Body {
     this.panel = panel;
     this.context = JSON.stringify(this.contextOf(panel));
     // The panel's title is an h3: 2 more puts the lent view's level 2 (its headings, the titles of
-    // its `ui-empty` and `ui-error-state`) at h4, under it.
+    // its `ui-empty`) at h4, under it.
     this.node = el("ui-slot", { slot: "dashboard.panel", contribution: `${panel.plugin}.${panel.panel}`, context: this.contextOf(panel), fallback: host.w.t("slotFallback"), headingOffset: 2 }, [], {
       config: (p) => void this.save(p.request, p.config),
     });

@@ -1,7 +1,8 @@
 //! `papote.call_agent` in the engine (wiki: Core tools and cards › `papote.call_agent`).
 //!
 //! - **`new`** creates the conversation at once, the task waiting in it as its next message
-//!   ([`super::call_new`]).
+//!   ([`super::call_new`]), within the caller's tools until the person sends it: their first
+//!   send lifts that bound, one by an agent keeps it.
 //! - **`handoff`** switches the conversation's agent as the chip would (the new agent's model
 //!   and effort, except what the person set), then the loop starts over on the same turn with
 //!   the new agent ([`super::drive::Driven::HandedOff`]).
@@ -12,10 +13,14 @@
 //!   its caller's call gets the cut-off result.
 //!
 //! - **`start`** makes the conversation like `new` and sends the task at once, its turn driven
-//!   in the background on the caller's budget pool ([`super::start`]).
+//!   in the background on the caller's budget pool ([`super::start`]), within the caller's tools
+//!   for good.
 //!
-//! `nested`, `handoff` and `start` are judged as `agent.call:<way>:<agent>`: the gate's card,
-//! or none where the approval level allows it.
+//! `nested` and `handoff` are judged as `agent.call:<way>:<agent>`: the gate's card, or none
+//! where the approval level allows it. `start` is judged as `conversation.child:start` (a
+//! conversation the caller will control, [`super::child_gate`]); a Deny of
+//! `agent.call:start:<agent>` still refuses it. A `new` conversation is not judged: it runs
+//! nothing, and is no child until it is started.
 //!
 //! In every mode the called agent brings its own model and effort and never an approval level:
 //! it gets its caller's, neither stricter nor more lenient, whatever its default names.
@@ -143,14 +148,22 @@ impl Engine {
     }
 
     /// What the level says of the call: `agent.call:nested:<agent>` or `agent.call:handoff:<agent>`.
+    /// A `start` makes a conversation the caller then controls, so Allow and Ask are the level's
+    /// for `conversation.child:start`; a Deny of `agent.call:start:<agent>` still refuses it.
     fn call_verdict(&self, run: &Run, plan: &CallPlan) -> State {
         let way = match plan.mode {
             Mode::Handoff => "handoff",
             Mode::Start => "start",
             _ => "nested",
         };
-        self.judge(run, &format!("agent.call:{way}:{}", plan.agent))
-            .state
+        let call = self
+            .judge(run, &format!("agent.call:{way}:{}", plan.agent))
+            .state;
+        match (plan.mode, call) {
+            (Mode::Start, State::Deny) => State::Deny,
+            (Mode::Start, _) => self.child_state(run, "start"),
+            _ => call,
+        }
     }
 
     /// Why the call cannot run, if it cannot: an agent not loaded here, a handoff by a called

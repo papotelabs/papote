@@ -1,10 +1,9 @@
-// What the Review screen draws around the list and the diff: the summary bar (files changed, the
-// progress of the viewing, Unified | Split, Hide whitespace), the header of the file shown (its
-// path, counts, the Viewed toggle, Open in editor, Previous and Next), and the end message once
-// every file is viewed. Pure builders: reviewDiff.ts owns the state and passes what to do.
+// What the Review draws when there is no file to show (the review being read, not read, empty, or
+// every file viewed: the end message), what its list lacks, and the +/− counts. Pure builders:
+// reviewDiff.ts (the screen) and reviewRail.ts (the pane) own the state.
 
-import { el, type DiffLayout, type ElementNode, type Outcome } from "@papote/plugin/view";
-import type { Review, ReviewOk, ReviewRow, ReviewSource } from "../shared/review.ts";
+import { el, type ElementNode, type Outcome } from "@papote/plugin/view";
+import type { Review, ReviewOk, ReviewSource } from "../shared/review.ts";
 import { failureOf, notLoaded } from "./failures.ts";
 import { allViewed, summarize, type Summary } from "./reviewTreeModel.ts";
 import type { Words } from "./strings.ts";
@@ -25,56 +24,19 @@ export function listNotes(w: Words, r: ReviewOk): ElementNode[] {
   return [...(r.truncated ? [note(w.t("rv.truncated", { listed: r.files.length, total: r.total }))] : []), ...(r.more ? [note(w.t("cmp.more"))] : [])];
 }
 
-/** What the summary bar shows and does. */
-export interface SummaryHooks {
-  layout: DiffLayout;
-  hideWhitespace: boolean;
-  setLayout(layout: DiffLayout): void;
-  setHideWhitespace(on: boolean): void;
-}
-
 /** The counts as two texts: `+A` in green and `−D` in red. */
 export function countTexts(w: Words, added: number, removed: number): ElementNode[] {
   return [el("ui-text", { tone: "success", size: "small" }, [w.t("rv.plus", { count: added })]), el("ui-text", { tone: "danger", size: "small" }, [w.t("rv.minus", { count: removed })])];
 }
 
-/** "N files changed +A −D", the progress bar "V / N viewed", the layout and Hide whitespace. */
-export function summaryBar(w: Words, s: Summary, hooks: SummaryHooks): ElementNode {
-  const facts = el("ui-row", { gap: 2, align: "center" }, [el("ui-text", { emphasis: "high" }, [w.plural("rv.files", s.total)]), ...countTexts(w, s.added, s.removed)]);
+/** "6 of 14 files viewed" over its bar, then "+290 −27 in all" and "1 edited since viewed": the pane's progress. */
+export function progressLines(w: Words, s: Summary): ElementNode[] {
   const text = w.t("rv.viewedOf", { viewed: s.viewed, total: s.total });
   // The bar has no width of its own in a row: it takes the full width of the stack, under the line.
   const bar = el("ui-progress", { label: w.t("rv.progressLabel"), value: s.viewed, max: Math.max(1, s.total), tone: s.total > 0 && s.viewed === s.total ? "success" : undefined, valueText: text });
-  const progress = el("ui-text", { size: "small", emphasis: "low" }, [text]);
-  const layout = el("ui-segmented", { label: w.t("layout"), collapse: true, value: hooks.layout, options: [{ value: "inline", label: w.t("unified") }, { value: "split", label: w.t("split") }] }, [], {
-    change: ({ value }) => hooks.setLayout(value === "inline" ? "inline" : "split"),
-  });
-  const whitespace = el("ui-switch", { label: w.t("rv.hideWs"), checked: hooks.hideWhitespace }, [], { change: ({ checked }) => hooks.setHideWhitespace(checked) });
-  const line = el("ui-row", { gap: 4, align: "center", wrap: true, justify: "between" }, [facts, progress, el("ui-row", { gap: 3, align: "center" }, [layout, whitespace])]);
-  return el("ui-stack", { gap: 2 }, [line, bar]);
-}
-
-/** What the header of the file shown does. */
-export interface FileHooks {
-  viewed: boolean;
-  hasPrevious: boolean;
-  hasNext: boolean;
-  /** The file is gone from the new side, so there is nothing to open in the editor. */
-  deleted: boolean;
-  setViewed(on: boolean): void;
-  openEditor(): void;
-  previous(): void;
-  next(): void;
-}
-
-/** The path, its +/− counts, the Viewed toggle, Open in editor, Previous and Next. */
-export function fileHeader(w: Words, file: ReviewRow, hooks: FileHooks): ElementNode {
-  const path = el("ui-text", { emphasis: "high", truncate: true }, [file.path]);
-  const title = el("ui-row", { gap: 2, align: "center" }, [path, ...(file.binary === true ? [] : countTexts(w, file.added ?? 0, file.removed ?? 0))]);
-  const viewed = el("ui-switch", { label: w.t("rv.diff.viewed"), checked: hooks.viewed }, [], { change: ({ checked }) => hooks.setViewed(checked) });
-  const editor = el("ui-button", { size: "small", icon: "file-pen", disabled: hooks.deleted }, [w.t("openInEditor")], { press: () => hooks.openEditor() });
-  const previous = el("ui-icon-button", { icon: "arrow-up", label: w.t("rv.diff.prev"), size: "small", disabled: !hooks.hasPrevious }, [], { press: () => hooks.previous() });
-  const next = el("ui-icon-button", { icon: "arrow-down", label: w.t("rv.diff.next"), size: "small", disabled: !hooks.hasNext }, [], { press: () => hooks.next() });
-  return el("ui-row", { gap: 3, align: "center", wrap: true, justify: "between" }, [title, el("ui-row", { gap: 2, align: "center" }, [viewed, editor, previous, next])]);
+  const totals: ElementNode[] = [...countTexts(w, s.added, s.removed), el("ui-text", { size: "small", emphasis: "low" }, [w.t("rv.inAll")])];
+  if (s.edited > 0) totals.push(el("ui-text", { tone: "warning", size: "small" }, [w.t("rv.modified", { count: s.edited })]));
+  return [el("ui-text", { emphasis: "high", size: "small" }, [text]), bar, el("ui-row", { gap: 1, align: "center", wrap: true }, totals)];
 }
 
 /** What the end message knows: the summary, and the pull request's address when the source is one. */
@@ -91,10 +53,16 @@ export function endState(w: Words, facts: EndFacts): ElementNode {
   return el("ui-empty", { title: w.plural("rv.end", summary.total), text: `${lines} ${w.t("rv.end.again")}`, icon: "circle-check" }, next);
 }
 
-/** The right side when no file of the list is shown (`current`: the address's, or none): the end message once all are viewed, else that a file is to be picked, or that the address's is not in this review. */
-export function noFile(w: Words, state: ReviewOk, current: string | null, source: ReviewSource | undefined): ElementNode {
+/**
+ * The right side when no file of the list is shown (`current`: the address's, or none): the end
+ * message once all are viewed, else that a file is to be picked, or that the address's is not in
+ * this review, with the way on (`open`: to the first file not viewed, when there is one).
+ */
+export function noFile(w: Words, state: ReviewOk, current: string | null, source: ReviewSource | undefined, open: (() => void) | null): ElementNode {
   if (current === null && allViewed(state.files)) {
     return endState(w, { summary: summarize(state.files), pull: source?.kind === "pr" && state.pull !== undefined ? { number: source.number, url: state.pull.url } : null });
   }
-  return el("ui-text", { emphasis: "low" }, [current === null ? w.t("rv.pick") : w.t("rv.diff.notInList", { path: current })]);
+  const said = el("ui-text", { emphasis: "low" }, [current === null ? w.t("rv.pick") : w.t("rv.diff.notInList", { path: current })]);
+  if (open === null) return said;
+  return el("ui-stack", { gap: 2 }, [said, el("ui-row", {}, [el("ui-button", { size: "small", icon: "arrow-right" }, [w.t("rv.diff.openFirst")], { press: open })])]);
 }

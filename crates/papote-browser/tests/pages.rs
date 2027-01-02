@@ -281,15 +281,39 @@ async fn an_address_nothing_answers_is_a_clear_failure() {
     let Some(browser) = browser(&data).await else {
         return;
     };
+    let dead = dead_address().await;
+    let is_clear = |m: &str| m.contains("could not open") && m.contains("ERR_CONNECTION_REFUSED");
+
+    // The person's open answers after a second at most, the page going on loading: either the
+    // clear failure at once (a refusal that comes quickly), or an answer and then the tab
+    // showing the refused error page (on Windows a refused loopback connection takes ~2 s).
+    let person = ask(
+        &browser,
+        "browser.open",
+        json!({ "owner": "person", "url": dead }),
+    )
+    .await;
+    println!("{person:?}");
+    match person {
+        Err(BrowserFailure::Failed(m)) => assert!(is_clear(&m), "{m}"),
+        Ok(BrowserAnswer::Opened(_)) => {
+            common::load_error_becomes(&browser, Some("net::ERR_CONNECTION_REFUSED")).await;
+        }
+        other => panic!("neither an answer nor a clear failure: {other:?}"),
+    }
+
+    // An agent's open always waits for the load: it fails clearly.
     let failed = ask(
         &browser,
         "browser.open",
-        json!({ "owner": "person", "url": dead_address().await }),
+        json!({ "owner": agent(), "url": dead }),
     )
     .await;
     println!("{failed:?}");
-    assert!(matches!(failed, Err(BrowserFailure::Failed(m))
-        if m.contains("could not open") && m.contains("ERR_CONNECTION_REFUSED")));
+    assert!(
+        matches!(&failed, Err(BrowserFailure::Failed(m)) if is_clear(m)),
+        "{failed:?}"
+    );
     browser.service().stop().await.expect("stopped");
 }
 

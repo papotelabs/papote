@@ -9,15 +9,10 @@ const EN = {
   label: "New workspaces go in",
   browse: "Browse…",
   hint: "Where the Assistant makes the folder of a workspace it creates, or clones into.",
-  save: "Save",
-  saving: "Saving…",
   useDefault: "Use default",
-  saved: "Saved.",
-  defaulted: "Back to the default folder.",
-  unchanged: "Nothing to save: this is the folder in use.",
   loading: "Reading the setting…",
   loadFailed: "Could not read this setting: {message}",
-  retry: "Try again",
+  retry: "Retry",
 } as const;
 
 export type NewWorkspacesKey = keyof typeof EN;

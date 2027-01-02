@@ -46,15 +46,28 @@ async function prepare(s: Strings, targets: readonly Target[]): Promise<Prepared
   return out;
 }
 
+/**
+ * Calls `each` for every run at once, not one after another (the backend takes them in turn): a
+ * batch of many runs waits for one round of answers, not one per run. Answers how many failed.
+ */
+async function forEachRun<T>(runs: readonly T[], each: (run: T) => Promise<unknown>, failed: (run: T, error: unknown) => void): Promise<number> {
+  const results = await Promise.all(runs.map(async (run) => {
+    try {
+      await each(run);
+      return true;
+    } catch (error) {
+      failed(run, error);
+      return false;
+    }
+  }));
+  return results.filter((ok) => !ok).length;
+}
+
 /** Drops the pending run `runId` of each of `runs`, telling what could not be dropped. */
 async function dropRuns(s: Strings, runs: readonly { name: string; runId: string }[]): Promise<void> {
-  for (const { name, runId } of runs) {
-    try {
-      await call("dropRun", { runId });
-    } catch (error) {
-      fail(s.t("runKeepFailed", { name, reason: reason(error) }), { id: TOAST.run });
-    }
-  }
+  await forEachRun(runs, ({ runId }) => call("dropRun", { runId }), ({ name }, error) => {
+    fail(s.t("runKeepFailed", { name, reason: reason(error) }), { id: TOAST.run });
+  });
 }
 
 const drop = (s: Strings, prepared: readonly Prepared[]): Promise<void> =>
@@ -83,15 +96,11 @@ async function runBatch(s: Strings, chosen: readonly Target[]): Promise<number> 
     if ("error" in done) fail(s.t("runStartFailed", { reason: reason(done.error) }), { id: TOAST.run });
     return 0;
   }
-  let failures = 0;
-  for (const run of runs) {
-    try {
-      await call("attachConversation", { runId: run.runId, conversation: { id: conversation.id, title: conversation.title } });
-    } catch (error) {
-      failures += 1;
-      fail(s.t("runKeepFailed", { name: run.name, reason: reason(error) }), { id: TOAST.run });
-    }
-  }
+  const failures = await forEachRun(
+    runs,
+    (run) => call("attachConversation", { runId: run.runId, conversation: { id: conversation.id, title: conversation.title } }),
+    (run, error) => fail(s.t("runKeepFailed", { name: run.name, reason: reason(error) }), { id: TOAST.run }),
+  );
   if (failures === 0) toast(s.plural("runStarted", runs.length), { id: TOAST.run });
   return runs.length;
 }

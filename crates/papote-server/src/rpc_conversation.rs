@@ -6,6 +6,7 @@ use papote_core::choice_switch::ChoiceField;
 use papote_core::conversation::{Conversation, ConversationState};
 use papote_core::ids::{AttachmentId, CardId, ConversationId, MessageId, RunId, WorkspaceSlug};
 use papote_core::plugin::working_folder_end::{EndLink, EndPlan};
+use papote_core::presets::PresetId;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -32,6 +33,22 @@ pub struct ConversationCreateParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub own_working_folder: Option<bool>,
+    /// The prepared conversation it opens from, unsent in the composer (a preset with no Start
+    /// dialog): its title at this time becomes the conversation's `presetTitle`. Its setup is
+    /// what `choice` says. Needs `workspace`; a preset the workspace lacks is `-32602`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub preset: Option<PresetId>,
+    /// Whether it is a **secret** conversation: kept in memory only, never written to the
+    /// database, a file, Activity, the logs, the usage records or the Teacher, and gone when
+    /// the server stops; every conversation started from it is secret too. Absent: `false`.
+    /// The answer's `conversation.secret` says so (`true`; absent otherwise). A secret
+    /// conversation works in no folder of its own (`ownWorkingFolder` is ignored), cannot be
+    /// made from a `preset`, and is `-32602` on a provider that cannot turn its session saving
+    /// off (Gemini CLI, Codex).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub secret: bool,
 }
 
 /// `conversation.choose` params: a change of any of a conversation's agent, provider, model,
@@ -153,6 +170,22 @@ pub struct ConversationStopResult {
     /// The turn stopped, or `null` when no turn was in progress (not an error).
     pub stopped: Option<RunId>,
 }
+
+/// `conversation.resume` params: resume the turn an `interrupted` conversation was cut off in.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct ConversationResumeParams {
+    /// The conversation, `interrupted`: its open `turn-failed` card is answered with Resume.
+    pub conversation: ConversationId,
+}
+
+/// `conversation.resume` result, sent once the turn is saved `working`; its patches precede
+/// it and the turn's progress follows. `-32002` (conflict) when the conversation is not
+/// `interrupted`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ConversationResumeResult {}
 
 /// `conversation.setState` params: the person marks a conversation done, ends it, or reopens
 /// it (`your-turn`).

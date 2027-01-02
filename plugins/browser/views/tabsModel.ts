@@ -34,6 +34,8 @@ export interface Tab {
   shares: Share[];
   /** The engine's code (`net::ERR_CONNECTION_REFUSED`) while the tab shows the engine's own error page; `null` otherwise. */
   loadError: string | null;
+  /** While `loading`, where the main frame's navigation under way goes; `null` when nothing loads, the engine has not asked yet, or from an older core that never says. */
+  loadingUrl: string | null;
 }
 
 /** `page.tabs`' answer: the tabs and the id of the active one. */
@@ -73,6 +75,7 @@ export function readTab(v: unknown): Tab | null {
     closed: v.closed === true,
     shares,
     loadError: typeof v.loadError === "string" && v.loadError !== "" ? v.loadError : null,
+    loadingUrl: typeof v.loadingUrl === "string" && v.loadingUrl !== "" ? v.loadingUrl : null,
   };
 }
 
@@ -99,9 +102,37 @@ export function isNewTab(tab: Tab | undefined): boolean {
   return tab === undefined || (tab.agent === null && (tab.url === "" || tab.url === "about:blank"));
 }
 
+/**
+ * The person's active tab a clicked link may load in rather than open a new one: still the new-tab
+ * page, not loading, shared with no agent, and `busy` (a call or an open runs in it) false.
+ */
+export function blankActive(list: Tabs | null, busy: (id: string) => boolean): Tab | undefined {
+  const t = activeOf(list);
+  return t !== undefined && isNewTab(t) && !t.loading && t.loadError === null && t.shares.length === 0 && !busy(t.id) ? t : undefined;
+}
+
 /** What `ui-browser`'s `page` prop gets for a tab: the tab, or the person's active one when none. */
 export function pageProp(tab: Tab | undefined): "person" | PageRef {
   return tab === undefined ? "person" : tab.page;
+}
+
+/** A conversation's short id, its last characters: what tells two apart when their titles do not. */
+export const shortId = (conversation: string): string => conversation.slice(-6);
+
+/**
+ * The listed conversations' titles, by id, trimmed: a title two or more share carries the short id
+ * (`same`), and an empty one stays empty (the caller says Untitled).
+ */
+export function distinctTitles(listed: readonly Candidate[], same: (title: string, id: string) => string): Map<string, string> {
+  const byId = new Map(listed.map((c) => [c.id, c.title.trim()]));
+  const count = new Map<string, number>();
+  for (const title of byId.values()) if (title !== "") count.set(title, (count.get(title) ?? 0) + 1);
+  return new Map([...byId].map(([id, title]) => [id, (count.get(title) ?? 0) > 1 ? same(title, shortId(id)) : title]));
+}
+
+/** The conversations a tab list names: the agents' pages and the shares, each once. */
+export function namedConversations(tabs: readonly Tab[]): string[] {
+  return [...new Set(tabs.flatMap((t) => [...(t.agent === null ? [] : [t.agent]), ...t.shares.map((s) => s.conversation)]))];
 }
 
 /** An agent's name for the strip: the conversation's title when known, else a short id. */
@@ -110,12 +141,21 @@ export function agentName(conversation: string, names: ReadonlyMap<string, strin
   return known !== undefined && known !== "" ? known : fallback(conversation.slice(-6));
 }
 
-/** The tab's title in the strip: its title (page content), else its host, else "New tab" (or the agent's page). */
+/**
+ * The tab's title in the strip: its title (page content), else its host, else "New tab" (or the
+ * agent's page). A failed load is named by its host: the title is then the engine's error page's
+ * ("Privacy error"), not the site's (QA f_01MB9RATX3DWFBJF6KTR6R0WK6).
+ */
 export function tabTitle(tab: Tab, labels: { newTab: string; agentPage: string }): string {
-  const title = tab.title.trim();
+  const title = ownTitle(tab);
   if (title !== "") return title;
   if (tab.url === "" || tab.url === "about:blank") return tab.agent === null ? labels.newTab : labels.agentPage;
   return hostOf(tab.url);
+}
+
+/** The page's own title, trimmed; empty when there is none, or when the load failed (the title is the error page's). */
+export function ownTitle(tab: Tab): string {
+  return tab.loadError === null ? tab.title.trim() : "";
 }
 
 /** The share that controls the tab, when one does (at most one at a time). */
@@ -129,13 +169,13 @@ export function sharedWith(tab: Tab, name: (conversation: string) => string): st
   return ordered.map((s) => name(s.conversation));
 }
 
-/** How the address bar marks the tab's site. */
-export type Security = "local" | "secure" | "insecure" | "none";
+/** How the address bar marks the tab's site: `certificate` for a page that failed its certificate (chromeModel.ts `siteKind`). */
+export type Security = "local" | "secure" | "insecure" | "certificate" | "none";
 
 const LOCAL = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
-/** The mark of an address: a local host, https, plain http, or nothing to mark. */
-export function securityOf(url: string): Security {
+/** The mark of an address by its scheme alone: a local host, https, plain http, or nothing to mark. The bar's mark also weighs the load (`siteKind`). */
+export function securityOf(url: string): Exclude<Security, "certificate"> {
   let parsed: URL;
   try {
     parsed = new URL(url);

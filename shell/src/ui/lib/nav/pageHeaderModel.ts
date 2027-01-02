@@ -3,6 +3,7 @@
 
 import type { PageHeaderBadge } from "@papote/plugin";
 import { textOf, toneOf } from "../../../plugins/components";
+import { leadingRun, trailingRun } from "../../../state/charRuns";
 
 /** A badge's text is a mark, not a sentence: longer is cut. */
 export const BADGE_MAX = 12;
@@ -19,6 +20,22 @@ export function pageBadgeOf(value: unknown): PageHeaderBadge | undefined {
 /** How the title is cut: `middle` when asked, else at its end. */
 export function truncateOf(value: unknown): "end" | "middle" {
   return value === "middle" ? "middle" : "end";
+}
+
+/** What leads the header: its tabs when asked, else its title. */
+export function leadOf(value: unknown): "title" | "tabs" {
+  return value === "tabs" ? "tabs" : "title";
+}
+
+/**
+ * Whether a header led by its tabs draws its meta, which gives way before the tabs do. Hidden while
+ * the tabs scroll (`overflow`: some out of view); drawn again only once the row's free room
+ * (`slack`, px, measured without it) holds it (`meta` px) and a `gap`, so showing it scrolls nothing
+ * and it never flickers. `shown`: whether it is drawn now.
+ */
+export function metaFits(shown: boolean, overflow: boolean, slack: number, meta: number, gap: number): boolean {
+  if (overflow) return false;
+  return shown || slack >= meta + gap;
 }
 
 /** At most this many characters stay whole at the end of a title cut in its middle that is not a path. */
@@ -39,11 +56,16 @@ export function middleSplit(text: string): { head: string; tail: string } {
   return keptSpaces(chars.slice(0, chars.length - keep).join(""), chars.slice(chars.length - keep).join(""));
 }
 
-const NO_BREAK = (spaces: string) => " ".repeat(spaces.length);
+const NO_BREAK = "\u00a0";
 
 /** `head` and `tail` with the spaces where they meet made no-break spaces, so both are drawn. */
 function keptSpaces(head: string, tail: string): { head: string; tail: string } {
-  return { head: head.replace(/ +$/, NO_BREAK), tail: tail.replace(/^ +/, NO_BREAK) };
+  const end = trailingRun(head, " ");
+  const start = leadingRun(tail, " ");
+  return {
+    head: head.slice(0, head.length - end) + NO_BREAK.repeat(end),
+    tail: NO_BREAK.repeat(start) + tail.slice(start),
+  };
 }
 
 /**

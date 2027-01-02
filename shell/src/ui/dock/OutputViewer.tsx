@@ -4,10 +4,12 @@
 // is the step's: Copy command, Copy output | Hide output.
 
 import type { OutputPage } from "@bindings/OutputPage";
+import { SCROLL_FOCUS } from "../lib/scrollFocus";
 import { Match, Show, Switch, createSignal, onMount } from "solid-js";
 import { InvestigateError } from "../InvestigateButton";
 import { RpcFailure, codes } from "../../api/rpc";
 import { connection, messageOf } from "../../state/client";
+import { dmt } from "../../state/dockMenuStrings";
 import { OUTPUT_PAGE_LINES, commandLine, exitOf, neighbours, pageWords, type LineRange } from "../../state/command";
 import { Loader } from "../brand/Loader";
 import { EXIT_CHIP, OUT_BODY, OUT_FOOT, OUT_HEAD, OUT_TEXT } from "./commandLook";
@@ -70,7 +72,7 @@ export function OutputViewer(props: { conversation: string; output: string; argv
         </p>
         <Switch>
           <Match when={load().status === "loading"}>
-            <output class="flex items-center gap-2 text-xs text-muted"><Loader size={16} decorative /> Loading the output…</output>
+            <output class="flex items-center gap-2 text-xs text-muted"><Loader size={16} decorative /> {dmt("output.loading")}</output>
           </Match>
           <Match when={failed()}>
             {(m) => <><p class="text-xs text-bad-text" role="alert" data-output-error="">The output could not be read: {m()}</p><InvestigateError surface="conversation-panel" area="Output viewer" message={`The output could not be read: ${m()}`} /></>}
@@ -78,7 +80,7 @@ export function OutputViewer(props: { conversation: string; output: string; argv
           <Match when={ready()}>
             {(p) => (
               <Show when={p().totalLines > 0} fallback={<p class="text-xs text-muted">The command printed nothing.</p>}>
-                <pre class={OUT_TEXT} role="region" tabindex="0" aria-label={`Output, ${pageWords(p())}`} data-output-text="">{p().text}</pre>
+                <pre class={OUT_TEXT} role="region" {...SCROLL_FOCUS} aria-label={`Output, ${pageWords(p())}`} data-output-text="">{p().text}</pre>
               </Show>
             )}
           </Match>
@@ -92,7 +94,7 @@ export function OutputViewer(props: { conversation: string; output: string; argv
           Next lines
         </Button>
         <Show when={failed() !== null}>
-          <Button data-action="output-retry" onPress={() => { fetchPage(null); }}>Try again</Button>
+          <Button data-action="output-retry" onPress={() => { fetchPage(null); }}>Retry</Button>
         </Show>
       </div>
     </Dialog>

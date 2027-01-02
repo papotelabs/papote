@@ -1,7 +1,7 @@
 //! The Ollama plugin's backend: whether the local Ollama server answers, its version, its models
 //! and the models loaded now, read from Ollama's HTTP API at `http://127.0.0.1:11434` over
 //! `wasi:http`, its one grant. A WebAssembly component of the `papote:plugin@0.1.0` world
-//! (crates/papote-plugin-runner/wit/plugin.wit), built on `papote-plugin-sdk`, which speaks the
+//! (crates/papote-plugin-sdk/wit/plugin.wit), built on `papote-plugin-sdk`, which speaks the
 //! protocol and exports the component. No file, no program, no secret, no tool.
 //!
 //! The logic is in plain modules, tested natively (`cargo test`); only the entry below is

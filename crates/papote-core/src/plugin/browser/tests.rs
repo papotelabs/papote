@@ -92,6 +92,9 @@ fn open_refuses_what_is_out_of_bounds() {
     assert!(open(json!({ "height": 5000 })).contains("height 5000"));
     assert!(open(json!({ "timeoutMs": 0 })).contains("timeoutMs"));
     assert!(open(json!({ "timeoutMs": MAX_OPEN_TIMEOUT_MS + 1 })).contains("timeoutMs"));
+    // A wait as long as the tool call's own limit would end the call, and restart the
+    // plugin, before the page's own timeout could answer (request.rs asserts the margin).
+    assert!(open(json!({ "timeoutMs": 100_000 })).contains("timeoutMs"));
     assert!(open(json!({ "localStorage": { "": "v" } })).contains("empty"));
     let many: serde_json::Map<String, Value> = (0..=MAX_LOCAL_STORAGE)
         .map(|i| (format!("k{i}"), json!("v")))

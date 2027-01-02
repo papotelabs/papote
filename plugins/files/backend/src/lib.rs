@@ -6,7 +6,7 @@
 //! rebase, and an agent's edit of a file with unsaved edits held as a proposal (decision 13); and
 //! the instruction texts a reply was sent, which the shell hands it to show read-only ([`sent`]). It
 //! keeps recent versions' texts, the proposals and those texts in its own data folder, `/data`. A WebAssembly component of the
-//! `papote:plugin@0.1.0` world (crates/papote-plugin-runner/wit/plugin.wit), built on
+//! `papote:plugin@0.1.0` world (crates/papote-plugin-sdk/wit/plugin.wit), built on
 //! `papote-plugin-sdk`, which speaks the protocol and exports the component. It reaches the
 //! workspace folder as the pre-open `/workspace`, with plain `std::fs`, runs `rg` through
 //! `papote:process`, reads its settings from `initialize` or `papote:plugin/settings`, and sends
@@ -48,6 +48,7 @@ pub mod plugin;
 mod plugin_util;
 pub mod proposals;
 pub mod quick;
+pub mod ranges;
 pub mod read;
 pub mod rg;
 pub mod root;

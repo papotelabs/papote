@@ -4,7 +4,7 @@
 // instructions). An unticked item is not granted: it stays not listed, so a tool call that needs it
 // is judged by the agent's approval level. Under them, each tool with the size its manifest declares
 // (a plugin can understate it: the Risk sizes table overrides it). Without `onToggle` the list is
-// read only (an update's, a store page's).
+// read only (an update's, a store page's); `disabled` greys the boxes while their answer is sent.
 
 import type { RequestView } from "@bindings/RequestView";
 import type { ToolView } from "@bindings/ToolView";
@@ -23,6 +23,8 @@ export function RequestList(props: {
   /** The items left unticked. */
   declined?: readonly string[];
   onToggle?: (item: string, ticked: boolean) => void;
+  /** The boxes shown but not pressable, while what they decide is being sent; false if left out. */
+  disabled?: boolean;
   /** Each secret's label, by id (`permissions.secrets`): a secret is named by it rather than by its id. */
   secretTitles?: Readonly<Record<string, string>>;
 }) {
@@ -48,8 +50,9 @@ export function RequestList(props: {
                       label={words(r)}
                       labelView={<InlineMarkdown text={words(r)} />}
                       checked={ticked(r.item)}
+                      disabled={props.disabled === true}
                       aria-describedby={itemId(i())}
-                      onChange={(on) => { toggle()(r.item, on); }}
+                      onChange={(on) => { if (props.disabled !== true) toggle()(r.item, on); }}
                     />
                   )}
                 </Show>

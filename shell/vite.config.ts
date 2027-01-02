@@ -8,6 +8,7 @@ import solid from "vite-plugin-solid";
 import { expandBreakpoints } from "./src/styles/breakpoints.ts";
 import { devServerOptions, inDevLoop } from "./scripts/dev-server-options.mjs";
 import { devSourceSnapshot } from "./scripts/dev-source-snapshot.mjs";
+import { malformedPageRoute } from "./scripts/malformed-page-route.mjs";
 import { pushWorker } from "./scripts/push-worker-build.mjs";
 import { XTERM_PATCHED, xtermFrozenPrototype } from "./scripts/xterm-frozen-prototype.mjs";
 
@@ -91,9 +92,12 @@ const snapshot = inDevLoop(process.env)
 
 export default defineConfig({
   // pushWorker: the push service worker, its own bundle at /push-worker.js (scripts/push-worker-build.mjs).
-  plugins: [...snapshot, breakpointsPlugin(), xtermFrozenPrototype(), tailwindcss(), solid(), papoteDevLaunch(), pushWorker()],
+  plugins: [...snapshot, malformedPageRoute(), breakpointsPlugin(), xtermFrozenPrototype(), tailwindcss(), solid(), papoteDevLaunch(), pushWorker()],
   // xterm and its WebGL addon are served as they are, not pre-bundled, so the plugin above reaches them in dev too.
-  optimizeDeps: { exclude: XTERM_PATCHED },
+  // Under the desktop dev loop the dependencies are bundled afresh at each start: a cache that misses one
+  // makes Vite bundle again mid-load and ask the page to reload, which `hmr: false` never delivers, so the
+  // window would stay on the boot screen (504, Outdated Optimize Dep).
+  optimizeDeps: { exclude: XTERM_PATCHED, force: inDevLoop(process.env) },
   resolve: {
     alias: [
       { find: "@bindings", replacement: fileURLToPath(new URL("../bindings", import.meta.url)) },

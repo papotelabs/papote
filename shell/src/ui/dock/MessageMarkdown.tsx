@@ -1,5 +1,5 @@
 // A text block of an agent's reply, drawn as Markdown from the safe tree of state/markdown.ts
-// (messageMarkdown), never from HTML. `https:` links open outside Papote; a plugin's links
+// (messageMarkdown), never from HTML. `https:` links open as web links (state/external.ts); a plugin's links
 // (`[[file:src/main.rs]]`, `[words](file:src/main.rs)`) are link chips, which the message asks for
 // in one go (MessageView.tsx); fenced blocks of a language a plugin draws (`shell.fence`) are drawn once settled.
 // Once settled too, an image that is a file of the workspace is loaded (its path read from the
@@ -9,7 +9,7 @@
 // The wrapper carries `data-message-text`, so the message's Copy text reads it as shown, less the
 // code blocks' copy buttons (ui/lib/shownText.ts).
 
-import { Show, createEffect, createSignal, onCleanup, untrack } from "solid-js";
+import { Show, createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 import { createParsedMarkdown } from "../../state/parsedMarkdown";
 import { wikiLinkOf } from "../../state/wikiLinks";
 import { LinkChip } from "../links/LinkChip";
@@ -55,6 +55,10 @@ export function MessageMarkdown(props: { text: string; streaming?: boolean }) {
       return diagrams();
     },
   };
+  // Chosen here, in the message's owner: a link's click reads `draw`, and `streaming` may be a
+  // condition its writer's getter makes a memo for at each read (MessageView's `last`), which in a
+  // click handler has no owner (Solid: "computations created outside a `createRoot`").
+  const draw = createMemo(() => (props.streaming === true ? STREAMING : settled));
   // The text parsed: the latest when settled, else the latest at most PARSE_MS old.
   const [shown, setShown] = createSignal(untrack(() => props.text));
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -80,7 +84,7 @@ export function MessageMarkdown(props: { text: string; streaming?: boolean }) {
       data-md-streaming={props.streaming === true ? "" : undefined}
       aria-busy={parsed().ready ? undefined : "true"}
     >
-      <Show when={parsed().plain} fallback={<MdBlocks blocks={parsed().blocks} draw={props.streaming === true ? STREAMING : settled} />}>
+      <Show when={parsed().plain} fallback={<MdBlocks blocks={parsed().blocks} draw={draw()} />}>
         {(plain) => <MarkdownPlain reason={plain().reason} text={plain().text} />}
       </Show>
     </div>

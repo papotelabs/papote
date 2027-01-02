@@ -22,12 +22,20 @@ const EN = {
   "state.done": "Mark done",
   "state.reopen": "Reopen",
   "state.ended": "End conversation",
+  "item.resume": "Resume",
+  "item.resume.detail": "Go on from where Papote restarted",
   "item.fullView": "Open in full view",
   "item.worktreeShow": "Switch to branch / worktree",
   "item.worktreeMain": "Back to main",
   "item.move": "Move to a workspace…",
   "item.rename": "Rename…",
   "item.tags": "Edit tags…",
+  // Tools… opens the tools the conversation has; its detail counts those changed here
+  "item.tools": "Tools…",
+  "item.tools.changed.one": "{count} changed",
+  "item.tools.changed.other": "{count} changed",
+  "tools.title": "Tools of this conversation",
+  "tools.close": "Close",
   "tag.remove": "Remove tag",
   "tags.title": "Edit tags",
   "tags.label": "Tags",
@@ -51,6 +59,7 @@ const EN = {
   "item.export": "Export conversation",
   "item.export.detail": "a file to attach to a pull request",
   "item.delete": "Delete conversation",
+  "output.loading": "Loading the output…",
   "output.show": "Show output",
   "output.hide": "Hide output",
   "image.open": "Open",
@@ -88,3 +97,6 @@ export type DockMenuKey = keyof typeof EN;
 
 /** The text of `key`, its `{name}` placeholders filled from `values`. */
 export const dmt = catalogue(EN).t;
+
+/** The text of a count's plural form (`item.tools.changed`: "2 changed"). */
+export const dmtCount = catalogue(EN).count;

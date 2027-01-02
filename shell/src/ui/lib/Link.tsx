@@ -1,6 +1,7 @@
 // `ui-link`. An in-app route (checked as a status item's link is) is followed in place, and so is
 // a page of the view's own workspace written `papote:<route>` (state/workspaceLink.ts); an
-// `https://` address opens outside Papote. A link of a plugin's scheme (`file:…`) resolves through
+// `https://` address opens as a web link (state/external.ts: the Browser tab or the system
+// browser). A link of a plugin's scheme (`file:…`) resolves through
 // its owner (`shell.link`) as a message's links do, drawn as a link chip with the view's words,
 // at a link's size and weight, when the view stands in a workspace; anything else is drawn as
 // text, never as a link.
@@ -15,16 +16,18 @@ import { linkScheme } from "../../state/linkText";
 import { safeHttpsUrl } from "../../state/storePage";
 import { LinkChip, useLinkScope } from "../links/LinkChip";
 import { lib } from "./libStrings";
+import { LINK_SOFT_LINE, LINK_UNDERLINE } from "./linkLook";
 import { classes, cx, toneAttr, type Native } from "./native";
 
-const LINK = "ui-link underline underline-offset-2";
-/** `danger` is the only tone a link takes on; the rest are the accent's. */
+/** linkLook.ts's words look: the soft underline, or none as a row's title (ROW_LINKS). */
+const LINK = cx("ui-link ui-text-link", LINK_UNDERLINE);
+/** `danger` is the only tone a link takes on, underlined in its colour; the rest are in the text's own, over the soft line. */
 const LINK_TONE: Record<Tone, string> = {
-  neutral: "text-accent-text",
-  primary: "text-accent-text",
-  success: "text-accent-text",
-  warning: "text-accent-text",
-  danger: "text-bad-text",
+  neutral: cx("text-[inherit]", LINK_SOFT_LINE),
+  primary: cx("text-[inherit]", LINK_SOFT_LINE),
+  success: cx("text-[inherit]", LINK_SOFT_LINE),
+  warning: cx("text-[inherit]", LINK_SOFT_LINE),
+  danger: "text-bad-text decoration-current",
 };
 /**
  * `emphasis` `low`: muted and not underlined at rest; the text's own colour and the underline come

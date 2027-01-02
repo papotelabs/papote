@@ -6,6 +6,7 @@ import type { Compaction } from "./Compaction";
 import type { ConversationId } from "./ConversationId";
 import type { ConversationState } from "./ConversationState";
 import type { Effort } from "./Effort";
+import type { MetaItem } from "./MetaItem";
 import type { OutsideSession } from "./OutsideSession";
 import type { PluginId } from "./PluginId";
 import type { PreparedBy } from "./PreparedBy";
@@ -38,6 +39,13 @@ title: string,
  * Rows written before tags existed load with none.
  */
 tags: Array<string>, 
+/**
+ * What plugins attached to it ([`crate::conversation_meta`]): a pull request's pill, in
+ * the order set. Kept by the store apart from the header's other fields: a header saved
+ * with other items does not change them, only [`crate::store::ChangeSet::conversation_meta`]
+ * does. Rows written before it existed load none.
+ */
+meta?: Array<MetaItem>, 
 /**
  * What it waits for.
  */
@@ -161,13 +169,23 @@ proposedBy?: PluginId,
  */
 preparedBy?: PreparedBy, 
 /**
- * The agents whose tools bound this conversation's, for good and across all its turns,
- * first first: the agent that made it (`papote.call_agent` in mode `new` or `start`) and
- * each agent a handoff left, each with the tools it had then (its own and those of every
- * agent bounding it: a nested run's callers, the conversation's own agent), recorded when
- * the bound was set. Whatever agent runs a turn here is offered only the tools each of
- * them allows too (`Engine::turn_agent`), so a conversation never gets a tool its caller
- * lacked, and an agent file edited later never widens it. Absent: unbound.
+ * The title of the prepared conversation it was started from (`prepared.start`, or
+ * `conversation.create` with `preset`), as it was then: the list says "prepared: <title>".
+ * A title only: never the template, a value, or a setup (and never an approval level).
+ * Absent for any other conversation; rows written before it existed load none.
+ */
+presetTitle?: string, 
+/**
+ * The agents whose tools bound this conversation's, across all its turns, first first: the
+ * agent that made it (`papote.call_agent` in mode `new` or `start`) and each agent a
+ * handoff left, each with the tools it had then (its own and those of every agent bounding
+ * it: a nested run's callers, the conversation's own agent), recorded when the bound was
+ * set. Whatever agent runs a turn here is offered only the tools each of them allows too
+ * (`Engine::turn_agent`), so a conversation never gets a tool its caller lacked, and an
+ * agent file edited later never widens it. Kept for good, with one exception: a task
+ * prepared with `new` that the person sends themselves is theirs, and their send of its
+ * first message clears it ([`crate::tool_bound::lift_on_send`]); one an agent sent first
+ * keeps it. Absent: unbound.
  */
 toolBound?: Array<BoundAgent>, 
 /**
@@ -177,6 +195,15 @@ toolBound?: Array<BoundAgent>,
  * `conversation/<id>` alone, read only. Absent for every other conversation.
  */
 automation?: AutomationTag, 
+/**
+ * A **secret** conversation: it lives in memory only ([`crate::secret_conversations`]).
+ * Neither it, its messages, tool calls, results, title and tags, nor anything about it
+ * reaches the database, a file, Activity, the logs, the usage records, the Teacher or a
+ * model's auto title, and it is gone when the server stops. Every conversation started
+ * from it is secret too. Set once, when it is created; absent (`false`) for every other
+ * conversation and in every row written before it existed.
+ */
+secret?: boolean, 
 /**
  * When its start began to wait for a process slot (`claudeMaxProcesses`), while it waits:
  * its `state` stays `working`, and the shell says it waits for a place rather than

@@ -1,10 +1,10 @@
 # The Map plugin's backend: a WebAssembly component of the `papote:plugin@0.1.0` world
-# (crates/papote-plugin-runner/wit/plugin.wit), built for wasm32-wasip2 by `pnpm build`
+# (crates/papote-plugin-sdk/wit/plugin.wit), built for wasm32-wasip2 by `pnpm build`
 # (scripts/build-backend.mjs) into dist/backend/map.wasm, which plugin.json names. In the plugins'
 # workspace (plugins/Cargo.toml); built on papote-plugin-sdk. `cargo test` runs its logic natively.
 [package]
 name = "papote-plugin-map"
-version = "0.1.5"
+version = "0.1.8"
 edition = "2024"
 rust-version = "1.90"
 license = "MIT"

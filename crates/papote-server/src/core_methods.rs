@@ -19,7 +19,7 @@ use crate::rpc::{
 };
 use papote_core::agent_default::AgentDefault;
 use papote_core::engine::Sent;
-use papote_core::ids::RunId;
+use papote_core::ids::{AttachmentId, ConversationId, RunId};
 use serde_json::Value;
 use std::time::Duration;
 
@@ -42,6 +42,7 @@ impl App {
             "conversation.send" => self.send(params).await,
             "conversation.stop" => self.stop(params).await,
             "conversation.setState" => self.set_state(params).await,
+            "conversation.resume" => self.resume(params).await,
             "conversation.endPlan" => self.end_plan(params).await,
             "conversation.end" => self.end(params).await,
             "conversation.rename" => self.conversation_rename(params).await,
@@ -89,14 +90,38 @@ impl App {
 
     async fn create(&self, params: Value) -> Result<Value, RpcError> {
         let p: ConversationCreateParams = parse_params(params)?;
-        let conversation = self
-            .engine
-            .create_conversation_with(
-                p.workspace.as_ref(),
-                &p.choice.unwrap_or_default(),
-                p.own_working_folder,
-            )
-            .await?;
+        let choice = p.choice.unwrap_or_default();
+        if p.secret && p.preset.is_some() {
+            return Err(RpcError::new(
+                crate::rpc::codes::INVALID_PARAMS,
+                "`secret` cannot be combined with a `preset`: a prepared conversation is saved \
+                 with its title",
+            ));
+        }
+        let conversation = match (&p.preset, &p.workspace) {
+            (Some(id), Some(ws)) => {
+                let (preset, _) = self.engine.prepared_preset(ws, id).await?;
+                self.engine
+                    .create_preset_conversation(ws, &choice, p.own_working_folder, &preset.title)
+                    .await?
+            }
+            (Some(_), None) => {
+                return Err(RpcError::new(
+                    crate::rpc::codes::INVALID_PARAMS,
+                    "`preset` needs a `workspace`: a prepared conversation belongs to one",
+                ));
+            }
+            (None, ws) => {
+                self.engine
+                    .create_conversation_with_secret(
+                        ws.as_ref(),
+                        &choice,
+                        p.own_working_folder,
+                        p.secret,
+                    )
+                    .await?
+            }
+        };
         to_json(ConversationCreateResult { conversation })
     }
 
@@ -122,11 +147,29 @@ impl App {
 
     async fn send(&self, params: Value) -> Result<Value, RpcError> {
         let p: ConversationSendParams = parse_params(params)?;
+        let attachments = p.attachments.unwrap_or_default();
+        to_json(
+            self.send_message(&p.conversation, &p.text, &attachments)
+                .await?,
+        )
+    }
+
+    /// The person's message `text` sent in `conversation`: a turn starts, or the message is
+    /// queued while one runs. What `conversation.send` and `prepared.start` do.
+    pub(crate) async fn send_message(
+        &self,
+        conversation: &ConversationId,
+        text: &str,
+        attachments: &[AttachmentId],
+    ) -> Result<ConversationSendResult, RpcError> {
         let sent = self
             .engine
-            .send_with(&p.conversation, &p.text, &p.attachments.unwrap_or_default())
+            .send_with(conversation, text, attachments)
             .await?;
-        let result = match sent {
+        self.engine
+            .record_message(conversation, matches!(sent, Sent::Queued(_)))
+            .await;
+        Ok(match sent {
             Sent::Turn(turn) => {
                 self.spawn_turn(turn.clone());
                 ConversationSendResult {
@@ -138,8 +181,7 @@ impl App {
                 turn: None,
                 queued: Some(message),
             },
-        };
-        to_json(result)
+        })
     }
 
     async fn stop(&self, params: Value) -> Result<Value, RpcError> {
@@ -148,6 +190,7 @@ impl App {
         // Messages queued during the turn: the next turn reads them. The loop that drove the
         // turn may have started it already; then there is nothing left to start here.
         if let Some(run) = &stopped {
+            self.engine.record_stop(&p.conversation, run).await;
             match self.engine.continue_with_queued(&p.conversation, run).await {
                 Ok(Some(next)) => self.spawn_turn(next),
                 Ok(None) => {}
@@ -160,9 +203,18 @@ impl App {
         to_json(ConversationStopResult { stopped })
     }
 
+    /// Resumes the turn an interrupted conversation was cut off in: **Resume** on its card.
+    async fn resume(&self, params: Value) -> Result<Value, RpcError> {
+        let p: crate::rpc::ConversationResumeParams = parse_params(params)?;
+        let turn = self.engine.resume_interrupted(&p.conversation).await?;
+        self.spawn_turn(turn);
+        to_json(crate::rpc::ConversationResumeResult {})
+    }
+
     async fn set_state(&self, params: Value) -> Result<Value, RpcError> {
         let p: ConversationSetStateParams = parse_params(params)?;
         let conversation = self.engine.set_state(&p.conversation, p.state).await?;
+        self.engine.record_state(&conversation);
         to_json(ConversationSetStateResult { conversation })
     }
 
@@ -299,6 +351,7 @@ impl App {
             crate::workspace_folder::check(folder).await?;
         }
         let settings = self.engine.set_settings(&p.workspace, &p.settings).await?;
+        self.engine.record_settings(&p.workspace, &p.settings);
         let retention = &p.settings;
         if retention.activity_keep_days.is_some() || retention.activity_max_entries.is_some() {
             // The new retention applies now; the setting is saved even if this fails.

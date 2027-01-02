@@ -6,8 +6,6 @@
 import { workspaceLink, type ChoiceOption, type Outcome } from "@papote/plugin/view";
 import type { BranchesOk } from "../shared/branches.ts";
 import { asSource, type ReviewCounts, type ReviewFile, type ReviewOk, type ReviewRefused, type ReviewRow, type ReviewSource } from "../shared/review.ts";
-import type { ChangeRow, ChangesOk } from "../shared/types.ts";
-import { treeRows, type TreeRow } from "./changeTree.ts";
 
 /** The `viewState` key of the last source picked. */
 export const SOURCE_KEY = "review.source";
@@ -69,6 +67,17 @@ export function reviewHref(target: ReviewTarget, path = "", fromHistory = false)
   return workspaceLink(["git", ...pathSegments(path)], { ...reviewQuery(target), ...historyMark(fromHistory), pane: REVIEW_PANE });
 }
 
+/** The tab's page for choosing what to review, the Review pane open: no source in the query. */
+export function pickHref(): string {
+  return workspaceLink(["git"], { view: "review", pane: REVIEW_PANE });
+}
+
+/** The work area's route and query in a pane's context. */
+export function routeOf(context: Record<string, unknown>): { route: Record<string, unknown>; query: Record<string, unknown> } {
+  const route = typeof context.route === "object" && context.route !== null ? (context.route as Record<string, unknown>) : {};
+  const query = typeof route.query === "object" && route.query !== null ? (route.query as Record<string, unknown>) : {};
+  return { route, query };
+}
 /**
  * The query mark of a review the History opened (`from=history`), kept by every address the
  * screen writes for it, so that a Review pane mounted later does not keep it as the person's pick.
@@ -121,39 +130,6 @@ export function branchOptions(b: BranchesOk): ChoiceOption[] {
 export function defaultBase(b: BranchesOk): string {
   const names = b.local.map((l) => l.name);
   return ["main", "master", "develop"].find((n) => names.includes(n)) ?? b.branch ?? names[0] ?? "";
-}
-
-/**
- * The rows of the files' tree: the Changes tree's (`treeRows`, compact folders included) for
- * one group, without the group's own row. A file's key is `file:unstaged:<path>`.
- */
-export function reviewRows(files: readonly ReviewRow[], collapsed: ReadonlySet<string>, locale: string, compact: boolean): TreeRow[] {
-  const rows: ChangeRow[] = files.map((f) => ({ path: f.path, letter: f.letter }));
-  const changes: ChangesOk = {
-    state: "ok",
-    top: "",
-    branch: null,
-    head: null,
-    detached: false,
-    unborn: false,
-    upstream: null,
-    ahead: null,
-    behind: null,
-    operation: null,
-    conflicts: [],
-    staged: [],
-    unstaged: rows,
-    untracked: [],
-    files: rows.length,
-    matched: rows.length,
-    listed: rows.length,
-    max: rows.length,
-    truncated: false,
-    fingerprint: "",
-  };
-  return treeRows(changes, collapsed, { conflict: "", staged: "", unstaged: "", untracked: "" }, locale, compact)
-    .filter((r) => r.kind !== "group")
-    .map((r) => ({ ...r, depth: r.depth - 1 }));
 }
 
 /** `reviewed` of `total`: the reviewed files, and the modified ones that are not. */

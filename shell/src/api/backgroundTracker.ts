@@ -52,13 +52,12 @@ export interface BackgroundHandle {
 /** Updates of one activity are sent at least this far apart. */
 export const UPDATE_GAP_MS = 250;
 
-/** `call()`'s promise; a call that throws, or answers no promise, is a rejection or its value. */
-function attempt<T>(call: () => Promise<T>): Promise<T> {
-  try {
-    return Promise.resolve(call());
-  } catch (error) {
-    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
-  }
+/**
+ * `call()`'s promise, the call made at once: its rejection is the caller's to handle, as is a throw
+ * before it answers, turned into a rejection; a call that answers no promise resolves to its value.
+ */
+async function attempt<T>(call: () => Promise<T>): Promise<T> {
+  return await call();
 }
 
 interface Host {

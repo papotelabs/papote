@@ -1,7 +1,7 @@
 // An image in the file pane (filePane.ts): `ui-image` fed by the backend's `file.image { path }`.
 // The shell calls the handler itself, so the bytes never reach this worker. Its `rev` is the
 // file's version: a change on disk is fetched again, the old image kept until the new one comes.
-// Above it, a line of facts: "PNG image · 1440 × 900 · 172 kB", the pixels from `load`.
+// Above it, a line of facts: "PNG image · 1440 × 900 · 172 KB", the pixels from `load`.
 //
 // A raster image opens straight here. An SVG is text: it opens in the editor, and this is the
 // Preview side of its Code | Preview switch. Whether a file is previewed is shared/types.ts's
@@ -65,7 +65,7 @@ export class ImagePreview {
   constructor(path: string, info: PreviewInfo, strings: () => Strings) {
     this.info = info;
     this.strings = strings;
-    this.image = el("ui-image", { label: nameOf(path), source: IMAGE_SOURCE, args: atRoot({ path }), rev: info.version, backdrop: "checker" }, [], {
+    this.image = el("ui-image", { label: nameOf(path), source: IMAGE_SOURCE, args: atRoot({ path }), rev: info.version, backdrop: "checker", zoom: true }, [], {
       load: (payload) => {
         this.failed = false;
         this.pixels = pixelsOf(payload);

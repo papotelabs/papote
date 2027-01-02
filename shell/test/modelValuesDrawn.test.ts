@@ -81,12 +81,15 @@ describe("a conversation row's meta", () => {
       list: { status: "ready", error: null, groups: [{ slug: "dev", name: "Dev", rows: [row] }] },
       frame: "dev", label: "Conversations", workspaceName: "Dev", onNew: () => undefined,
     }));
-    const meta = host.querySelector<HTMLElement>('[data-part="row-meta"]');
-    expect(meta?.textContent).toContain("Assistant");
-    expect(meta?.textContent).toContain("Opus 5.5");
-    expect(meta?.textContent).toContain("Low");
-    expect(meta?.getAttribute("title")).toBe(meta?.textContent ?? "");
-    expect(meta?.textContent).not.toMatch(/default/i);
+    // The state's line names the agent and the model; the effort and the approval level, and the
+    // cost, are in the row's tooltip, after them.
+    const who = host.querySelector<HTMLElement>('[data-part="row-who"]');
+    expect([who?.querySelector('[data-part="row-agent"]')?.textContent, who?.querySelector('[data-part="row-model"]')?.textContent]).toEqual(["Assistant", "· Opus 5.5"]);
+    expect(who?.textContent).not.toMatch(/default|Low/i);
+    const tip = host.querySelector<HTMLElement>("[data-conversation]")?.title ?? "";
+    expect(tip.split("\n")[0]).toMatch(/^Assistant · Opus 5\.5 · Low · /);
+    expect(tip.split("\n")[1]).toMatch(/^Cost \$0\.00/);
+    expect(tip).not.toMatch(/default/i);
     await Promise.resolve();
     expect(request).toHaveBeenCalledWith("settings.levels", { scope: { workspace: "dev" } });
   });
@@ -127,19 +130,26 @@ describe("the agent panel's effort", () => {
     onChoose: () => Promise.resolve(), onLeave: () => undefined,
   }));
 
-  it("says the level an unset effort runs at, as Not set (High)", () => {
+  const auto = (host: HTMLElement) => host.querySelector<HTMLButtonElement>('[data-pp-choices="effort"] [data-value="auto"]');
+
+  it("names the level an unset effort runs at on Auto, pressed", () => {
     ready();
-    expect(panel(null, "claude-opus-5-5").querySelector('[data-pp="effort-unset"]')?.textContent).toBe("Not set (High)");
+    const button = auto(panel(null, "claude-opus-5-5"));
+    expect([button?.textContent, button?.getAttribute("aria-pressed")]).toEqual(["Auto (High)", "true"]);
   });
 
-  it("says nothing of an unset effort once one is pressed", () => {
+  it("leaves Auto unpressed once an effort is set", () => {
     ready();
-    expect(panel("low", "claude-opus-5-5").querySelector('[data-pp="effort-unset"]')).toBeNull();
+    const host = panel("low", "claude-opus-5-5");
+    expect(auto(host)?.getAttribute("aria-pressed")).toBe("false");
+    expect(host.querySelector('[data-pp-choices="effort"] [data-value="low"]')?.getAttribute("aria-pressed")).toBe("true");
   });
 
-  it("says nothing of it for a model that takes no effort", () => {
+  it("greys Effort for a model that takes none, Auto unnamed, and says why", () => {
     ready();
-    expect(panel(null, "demo", "demo").querySelector('[data-pp="effort-unset"]')).toBeNull();
+    const host = panel(null, "demo", "demo");
+    expect([auto(host)?.textContent, auto(host)?.disabled]).toEqual(["Auto", true]);
+    expect(host.querySelector('[data-pp="effort-off"]')?.textContent).toBe("This model has no effort setting.");
   });
 });
 

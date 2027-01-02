@@ -1,18 +1,19 @@
 //! The person's bell over the API (wiki: MVP scope): the methods
-//! `notifications.list`, `notifications.markRead` and `notifications.markAllRead`, and the
-//! sink that turns a plugin's `notice` into a bell entry too.
+//! `notifications.list`, `notifications.markRead`, `notifications.markAllRead` and
+//! `notifications.dismiss`, and the sink that turns a plugin's `notice` into a bell entry too.
 //!
 //! What reaches the connections: each new entry as the notification `notification`, each
 //! change of read state as `notifications.read`, each `needs-you` whose card settled as
-//! `notifications.settled`, all to **every** connection that said
+//! `notifications.settled`, each removal as `notifications.dismissed`, all to **every**
+//! connection that said
 //! `hello`, whatever it watches ([`crate::hub::Hub`]).
 
 use crate::methods::App;
 use crate::rpc::{RpcError, codes, parse_params, to_json};
 use papote_core::ids::{ConversationId, NotificationId, WorkspaceSlug};
 use papote_core::notification::{
-    NewNotification, Notification, NotificationKind, Notifications, NotificationsRead,
-    NotificationsSettled, ReadScope,
+    DismissPlace, DismissScope, NewNotification, Notification, NotificationKind, Notifications,
+    NotificationsDismissed, NotificationsRead, NotificationsSettled, ReadScope,
 };
 use papote_core::plugin::activity::Activity;
 use papote_core::plugin::event::PluginEvent;
@@ -65,6 +66,63 @@ pub struct NotificationsMarkAllReadParams {
     pub conversation: Option<ConversationId>,
 }
 
+/// `notifications.dismiss` params: the entries to remove for good. Exactly one of `ids`,
+/// `conversation` and `through` is given; none or several is refused, so an empty call can
+/// never clear the bell: clearing it names the newest entry the person saw (`through`), and an
+/// entry raised after it stays.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+#[ts(export)]
+pub struct NotificationsDismissParams {
+    /// These entries; those no longer kept are passed over.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub ids: Option<Vec<NotificationId>>,
+    /// Every entry of this conversation, read or unread.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub conversation: Option<ConversationId>,
+    /// Every entry, read or unread, raised no later than this one (ids sort by time): the
+    /// newest one the person saw, which need not be kept any more.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub through: Option<NotificationId>,
+    /// Only with `through`: only this workspace's entries.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub workspace: Option<WorkspaceSlug>,
+    /// Only with `through`: only the entries outside any workspace. Refused with `workspace`;
+    /// `false` when absent.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub outside_workspaces: bool,
+}
+
+impl NotificationsDismissParams {
+    /// What to remove; why not when the params name nothing, several things, or narrow a
+    /// `through` they do not give.
+    pub fn scope(self) -> Result<DismissScope, &'static str> {
+        let place = match (self.workspace, self.outside_workspaces) {
+            (Some(_), true) => return Err("workspace and outsideWorkspaces exclude each other"),
+            (Some(w), false) => DismissPlace::Workspace(w),
+            (None, true) => DismissPlace::OutsideWorkspaces,
+            (None, false) => DismissPlace::Everywhere,
+        };
+        if self.through.is_none() && place != DismissPlace::Everywhere {
+            return Err("workspace and outsideWorkspaces are only taken with through");
+        }
+        match (self.ids, self.conversation, self.through) {
+            (Some(ids), None, None) => Ok(DismissScope::Ids(ids)),
+            (None, Some(conversation), None) => Ok(DismissScope::Conversation(conversation)),
+            (None, None, Some(through)) => Ok(DismissScope::Through { through, place }),
+            (None, None, None) => Err(
+                "notifications.dismiss takes one of ids, conversation and through; none was given",
+            ),
+            _ => Err("notifications.dismiss takes only one of ids, conversation and through"),
+        }
+    }
+}
+
 fn internal(e: StoreError) -> RpcError {
     RpcError::new(codes::INTERNAL, e.to_string())
 }
@@ -80,8 +138,18 @@ impl App {
             "notifications.list" => self.notifications_list(params).await,
             "notifications.markRead" => self.notifications_mark_read(params).await,
             "notifications.markAllRead" => self.notifications_mark_all_read(params).await,
+            "notifications.dismiss" => self.notifications_dismiss(params).await,
             _ => return None,
         })
+    }
+
+    async fn notifications_dismiss(&self, params: Value) -> Result<Value, RpcError> {
+        let p: NotificationsDismissParams = parse_params(params)?;
+        let scope = p
+            .scope()
+            .map_err(|why| RpcError::new(codes::INVALID_PARAMS, why))?;
+        let dismissed = self.notifications.dismiss(&scope).await.map_err(internal)?;
+        to_json(&dismissed)
     }
 
     async fn notifications_list(&self, params: Value) -> Result<Value, RpcError> {
@@ -150,6 +218,10 @@ impl EventSink for NoticeBell {
         self.inner.publish(topic, ops);
     }
 
+    fn gone(&self, topic: &Topic) {
+        self.inner.gone(topic);
+    }
+
     fn plugin_event(&self, event: PluginEvent) {
         self.inner.plugin_event(event);
     }
@@ -184,6 +256,10 @@ impl EventSink for NoticeBell {
 
     fn notifications_settled(&self, settled: NotificationsSettled) {
         self.inner.notifications_settled(settled);
+    }
+
+    fn notifications_dismissed(&self, dismissed: NotificationsDismissed) {
+        self.inner.notifications_dismissed(dismissed);
     }
 }
 

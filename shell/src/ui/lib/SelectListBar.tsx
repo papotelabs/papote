@@ -1,6 +1,7 @@
 // What SelectList draws around its rows when the caller asks for it: the sort menu above (a
-// Button opening a Menu of check items) and the pager below (Previous, "Page x of y", Next). Both
-// sit outside the listbox, whose children may only be options and groups.
+// Button opening a Menu of check items; a caller may draw it elsewhere, SelectList's `sortMenu`)
+// and the pager below (Previous, "Page x of y", Next). Both sit outside the listbox, whose
+// children may only be options and groups.
 
 import { For, Show, createSignal } from "solid-js";
 import { Button, IconButton } from "./Button";
@@ -23,6 +24,8 @@ export interface SortMenuProps<T> {
   controls: string;
   /** The order with no sort is the person's own, "manual order" (they move the rows); else the caller's, "default order". */
   manualOrder?: boolean;
+  /** An icon button, its words in its name and tooltip alone (a narrow head); else the icon and the sort's name. */
+  iconOnly?: boolean;
 }
 
 export function SortMenu<T>(props: SortMenuProps<T>) {
@@ -39,6 +42,7 @@ export function SortMenu<T>(props: SortMenuProps<T>) {
     const o = active();
     return o ? lt("sort.button", { name: o.label, direction: lt(`sort.${direction()}`) }) : lt(`${unsorted()}.button`);
   };
+  const icon = () => (active() ? DIRECTION_ICON[direction()] : "arrow-up-down");
   const choose = (id: string) => { props.onChange({ id, direction: direction() }); };
   const turn = (to: SortDirection) => {
     const s = props.sort;
@@ -46,17 +50,31 @@ export function SortMenu<T>(props: SortMenuProps<T>) {
   };
   return (
     <div class={BAR}>
-      <Button
-        ref={setAnchor}
-        emphasis="low"
-        icon={active() ? DIRECTION_ICON[direction()] : "arrow-up-down"}
-        label={label()}
-        aria-controls={props.controls}
-        data-sort={props.sort?.id ?? ""}
-        onPress={() => setOpen((o) => !o)}
+      <Show
+        when={props.iconOnly === true}
+        fallback={
+          <Button
+            ref={setAnchor}
+            emphasis="low"
+            icon={icon()}
+            label={label()}
+            aria-controls={props.controls}
+            data-sort={props.sort?.id ?? ""}
+            onPress={() => setOpen((o) => !o)}
+          >
+            {active()?.label ?? lt("sort.menu")}
+          </Button>
+        }
       >
-        {active()?.label ?? lt("sort.menu")}
-      </Button>
+        <IconButton
+          ref={setAnchor}
+          icon={icon()}
+          label={label()}
+          aria-controls={props.controls}
+          data-sort={props.sort?.id ?? ""}
+          onPress={() => setOpen((o) => !o)}
+        />
+      </Show>
       <Menu open={open()} anchor={anchor()} label={lt("sort.menu")} onClose={() => setOpen(false)}>
         <MenuItem label={lt(unsorted())} data-sort-none="" checked={props.sort === null} onSelect={() => { props.onChange(null); }} />
         <For each={props.options}>

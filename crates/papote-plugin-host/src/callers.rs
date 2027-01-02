@@ -30,6 +30,11 @@ pub(crate) enum Caller {
     Person,
     /// A `plugin.call` from a view that does not act for the person, or one that named no view.
     View(Option<ViewRef>),
+    /// The core's `<handler>.end` call of a working-folder end action, made because the person
+    /// pressed End on this conversation (the id is the core's, never the plugin's). It lets the
+    /// plugin attach conversation meta items to that one conversation ([`crate::requests_conversation_meta`])
+    /// and nothing else: it acts for no browser page, run or terminal.
+    Ending(ConversationId),
 }
 
 impl Caller {
@@ -58,6 +63,9 @@ impl Caller {
             )),
             Self::View(None) => {
                 Err("the view's call names no view, so it does not act for the person".to_owned())
+            }
+            Self::Ending(_) => {
+                Err("an end action acts for no page, run or terminal of the person's".to_owned())
             }
         }
     }
@@ -110,6 +118,14 @@ impl Callers {
     /// The caller of message `id`, while it is being waited for.
     pub(crate) fn of(&self, id: u64) -> Option<Caller> {
         self.lock().get(&id).cloned()
+    }
+
+    /// Runs `act` while message `id` is still waited for, holding the table so the wait cannot
+    /// end meanwhile; `None`, `act` not run, once it ended (answered, timed out, or its turn
+    /// stopped). For what the person granted a call: an answer nobody reads grants nothing.
+    pub(crate) fn while_waited<T>(&self, id: u64, act: impl FnOnce() -> T) -> Option<T> {
+        let callers = self.lock();
+        callers.contains_key(&id).then(act)
     }
 
     /// Records `caller` for message `id` until the returned guard is dropped.

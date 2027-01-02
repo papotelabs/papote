@@ -37,12 +37,17 @@ impl Page {
                 .and_then(Result::ok)
                 .and_then(|v| v.as_str().map(str::to_owned)),
         };
+        let (load_error, loading_url) = {
+            let error = lock(&self.load_error);
+            (error.shown(), error.loading_url().filter(|_| loading))
+        };
         Some(Seen {
             url: history.url,
             title: history.title,
             favicon,
             loading,
-            load_error: lock(&self.load_error).shown(),
+            load_error,
+            loading_url,
         })
     }
 }
@@ -173,6 +178,7 @@ impl Browser {
             active,
             closed,
             load_error: seen.load_error,
+            loading_url: seen.loading_url,
             ..TabInfo::new(id, owner.clone())
         }
     }

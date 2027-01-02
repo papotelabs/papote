@@ -6,66 +6,64 @@
 // which is drawn read only under its banner (AutomatedRun.tsx).
 
 import type { Message } from "@bindings/Message";
+import { SCROLL_FOCUS } from "../lib/scrollFocus";
 import type { ConversationSnapshot } from "@bindings/ConversationSnapshot";
 import type { Workspace } from "@bindings/Workspace";
 import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, type JSX } from "solid-js";
 import { InvestigateError } from "../InvestigateButton";
 import { NotFound, namesNothing } from "../brand/NotFound";
 import { et, failedLine } from "../../state/emptyStrings";
-import { agentsOf, chooseFor, choices } from "../../state/choices";
+import { agentsOf, choices } from "../../state/choices";
 import { kindOf, liveSession } from "../../state/outside";
 import { knownConversation, useConversation, workspaces } from "../../state/client";
 import { resultsByCall } from "../../state/command";
 import { declinedCalls } from "../../state/toolSteps";
 import { DeclinedContext } from "./declinedContext";
 import { ToolNamesProvider } from "./toolNames";
-import { timeline, waitsForPlace } from "../../state/format";
+import { timeline } from "../../state/format";
 import { createPromptViews } from "../../state/promptSources";
-import { CostAndContext } from "./CostAndContext";
 import { titleOrUntitled } from "../../state/conversationStrings";
 import { agentLabel } from "../../state/pame";
-import { AskerContext } from "../cards/askerContext";
-import { doneLines, lastTurn, liveTurn, turnHeads, waitOf } from "../../state/turn";
-import { processLimitHref } from "../../state/claudeSettings";
+import { AskerContext, NextAgentContext } from "../cards/askerContext";
+import { waitOf } from "../../state/turn";
+import { createTurnView } from "./turnView";
 import { hiddenByFold } from "../../state/agentCall";
 import { nestedRunsOf, type NestedRun } from "../../state/nestedRuns";
 import { messageCountText, tt } from "../../state/turnStrings";
 import { fragment, navigate, withConversation } from "../../state/router";
-import { AgentAvatar } from "../brand/Avatar";
 import { Loader } from "../brand/Loader";
 import { CardView } from "../cards/CardView";
 import { Replaceable } from "../plugins/Replaceable";
 import { anchorToasts } from "../frame/toastAnchor";
-import { AgentChip } from "./AgentChip";
-import { RunAgent, RunBanner } from "./AutomatedRun";
-import { WorkingFolderChip } from "./WorkingFolderChip";
+import { RunBanner } from "./AutomatedRun";
 import { Composer } from "./Composer";
 import { ReviewPanel } from "./ReviewPanel";
-import { preparedReview, taskUnsent } from "./suggestion";
-import { sharedFolderNote } from "../../state/sharedFolder";
+import { preparedReview } from "./suggestion";
 import { ConversationMenu } from "./ConversationMenu";
-import { StateChip } from "./Dock";
 import { LinkScopeProvider } from "../links/LinkScope";
 import { FenceWorkspaceContext } from "../lib/diagrams/fenceWorkspace";
 import { MessageView } from "./MessageView";
+import { useMessageLends } from "./messageLends";
 import type { ToolsView } from "./ToolGroup";
 import { layoutTools, type Unit, type UnitKind } from "../../state/toolGroups";
 import { CompactedHere } from "./CompactedHere";
 import { ToolChangeLine } from "./ToolChangeLine";
 import { withToolLines } from "../../state/conversationTools";
 import { Veiled } from "./CompactingVeil";
-import { compacting } from "../../state/conversationCompact";
 import { RunLines } from "./ProviderNotes";
 import { QueuedMessages } from "./QueuedMessages";
 import { EDGE, ScrollEnds, createFollowEnd, keepPlace, type FollowEnd } from "./ScrollEnds";
 import { MESSAGES_FRAME } from "./endsLook";
 import { createProgressiveTail } from "./progressiveTail";
 import { presentMessages, queuedOf, recordedIds } from "../../state/queued";
+import { StatusLine, StatusLineLoading } from "./StatusLine";
 import { StopButton } from "./StopButton";
-import { TagList } from "./TagList";
 import { WaitLine, type TurnView } from "./TurnLines";
-import { IconButton } from "../lib";
+import { Badge, IconButton } from "../lib";
+import { scv } from "../../state/secretConvStrings";
+import { markSecret } from "../../state/secretConversation";
 import { cx } from "../lib/native";
+import * as H from "./headLook";
 import * as L from "./look";
 import { FORM_ERROR, VIEW_ERROR } from "../look";
 
@@ -96,7 +94,7 @@ export function ConversationView(props: { id: string; frame: Workspace | null; f
       </Match>
       <Match when={true}>
         <section class={L.CV} aria-label="Conversation" aria-busy="true">
-          <Head title="Loading…" onBack={back} />
+          <Head title="Loading…" status={<StatusLineLoading />} onBack={back} />
           <output class={L.OPENING} data-conversation-opening>
             <Loader size={40} decorative />
             <p class={L.OPENING_TEXT}>{tt("opening")}</p>
@@ -118,25 +116,25 @@ function unitKindOf(b: Message["blocks"][number], runningCall: string | null): U
   return b.type === "thinking" || b.type === "redactedThinking" || empty ? "soft" : "other";
 }
 
-/** The header: ←, the agent's avatar (a blank tile while it loads), the title over the chip and meta line and the tags' line, then the buttons. */
-function Head(props: { title: string; agent?: string; workspace?: string | null; chip?: JSX.Element; meta?: JSX.Element; tags?: JSX.Element; children?: JSX.Element; onBack: () => void; ref?: (el: HTMLDivElement) => void }) {
+/**
+ * The header, two rows at every width (headLook.ts). Row 1: ←, the title (whole in its tooltip),
+ * then the buttons (`children`: Stop, ⋯). Row 2: `status`, the status line (StatusLine.tsx).
+ */
+export function Head(props: { title: string; secret?: boolean; status?: JSX.Element; children?: JSX.Element; onBack: () => void; ref?: (el: HTMLDivElement) => void }) {
   return (
-    <div class={L.CONVO_HEAD} ref={(el) => { anchorToasts(el); props.ref?.(el); }} data-conversation-head="">
-      <IconButton icon="arrow-left" label="Back to the list" class="back-btn" data-action="back-to-list" onPress={() => { props.onBack(); }} />
-      <Show when={props.agent} fallback={<span class={L.FACE_PENDING} aria-hidden="true" />}>
-        {(agent) => <AgentAvatar name={agent()} workspace={props.workspace} size={24} />}
-      </Show>
-      <div class={L.CV_ID}>
-        <h2 class={L.CONVO_TITLE}><span class={L.CONVO_TITLE_TEXT}>{props.title}</span></h2>
-        <Show when={props.chip || props.meta}>
-          <div class={L.CV_SUB}>
-            {props.chip}
-            <Show when={props.meta}><span class={L.CV_META}>{props.meta}</span></Show>
-          </div>
+    <div class={cx(H.HEAD, props.secret === true && H.HEAD_SECRET)} ref={(el) => { anchorToasts(el); props.ref?.(el); }} data-conversation-head="" data-secret={props.secret === true ? "" : undefined}>
+      <div class={H.HEAD_TOP}>
+        <IconButton icon="arrow-left" label="Back to the list" class="back-btn" data-action="back-to-list" onPress={() => { props.onBack(); }} />
+        {/* The lock and the warning tone: kept in memory only (state/secretConversation.ts). */}
+        <Show when={props.secret === true}>
+          <span class={H.HEAD_SECRET_BADGE} data-part="secret-badge">
+            <Badge icon="lock" tone="warning" title={scv("note")}>{scv("badge")}</Badge>
+          </span>
         </Show>
-        {props.tags}
+        <h2 class={H.HEAD_TITLE} title={props.title}>{props.title}</h2>
+        {props.children}
       </div>
-      {props.children}
+      {props.status}
     </div>
   );
 }
@@ -147,6 +145,8 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
   const run = () => conv().automation;
   // The workspace whose plugins draw the fences of its messages, on any address (null: none).
   const conversationWorkspace = () => conv().workspace;
+  /** What a message's right-click adds: its workspace's plugins' items and prepared conversations. */
+  const lends = useMessageLends(conversationWorkspace);
   /** The workspace it lives in: the frame's own record when it is the frame's, else Home's list. */
   const home = createMemo((): Workspace | null => {
     const slug = conv().workspace;
@@ -169,7 +169,7 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
   /** The calls whose card the person declined: their steps say Declined, not failed (state/toolSteps.ts). */
   const declined = createMemo(() => declinedCalls(Object.values(props.snapshot.cards)));
   const declinedOf = (call: string) => declined().has(call);
-  const turn = createTurnView(() => props.snapshot, items, (call) => results().has(call));
+  const { turn, cardAsker, cardNext } = createTurnView(() => props.snapshot, items, (call) => results().has(call));
   /** The instructions each reply's model call was given, and what changed from the call before (PromptSourcesButton.tsx). */
   const promptOf = createPromptViews(() => props.snapshot.messages, () => props.snapshot.turns, items);
   // Tool calls in a row, folded into one group, across replies and around their text. Reads each
@@ -187,6 +187,8 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
         units.push({ message: null, block: 0, kind: "other" });
         continue;
       }
+      // A reply that carries a name line (a change of author) is never folded into the group before it.
+      if (turn.isHead(m.id)) units.push({ message: null, block: 0, kind: "other" });
       m.blocks.forEach((b, block) => {
         units.push({ message: m.id, block, kind: unitKindOf(b, runningCall) });
       });
@@ -230,7 +232,7 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
     return heads;
   });
   const label = (agent: string) => agentLabel(agent, agentsOf(conv().workspace));
-  /** A nested run's replies carry its agent's name, not the conversation's. */
+  /** A nested run's wait line carries its agent's name, not the conversation's; its replies their own authors. */
   const turnOfRun = (run: NestedRun): TurnView => ({ ...turn, agent: () => label(run.agent) });
   const tools: ToolsView = {
     parts: (message) => layout().parts.get(message),
@@ -270,6 +272,8 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
     });
   }));
 
+  // Opened as secret: its id is known as one to the stores that persist by id, whatever the lists say.
+  createEffect(() => { if (conv().secret === true) markSecret(conv().id); });
   const asker = createMemo(() => agentLabel(conv().agent, agentsOf(conv().workspace)));
   /** The review of what an agent prepared, while its task is unsent (ReviewPanel.tsx). */
   const review = () => preparedReview(conv());
@@ -278,33 +282,11 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
     <section class={L.CV} id="cv-open" aria-label={titleOrUntitled(conv().title)} data-conversation={conv().id}>
       <Head
         title={titleOrUntitled(conv().title)}
-        agent={conv().agent}
-        workspace={conv().workspace}
-        chip={
-          <Show when={!run()} fallback={<RunAgent conversation={conv()} />}>
-            <AgentChip
-              value={conv()}
-              workspace={conv().workspace}
-              panelId={`pame-${conv().id}`}
-              noAvatar
-              hasMessages={hasMessages()}
-              conversation={conv()}
-              plan={plan()}
-              onChoose={(choice) => chooseFor(conv().id, choice)}
-            />
-            <Show when={conv().workingFolder}>
-              {(folder) => (
-                <WorkingFolderChip folder={folder()} panelId={`wf-${conv().id}`} workspace={conv().workspace} note={sharedFolderNote(conv())} />
-              )}
-            </Show>
-          </Show>
-        }
-        meta={<CostAndContext conversation={conv()} />}
-        tags={<TagList class={L.CV_TAGS} conversation={conv()} />}
+        secret={conv().secret === true}
+        status={<StatusLine conversation={conv()} head={head()} hasMessages={hasMessages()} plan={plan()} />}
         onBack={props.onBack}
         ref={setHead}
       >
-        <StateChip state={conv().state} compacting={compacting(conv().id)} unsent={taskUnsent(conv())} waiting={waitsForPlace(conv())} />
         <Show when={!run()}>
           <StopButton conversation={conv()} onError={setActionError} />
           <ConversationMenu
@@ -330,7 +312,7 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
         messages={
       <Replaceable id="conversation.transcript">
       <div class={review() ? L.MESSAGES_AWAY : MESSAGES_FRAME}>
-      <div class={L.MESSAGES} ref={list} role="region" aria-label="Messages" tabindex="0" onScroll={onListScroll} onWheel={onListInput} onTouchStart={onListInput} onPointerDown={onListInput} onKeyDown={onListInput}>
+      <div class={L.MESSAGES} ref={list} role="region" aria-label="Messages" {...SCROLL_FOCUS} onScroll={onListScroll} onWheel={onListInput} onTouchStart={onListInput} onPointerDown={onListInput} onKeyDown={onListInput}>
         <Show when={items().length === 0 && !run()}>
           <span class={L.SYSLINE}>Nothing yet: write the first message below.</span>
         </Show>
@@ -354,6 +336,7 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
                           messageOf={(id) => props.snapshot.messages[id]}
                           task={run ? label(run.caller) : undefined}
                           prompt={promptOf}
+                          lends={lends}
                         />
                         <For each={(conv().compactions ?? []).filter((c) => c.upTo === m().id)}>
                           {(c) => <CompactedHere compaction={c} />}
@@ -362,7 +345,14 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
                     )}
                   </Match>
                   <Match when={key.startsWith("k:") && props.snapshot.cards[key.slice(2)]}>
-                    {(c) => <CardView card={c()} settings={home()?.settings ?? null} workspace={conv().workspace} turns={props.snapshot.turns} />}
+                    {(c) => (
+                      // Its words name the agent that asked it for the past, and the one that reads the answer for what comes next.
+                      <AskerContext.Provider value={() => cardAsker(c().id)}>
+                        <NextAgentContext.Provider value={() => cardNext(c().id)}>
+                          <CardView card={c()} settings={home()?.settings ?? null} workspace={conv().workspace} turns={props.snapshot.turns} />
+                        </NextAgentContext.Provider>
+                      </AskerContext.Provider>
+                    )}
                   </Match>
                   <Match when={key.startsWith("t:") && conv().toolChanges?.[Number(key.slice(2))]}>
                     {(c) => <ToolChangeLine change={c()} agentName={label} />}
@@ -416,49 +406,6 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
       </AskerContext.Provider>
     </section>
   );
-}
-
-/**
- * Where the conversation's turns stand, for its messages (TurnLines.tsx): the first reply of each
- * turn, the live turn's place and state, and how long each completed turn took (its record in
- * `turns`, so a reload says it too). None of it reads streamed text, so tokens coming in do not rerun it.
- */
-function createTurnView(snapshot: () => ConversationSnapshot, items: () => readonly string[], hasResult: (call: string) => boolean): TurnView {
-  const ordered = createMemo(() => {
-    const out: Message[] = [];
-    for (const key of items()) {
-      const m = key.startsWith("m:") ? snapshot().messages[key.slice(2)] : undefined;
-      if (m) out.push(m);
-    }
-    return out;
-  });
-  const heads = createMemo(() => turnHeads(ordered()));
-  const failedTurns = createMemo(() => {
-    const out = new Set<string>();
-    for (const c of Object.values(snapshot().cards)) if (c.kind === "turn-failed" && c.owner === "papote") out.add(c.turnId);
-    return out;
-  });
-  const current = createMemo(() => lastTurn(ordered()));
-  const working = () => snapshot().conversation.state === "working";
-  const live = createMemo(() => {
-    const t = current();
-    const id = t[0]?.turnId;
-    return liveTurn(t, {
-      working: working(),
-      failed: id !== undefined && failedTurns().has(id),
-      hasResult,
-      startedAt: id === undefined ? null : snapshot().turns[id]?.startedAt ?? null,
-      placeSince: snapshot().conversation.waitingForPlaceSince ?? null,
-    });
-  });
-  const done = createMemo(() => doneLines(ordered(), snapshot().turns));
-  return {
-    agent: () => agentLabel(snapshot().conversation.agent, agentsOf(snapshot().conversation.workspace)),
-    isHead: (id) => heads().has(id),
-    live,
-    done: (id) => done().get(id),
-    limitHref: () => processLimitHref(snapshot().conversation.workspace),
-  };
 }
 
 /** The live turn's wait, when its reply has no message yet: drawn after the person's message. */

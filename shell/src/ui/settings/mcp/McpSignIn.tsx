@@ -9,7 +9,7 @@ import type { McpLinksSnapshot } from "@bindings/McpLinksSnapshot";
 import { Show, createEffect, createRoot } from "solid-js";
 import { InvestigateError } from "../../InvestigateButton";
 import { messageOf, useTopic } from "../../../state/client";
-import { openExternal } from "../../../state/external";
+import { openInSystemBrowser } from "../../../state/external";
 import { cancelSignIn, signInLink } from "../../../state/mcpLinks";
 import { createSignInFlow } from "../../../state/mcpSignIn";
 import { secretsRefusalOf } from "../../../state/secretRules";
@@ -22,7 +22,8 @@ import { mcx } from "./mcpStrings";
 export const signIns = createSignInFlow({
   signIn: signInLink,
   cancel: cancelSignIn,
-  open: openExternal,
+  // An OAuth sign-in page: the system browser always, never the Browser tab, whose profile agents share.
+  open: openInSystemBrowser,
   locked: (error, workspace) => {
     if (secretsRefusalOf(error) !== "locked") return false;
     askUnlock({ workspace });

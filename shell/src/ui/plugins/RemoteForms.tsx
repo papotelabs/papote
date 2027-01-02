@@ -17,7 +17,7 @@ import { NumberField as LibNumberField } from "../lib/NumberField";
 import { RangeSlider as LibRangeSlider, SliderField } from "../lib/SliderFields";
 import { TagInput as LibTagInput } from "../lib/TagInput";
 import {
-  boundsOf, comboOptionsOf, iconLabelsOf, iconListOf, iconsWithChosen, kvEntriesOf, maxTagsOf, notesOf, rangeOf, snapTo, textListOf, trackOf,
+  boundsOf, comboOptionsOf, iconLabelsOf, iconListOf, kvEntriesOf, maxTagsOf, notesOf, rangeOf, snapTo, textListOf, trackOf,
 } from "../lib/formModel";
 import { pickerWidthOf } from "../lib/nav/navModel";
 import type { ViewRuntime } from "../../plugins/runtime";
@@ -269,7 +269,7 @@ export const IconPicker: Part = (props) => {
       ref={(el: HTMLElement) => { bind(el, props.node.id, props.ctx); }}
       label={label(props, "Icon")}
       value={value()}
-      icons={iconsWithChosen(iconListOf(props.node.props.icons), value())}
+      icons={iconListOf(props.node.props.icons)}
       labels={iconLabelsOf(props.node.props.labels)}
       disabled={flag(props.node.props.disabled)}
       hint={notes(props).hint}

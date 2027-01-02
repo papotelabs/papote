@@ -4,7 +4,9 @@
 //!
 //! - **Local** (`localhost`, `127.0.0.1`, `[::1]`) and the hosts of the plugin's `allowedHosts`
 //!   setting, plus the hosts the person allowed once for the conversation, are opened without
-//!   asking.
+//!   asking. A host **Always allow** added to the setting is marked so ([`CARD_MARK`]): like a
+//!   host allowed once, it is still refused when it is private or resolves to a private
+//!   address; only a host the person typed may lead to their network.
 //! - **A private address** (a private, link-local, shared or reserved IP range, any other
 //!   loopback address, an IPv6 form carrying one of those, a name of one label or under a local
 //!   suffix such as `.internal`) and a `file:` address are refused unless `allowedHosts` names
@@ -32,6 +34,10 @@
 //! Hosts compare whole and lower-cased, ports ignored: an entry
 //! `example.com` does not allow `docs.example.com`. URLs are parsed with the WHATWG rules the
 //! browser uses (`url`), so `http://0x7f.1/` is `127.0.0.1` here as it is there.
+
+#[path = "origin_entry.rs"]
+mod entry;
+pub use entry::{CARD_MARK, HostEntry, allowed_entries, carded_entry, host_entry};
 
 use crate::plugin::network::is_internal;
 use std::collections::BTreeSet;
@@ -159,8 +165,9 @@ impl PageAccess {
 pub struct OriginRules {
     /// The hosts `allowedHosts` lists: the person named them, so they may be private.
     listed: BTreeSet<String>,
-    /// The hosts lent once for the conversation: allowed by the look of their name, so a name
-    /// lent that resolves to a local address is still refused.
+    /// The hosts a card allowed: once for the conversation, or always (`allowedHosts` entries
+    /// marked [`CARD_MARK`]). Allowed by the look of their name, so one that is private or
+    /// resolves to a local address is still refused.
     lent: BTreeSet<String>,
     files: bool,
     /// Whether the agent's page tells sites it is an agent's (the setting `tellSites`). Off by
@@ -192,6 +199,9 @@ impl OriginRules {
                 Some(HostEntry::Host(host)) => {
                     rules.listed.insert(host);
                 }
+                Some(HostEntry::Carded(host)) => {
+                    rules.lent.insert(host);
+                }
                 None => {}
             }
         }
@@ -207,8 +217,8 @@ impl OriginRules {
 
     /// Adds `host`, allowed once for the conversation.
     pub fn lend(&mut self, host: &str) {
-        if let Some(HostEntry::Host(host)) = host_entry(host) {
-            self.lent.insert(host);
+        if let Some(host) = host_entry(host).as_ref().and_then(HostEntry::host) {
+            self.lent.insert(host.to_owned());
         }
     }
 
@@ -310,17 +320,18 @@ impl OriginRules {
             return Verdict::Refused(format!("{url:?} names no host"));
         };
         let name = host_name(&host);
-        if LOCAL_HOSTS.contains(&name.as_str())
-            || self.listed.contains(&name)
-            || self.lent.contains(&name)
-        {
+        if LOCAL_HOSTS.contains(&name.as_str()) || self.listed.contains(&name) {
             return Verdict::Allowed;
         }
+        // Before the hosts a card allowed: a card allows a public host only.
         if is_private(&host) {
             return Verdict::Refused(format!(
                 "{name} is a private network address: an agent's page opens one only when the \
                  Browser plugin's setting {ALLOWED_HOSTS} (Other hosts agents may open) lists it"
             ));
+        }
+        if self.lent.contains(&name) {
+            return Verdict::Allowed;
         }
         Verdict::Ask(name)
     }
@@ -353,56 +364,6 @@ pub fn is_local_address(ip: IpAddr) -> bool {
     is_internal(ip)
 }
 
-/// One entry of `allowedHosts`, as the rules read it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum HostEntry {
-    /// A host, lower-case, an IPv6 address in brackets, no port.
-    Host(String),
-    /// `file:`: `file:` addresses are allowed.
-    Files,
-}
-
-/// Reads one `allowedHosts` entry: a host name or address, with or without a port (ports are
-/// not part of the match), or [`FILE_ENTRY`]. An entry with a scheme, a path, a user or a `*`
-/// is not a host: `None`, and the rules leave it out.
-pub fn host_entry(entry: &str) -> Option<HostEntry> {
-    let entry = entry.trim();
-    if entry.eq_ignore_ascii_case(FILE_ENTRY) || entry.eq_ignore_ascii_case("file://") {
-        return Some(HostEntry::Files);
-    }
-    let bad = |c: char| matches!(c, '/' | '*' | '@' | '?' | '#' | '\\') || c.is_whitespace();
-    if entry.is_empty() || entry.chars().any(bad) {
-        return None;
-    }
-    // A bare IPv6 address has several colons and no brackets.
-    let written = if entry.matches(':').count() > 1 && !entry.starts_with('[') {
-        format!("[{entry}]")
-    } else {
-        entry.to_owned()
-    };
-    let parsed = Url::parse(&format!("http://{written}/")).ok()?;
-    let host = parsed.host()?;
-    Some(HostEntry::Host(host_name(&host)))
-}
-
-/// The entries of an `allowedHosts` value: a list of strings, or one comma-separated string.
-pub fn allowed_entries(value: Option<&serde_json::Value>) -> Vec<String> {
-    match value {
-        Some(serde_json::Value::Array(items)) => items
-            .iter()
-            .filter_map(serde_json::Value::as_str)
-            .map(str::to_owned)
-            .collect(),
-        Some(serde_json::Value::String(text)) => text
-            .split(',')
-            .map(str::trim)
-            .filter(|e| !e.is_empty())
-            .map(str::to_owned)
-            .collect(),
-        _ => Vec::new(),
-    }
-}
-
 /// A host as the rules compare it: a domain as the URL writes it (lower-case, punycode), an
 /// IPv4 address dotted, an IPv6 address in brackets.
 fn host_name(host: &Host<&str>) -> String {
@@ -411,6 +372,14 @@ fn host_name(host: &Host<&str>) -> String {
         Host::Ipv4(ip) => ip.to_string(),
         Host::Ipv6(ip) => format!("[{ip}]"),
     }
+}
+
+/// The host of `url` as the rules compare it ([`host_name`]: lower-case, the trailing dot of a
+/// fully qualified name trimmed, an IPv6 address in brackets); `None` when it has none. The
+/// engine judges the machine's own names with it too, so `localhost.` is `localhost` to both.
+pub fn url_host(url: &str) -> Option<String> {
+    let parsed = Url::parse(url).ok()?;
+    parsed.host().map(|host| host_name(&host))
 }
 
 /// An address as [`host_name`] writes it, to compare with the listed hosts.

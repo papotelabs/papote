@@ -24,7 +24,7 @@ Have ready: the confirmation emails or PDFs of what is booked, and the places yo
 
 ## What the workspace gets
 
-Plugins that come with Papote: Map, Calendar, Files, Browser and Dashboard. Map, Calendar and Browser are experimental, so turn on Settings › Experimental › Experimental plugins first, or the Assistant cannot add them. The Map keeps pins with a name and a note on OpenStreetMap tiles. The Calendar keeps the workspace's own events and syncs with no outside calendar. The Browser lets agents read web pages.
+Plugins that come with Papote: Map, Calendar, Files, Browser and Dashboard. Map and Calendar are experimental, so turn on Settings › Experimental › Experimental plugins first, or the Assistant cannot add them. The Map keeps pins with a name and a note on OpenStreetMap tiles. The Calendar keeps the workspace's own events and syncs with no outside calendar. The Browser lets agents read web pages.
 
 When the bookings are in your mail, the Email plugin can read them. It is read only, and it is in Papote's repository but not among the plugins the installer carries today.
 

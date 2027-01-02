@@ -27,6 +27,19 @@
    its `.remote-view`), so TAB_PAGE lays those boxes out from the page. A `ui-scroll` deeper is a
    short box among the content and leaves the page as it was. */
 @custom-variant fills (&:is(:has(.ui-splitter, .ui-code-editor, .ui-diff, .ui-list, .ui-markdown, .ui-log, .ui-terminal, .ui-pdf, .ui-browser), :has(.ui-tabs):has([data-empty]), :has(> .remote-view > .remote-root > .ui-scroll, > .remote-view > .remote-root > .ui-stack > .ui-scroll)));
+/* A plugin tab's view whose page-level body is a `ui-frame` with no `height` (`ui-frame-fill`,
+   ui/plugins/RemoteFrame.tsx): the view's root, or under its stacks, up to three deep (ComfyUI's:
+   root stack, region stack, frame). The frame then takes the room left (TAB_PAGE's FRAME_PAGE). Not
+   `fills`, which grows every stack of the view: a stack beside the frame (a header's region, an empty
+   one for a dialog) keeps its own height here. A frame with a height, deeper (a lent panel, a card),
+   in a pane or a page view's `ctx.frame` leaves its page as it was. */
+@custom-variant framed (&:has(> .remote-view > .remote-root > .ui-frame-fill, > .remote-view > .remote-root > .ui-stack > .ui-frame-fill, > .remote-view > .remote-root > .ui-stack > .ui-stack > .ui-frame-fill, > .remote-view > .remote-root > .ui-stack > .ui-stack > .ui-stack > .ui-frame-fill));
+/* In such a page, the stacks on the way down to that frame, by the same paths: each one grows. A
+   frame deeper (a fourth stack, a grid's cell) in the same page, and the stacks that hold only it,
+   keep their own layout. */
+@custom-variant frame-column (& > .remote-view > .remote-root > .ui-stack:has(> .ui-frame-fill, > .ui-stack > .ui-frame-fill, > .ui-stack > .ui-stack > .ui-frame-fill), & > .remote-view > .remote-root > .ui-stack > .ui-stack:has(> .ui-frame-fill, > .ui-stack > .ui-frame-fill), & > .remote-view > .remote-root > .ui-stack > .ui-stack > .ui-stack:has(> .ui-frame-fill));
+/* And that frame's iframe, which takes the room left. */
+@custom-variant page-frame (& > .remote-view > .remote-root > .ui-frame-fill > iframe, & > .remote-view > .remote-root > .ui-stack > .ui-frame-fill > iframe, & > .remote-view > .remote-root > .ui-stack > .ui-stack > .ui-frame-fill > iframe, & > .remote-view > .remote-root > .ui-stack > .ui-stack > .ui-stack > .ui-frame-fill > iframe);
 /* A plugin tab's view that opens with its `ui-page-header`: the view's first node, or the first
    node of its first stacks, up to three deep (the Wiki's page: root stack, menu stack, header).
    The header is the page's edge-to-edge bar, with its own padding and divider, and the body under
@@ -34,10 +47,26 @@
    further down, or in a popover, leaves the page as it was. */
 @custom-variant headed (&:has(> .remote-view > .remote-root > .ui-page-header:first-child, > .remote-view > .remote-root > :first-child > .ui-page-header:first-child, > .remote-view > .remote-root > :first-child > :first-child > .ui-page-header:first-child, > .remote-view > .remote-root > :first-child > :first-child > :first-child > .ui-page-header:first-child));
 /* That header itself, from the page: the view's first node, or the first node of its first
-   `ui-stack`s, up to three deep. Through stacks only, which never scroll: the header sticks to the
-   top of the page that scrolls (TAB_PAGE), never to a splitter's region or a scroll box, and a
-   header further down (a detail pane, a popover, a lent panel) is not one. */
+   `ui-stack`s, up to three deep. Through stacks only, which never scroll: where the page is what
+   scrolls, the header sticks to its top (TAB_PAGE), never to a splitter's region or a scroll box,
+   and a header further down (a detail pane, a popover, a lent panel) is not one. */
 @custom-variant page-head (& > .remote-view > .remote-root > .ui-page-header:first-child, & > .remote-view > .remote-root > .ui-stack:first-child > .ui-page-header:first-child, & > .remote-view > .remote-root > .ui-stack:first-child > .ui-stack:first-child > .ui-page-header:first-child, & > .remote-view > .remote-root > .ui-stack:first-child > .ui-stack:first-child > .ui-stack:first-child > .ui-page-header:first-child);
+/* A headed page whose body under the header is what scrolls, not the page (TAB_PAGE's PINNED): the
+   header stays outside the scrolling box, so the scroll bar starts at its bottom edge (a dashboard,
+   a long form, a Wiki page whose fold leaves its document no room). Only in shapes where that box
+   is plain to find: each stack above the header, up to three, is its parent's only child, and the
+   header's parent holds the header, one body after it, and after that only what takes no room on
+   the page: native dialogs (`ui-dialog`, `ui-confirm`, `ui-form-dialog`), and stacks that hold only
+   those (the Calendar's, the Map's). The two `:not(:has(` say so: no later node that is neither a
+   dialog nor a stack, no later stack with anything but dialogs in it. Not a page with a box of its
+   own width (WIDE_PAGE lays out its column). Any other headed page keeps its sticky header (the
+   Monitor's: a strip of tabs, then the body). */
+@custom-variant pinned (&:has(> .remote-view > .remote-root > .ui-page-header:first-child + :not(dialog), > .remote-view > .remote-root > .ui-stack:only-child > .ui-page-header:first-child + :not(dialog), > .remote-view > .remote-root > .ui-stack:only-child > .ui-stack:only-child > .ui-page-header:first-child + :not(dialog), > .remote-view > .remote-root > .ui-stack:only-child > .ui-stack:only-child > .ui-stack:only-child > .ui-page-header:first-child + :not(dialog)):not(:has(> .remote-view > .remote-root > .ui-page-header:first-child + * ~ :not(dialog, .ui-stack), > .remote-view > .remote-root > .ui-stack:only-child > .ui-page-header:first-child + * ~ :not(dialog, .ui-stack), > .remote-view > .remote-root > .ui-stack:only-child > .ui-stack:only-child > .ui-page-header:first-child + * ~ :not(dialog, .ui-stack), > .remote-view > .remote-root > .ui-stack:only-child > .ui-stack:only-child > .ui-stack:only-child > .ui-page-header:first-child + * ~ :not(dialog, .ui-stack))):not(:has(> .remote-view > .remote-root > .ui-page-header:first-child + * ~ .ui-stack > :not(dialog), > .remote-view > .remote-root > .ui-stack:only-child > .ui-page-header:first-child + * ~ .ui-stack > :not(dialog), > .remote-view > .remote-root > .ui-stack:only-child > .ui-stack:only-child > .ui-page-header:first-child + * ~ .ui-stack > :not(dialog), > .remote-view > .remote-root > .ui-stack:only-child > .ui-stack:only-child > .ui-stack:only-child > .ui-page-header:first-child + * ~ .ui-stack > :not(dialog))):not(:has(.ui-scroll-wide)));
+/* In such a page, the column from the page down to the header's parent: the view's frame, its root
+   and the only-child stacks on the way, each taking the page's height. */
+@custom-variant page-column (& > .remote-view, & > .remote-view > .remote-root, & > .remote-view > .remote-root > .ui-stack:only-child, & > .remote-view > .remote-root > .ui-stack:only-child > .ui-stack:only-child, & > .remote-view > .remote-root > .ui-stack:only-child > .ui-stack:only-child > .ui-stack:only-child);
+/* And the body after its header, the box that scrolls there. */
+@custom-variant page-body (& > .remote-view > .remote-root > .ui-page-header:first-child + :not(dialog), & > .remote-view > .remote-root > .ui-stack:only-child > .ui-page-header:first-child + :not(dialog), & > .remote-view > .remote-root > .ui-stack:only-child > .ui-stack:only-child > .ui-page-header:first-child + :not(dialog), & > .remote-view > .remote-root > .ui-stack:only-child > .ui-stack:only-child > .ui-stack:only-child > .ui-page-header:first-child + :not(dialog));
 /* A window too short for the frame's bars and a pane together: a phone turned sideways (740×360),
    or one whose keyboard is open. With `max-regular:` the frame scrolls as a whole there
    (ui/frame/Layout.tsx), so the bottom bar and the status bar never cover the pane. */
@@ -116,6 +145,8 @@
   --color-bg: var(--bg);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
+  --color-raised: var(--raised);
+  --color-raised-2: var(--raised-2);
   --color-border: var(--border);
   --color-border-strong: var(--border-strong);
   --color-text: var(--text);
@@ -126,6 +157,7 @@
   --color-accent-text: var(--accent-text);
   --color-accent-hover: var(--accent-hover);
   --color-accent-line: var(--accent-line);
+  --color-link-line: var(--link-line);
   --color-on-accent: var(--on-accent);
   --color-pending-bg: var(--pending-bg);
   --color-pending-border: var(--pending-border);
@@ -198,8 +230,8 @@
   100% { stroke-dasharray: 0 100; stroke-dashoffset: -100; }
 }
 @keyframes mark-nod { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(-1px, 1px); } }
-/* A notification toast slides in from the end; a timed one drains its bar (ui/frame/bellLook.ts). */
-@keyframes nt-in { from { opacity: 0; translate: 1.25rem 0; } }
+/* A notification toast slides in from its stack's side (`--toast-from`, the right's by default); a timed one drains its bar (ui/frame/bellLook.ts). */
+@keyframes nt-in { from { opacity: 0; translate: var(--toast-from, 1.25rem) 0; } }
 @keyframes nt-drain { from { inline-size: 100%; } to { inline-size: 0; } }
 
 /* What a link chip leads to, ringed once there (state/links.ts). */

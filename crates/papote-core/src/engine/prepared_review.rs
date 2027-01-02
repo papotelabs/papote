@@ -244,7 +244,9 @@ impl Engine {
         let mut conv = self.conversation(id).await?;
         if matches!(
             conv.state,
-            ConversationState::Working | ConversationState::NeedsYou
+            ConversationState::Working
+                | ConversationState::NeedsYou
+                | ConversationState::Interrupted
         ) {
             return Err(conflict());
         }

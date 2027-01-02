@@ -224,8 +224,8 @@ export interface ItemSort {
 
 /**
  * A list of rows of any height (several lines, links), not virtual: tens to a few hundred rows. Its
- * children are `ui-list-item`s in the order to show: each holds `key`, `label`, a second line
- * `detail`, `icon`, `dim`, `sortKeys` (the value of each sort option, number or text) and children
+ * children are `ui-list-item`s in the order to show: each holds `key`, `label` (with its `marks`),
+ * a second line `detail`, `icon`, `dim`, `sortKeys` (the value of each sort option, number or text) and children
  * (badges, text, links, at most two icon buttons). `sortOptions` puts a sort menu above, the shell
  * orders the rows by `sortKeys` and sends `sort` (the view may keep it in `sort`); `pageSize` pages
  * the rows with Previous and Next; `reorderable` lets the person drag a row or press Alt+↑/↓

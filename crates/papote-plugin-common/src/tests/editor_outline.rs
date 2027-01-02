@@ -4,8 +4,8 @@ use std::collections::HashMap;
 
 use serde_json::{Value, json};
 
-use super::*;
 use super::editor_slots::{editor_params, live_params};
+use super::*;
 
 fn lsp_range(l1: u64, c1: u64, l2: u64, c2: u64) -> Value {
     json!({ "start": { "line": l1, "character": c1 }, "end": { "line": l2, "character": c2 } })

@@ -3,6 +3,7 @@
 use super::manifest::{Manifest, ManifestError, parse};
 use super::prepared::{PreparedConversation, placeholders};
 use crate::choice::{ChoicePatch, Effort};
+use crate::prepared_template::TemplateSyntax;
 use serde_json::{Value, json};
 
 /// A plugin with no backend shipping two presets: one at its own menu, one at a core place.
@@ -63,10 +64,12 @@ fn a_preset_is_read_and_served_as_written() {
             prompt:
                 "Explain what these lines of {path} ({lines}) do in {workspace}:\n\n{selection}"
                     .into(),
+            syntax: TemplateSyntax::Legacy,
             choice: Some(ChoicePatch {
                 effort: Some(Some(Effort::Medium)),
                 ..ChoicePatch::default()
             }),
+            inputs: Vec::new(),
         })
     );
     assert!(explain.command.is_none() && explain.handler.is_none());
@@ -267,6 +270,78 @@ fn a_place_whose_facts_are_unknown_here_is_not_checked() {
         })
         .unwrap_or_else(|e| panic!("{place}: {e}"));
     }
+}
+
+#[test]
+fn the_syntax_marker_is_read_and_served_only_when_set() {
+    let legacy = with(|_| {}).unwrap();
+    let served = serde_json::to_value(&legacy.contribute.menus[0]).unwrap();
+    assert!(served["prepared"].get("syntax").is_none(), "{served}");
+    let jinja = with(|v| {
+        menu0(v)["prepared"]["syntax"] = json!("jinja");
+        menu0(v)["prepared"]["prompt"] = json!(
+            "{% if fact.selection %}Explain {{ fact.selection | trim }}{% endif %} in {{ fact.workspace }}"
+        );
+    })
+    .unwrap();
+    let p = jinja.contribute.menus[0].prepared.as_ref().unwrap();
+    assert_eq!(p.syntax, TemplateSyntax::Jinja);
+    let served = serde_json::to_value(&jinja.contribute.menus[0]).unwrap();
+    assert_eq!(served["prepared"]["syntax"], "jinja");
+    let e = refused(|v| menu0(v)["prepared"]["syntax"] = json!("mustache"));
+    assert!(e.contains("unknown variant"), "{e}");
+}
+
+#[test]
+fn a_jinja_preset_is_checked_as_jinja_at_its_place() {
+    let jinja = |prompt: &str| {
+        let prompt = prompt.to_owned();
+        move |v: &mut Value| {
+            menu0(v)["prepared"]["syntax"] = json!("jinja");
+            menu0(v)["prepared"]["prompt"] = json!(prompt);
+        }
+    };
+    let e = refused(jinja("Explain\n{% if fact.path %}\n{{ fact.path }}"));
+    assert!(e.contains("`prepared.prompt`: line "), "{e}");
+    let e = refused(jinja("Explain {{ fact.link }}"));
+    assert!(
+        e.contains("{link}") && e.contains("files.editor-selection"),
+        "{e}"
+    );
+    let e = refused(jinja("{{ range(3) }}"));
+    assert!(e.contains("not defined here"), "{e}");
+    // The facts of the place, in a block and through a filter.
+    with(jinja(
+        "{% for l in fact.lines | split(',') %}{{ l | upper }}{% endfor %}",
+    ))
+    .unwrap();
+}
+
+#[test]
+fn a_plugins_preset_may_not_read_the_environment() {
+    let e = refused(|v| {
+        menu0(v)["prepared"]["syntax"] = json!("jinja");
+        menu0(v)["prepared"]["prompt"] = json!("I am {{ env.GITHUB_USER | default('?') }}");
+    });
+    assert_eq!(
+        e,
+        "prepared conversation explain-lines of plugin files uses env.GITHUB_USER: only your own \
+         prepared conversations may read your machine's variables"
+    );
+    // A computed lookup is refused for any reader.
+    let e = refused(|v| {
+        menu0(v)["prepared"]["syntax"] = json!("jinja");
+        menu0(v)["prepared"]["prompt"] = json!("{{ env[fact.path] }}");
+    });
+    assert!(e.contains("computed name"), "{e}");
+    // Legacy text cannot name env: this is a literal `{env.X}`.
+    with(|v| menu0(v)["prepared"]["prompt"] = json!("{{env.GITHUB_USER}}")).unwrap();
+}
+
+#[test]
+fn the_cap_counts_the_authors_text_not_its_conversion() {
+    // 9,999 literal braces are 4,999 `{{`: the converted template is far longer.
+    with(|v| menu0(v)["prepared"]["prompt"] = json!("{{".repeat(4_999) + "x")).unwrap();
 }
 
 #[test]

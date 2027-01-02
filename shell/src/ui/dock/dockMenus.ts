@@ -4,9 +4,9 @@
 // rows' menu is drawn by RowMenu.tsx with the ⋯ menu's items (ConversationMenu.tsx).
 
 import type { EndAction } from "@bindings/EndAction";
-import type { ConversationOffers, StateAction, StateOffer } from "../../state/conversationMenu";
+import { leadsSomewhere, type ConversationOffers, type StateAction, type StateOffer } from "../../state/conversationMenu";
 import type { PluginItem } from "../../state/conversationPluginItems";
-import { dmt } from "../../state/dockMenuStrings";
+import { dmt, dmtCount } from "../../state/dockMenuStrings";
 import { et } from "../../state/endStrings";
 import { SEPARATOR, type MenuEntry } from "../lib/contextMenu";
 
@@ -31,9 +31,13 @@ export const STATE_ITEM: Record<StateAction, { label: string; icon: string }> = 
   ended: { label: dmt("state.ended"), icon: "circle-stop" },
 };
 
-/** An end action's item: its title with an ellipsis (it opens the end dialog), its icon, red when it destroys work. */
+/**
+ * An end action's item: its title, with an ellipsis when it opens the end dialog (none for one that
+ * ends at once, state/endNow.ts), its icon, red when it destroys work.
+ */
 export function endItem(action: EndAction): { label: string; icon: string; danger: boolean } {
-  return { label: et("item", { title: action.title }), icon: action.icon ?? "circle-stop", danger: action.danger === true };
+  const label = action.immediate === true ? action.title : et("item", { title: action.title });
+  return { label, icon: action.icon ?? "circle-stop", danger: action.danger === true };
 }
 
 /**
@@ -56,6 +60,8 @@ export function copyConversationEntries(link: string, id: string, copy: Copy): M
 
 /** What the header's items do: those of the ⋯ menu. */
 export interface HeadActions {
+  /** Answers the turn-failed card of an interrupted conversation with Resume (`conversation.resume`). */
+  resume: () => void;
   fullView: () => void;
   move: () => void;
   /** Points the tabs at the worktree of the offer (`offers.worktree`), or back at the main checkout. */
@@ -74,12 +80,22 @@ export interface HeadActions {
   rename: () => void;
   /** Opens the tags dialog (TagsDialog.tsx). */
   editTags: () => void;
+  /**
+   * Opens the tools it has (ToolsDialog.tsx), with how many were changed here; left out where the
+   * conversation shows no agent chip (an automated run), which never had them.
+   */
+  tools?: { changed: number; open: () => void };
   remove: () => void;
+}
+
+/** Tools…'s words: its label, and its detail when tools were changed here ("2 changed"). */
+export function toolsItem(changed: number): { label: string; detail: string | undefined } {
+  return { label: dmt("item.tools"), detail: changed > 0 ? dmtCount("item.tools.changed", changed) : undefined };
 }
 
 /**
  * The header's menu: the ⋯ menu's shared items (Open in full view, Show its worktree in the tabs, Move to a workspace… | Rename…,
- * Edit tags…, the state items | Compact, Compact with…, Learn, Export conversation | Delete conversation), then Copy link, Copy id.
+ * Edit tags…, Tools…, the state items | Compact, Compact with…, Learn, Export conversation | Delete conversation), then Copy link, Copy id.
  * `lent`: what the plugins of its workspace lend it (state/conversationPluginItems.ts), each
  * group under a line of its own, after the items that lead somewhere and before Rename….
  */
@@ -92,6 +108,8 @@ export function headEntries(
   lent: readonly (readonly PluginItem[])[] = [],
 ): MenuEntry[] {
   const entries: MenuEntry[] = [];
+  if (offers.resume) entries.push({ id: "resume", label: dmt("item.resume"), icon: "play", detail: dmt("item.resume.detail"), run: act.resume });
+  if (offers.resume && leadsSomewhere(offers)) entries.push(SEPARATOR);
   if (offers.fullView) entries.push({ id: "open-full-view", label: dmt("item.fullView"), icon: "maximize-2", run: act.fullView });
   const wt = offers.worktree;
   if (wt !== null) {
@@ -120,6 +138,8 @@ export function headEntries(
     disabled: offers.tagsWhy !== null,
     run: act.editTags,
   });
+  const tools = act.tools;
+  if (tools !== undefined) entries.push({ id: "tools", icon: "tools", ...toolsItem(tools.changed), run: tools.open });
   for (const offer of offers.states) {
     entries.push({
       id: `state-${offer.action}`,

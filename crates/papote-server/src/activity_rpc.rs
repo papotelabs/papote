@@ -7,9 +7,10 @@
 use crate::methods::App;
 use crate::rpc::{RpcError, codes, parse_params, to_json};
 use papote_core::ids::WorkspaceSlug;
-use papote_core::plugin::activity::ActivityOutcome;
+use papote_core::plugin::activity::{ActivityInterface, ActivityOutcome};
 use papote_core::plugin::activity_log::{ActivityEntry, ActivityFilter, ActivitySnapshot};
 use papote_core::plugin::usage::{PluginUsage, UsageWindow};
+use papote_core::time::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use ts_rs::TS;
@@ -38,6 +39,26 @@ pub struct ActivityListParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub limit: Option<u32>,
+    /// Only entries of this interface (`event`, `tool`, `request`, `user`, `http`…).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub interface: Option<ActivityInterface>,
+    /// Only entries whose `kind` starts with this text (`git.pull-request`, `request.`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub kind: Option<String>,
+    /// Only entries for this conversation (its id).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub conversation: Option<String>,
+    /// Only entries recorded at or after this time (milliseconds since the epoch).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub since: Option<Timestamp>,
+    /// Only entries recorded before this time (milliseconds since the epoch).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub until: Option<Timestamp>,
 }
 
 /// `activity.list` result.
@@ -121,6 +142,11 @@ impl App {
             outcome: p.outcome,
             before: p.before,
             limit: p.limit.map(|l| l as usize),
+            interface: p.interface,
+            kind: p.kind,
+            conversation: p.conversation,
+            since: p.since,
+            until: p.until,
         };
         let entries = self
             .activity_writer

@@ -91,10 +91,15 @@ async function typeAndAnswer(field: HTMLInputElement, text: string) {
 }
 
 describe("the header search drawn", () => {
-  it("opens from the field-shaped opener, named and titled as before, with the field focused", () => {
+  it("opens from the search icon, named and titled as before, with the field focused", () => {
     const { opener, dialog, field } = mount();
-    expect(opener.getAttribute("aria-label") ?? opener.textContent).toContain("Search or run a command");
+    expect(opener.getAttribute("aria-label")).toBe("Search or run a command");
     expect(opener.title).toMatch(/^Search or run a command \(.+K\)$/);
+    // The icon alone: no word nor key cap beside it, at any width.
+    expect(opener.textContent.trim()).toBe("");
+    expect(opener.querySelector("kbd")).toBeNull();
+    expect(opener.querySelector("svg")).not.toBeNull();
+    expect(opener.getAttribute("aria-haspopup")).toBe("dialog");
     expect(opener.getAttribute("aria-expanded")).toBe("false");
     opener.click();
     expect(dialog.open).toBe(true);

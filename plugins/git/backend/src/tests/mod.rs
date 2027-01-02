@@ -13,10 +13,11 @@ mod config_tests;
 mod deadline_tests;
 mod decoration_tests;
 mod edit_tests;
+mod event_tests;
 mod explore_tests;
 mod fastforward_tests;
+mod finish_pr_meta_tests;
 mod finish_pr_tests;
-mod finish_state_tests;
 mod finish_tests;
 mod fold_glob_tests;
 mod github_api;
@@ -27,8 +28,12 @@ mod linechange_tests;
 mod merge_tests;
 mod nested_repo_tests;
 mod nested_stage_tests;
+mod observe_turns_tests;
 mod parse_tests;
 mod paths_tests;
+mod pr_meta_tests;
+mod pr_states_tests;
+mod pr_turns_tests;
 mod pull_request_remote_tests;
 mod pull_request_tests;
 mod pull_tests;
@@ -36,10 +41,12 @@ mod pulls_tests;
 mod push_tests;
 mod repo_tests;
 mod repo_tests_more;
+mod review_ahead_tests;
 mod review_commit_tests;
 mod review_fold_tests;
 mod review_list_tests;
 mod review_pull_base_tests;
+mod review_started_tests;
 mod review_tests;
 mod review_worktree_tests;
 mod shallow_tests;
@@ -50,6 +57,7 @@ mod sweep_tests;
 mod switch_tests;
 mod viewed_tests;
 mod worktree_tests;
+mod worktree_title_tests;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -252,6 +260,21 @@ impl Host for NativeHost {
         let mapped = self.map(path).ok_or_else(|| crate::sweep::Stuck::Failed(String::new(), "outside the workspace".to_owned()))?;
         crate::sweep::remove_links(&mapped, names)
     }
+
+    fn event(&mut self, event: &papote_plugin_sdk::events::Event) {
+        EVENTS.with_borrow_mut(|events| events.push(event.params().expect("a test's event is well formed")));
+    }
+}
+
+thread_local! {
+    /// The Activity events the plugin reported on this test's thread, as the core's request takes
+    /// them (`kind`, `summary`, `target`, `data`, `conversation`).
+    static EVENTS: std::cell::RefCell<Vec<Value>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Takes the events reported so far on this thread.
+pub fn events() -> Vec<Value> {
+    EVENTS.with_borrow_mut(std::mem::take)
 }
 
 /// Runs git in `dir` for the test's own setup, with an identity and no global config.

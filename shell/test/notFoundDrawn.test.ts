@@ -91,6 +91,8 @@ describe("the not-found state", () => {
     const notice = failed.querySelector('[data-view-error="workspace"]');
     expect(notice?.getAttribute("role")).toBe("alert");
     expect(notice?.textContent).toBe("This workspace could not be opened: the store is locked. Go to Home");
+    // Its page's one level-one heading, read by screen readers alone.
+    expect([...failed.querySelectorAll("main h1.sr-only")].map((h1) => h1.textContent)).toEqual(["Workspace “test”"]);
   });
 
   it("stands for an unknown conversation in the panel, with a button back to the list", () => {

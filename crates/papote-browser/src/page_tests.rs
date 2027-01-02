@@ -205,6 +205,79 @@ async fn a_page_that_fails_to_be_made_closes_its_window() {
     assert_eq!(close["params"]["targetId"], "T1");
 }
 
+#[tokio::test]
+async fn a_page_whose_making_is_dropped_closes_its_window() {
+    use crate::test_pipe::{client, sent, write};
+    let (client, mut reads, mut writes, _pumps) = client();
+    let service = crate::BrowserService::new(crate::EngineConfig::new(&std::env::temp_dir()));
+    let tabs = std::sync::Arc::new(crate::tabs::Tabs::default());
+    let cast = crate::screencast::Casts::new(service, tabs, Default::default())
+        .of(&papote_core::plugin::browser::PageOwner::Person);
+    let resolver = crate::resolve::Resolver::new(crate::resolve::system_lookup());
+    let making = Page::create(
+        &client,
+        Size::default(),
+        PageAccess::Unrestricted,
+        cast,
+        resolver,
+    );
+    // The window is made; the call is dropped while the page is being attached.
+    let browser = async {
+        let create = sent(&mut reads).await;
+        let made = json!({ "id": create["id"], "result": { "targetId": "T1" } });
+        write(&mut writes, made).await;
+        let attach = sent(&mut reads).await;
+        assert_eq!(attach["method"], "Target.attachToTarget");
+    };
+    tokio::select! {
+        _ = making => panic!("the attach is never answered"),
+        () = browser => {}
+    }
+    let next = tokio::time::timeout(Duration::from_secs(10), sent(&mut reads)).await;
+    let close = next.expect("the window is closed");
+    assert_eq!(close["method"], "Target.closeTarget");
+    assert_eq!(close["params"]["targetId"], "T1");
+}
+
+#[tokio::test]
+async fn a_page_between_two_documents_is_asked_for_its_history_again() {
+    use crate::test_pipe::{client, sent, write};
+    let (client, mut reads, mut writes, _pumps) = client();
+    let service = crate::BrowserService::new(crate::EngineConfig::new(&std::env::temp_dir()));
+    let tabs = std::sync::Arc::new(crate::tabs::Tabs::default());
+    let cast = crate::screencast::Casts::new(service, tabs, Default::default())
+        .of(&papote_core::plugin::browser::PageOwner::Person);
+    let resolver = crate::resolve::Resolver::new(crate::resolve::system_lookup());
+    let mut asked = 0;
+    let browser = async {
+        loop {
+            let command = sent(&mut reads).await;
+            let history = command["method"] == "Page.getNavigationHistory";
+            asked += usize::from(history);
+            let answer = if history && asked == 1 {
+                json!({ "id": command["id"], "error": { "code": -32000,
+                    "message": "Not attached to an active page" } })
+            } else {
+                json!({ "id": command["id"], "result": { "targetId": "T1", "sessionId": "S1",
+                    "currentIndex": 0,
+                    "entries": [{ "id": 1, "url": "https://a.test/", "title": "A" }] } })
+            };
+            write(&mut writes, answer).await;
+        }
+    };
+    let history = async {
+        let access = PageAccess::Unrestricted;
+        let page = Page::create(&client, Size::default(), access, cast, resolver).await;
+        page.expect("made").history().await
+    };
+    let history = tokio::select! {
+        history = history => history,
+        () = browser => unreachable!("the browser answers for ever"),
+    };
+    assert_eq!(history.expect("asked again").url, "https://a.test/");
+    assert_eq!(asked, 2);
+}
+
 #[test]
 fn log_addresses_are_cut_and_documents_are_capped() {
     use crate::page_log::MAX_ENTRY_URL;

@@ -18,6 +18,7 @@ mod link_tests;
 mod long_line_tests;
 mod owners_tests;
 mod pdf_tests;
+mod range_tests;
 mod read_tests;
 mod rebase_tests;
 mod review_tests;
@@ -30,6 +31,7 @@ mod trash_tests;
 mod unit_tests;
 mod view_tests;
 mod view_worktree_tests;
+mod walk_search_tests;
 mod worktree_tests;
 mod write_tests;
 

@@ -8,6 +8,7 @@ import type { DashboardData, PanelData } from "../shared/types.ts";
 import { words, type Key } from "../views/strings.ts";
 import { FakeBackend, hashOf } from "./fakeBackend.ts";
 import { FakeShell } from "./fakeShell.ts";
+import "./loadDashboard.ts";
 
 const w = words("en");
 
@@ -67,5 +68,32 @@ describe("a button's label and the words it shows", () => {
     expect(labelled.map((x) => x.label)).toEqual(["Change tag of Reviews"]);
     // A Note's head holds icons only: each is named by what it does, then its panel.
     expect(shell.all("ui-icon-button").map((n) => n.props.label)).toEqual(expect.arrayContaining(["Edit text of Plan", "Edit automation of Markets", "Run now: Markets", "Actions for Plan"]));
+  });
+});
+
+describe("the regions of panels titled alike", () => {
+  it("are named apart, as two URL checks of one address, in reading order, and again once one is renamed", async () => {
+    const check = (id: string, column: number, title = "URL check"): PanelData => ({ id, plugin: "browser", panel: "urlcheck", title, width: 1, height: "fit", column, row: 1, config: { url: "http://localhost:60311" } });
+    const today = (panels: PanelData[]): DashboardData => ({ id: "d_1", name: "Today", icon: "kanban", panels });
+    const b = new FakeBackend([today([check("p_b", 2), check("p_a", 1), check("p_o", 3, "Other")])]);
+    b.list = { ...b.list, contributions: [{ plugin: "browser", id: "urlcheck", title: "URL check", priority: 0, entry: {} }], plugins: [...b.list.plugins, { id: "browser", name: "Browser" }] };
+    const shell = new FakeShell(b.handlers());
+    shell.install();
+    vi.resetModules();
+    await import("../views/dashboard.ts");
+    shell.init(["d_1"]);
+    await shell.settle();
+    const labels = () => shell.all("ui-panel").map((n) => n.props.label);
+    expect(labels()).toEqual(["URL check (1 of 2), lent by Browser", "URL check (2 of 2), lent by Browser", "Other, lent by Browser"]);
+    const slots = shell.all("ui-slot").map((n) => n.id);
+
+    b.dashboards[0] = today([check("p_b", 2, "Login check"), check("p_a", 1), check("p_o", 3, "Other")]);
+    b.version += 1;
+    shell.viewEvent("changed", { version: b.v });
+    await shell.settle();
+    expect(shell.refused).toEqual([]);
+    expect(labels()).toEqual(["URL check, lent by Browser", "Login check, lent by Browser", "Other, lent by Browser"]);
+    // Named again in place: the lent views keep their workers.
+    expect(shell.all("ui-slot").map((n) => n.id)).toEqual(slots);
   });
 });

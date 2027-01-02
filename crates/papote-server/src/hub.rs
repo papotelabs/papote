@@ -10,30 +10,32 @@
 //! the engine's memory (the store saves them empty until they end): the server lays them over
 //! the store's snapshot ([`Hub::loaded_with`]), and the buffered patches under them are dropped.
 //!
+//! A topic whose value no longer exists (a deleted conversation, [`EventSink::gone`]) loses its
+//! cached value, as a patch that fails to apply does: its subscribers get an empty `patch`
+//! after a skipped `seq`, subscribe again and load from the store, which answers not found.
+//!
 //! A plugin's `view.event` reaches the same subscribers of `workspace/<slug>/plugins` as the
 //! notification `plugin.event`, outside the patches: no `seq`, nothing kept.
 //!
-//! The bell's `notification` and `notifications.read` reach **every** connection that said
+//! The bell's `notification`, `notifications.read`, `notifications.settled` and
+//! `notifications.dismissed` reach **every** connection that said
 //! `hello` ([`Hub::join`]), whatever topics it watches.
 
 use crate::rpc::{PatchNotice, notification};
-use papote_core::experimental::{EXPERIMENTAL_CHANGED, ExperimentalFlags};
 use papote_core::notification::{
-    NOTIFICATION, NOTIFICATIONS_READ, NOTIFICATIONS_SETTLED, Notification, NotificationsRead,
-    NotificationsSettled,
+    NOTIFICATION, NOTIFICATIONS_DISMISSED, NOTIFICATIONS_READ, NOTIFICATIONS_SETTLED, Notification,
+    NotificationsDismissed, NotificationsRead, NotificationsSettled,
 };
-use papote_core::plugin::auto_update::{PLUGIN_AUTO_UPDATED, PluginAutoUpdated};
 use papote_core::plugin::event::{PLUGIN_EVENT, PluginEvent};
-use papote_core::plugin::install_package::{PLUGIN_INSTALLED_CHANGED, PluginInstalledChanged};
 use papote_core::plugin::links_changed::{LINK_CHANGED, LinksChanged};
-use papote_core::plugin::reload::{PLUGIN_RELOADED, PluginReloaded};
-use papote_core::plugin::sources_view::{PLUGIN_SOURCES_CHANGED, PluginSourcesChanged};
-use papote_core::plugin::updates::{PLUGIN_UPDATES_CHANGED, PluginUpdatesChanged};
 use papote_core::view::{EventSink, NOTICE, Notice, PatchOp, PathSeg, Topic, apply};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 use tokio::sync::watch;
+
+#[path = "hub_broadcast.rs"]
+mod broadcast;
 
 /// A connection's id within this process.
 pub type ConnId = u64;
@@ -245,51 +247,6 @@ impl Hub {
             .retain(|_, outbox| outbox.send(text.clone()).is_ok());
     }
 
-    /// Sends `plugin.reloaded` to every connection: a plugin's manifest, views and processes
-    /// were read and started again (**Reload**); every window reloads its open views.
-    pub fn plugin_reloaded(&self, reloaded: &PluginReloaded) {
-        self.tell_all(notification(PLUGIN_RELOADED, reloaded));
-    }
-
-    /// Sends `plugin.installedChanged` to every connection: an installed plugin was installed,
-    /// undone or removed; every window reads `plugin.installed` again.
-    pub fn plugin_installed_changed(&self, changed: &PluginInstalledChanged) {
-        self.tell_all(notification(PLUGIN_INSTALLED_CHANGED, changed));
-    }
-
-    /// Sends `plugin.sourcesChanged` to every connection: a saved source or the plugin update
-    /// settings changed; every window reads `plugin.sources` again.
-    pub fn plugin_sources_changed(&self) {
-        self.tell_all(notification(
-            PLUGIN_SOURCES_CHANGED,
-            &PluginSourcesChanged {},
-        ));
-    }
-
-    /// Sends `plugin.updatesChanged` to every connection: the update offers changed; every
-    /// window reads `plugin.updates` again.
-    pub fn plugin_updates_changed(&self, changed: &PluginUpdatesChanged) {
-        self.tell_all(notification(PLUGIN_UPDATES_CHANGED, changed));
-    }
-
-    /// Sends `experimental.changed` to every connection: an experimental flag changed; its
-    /// params are every flag after the change.
-    pub fn experimental_changed(&self, flags: &ExperimentalFlags) {
-        self.tell_all(notification(EXPERIMENTAL_CHANGED, flags));
-    }
-
-    /// Sends `general.changed` to every connection: a Papote-wide setting changed; its params
-    /// are the whole view after the change.
-    pub fn general_changed(&self, view: &papote_core::general::GeneralSettingsView) {
-        self.tell_all(notification(papote_core::general::GENERAL_CHANGED, view));
-    }
-
-    /// Sends `plugin.autoUpdated` to every connection: the auto-update policy applied an update
-    /// by itself (a bell entry says the same, with Undo).
-    pub fn plugin_auto_updated(&self, updated: &PluginAutoUpdated) {
-        self.tell_all(notification(PLUGIN_AUTO_UPDATED, updated));
-    }
-
     /// Sends `text` to the connections watching `topic`, if any: an event, not a patch, so the
     /// topic's value and `seq` are untouched and with nobody watching it is lost.
     fn tell(&self, topic: &Topic, text: String) {
@@ -347,6 +304,40 @@ impl EventSink for Hub {
             .retain(|_, outbox| outbox.send(text.clone()).is_ok());
     }
 
+    /// The topic's value no longer exists: its cached view is dropped (a load under way is
+    /// marked stale, so what it reads is not kept) and the subscribers get an empty `patch`
+    /// after a skipped `seq`, so each sees a gap and subscribes again, which loads from the
+    /// store. With nobody watching, the topic's state is removed.
+    fn gone(&self, topic: &Topic) {
+        let mut topics = self.lock();
+        let Some(state) = topics.get_mut(topic) else {
+            return;
+        };
+        state.view = None;
+        if state.loader.is_some() {
+            state.stale = true;
+            state.buffer = Vec::new();
+        }
+        if state.subscribers.is_empty() {
+            if state.loader.is_none() {
+                topics.remove(topic);
+            }
+            return;
+        }
+        state.seq += 2;
+        let text = notification(
+            "patch",
+            &PatchNotice {
+                topic: topic.to_string(),
+                seq: state.seq,
+                ops: Vec::new(),
+            },
+        );
+        state
+            .subscribers
+            .retain(|_, outbox| outbox.send(text.clone()).is_ok());
+    }
+
     /// Sends `notice` to the connections watching `workspace/<slug>`: something for the person
     /// that belongs to no conversation (a plugin refused outside any turn). Not a patch: the
     /// topic's value and `seq` are untouched, and with nobody watching it is lost (Activity
@@ -382,6 +373,12 @@ impl EventSink for Hub {
     /// person answered (or a stop expired), so every window's bell shows the outcome.
     fn notifications_settled(&self, settled: NotificationsSettled) {
         self.tell_all(notification(NOTIFICATIONS_SETTLED, &settled));
+    }
+
+    /// Sends `notifications.dismissed` to every connection: entries the person removed for
+    /// good, so every window's bell drops them.
+    fn notifications_dismissed(&self, dismissed: NotificationsDismissed) {
+        self.tell_all(notification(NOTIFICATIONS_DISMISSED, &dismissed));
     }
 
     /// Sends `plugin.event` to the connections watching the plugin's workspace

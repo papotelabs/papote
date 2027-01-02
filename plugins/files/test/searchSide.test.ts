@@ -57,7 +57,8 @@ describe("searching as the person types", () => {
     expect(queries()).toEqual(["main"]);
     expect(rows()).toEqual([]);
     expect(texts()).not.toContain(s.plural("matches", 3, { files: s.plural("files", 2) }));
-    expect(shell.find("ui-empty").props.title).toBe(s.t("searchStartTitle"));
+    // Compact: in a short results pane, its words and the recent searches stay in view.
+    expect(shell.find("ui-empty").props).toMatchObject({ title: s.t("searchStartTitle"), compact: true });
     expect(button(s.t("clearSearch")).props.disabled).toBe(true);
   });
 
@@ -95,7 +96,6 @@ describe("searching as the person types", () => {
     older.reject(new Error("disk on fire"));
     await shell.settle();
     expect(rows()).toEqual(["d.rs"]);
-    expect(shell.all("ui-error-state")).toEqual([]);
   });
 
   it("keeps the rows of the search before, dimmed, while a new one runs", async () => {

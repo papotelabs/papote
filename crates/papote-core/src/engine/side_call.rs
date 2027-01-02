@@ -95,6 +95,7 @@ impl Engine {
                     created_at: self.ports.clock.now(),
                     blocks: vec![Block::Text { text: call.prompt }],
                     prompt_sources: None,
+                    agent: None,
                 }],
                 tools: Vec::new(),
                 max_tokens: call.max_tokens,
@@ -116,6 +117,15 @@ impl Engine {
             }
             return Ok((text, spent.cost));
         };
+        // The side call's own agent, not the conversation's: one that cannot turn its session
+        // saving off must never be sent a secret conversation's history.
+        if conv.secret && !agent.keeps_no_session() {
+            return Err(EngineError::Invalid(format!(
+                "{} cannot run a side call of a secret conversation: it cannot turn its \
+                 session saving off. Pick another provider.",
+                provider.label()
+            )));
+        }
         let request = SegmentRequest {
             run: RunId::generate(self.ports.ids.as_ref()),
             conversation: conv.id.clone(),
@@ -132,6 +142,7 @@ impl Engine {
             limits: self.segment_limits(conv).await?,
             // A call beside the turn: its wait for a slot is not the conversation's.
             slot_wait: Default::default(),
+            secret: conv.secret,
         };
         let mut stream = agent.start(request).await?;
         let mut text = String::new();

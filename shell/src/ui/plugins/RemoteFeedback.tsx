@@ -1,10 +1,10 @@
-// The bridge of the feedback family: `ui-callout`, `ui-error-state`, `ui-confirm`, `ui-form-dialog`
-// and `ui-disclosure` read their node's props into the library's drawing (ui/lib/feedback). The
+// The bridge of the feedback family: `ui-callout`, `ui-confirm`, `ui-form-dialog` and
+// `ui-disclosure` read their node's props into the library's drawing (ui/lib/feedback). The
 // shell shows a toggle at once (the prop is written in the tree, then the event is sent); the view
 // owns a dialog's `open` and a callout's presence.
 
 import { textOf, toneOf } from "../../plugins/components";
-import { Callout as LibCallout, Confirm as LibConfirm, Disclosure as LibDisclosure, ErrorState as LibErrorState, FormDialog as LibFormDialog } from "../lib/feedback/Feedback";
+import { Callout as LibCallout, Confirm as LibConfirm, Disclosure as LibDisclosure, FormDialog as LibFormDialog } from "../lib/feedback/Feedback";
 import { closeOverlay, flag, type Part } from "./remoteCtx";
 import { RemoteChildren } from "./RemoteNodes";
 
@@ -27,20 +27,6 @@ export const Callout: Part = (props) => (
     >
       <RemoteChildren ids={props.node.children} ctx={props.ctx} />
     </LibCallout>
-  </div>
-);
-
-export const ErrorState: Part = (props) => (
-  <div data-node={props.node.id} class="contents">
-    <LibErrorState
-      title={textOf(props.node.props.title)}
-      text={textOf(props.node.props.text) || undefined}
-      icon={textOf(props.node.props.icon) || undefined}
-      level={Math.min(6, 2 + props.ctx.headingOffset) as 2 | 3 | 4 | 5 | 6}
-      onRetry={props.ctx.rt.tree.listens(props.node.id, "retry") ? () => { props.ctx.rt.event(props.node.id, "retry"); } : undefined}
-      retryLabel={textOf(props.node.props.retryLabel) || undefined}
-      actions={props.node.children.length > 0 ? <RemoteChildren ids={props.node.children} ctx={props.ctx} /> : undefined}
-    />
   </div>
 );
 

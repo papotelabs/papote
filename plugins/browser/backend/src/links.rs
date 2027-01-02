@@ -57,9 +57,10 @@ fn agent(workspace: &str, id: &str) -> Value {
 
 /// The host (with its port) of an `http:` or `https:` address, else none: `file:`, `javascript:`
 /// and every other scheme are not for a link, and neither is an address with a space or a
-/// control character.
+/// control character, nor one with a `\`, which a browser reads as `/` in an http address
+/// (`https://evil.test\@good.test/` opens evil.test): the title could name another host.
 pub fn host_of(url: &str) -> Option<String> {
-    if url.chars().any(|c| c.is_whitespace() || c.is_control()) {
+    if url.chars().any(|c| c.is_whitespace() || c.is_control() || c == '\\') {
         return None;
     }
     let (scheme, after) = url.split_once("://")?;
@@ -128,6 +129,14 @@ mod tests {
     #[test]
     fn the_title_is_never_a_userinfo() {
         assert_eq!(one_of("browser:https://user:pw@evil.test/x")["title"], "evil.test");
+    }
+
+    #[test]
+    fn a_backslash_never_lets_the_title_name_a_host_the_link_does_not_open() {
+        // A browser reads `\` as `/` in an http address: this opens evil.test, not good.test.
+        for link in ["browser:https://evil.test\\@good.test/", "browser:http://evil.test\\.good.test/", "browser:good.test\\x"] {
+            assert_eq!(one_of(link)["error"], "invalid", "{link}");
+        }
     }
 
     #[test]

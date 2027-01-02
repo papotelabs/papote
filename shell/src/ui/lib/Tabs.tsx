@@ -8,18 +8,21 @@
 // agent's session: `bot`) is a pill after the label: an icon alone is a compact pill, a text is cut
 // at 10rem; its `label` joins the tab's name and tooltip, the pill itself is not read out.
 // When the tabs at their own width do not fit, they share it: each shrinks, its label cut with an
-// ellipsis, down to its icon, about 8 letters of its label, its marks and its buttons; the current
-// tab gives up less. Fuller still, the strip scrolls sideways (a vertical wheel too), the edge(s) with more tabs
+// ellipsis, down to its icon, about 8 letters of its label, its marks and its buttons (the browser
+// look: 7.5rem, its icon, about 7 letters and its ✕); the current tab gives up less. Fuller still, the strip scrolls sideways (a vertical wheel too), the edge(s) with more tabs
 // faded (stripScroll.ts, as the top bar's strip): the current tab, and a tab the arrows focus, is
 // brought clear of the fade when the strip is first drawn and when another tab becomes the current
 // one, by the strip's own scroll; a current tab whole in view that grows (its unsaved dot, say) is
-// kept whole in view. The box (`.ui-tabs`) holds the line and the background, whole while the list
+// kept whole in view, as is one whole in view when the tabs are drawn anew (a view that rebuilds
+// them, whose strip loses its scroll), and one whole in view when the strip's own width changes (its layout
+// settling, a narrower pane: stripKeep.ts), unless the person scrolled it out of view. The box (`.ui-tabs`) holds the line and the background, whole while the list
 // in it (`role="tablist"`, tabs only) fades; with `onAdd`, on any look, a "+" button stands in the
 // box after the list, so a full strip never scrolls it away.
 
 import type { TabMark } from "@papote/plugin";
 import { createComputed, createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show, splitProps } from "solid-js";
 import { clearOf, reveal, STRIP_FADE, watchStrip, type MoreSide } from "./stripScroll";
+import { keepCurrent, type StripKeep } from "./stripKeep";
 import type { RenameEnd } from "./renameEnd";
 import { TabRename } from "./TabRename";
 import { tabText, tabTitle } from "./tabStrings";
@@ -42,8 +45,14 @@ const STRIP = cx("ui-tabs-list relative flex min-inline-0 flex-[0_1_auto] items-
 /** The browser look: rounded tabs on a darker strip, the current one joined to the surface below it. */
 const BOX_BROWSER = "ui-tabs flex min-inline-0 items-end bg-surface-2 px-2 pt-1.5";
 const STRIP_BROWSER = cx("ui-tabs-list relative flex min-inline-0 flex-[0_1_auto] items-end gap-px overflow-x-auto [scrollbar-width:none]", STRIP_FADE);
+/**
+ * A tab of the browser look: 15rem, shrinking with the others down to 7.5rem, room for its icon,
+ * about 7 letters and its ✕; fuller still, the strip scrolls. Below that, the icon and the ✕
+ * spilled under the next tab, whose button took the click on ✕. 15rem is its width, not its flex
+ * basis: the list, as wide as its tabs ask, would leave a basis out and squeeze them beside free room.
+ */
 const TAB_BROWSER = cx(
-  "ui-tab group inline-flex min-inline-0 flex-[0_1_15rem] items-center whitespace-nowrap rounded-t-md text-xs text-muted hover:bg-surface",
+  "ui-tab group inline-flex inline-[15rem] min-inline-[7.5rem] flex-[0_1_auto] items-center whitespace-nowrap rounded-t-md text-xs text-muted hover:bg-surface",
   "data-current:bg-surface data-current:text-text",
 );
 /** The "+" after the last tab of the browser look. */
@@ -74,7 +83,7 @@ const TAB_BUTTON = cx(
 );
 /** The ✕ and the ⋯ at a tab's end. */
 const TAB_END_BUTTON = cx(
-  "inline-grid place-items-center inline-[1.2rem] block-[1.2rem] me-[0.35rem] rounded-sm border-0 bg-transparent p-0 text-muted hover:bg-surface-2 hover:text-text",
+  "inline-grid flex-none place-items-center inline-[1.2rem] block-[1.2rem] me-[0.35rem] rounded-sm border-0 bg-transparent p-0 text-muted hover:bg-surface-2 hover:text-text",
   "[&_.ui-icon]:inline-[0.85rem] [&_.ui-icon]:block-[0.85rem]",
 );
 const TAB_CLOSE = cx("ui-tab-x", TAB_END_BUTTON);
@@ -103,9 +112,11 @@ const TAB_LABEL_FIT = cx(
 const TAB_LABEL_TEXT = "[grid-area:1/1] inline-0 min-inline-full overflow-hidden text-ellipsis";
 /** A tab's second mark: the Terminal mockup's `.tm-agent` pill; an icon alone, a compact pill as wide on both sides. */
 const TAB_MARK = cx(
-  "ui-tab-mark inline-flex flex-none items-center gap-[0.2rem] rounded-pill bg-accent-soft",
+  "ui-tab-mark inline-flex items-center gap-[0.2rem] rounded-pill bg-accent-soft",
   "text-xs font-semibold text-accent-text [&_.ui-icon]:inline-[0.75rem] [&_.ui-icon]:block-[0.75rem]",
 );
+/** In the browser look a mark gives up its text, cut, down to its icon, before the label is lost or the ✕ covered. */
+const TAB_MARK_BROWSER = "min-inline-[1.35rem] flex-[0_2_auto] overflow-hidden [&_.ui-icon]:flex-none";
 const TAB_MARK_PAD_TEXT = "ps-[0.3rem] pe-[0.4rem] py-[0.05rem]";
 const TAB_MARK_PAD_ICON = "px-[0.3rem] py-[0.1rem]";
 /** The mark's text, cut with an ellipsis past 10rem (the label's limit is 16rem). */
@@ -172,11 +183,23 @@ export function Tabs(props: TabsProps) {
   /** The list that scrolls (`role="tablist"`), in the strip's box. */
   let strip: HTMLElement | undefined;
   const [more, setMore] = createSignal<MoreSide>(null);
-  onMount(() => { if (strip) onCleanup(watchStrip(strip, setMore)); });
+  /** Keeps the current tab in view when the strip's width changes (stripKeep.ts). */
+  let keeper: StripKeep | undefined;
+  onMount(() => {
+    if (!strip) return;
+    const list = strip;
+    onCleanup(watchStrip(list, setMore));
+    const keep = keepCurrent(list, () => list.querySelector<HTMLElement>("[data-key][data-current]"));
+    keeper = keep;
+    onCleanup(() => { keep.stop(); keeper = undefined; });
+  });
   /** Brings the tab holding `el` clear of the fades. */
   const show = (el: HTMLElement | null | undefined) => {
     const tab = el?.closest<HTMLElement>("[data-key]");
-    if (strip && tab) reveal(strip, tab);
+    if (!strip || !tab) return;
+    const before = strip.scrollLeft;
+    reveal(strip, tab);
+    keeper?.shown(tab, before);
   };
 
   const select = (tab: TabItem) => { if (tab.current !== true) own.onSelect?.(tab.key); };
@@ -224,7 +247,9 @@ export function Tabs(props: TabsProps) {
   // The current tab comes into view when the strip is first drawn and when another tab becomes the
   // current one: the strip's own scroll, just enough to clear the fade, never the page's. When the
   // current tab grows (its dot, lock, label or mark) it is kept so, but only if it was whole in view
-  // before. No other update scrolls it, so the person's own scroll of the strip is kept.
+  // before. When the strip's own width changes, stripKeep.ts brings it back clear of the fade, unless
+  // the person had scrolled it out of view. No other update scrolls it, so the person's own scroll
+  // of the strip is kept.
   const currentKey = createMemo(() => own.tabs.find((t) => t.current === true)?.key);
   /** What sets the current tab's width; a string, so an equal one redrawn wakes nothing. */
   const currentLook = createMemo(() => {
@@ -239,9 +264,13 @@ export function Tabs(props: TabsProps) {
   };
   /** The current tab before this change, measured then: other tabs and the window change its width too. */
   let before: ReturnType<typeof boxes> = null;
+  // The tabs as given: a view that draws them all anew at each change (the Browser's) makes the
+  // strip lose its scroll, so a current tab whole in view before is brought back (QA: closing
+  // another tab left the strip at its start).
+  const drawn = () => own.tabs;
   // A computed runs before the strip is drawn anew, the effect after.
-  createComputed(on([currentKey, currentLook], ([key]) => { before = boxes(key); }));
-  createEffect(on([currentKey, currentLook], ([key]) => {
+  createComputed(on([currentKey, currentLook, drawn], ([key]) => { before = boxes(key); }));
+  createEffect(on([currentKey, currentLook, drawn], ([key]) => {
     const now = boxes(key);
     if (!strip || !now) return;
     if (before) {
@@ -314,7 +343,7 @@ export function Tabs(props: TabsProps) {
             <Show when={tab.editing === true} fallback={<button
               type="button"
               role="tab"
-              class={cx(TAB_BUTTON, tab.closable === true && "pe-1", browser() && "min-inline-0 flex-1 justify-start text-start")}
+              class={cx(TAB_BUTTON, tab.closable === true && "pe-1", browser() && "min-inline-0 flex-1 justify-start text-start [&>.ui-icon]:flex-none")}
               data-preview={tab.preview === true ? "" : undefined}
               aria-selected={tab.current === true ? "true" : "false"}
               tabindex={tab.current === true || (!hasCurrent() && i() === 0) ? 0 : -1}
@@ -343,7 +372,7 @@ export function Tabs(props: TabsProps) {
                 when={browser()}
                 fallback={<span class={cx(TAB_LABEL_FIT, tab.preview === true && "italic")} data-label={tab.label}><span class={TAB_LABEL_TEXT}>{tab.label}</span></span>}
               >
-                <span class={cx(TAB_LABEL, tab.preview === true && "italic", "flex-1 text-start")}>{tab.label}</span>
+                <span class={cx(TAB_LABEL, tab.preview === true && "italic", "flex-[1_1_auto] text-start")}>{tab.label}</span>
               </Show>
               <Show when={tab.dot === true}>
                 <span class="ui-tab-dot mx-[0.2rem] inline-[7px] flex-none block-[7px] rounded-[50%] bg-pending-text" aria-hidden="true" />
@@ -353,7 +382,7 @@ export function Tabs(props: TabsProps) {
                 {(mark) => (
                   <>
                     <Show when={mark().icon !== undefined || mark().text !== undefined}>
-                      <span class={cx(TAB_MARK, mark().text === undefined ? TAB_MARK_PAD_ICON : TAB_MARK_PAD_TEXT)} aria-hidden="true">
+                      <span class={cx(TAB_MARK, browser() ? TAB_MARK_BROWSER : "flex-none", mark().text === undefined ? TAB_MARK_PAD_ICON : TAB_MARK_PAD_TEXT)} aria-hidden="true">
                         <Show when={mark().icon}>{(icon) => <Icon name={icon()} />}</Show>
                         <Show when={mark().text}>{(text) => <span class={TAB_MARK_TEXT}>{text()}</span>}</Show>
                       </span>

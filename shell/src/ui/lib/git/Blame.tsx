@@ -8,6 +8,7 @@
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, splitProps } from "solid-js";
 import type { BlameRow } from "@papote/plugin";
 import { classes, cx, type Native } from "../native";
+import { scrollFocus } from "../scrollFocus";
 import { Time } from "../meters/Meters";
 import { BLAME } from "./gitLook";
 import { blameLines, shortHash } from "./gitModel";
@@ -74,7 +75,7 @@ export function Blame(props: BlameProps) {
       ref={(el) => { box = el; if (typeof own.ref === "function") own.ref(el); }}
       class={classes(BLAME.region, own.class)}
       aria-label={own.label}
-      tabindex={scrolls() ? 0 : undefined}
+      {...scrollFocus(scrolls())}
     >
       <For each={model().lines}>
         {(line) => (

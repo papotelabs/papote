@@ -97,6 +97,16 @@ async fn source_with(
         ..FakeUsage::default()
     });
     let detector = Arc::new(Counting::default());
+    let source = source_of(store, detector.clone(), reader.clone()).await;
+    (source, detector, reader)
+}
+
+/// A source over `store`, finding `claude` with `detector` and reading `/usage` with `reader`.
+async fn source_of(
+    store: Arc<SqliteStore>,
+    detector: Arc<dyn Detector>,
+    reader: Arc<dyn UsageReader>,
+) -> ServerClaudeStatus {
     let config = AdminConfig {
         force: None,
         debug_demo: false,
@@ -104,15 +114,14 @@ async fn source_with(
     let clock = Arc::new(FakeClock::default());
     let (admin, _) = ProviderAdmin::start(
         config,
-        detector.clone(),
+        detector,
         Arc::new(OneProvider),
         store.clone(),
         clock,
     )
     .await
     .unwrap();
-    let source = ServerClaudeStatus::with_reader(store, Arc::new(admin), reader.clone());
-    (source, detector, reader)
+    ServerClaudeStatus::with_reader(store, Arc::new(admin), reader)
 }
 
 fn conv(n: u8, updated: i64, plan_status: Option<&str>, reported_at: i64) -> Conversation {
@@ -138,7 +147,13 @@ async fn save(store: &SqliteStore, conversations: Vec<Conversation>) {
     store.commit(changes).await.unwrap();
 }
 
-#[tokio::test]
+/// Lets every task that can run go on until none can (paused time moves only then): a reading
+/// a request did not wait for ends before the next request.
+async fn settle() {
+    tokio::time::sleep(Duration::from_millis(1)).await;
+}
+
+#[tokio::test(start_paused = true)]
 async fn usage_is_read_once_per_period_and_filled_from_the_conversations() {
     let store = Arc::new(SqliteStore::open_in_memory().unwrap());
     let mut reported = conv(1, 10, Some("allowed"), 100);
@@ -146,6 +161,11 @@ async fn usage_is_read_once_per_period_and_filled_from_the_conversations() {
     outside.plan.as_mut().unwrap().five_hour = Some(window(0.5));
     save(&store, vec![reported]).await;
     let (source, _, usage) = source_with(store, Some(usage_plan())).await;
+    // A plan is reported: the first reading is not waited for.
+    let first = source.status(false).await.unwrap();
+    assert!(first.plan_pending);
+    assert_eq!(first.plan.unwrap().seven_day, None, "the report meanwhile");
+    settle().await;
     let plan = source.status(false).await.unwrap().plan.unwrap();
     assert_eq!(plan.seven_day, Some(window(0.19)), "from /usage");
     assert_eq!(plan.five_hour, Some(window(0.5)), "from the conversation");
@@ -153,17 +173,21 @@ async fn usage_is_read_once_per_period_and_filled_from_the_conversations() {
     source.status(false).await.unwrap();
     assert_eq!(usage.runs.load(Ordering::SeqCst), 1, "cached");
     source.status(true).await.unwrap();
+    settle().await;
     assert_eq!(usage.runs.load(Ordering::SeqCst), 2, "refresh reads again");
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_failed_usage_falls_back_to_the_conversations() {
     let store = Arc::new(SqliteStore::open_in_memory().unwrap());
     save(&store, vec![conv(1, 10, Some("from-turn"), 100)]).await;
     let (source, _, usage) = source_with(store, None).await;
     let plan = source.status(false).await.unwrap().plan.unwrap();
     assert_eq!(plan.status, "from-turn");
-    source.status(false).await.unwrap();
+    settle().await;
+    let next = source.status(false).await.unwrap();
+    assert!(!next.plan_pending, "the reading ended");
+    assert_eq!(next.plan.unwrap().status, "from-turn");
     assert_eq!(usage.runs.load(Ordering::SeqCst), 1, "not retried at once");
 }
 
@@ -257,3 +281,16 @@ async fn refreshes_close_together_run_claude_once() {
     assert_eq!(detector.0.load(Ordering::SeqCst), 2);
     assert_eq!(usage.runs.load(Ordering::SeqCst), 1);
 }
+
+/// The whole call, a refresh's Detect included, stays under the handler limit of the plugin
+/// host, which ends the plugin's call that asked.
+#[test]
+fn the_budget_leaves_room_under_the_host_handler_limit() {
+    let handler = papote_plugin_host::Timeouts::default().handler;
+    assert!(STATUS_BUDGET + Duration::from_secs(3) <= handler);
+    let runner = Duration::from_millis(papote_core::plugin::sandbox::HANDLER_CALL_MS);
+    assert!(STATUS_BUDGET + Duration::from_secs(3) <= runner);
+}
+
+#[path = "claude_status_pending_tests.rs"]
+mod pending;

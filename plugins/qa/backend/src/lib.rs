@@ -1,10 +1,12 @@
 //! The QA plugin's backend, a WebAssembly component of the `papote:plugin@0.1.0` world
-//! (crates/papote-plugin-runner/wit/plugin.wit), built on `papote-plugin-sdk`: the SDK speaks the
+//! (crates/papote-plugin-sdk/wit/plugin.wit), built on `papote-plugin-sdk`: the SDK speaks the
 //! protocol and exports the component, [`plugin::Qa`] holds the handlers and tools.
 //!
 //! It is a scenario runner. It keeps, in the workspace under `.papote/qa/` (`/workspace/.papote/qa`
 //! in the component, `files.write`): the scenarios ([`scenario`], one Markdown file each), the
-//! findings, the ignored ones and one folder per run. The tab creates a pending run of a scenario
+//! findings, the ignored ones and one folder per run. An agent working in its own Git worktree
+//! keeps its scenarios in that worktree's `.papote/qa/scenarios/` instead ([`worktree`], reached
+//! under `files.write:${workspace}/.papote/work`); its runs stay in the main checkout's. The tab creates a pending run of a scenario
 //! and starts the agent `qa.tester` with the task [`prompt`] makes; the agent begins the run, reports
 //! findings and ends it. The wire contract is `plugins/qa/shared/types.ts`. The handlers and the tools
 //! are in [`plugin`]. The logic is in plain modules, tested natively (`cargo test`); only the
@@ -33,6 +35,7 @@ pub mod scenario_input;
 mod scenario_ops;
 mod scenario_store;
 pub mod store;
+pub mod worktree;
 
 #[cfg(target_arch = "wasm32")]
 mod host;

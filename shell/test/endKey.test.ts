@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // The shell key `end=<action>` (ui/dock/EndDialog.tsx's EndKey): it opens the end dialog for the
 // open conversation, on the folder filler's pending card that offers the action, then leaves the
-// address; an action the conversation does not have only leaves the address.
+// address; an action the conversation does not have only leaves the address. An action that ends
+// at once from a menu (`immediate`, discard) still only opens the dialog: a link never ends it.
 
 import { createComponent, createSignal } from "solid-js";
 import { render } from "solid-js/web";
@@ -16,7 +17,7 @@ vi.mock("../src/state/client", async (importOriginal) => {
     id: "k1", conversationId: "c_1", owner: "papote", kind: "confirmation", status: "pending",
     data: { source: "plugin", action: "Finish", details: "", why: "hard-to-undo", plugin: { id: "git", name: "Git" }, choices: [{ id: "merge", title: "Merge" }, { id: "push", title: "Push" }] },
   };
-  const plugins = { plugins: { git: { id: "git", added: {}, workingFolder: [{ handler: "worktree", end: [{ id: "merge", title: "End and merge" }, { id: "discard", title: "End and discard" }] }] } } };
+  const plugins = { plugins: { git: { id: "git", added: {}, workingFolder: [{ handler: "worktree", end: [{ id: "merge", title: "End and merge" }, { id: "discard", title: "End and discard", immediate: true }] }] } } };
   return {
     ...real,
     useConversation: (id: () => string | null) => () => (id() === "c_1" ? ready({ conversation: header, cards: { k1: card } })() : ready(undefined)()),
@@ -27,6 +28,7 @@ vi.mock("../src/state/client", async (importOriginal) => {
 const { EndKey } = await import("../src/ui/dock/EndDialog");
 const { endRequest, closeEnd } = await import("../src/state/conversationEnd");
 const { navigate } = await import("../src/state/router");
+const { endingNow } = await import("../src/state/endNow");
 
 let dispose: (() => void) | undefined;
 afterEach(() => { setTurnState("your-turn"); closeEnd(); dispose?.(); dispose = undefined; });
@@ -51,6 +53,18 @@ describe("the shell key end", () => {
     await flush();
     expect(endRequest()).toBeNull();
     expect(location.search).toBe("?c=c_1");
+  });
+
+  it("opens the dialog for an action that ends at once from a menu, never ending it by itself", async () => {
+    const { connection } = await import("../src/state/client");
+    const request = vi.spyOn(connection, "request");
+    navigate("/w/dev/files?c=c_1&end=discard", { exact: true });
+    dispose = render(() => createComponent(EndKey, {}), document.body.appendChild(document.createElement("div")));
+    await flush();
+    expect(endRequest()).toEqual({ conversation: "c_1", action: { id: "discard", title: "End and discard", immediate: true }, card: null });
+    expect(endingNow("c_1")).toBe(false);
+    expect(request.mock.calls.some(([method]) => method === "conversation.end")).toBe(false);
+    request.mockRestore();
   });
 
   it("takes the key out of a bare workspace address too, keeping the conversation, worktree and fragment", async () => {

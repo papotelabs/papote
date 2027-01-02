@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FakeBackend } from "./fakeBackend.ts";
 import { FakeShell, preload } from "./fakeShell.ts";
-import { BRANCHES, NO_MODS, QUERY, act, fileCalls, held, range, reviewOf, rowOf, shown, startScreen, texts } from "./reviewScreenFixtures.ts";
+import { BRANCHES, QUERY, fileCalls, held, key, range, reviewOf, rowOf, shown, startScreen, texts } from "./reviewScreenFixtures.ts";
 import type { ReviewTarget } from "../views/reviewModel.ts";
 
 await preload(() => import("../views/tab.ts"));
@@ -24,8 +24,10 @@ async function at(s: FakeShell, path: string[], query: Record<string, string> = 
   await range(s);
 }
 
+/** The person moves on to the next file (`j`), `path`, whose address the screen writes. */
 async function select(s: FakeShell, path: string): Promise<void> {
-  await act(s, s.one("ui-tree"), "select", { key: `file:unstaged:${path}`, via: "click" });
+  await key(s, "next");
+  expect(shown(s)).toBe(path);
 }
 
 afterEach(() => { vi.useRealTimers(); });
@@ -54,14 +56,14 @@ describe("the Review screen's writes of its address", () => {
     await select(s, "b.ts");
     await select(s, "c.ts");
     vi.setSystemTime(Date.now() + LOST_MS);
-    // A card's See diff on b.ts: the address says b.ts, so the screen shows b.ts.
+    // A card's See diff on b.ts: the address says b.ts, so the screen shows b.ts, a file of the review it holds.
     await at(s, ["b.ts"]);
-    expect([shown(s), opens(b)]).toEqual(["b.ts", 2]);
+    expect([shown(s), opens(b)]).toEqual(["b.ts", 1]);
     // The address is not left behind either: the next file shown is written, and read once.
     await select(s, "c.ts");
     expect(written(s)).toEqual(["a.ts", "b.ts", "c.ts"]);
     await at(s, ["c.ts"]);
-    expect([shown(s), opens(b)]).toEqual(["c.ts", 2]);
+    expect([shown(s), opens(b)]).toEqual(["c.ts", 1]);
   });
 
   it("stay under the shell's limit, the latest file written once a second has passed", async () => {
@@ -119,7 +121,7 @@ describe("the Review screen once the tab left it", () => {
     await vi.waitFor(() => expect(open.answered()).toBe(true));
     await s.settle();
     expect(written(s)).toEqual(["a.ts"]);
-    expect(s.all("ui-tree")).toEqual([]);
+    expect(shown(s)).toBeUndefined();
   });
 
   it("writes no address for the last file's mark that answers late, and shows the mark on return", async () => {
@@ -135,7 +137,7 @@ describe("the Review screen once the tab left it", () => {
     await at(s, ["b.ts"]);
     s.holdCalls();
     // The last file is marked, and the person leaves for the overview before the backend answers.
-    s.event(s.one("ui-tree"), "key", { name: "v", mods: NO_MODS });
+    s.viewEvent("review-viewed");
     await s.settle();
     s.context([], {});
     await s.settle();
@@ -144,10 +146,10 @@ describe("the Review screen once the tab left it", () => {
     await s.settle();
     // Every file is viewed now: the screen would write its list's address, were it still shown.
     expect(written(s)).toEqual(["b.ts"]);
-    expect(s.all("ui-tree")).toEqual([]);
+    expect(shown(s)).toBeUndefined();
     // Back on the review: the backend kept the mark.
     await at(s, ["b.ts"]);
-    await vi.waitFor(() => expect(texts(s)).toContain("2 of 2 viewed"));
+    await vi.waitFor(() => expect(texts(s)).toContain("All files viewed"));
     expect(shown(s)).toBe("b.ts");
   });
 });

@@ -113,8 +113,9 @@ pub fn encrypt(
     auth: &[u8],
     padded: usize,
 ) -> Result<Vec<u8>, CryptoError> {
-    let mut salt = [0u8; 16];
-    rand::fill(&mut salt).map_err(|_| CryptoError::Failed)?;
+    let salt: [u8; 16] = rand::generate(&rand::SystemRandom::new())
+        .map_err(|_| CryptoError::Failed)?
+        .expose();
     let ours =
         agreement::PrivateKey::generate(&agreement::ECDH_P256).map_err(|_| CryptoError::Failed)?;
     encrypt_with(plaintext, ua_public, auth, padded, &salt, &ours)

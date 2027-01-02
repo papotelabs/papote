@@ -2,7 +2,7 @@
 // row of the results (also Find references'), the block under the summary row for each outcome
 // (searchState.ts), the summary's lead, and the option toggles.
 
-import { el, insert, remove, type ElementNode, type MutationRecord, type ToolbarItem, type WireElement } from "@papote/plugin/view";
+import { el, insert, notLoadedPage, remove, type ElementNode, type MutationRecord, type ToolbarItem, type WireElement } from "@papote/plugin/view";
 import { iconOf } from "./address.ts";
 import { cutStart, fileName, folderBudget, folderOf, summaryOf, type Outcome } from "./searchState.ts";
 import type { Strings } from "./strings.ts";
@@ -48,7 +48,7 @@ export interface StatusView {
   searching: boolean;
   /** Why the regular expression was refused; null when it was not. */
   regexError: string | null;
-  /** A failure to list a file's lines, said in place of the count until the next search. */
+  /** A failure to list a file's lines, or results dropped for a file gone from disk: said under the count, with Search again, until the next search. */
   note: string | null;
   /** The root's recent searches, newest first. */
   recents: readonly string[];
@@ -63,52 +63,62 @@ export interface StatusActions {
 }
 
 /**
- * The summary's lead: a spinner while searching, and the count (or the state). The spinner draws
+ * The summary's lead: a spinner while searching, else the count (or the state). The spinner draws
  * its `label` as visible text, which is the "Searching…" said once (and announced); the count's
  * text is then left out.
  */
 export function leadNodes(s: Strings, v: StatusView): ElementNode[] {
-  if (v.searching && v.note === null) return [el("ui-spinner", { label: s.t("searching") })];
-  const words = v.note ?? summaryOf(s, v.outcome, v.searching);
-  const text = el("ui-text", { emphasis: "low", size: "small", truncate: true }, [words]);
-  return v.searching ? [el("ui-spinner", {}), text] : [text];
+  if (v.searching) return [el("ui-spinner", { label: s.t("searching") })];
+  return [el("ui-text", { emphasis: "low", size: "small", truncate: true }, [summaryOf(s, v.outcome, false)])];
 }
 
 /** What `leadNodes` draws, as a key: the lead is drawn again only when it changes. */
-export const leadKey = (v: StatusView): string => JSON.stringify([v.note, v.searching, v.outcome]);
+export const leadKey = (v: StatusView): string => JSON.stringify([v.searching, v.outcome]);
 
 /** What `statusNodes` draws, as a key: the block is drawn again only when it changes. */
 export function statusKey(v: StatusView): string {
   const idle = v.outcome.kind === "idle";
-  return JSON.stringify([v.regexError !== null, v.outcome, idle && v.searching, idle && !v.searching ? v.recents : null]);
+  return JSON.stringify([v.regexError !== null, v.outcome, v.note, idle && v.searching, idle && !v.searching ? v.recents : null]);
 }
 
 /** The block under the summary row: the start, no result, a cut or failed search, a bad regex. */
 export function statusNodes(s: Strings, v: StatusView, act: StatusActions): ElementNode[] {
   if (v.regexError !== null) {
     // The reason is the field's `error`; the last good results stay below, dimmed.
-    return [el("ui-row", { gap: 1 }, [el("ui-button", { size: "small", emphasis: "low" }, [s.t("searchPlain")], { press: () => act.plainText() })])];
+    // A button that looks like one (not `emphasis: "low"`, which draws as plain text), as Turn off Match case.
+    return [el("ui-row", { gap: 1 }, [el("ui-button", { size: "small" }, [s.t("searchPlain")], { press: () => act.plainText() })])];
   }
   const o = v.outcome;
+  // `compact`: the side's results pane may be short (a file open below it); a centred, tall empty
+  // state would push its words, its button and the recent searches out of view.
   switch (o.kind) {
     case "idle":
       // A first search running: the start page goes at once, the summary row says "Searching…".
       if (v.searching) return [];
-      return [el("ui-empty", { icon: "search", title: s.t("searchStartTitle"), text: s.t("searchStartText") }), ...recentNodes(s, v.recents, act)];
+      return [el("ui-empty", { icon: "search", title: s.t("searchStartTitle"), text: s.t("searchStartText"), compact: true }), ...recentNodes(s, v.recents, act)];
     case "none": {
       const off = o.caseSensitive ? [el("ui-button", { size: "small" }, [s.t("matchCaseOff")], { press: () => act.matchCaseOff() })] : [];
-      return [el("ui-empty", { icon: "search", title: s.t("searchNoneTitle", { query: o.query }), text: s.t(o.caseSensitive ? "searchNoneCase" : "searchNoneText") }, off)];
+      // The last results gone from disk (`note`) leave none: said above the empty state.
+      return [...noteNodes(s, v.note, act), el("ui-empty", { icon: "search", title: s.t("searchNoneTitle", { query: o.query }), text: s.t(o.caseSensitive ? "searchNoneCase" : "searchNoneText"), compact: true }, off)];
     }
     case "failed":
-      return [el("ui-error-state", { title: s.t("searchFailedTitle"), text: o.reason, retryLabel: s.t("searchRetry") }, [], { retry: () => act.retry() })];
+      // The reason is told in a toast (searchSide.ts); the place says what is missing, with Retry.
+      return [notLoadedPage(s.t("searchNotLoaded"), { label: s.t("searchRetry"), run: () => act.retry() }, { compact: true })];
     default: {
       const lines = [
         ...(o.moreFiles > 0 ? [s.t("searchCut", { files: s.plural("files", o.listed), more: s.plural("moreFilesMatch", o.moreFiles) })] : []),
         ...(o.partial ? [s.t("searchPartial")] : []),
       ];
-      return lines.length === 0 ? [] : [el("ui-callout", { tone: "warning" }, lines.map((l) => el("ui-text", {}, [l])))];
+      const cut = lines.length === 0 ? [] : [el("ui-callout", { tone: "warning" }, lines.map((l) => el("ui-text", {}, [l])))];
+      return [...noteNodes(s, v.note, act), ...cut];
     }
   }
+}
+
+/** A file's lines that could not be listed: said under the count, which stays, with Search again. */
+function noteNodes(s: Strings, note: string | null, act: StatusActions): ElementNode[] {
+  if (note === null) return [];
+  return [el("ui-callout", { tone: "warning" }, [el("ui-text", {}, [note]), el("ui-button", { size: "small" }, [s.t("searchAgain")], { press: () => act.retry() })])];
 }
 
 function recentNodes(s: Strings, recents: readonly string[], act: StatusActions): ElementNode[] {

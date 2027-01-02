@@ -13,16 +13,20 @@ import { ROOT_ID, el, insert, navigate, remove, send, setProp, type DiffLayout, 
 import type { Changes, ChangesOk, DiffSideName, FileDiff } from "../shared/types.ts";
 import { Backend, type Outcome } from "./data.ts";
 import { CompareSection } from "./compare.ts";
-import { diffControls } from "./diffControls.ts";
+import { diffControls, layoutItems, layoutOf, whitespaceItems, whitespaceOf } from "./diffControls.ts";
+import { CountsSlot, countFacts } from "./diffCounts.ts";
+import { fileBody } from "./fileBody.ts";
 import { ReviewSection } from "./reviewDiff.ts";
 import { BlameSection, ConflictSection, HistorySection, type SectionHost } from "./explore.ts";
-import { failedState, failureOf, notLoaded, notLoadedPage, repositoryNotLoaded, tell } from "./failures.ts";
-import { changesOf, defaultLayout, diffHref, diffSides, editorHref, isWhitespace, letterTone, onDisk, overviewHref, pickChange, samePage, viewHref, type Place } from "./model.ts";
+import { failedState, failureOf, notLoadedPage, repositoryNotLoaded, tell } from "./failures.ts";
+import { changesOf, diffHref, diffSides, editorHref, isWhitespace, letterTone, onDisk, overviewHref, pickChange, samePage, shownLayout, viewHref, type Place, type WhitespaceName } from "./model.ts";
 import { branchFacts, letterMeaning, pageHead, shownLetter, stateNotice, worktreeBanner, type HeadBar, type Page } from "./parts.ts";
 import { ReferencesDialog } from "./references.ts";
-import { reviewHead } from "./reviewTitle.ts";
+import type { ReviewKey } from "./reviewKeys.ts";
+import { overviewBody, pendingPage, type TabMode } from "./tabPages.ts";
+import type { MarkedFile, Shared } from "./reviewShare.ts";
 import type { WorktreeRow } from "../shared/worktrees.ts";
-import { fallBack, forgetGone, goneFolder, lookAt, viewedFolder } from "./folder.ts";
+import { checkLeft, fallBack, forgetGone, goneFolder, lookAt, viewedFolder } from "./folder.ts";
 import { rowOf } from "./worktreeModel.ts";
 import { words, type Words } from "./strings.ts";
 
@@ -35,6 +39,8 @@ export class GitTab {
   /** The last read of the changes failed (told in a toast): with none read before, the page says so. */
   private loadFailed = false;
   private file: Outcome<FileDiff> | null = null;
+  /** The file the address names has no change and no commit: it is not in this repository (a mistyped address). */
+  private absent = false;
   /** The worktree looked at, as the list names it; null for the main checkout or before the list says. */
   private worktree: WorktreeRow | null = null;
   /** The row above is read: it names the folder, so it is read again only when the folder changes. */
@@ -44,10 +50,16 @@ export class GitTab {
   /** The person's choices, kept across files; null: the default (the setting, the view's width). */
   private whitespace: string | null = null;
   private layout: DiffLayout | null = null;
+  /** The layout picked in the ⋯ menu at compact size; null: Unified. */
+  private compactLayout: DiffLayout | null = null;
   /** Files over `maxDiffKB` whose diff the person asked for anyway. */
   private readonly forced = new Set<string>();
   private root: ElementNode<"ui-stack"> | null = null;
+  /** The index just past the root's last node of the page: the header and the body's nodes. */
+  private rootEnd = 2;
   private diff: ElementNode<"ui-diff"> | null = null;
+  /** The diff's +/− in the header, replaced in place when the whitespace option changes. */
+  private readonly counts = new CountsSlot();
   /** The dialog of a diff's Find references answer, the last child of the root while it is open. */
   private readonly references = new ReferencesDialog();
   /** The address moved to a review or a comparison still being read: its header shows over a spinner, never the page left. */
@@ -70,7 +82,8 @@ export class GitTab {
     this.history = new HistorySection(host);
     this.blame = new BlameSection(host);
     this.conflict = new ConflictSection(host);
-    this.compare = new CompareSection({ ...host, size: () => this.size });
+    // One whitespace option for the tab's diffs and a comparison's: the one chosen over either shows in both.
+    this.compare = new CompareSection({ ...host, size: () => this.size, whitespace: { get: () => this.whitespace, set: (option) => { this.whitespace = option; } } });
     this.review = new ReviewSection({ ...host, size: () => this.size });
   }
 
@@ -81,11 +94,31 @@ export class GitTab {
   }
 
   setSize(size: ViewSize): void {
+    const compact = (size === "compact") !== (this.size === "compact");
     this.size = size;
-    if (this.layout === null && this.diff) send(setProp(this.diff, "layout", defaultLayout(size)));
     const mode = this.mode();
+    // In or out of compact size, a file's header changes (diffControls.ts): the page is drawn again.
+    if (compact && (mode === "diff" || mode === "review" || mode === "compare")) return this.render();
+    if (this.diff) send(setProp(this.diff, "layout", this.laid()));
     if (mode === "compare") this.compare.resized();
-    if (mode === "review") this.review.resized();
+  }
+
+  /** The diff's layout: the one picked for this size, else its default. */
+  private laid(): DiffLayout {
+    return shownLayout(this.layout, this.size, this.compactLayout);
+  }
+
+  /** What the Review pane told (reviewShare.ts), a mark the backend kept, a key of the review: the Review screen's. */
+  reviewHeard(told: Shared | null): void {
+    if (told !== null) this.review.heard(told);
+  }
+
+  reviewMarked(m: MarkedFile | null): void {
+    if (m !== null) this.review.marked(m);
+  }
+
+  reviewKey(key: ReviewKey): void {
+    if (this.mode() === "review" && !this.pending) this.review.key(key);
   }
 
   /**
@@ -116,23 +149,9 @@ export class GitTab {
     this.render();
   }
 
-  /**
-   * The header of a review, a comparison or a file being read, over a spinner; null for the
-   * overview, which draws the history it holds, and a blame, which draws its own. A file waits for
-   * the status read again: the one held may not list it yet.
-   */
+  /** The page being read's header over a spinner (tabPages.ts). */
   private pendingPage(): Page | null {
-    const w = this.w;
-    const target = this.place.review ?? null;
-    const mode = this.mode();
-    if (mode === "review" && target !== null) {
-      const head = reviewHead(w, target, null, { current: null, fromHistory: this.place.fromHistory, reload: () => void this.load() });
-      return { head, body: [el("ui-spinner", { label: w.t("rv.loading") })] };
-    }
-    if (mode === "diff" || mode === "conflict") return { head: pageHead({ title: this.place.path, truncate: "middle" }), body: [el("ui-spinner", { label: w.t("loading") })] };
-    if (mode !== "compare") return null;
-    const head = pageHead(this.place.path === "" ? { title: w.t("cmp.title") } : { title: this.place.path, truncate: "middle" });
-    return { head, body: [el("ui-spinner", { label: w.t("cmp.loading") })] };
+    return pendingPage(this.w, this.place, this.mode());
   }
 
   get fingerprint(): string | null {
@@ -153,11 +172,14 @@ export class GitTab {
     this.compare.reset();
     this.review.reset();
     this.render();
+    // Counted as a read: a notice meanwhile would start a load that takes the change of folder, and the line saying the worktree was gone with it.
+    this.reading += 1;
+    await checkLeft().finally(() => (this.reading -= 1));
     await this.load();
   }
 
-  /** Reads the repository's changes, then the file the address names, then draws. */
-  async load(): Promise<void> {
+  /** Reads the repository's changes, then the file the address names, then draws. `asked`: the person asked (false for a notice): a failed re-read of the review shown is then not told. */
+  async load(asked = true): Promise<void> {
     const seq = ++this.asked;
     this.reading += 1;
     // A worktree looked at is named in the banner by its row of the list.
@@ -179,11 +201,11 @@ export class GitTab {
     this.loadFailed = !read.ok;
     const why = failureOf(this.w, read);
     if (why !== null) tell(this.w, "git-tab-changes", this.w.t("loadFailed", { reason: why }), () => void this.load());
-    await this.loadFile(seq);
+    await this.loadFile(seq, asked);
   }
 
   /** What the work area shows: the overview with the history, a file's blame, its conflict, or its diff. */
-  private mode(): "overview" | "blame" | "conflict" | "diff" | "compare" | "review" {
+  private mode(): TabMode {
     if (this.place.view === "compare") return "compare";
     if (this.place.view === "review") return "review";
     if (this.place.path === "") return "overview";
@@ -191,17 +213,20 @@ export class GitTab {
     return this.current()?.side === "conflict" && this.place.view !== "diff" ? "conflict" : "diff";
   }
 
-  private async loadFile(seq: number): Promise<void> {
+  private async loadFile(seq: number, asked = true): Promise<void> {
     const mode = this.mode();
     const path = this.place.path;
     const change = this.current();
+    // The Review screen repainted what changed in place: the page is not drawn again.
+    let inPlace = false;
     this.file = null;
+    this.absent = false;
     if (this.changes?.state !== "ok") {
       // Nothing to read: render says why.
     } else if (mode === "compare") {
       await this.compare.load(this.place);
     } else if (mode === "review") {
-      await this.review.load(this.place);
+      inPlace = await this.review.load(this.place, asked);
     } else if (mode === "overview") {
       await this.history.load();
     } else if (mode === "blame") {
@@ -214,8 +239,14 @@ export class GitTab {
       this.file = read;
       // Retry reads through `load`: the toast outlives the folder, and a read of its own would cancel the next folder's without replacing it.
       if (!read.ok) tell(this.w, "git-file", this.w.t("fileFailed", { path, reason: read.reason }), () => void this.load());
+    } else {
+      // No change: a file git knows (its change went away), or none by that path. A failed read says no more than "no change".
+      const log = await this.backend.history(0, path);
+      if (seq !== this.asked) return;
+      this.absent = log.ok && log.value.commits.length === 0;
     }
     if (seq !== this.asked) return;
+    if (inPlace && !this.pending) return;
     this.pending = false;
     this.render();
   }
@@ -230,11 +261,16 @@ export class GitTab {
     const out: MutationRecord[] = [];
     if (this.root) out.push(remove(ROOT_ID, 0));
     this.diff = null;
+    this.counts.forget();
     this.references.forget();
     this.compare.forget();
     this.review.forget();
     const page = this.draw();
-    this.root = el("ui-stack", { gap: 0 }, [page.head, el("ui-stack", { gap: 3, pad: 3 }, page.body)]);
+    // The Review screen's file reaches the page's edges, its diff filling the room; it is the focus scope of the review's keys.
+    const body = page.flush === true ? page.body : [el("ui-stack", { gap: 3, pad: 3 }, page.body)];
+    this.root = el("ui-stack", { gap: 0, ...(this.mode() === "review" ? { scope: "git.review" } : {}) }, [page.head, ...body]);
+    this.rootEnd = 1 + body.length;
+    page.placed?.(this.root, this.rootEnd);
     out.push(insert(ROOT_ID, 0, this.root));
     send(...out);
   }
@@ -242,7 +278,10 @@ export class GitTab {
   /** The page, under the banner of the worktree looked at, or the note that it was gone. */
   private draw(): Page {
     const page = this.drawPage();
-    return { head: page.head, body: [...this.folderNotes(), ...page.body] };
+    const notes = this.folderNotes();
+    // A flush page pads its notes itself, in a row: a stack there would share the diff's room.
+    if (page.flush === true && notes.length > 0) return { ...page, body: [el("ui-row", { padInline: 3, padBlock: 2 }, notes), ...page.body] };
+    return { ...page, body: [...notes, ...page.body] };
   }
 
   private folderNotes(): ElementNode[] {
@@ -275,10 +314,7 @@ export class GitTab {
       const page = this.compare.draw();
       return { head: page.head, body: [...notes, ...page.body] };
     }
-    if (this.mode() === "review") {
-      const page = this.review.draw();
-      return { head: page.head, body: [...notes, ...page.body] };
-    }
+    if (this.mode() === "review") return this.review.draw();
     if (this.changes.operation) notes.push(el("ui-text", { tone: "warning" }, [w.t("operation", { operation: this.changes.operation })]));
     if (this.place.path === "") {
       const page = this.overview(this.changes);
@@ -296,15 +332,7 @@ export class GitTab {
   }
 
   private overview(changes: ChangesOk): Page {
-    const w = this.w;
-    return {
-      head: this.repoHead(branchFacts(w, changes)),
-      body: [
-        el("ui-text", {}, [changes.files === 0 ? w.t("overviewClean") : `${w.plural("files", changes.files)}. ${w.t("overviewHint")}`]),
-        el("ui-text", { emphasis: "low", size: "small" }, [w.t("readOnlyNote")]),
-        ...this.history.draw(),
-      ],
-    };
+    return { head: this.repoHead(branchFacts(this.w, changes)), body: overviewBody(this.w, changes, this.history.draw()) };
   }
 
   private fileView(changes: ChangesOk): Page {
@@ -319,23 +347,21 @@ export class GitTab {
       return { head: pageHead({ ...title, meta: w.t("blameTitle") }, [], this.fileBar([...items, ...this.editorItem(), this.refreshItem()])), body: this.blame.draw(path) };
     }
     if (change === null) {
-      return { head: pageHead(title), body: [el("ui-text", { emphasis: "low" }, [w.t("noSuchChange", { path })]), el("ui-row", {}, [el("ui-link", { href: overviewHref() }, [w.t("backToOverview")])])] };
+      return { head: pageHead(title), body: [el("ui-text", { emphasis: "low" }, [w.t(this.absent ? "notInRepository" : "noSuchChange", { path })]), el("ui-row", {}, [el("ui-link", { href: overviewHref() }, [w.t("backToOverview")])])] };
     }
     const letter = change.row.letter;
     const head = { ...title, badge: { label: shownLetter(letter), tone: letterTone(letter, change.side) }, meta: letterMeaning(w, letter) };
-    const facts: ElementNode[] = [];
-    if (this.file?.ok) {
-      const f = this.file.value;
-      if (!f.binary && f.added > 0) facts.push(el("ui-text", { tone: "success" }, [w.t("added", { count: f.added })]));
-      if (!f.binary && f.removed > 0) facts.push(el("ui-text", { tone: "danger" }, [w.t("removed", { count: f.removed })]));
-    }
+    const counts = this.file?.ok ? countFacts(w, this.file.value) : [];
+    const facts: ElementNode[] = [...counts];
     if (change.row.from !== undefined) facts.push(el("ui-text", { emphasis: "low" }, [w.t("renamedFrom", { from: change.row.from })]));
     if (mode === "conflict") {
       const items: ToolbarItem[] = [{ key: "diff", label: w.t("showDiff"), icon: "file-code", show: "auto" }, ...this.editorItem(), this.refreshItem()];
       return { head: pageHead(head, facts, this.fileBar(items)), body: this.conflict.draw(path) };
     }
     const bar = this.fileBar(this.diffActions(change.side), this.controls(found.map((f) => f.side), change.side));
-    return { head: pageHead(head, facts, bar), body: this.body() };
+    const node = pageHead(head, facts, bar);
+    this.counts.placed(node, counts.length);
+    return { head: node, body: this.body() };
   }
 
   /** Open in editor, for a file that is there (a diff says when it is not). */
@@ -357,7 +383,11 @@ export class GitTab {
       controls,
       press: (key) => {
         const path = this.place.path;
-        if (key === "editor") navigate({ route: editorHref(path) });
+        const option = whitespaceOf(key);
+        const laid = layoutOf(key);
+        if (option !== null) this.setWhitespace(option);
+        else if (laid !== null) this.setCompactLayout(laid);
+        else if (key === "editor") navigate({ route: editorHref(path) });
         else if (key === "blame") navigate({ route: viewHref(path, null, "blame") });
         else if (key === "resolve") navigate({ route: diffHref(path, "conflict") });
         else if (key === "diff") navigate({ route: viewHref(path, this.current()?.side ?? this.place.side, "diff") });
@@ -371,8 +401,9 @@ export class GitTab {
     return diffControls(this.w, {
       sides,
       side,
-      layout: this.layout ?? defaultLayout(this.size),
-      whitespace: this.whitespace ?? (this.file?.ok ? this.file.value.whitespace : "all"),
+      layout: this.laid(),
+      whitespace: this.chosenWhitespace(),
+      compact: this.size === "compact",
       setSide: (picked) => {
         this.place = { ...this.place, side: picked };
         void this.loadFile(++this.asked);
@@ -381,11 +412,18 @@ export class GitTab {
         this.layout = layout;
         if (this.diff) send(setProp(this.diff, "layout", layout));
       },
-      setWhitespace: (option) => {
-        this.whitespace = option;
-        void this.loadFile(++this.asked);
-      },
+      setWhitespace: (option) => this.setWhitespace(option),
     });
+  }
+
+  private chosenWhitespace(): string {
+    return this.whitespace ?? (this.file?.ok ? this.file.value.whitespace : "all");
+  }
+
+  private setWhitespace(option: WhitespaceName): void {
+    this.whitespace = option;
+    if (this.diff === null) void this.loadFile(++this.asked);
+    else void this.recount(option, ++this.asked);
   }
 
   /** The diff's actions: Open in editor, Resolve conflicts, Blame, Refresh. */
@@ -396,55 +434,63 @@ export class GitTab {
     if (side === "conflict") actions.push({ key: "resolve", label: w.t("resolve"), icon: "git-branch", show: "auto" });
     if (side !== "untracked") actions.push({ key: "blame", label: w.t("blame"), icon: "clock", show: "auto" });
     actions.push(this.refreshItem());
-    return actions;
+    return this.size === "compact" ? [...actions, ...layoutItems(w, this.laid()), ...whitespaceItems(w, this.chosenWhitespace())] : actions;
+  }
+
+  /** Unified or Split picked in the ⋯ menu at compact size: the diff and the menu follow in place. */
+  private setCompactLayout(layout: DiffLayout): void {
+    this.compactLayout = layout;
+    if (this.diff) send(setProp(this.diff, "layout", layout), ...this.counts.laidOut(layout));
+    else this.render();
   }
 
   private body(): ElementNode[] {
-    const w = this.w;
     const path = this.place.path;
-    if (this.file === null) return [el("ui-spinner", { label: w.t("loading") })];
-    if (!this.file.ok) return [notLoaded(w, "missing.diff", () => void this.load())];
-    const f = this.file.value;
-    const option = w.t(`ws.${isWhitespace(f.whitespace) ? f.whitespace : "all"}`);
-    if (f.submodule) return [el("ui-text", { emphasis: "low" }, [w.t("submoduleFile", { path })])];
-    if (f.binary) return [el("ui-text", { emphasis: "low" }, [w.t("binaryFile", { path })])];
-    if (f.noChange) {
-      return [
-        el("ui-text", {}, [w.t("noChangeWs", { path, option })]),
-        el("ui-row", {}, [
-          el("ui-button", { size: "small" }, [w.t("showAll")], {
-            press: () => {
-              this.whitespace = "all";
-              void this.loadFile(++this.asked);
-            },
-          }),
-        ]),
-      ];
+    return fileBody(this.w, path, this.file, {
+      forced: this.forced.has(path),
+      retry: () => void this.load(),
+      showAll: () => {
+        this.whitespace = "all";
+        void this.loadFile(++this.asked);
+      },
+      load: () => {
+        this.forced.add(path);
+        this.render();
+      },
+      diff: (f) => this.diffNode(f),
+    });
+  }
+
+  /** A whitespace option chosen over a diff drawn: `ui-diff` applies it at once, git's counts follow in place (diffCounts.ts); a read with no diff to draw redraws the page. */
+  private async recount(option: WhitespaceName, seq: number): Promise<void> {
+    const change = this.current();
+    if (this.diff === null || change === null) return this.loadFile(seq);
+    const counting = [CountsSlot.counting(this.w)];
+    send(setProp(this.diff, "whitespace", option), ...this.counts.chose(option), ...(this.counts.fits(counting) ? this.counts.replace(counting) : []));
+    const path = this.place.path;
+    const read = await this.backend.file(path, change.side, change.row.from, option);
+    if (seq !== this.asked) return;
+    this.file = read;
+    const f = read.ok ? read.value : null;
+    const counts = f === null ? [] : countFacts(this.w, f);
+    if (f !== null && this.diff !== null && !f.noChange && !f.binary && !f.submodule && this.counts.fits(counts)) {
+      send(...this.counts.replace(counts));
+      return;
     }
-    if (f.tooLarge && !this.forced.has(path)) {
-      return [
-        el("ui-text", {}, [w.t("tooLarge", { path, limit: f.maxDiffKB })]),
-        el("ui-row", {}, [
-          el("ui-button", { size: "small" }, [w.t("loadDiff")], {
-            press: () => {
-              this.forced.add(path);
-              this.render();
-            },
-          }),
-        ]),
-      ];
-    }
-    return [this.diffNode(f)];
+    if (!read.ok) tell(this.w, "git-file", this.w.t("fileFailed", { path, reason: read.reason }), () => void this.load());
+    this.render();
   }
 
   /** The diff: ui-diff draws its own count of changes, their previous and next, and its failures. */
   private diffNode(f: FileDiff): ElementNode<"ui-diff"> {
     const w = this.w;
     const { a, b } = diffSides(f, { a: w.t(`label.${f.a.ref}`), b: w.t(`label.${f.b.ref}`) });
-    this.diff = el("ui-diff", { path: f.path, layout: this.layout ?? defaultLayout(this.size), a, b, mode: "view", whitespace: isWhitespace(f.whitespace) ? f.whitespace : "all" }, [], {
+    // The option chosen, even while its counts are read again (recount) and the page is drawn meanwhile.
+    const option = this.whitespace ?? f.whitespace;
+    this.diff = el("ui-diff", { path: f.path, layout: this.laid(), a, b, mode: "view", whitespace: isWhitespace(option) ? option : "all" }, [], {
       // The IDE layer of the working copy found a place: Files' tab opens it, as the editor's own does.
       navigate: ({ path, line }) => { navigate({ route: editorHref(path, line) }); },
-      references: (found) => { this.references.show(this.w, this.root, found); },
+      references: (found) => { this.references.show(this.w, this.root, this.rootEnd, found); },
     });
     return this.diff;
   }

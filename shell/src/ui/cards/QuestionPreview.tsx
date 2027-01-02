@@ -5,15 +5,27 @@
 // (aria-describedby): a screen reader reads it with the focused option.
 
 import { createSignal, type Accessor, type JSX } from "solid-js";
+import { SCROLL_FOCUS } from "../lib/scrollFocus";
+import { cw } from "./cardWords";
 
 /** The sketch: the card's small text in mono, in a quiet frame, scrolling sideways rather than wrapping. */
 export const PREVIEW = "m-0 min-inline-0 max-inline-full overflow-x-auto rounded-sm border border-border bg-surface-2 px-3 py-2 font-mono text-xs leading-[1.45] font-normal whitespace-pre text-text";
 
 /** One option's preview; `shown` false keeps it in the page, hidden, for the description. */
-export function OptionPreview(props: { id: string; text: string; shown: boolean }) {
-  // Focusable so the keys scroll a wide sketch (hidden, it takes no focus).
+export function OptionPreview(props: { id: string; option: string; text: string; shown: boolean }) {
+  // Focusable so the keys scroll a wide sketch (hidden, it takes no focus); a named group, so the
+  // focus landing on it says what it is (a bare `pre` may carry no name).
   return (
-    <pre id={props.id} class={PREVIEW} hidden={!props.shown} tabindex="0" data-question-preview="" data-shown={props.shown ? "" : undefined}>
+    <pre
+      id={props.id}
+      class={PREVIEW}
+      hidden={!props.shown}
+      role="group"
+      aria-label={cw("question.preview", { option: props.option })}
+      {...SCROLL_FOCUS}
+      data-question-preview=""
+      data-shown={props.shown ? "" : undefined}
+    >
       {props.text}
     </pre>
   );

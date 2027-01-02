@@ -6,7 +6,8 @@
 // - tool `meta` answers the `_meta` its `initialize` and this call carried;
 // - tool `propose` `{ agent, task, … }` sends `conversation.propose` with its arguments;
 // - tool `note` `{ notes: [params…] }` sends one `notify` notification per entry;
-// - handlers `tagFromView`, `findFromView` and `proposeFromView` send the same from a view's call.
+// - handlers `tagFromView`, `findFromView` and `proposeFromView` send the same from a view's call;
+// - handler `metaFromHandler` sends `conversation.meta.set` from whatever call serves it.
 // Each answers the core's whole reply (`result` or `error`) as its text.
 import { createInterface } from "node:readline";
 
@@ -75,6 +76,10 @@ createInterface({ input: process.stdin, crlfDelay: Infinity }).on("line", async 
       return answer(id, reply(await ask("conversation.tags.set", { serving: id, add: ["x"] })));
     case "findFromView":
       return answer(id, reply(await ask("conversation.find", { serving: id, tag: params.tag })));
+    case "metaFromHandler": {
+      const item = { key: "k", kind: "pull-request", label: "#1", state: "open" };
+      return answer(id, reply(await ask("conversation.meta.set", { serving: id, item })));
+    }
     case "proposeFromView":
       return answer(id, reply(await ask("conversation.propose", params)));
     default:

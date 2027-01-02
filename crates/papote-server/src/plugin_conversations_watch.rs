@@ -104,6 +104,10 @@ impl EventSink for Watched {
         }
     }
 
+    fn gone(&self, topic: &Topic) {
+        self.inner.gone(topic);
+    }
+
     fn plugin_event(&self, event: PluginEvent) {
         self.inner.plugin_event(event);
     }
@@ -134,6 +138,13 @@ impl EventSink for Watched {
 
     fn notifications_settled(&self, settled: papote_core::notification::NotificationsSettled) {
         self.inner.notifications_settled(settled);
+    }
+
+    fn notifications_dismissed(
+        &self,
+        dismissed: papote_core::notification::NotificationsDismissed,
+    ) {
+        self.inner.notifications_dismissed(dismissed);
     }
 }
 

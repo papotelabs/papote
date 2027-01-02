@@ -16,6 +16,7 @@ import { readStoredJson, writeStored } from "./browserStorage";
 import type { ConversationGroup } from "./conversationGroups";
 import { clt } from "./conversationListStrings";
 import { newestInSubtrees } from "./conversationTree";
+import { isSecretId } from "./secretConversation";
 
 export const SORT_KEY = "papote.conversations.sort";
 export const ORDER_KEY = "papote.conversations.order";
@@ -24,7 +25,7 @@ export const ORDER_KEY = "papote.conversations.order";
  * How pressing a state is. Descending (the default's direction, which a sort chosen next keeps)
  * puts what needs the person first, then what runs, their turn, done and ended last.
  */
-const URGENCY: Record<ConversationState, number> = { "needs-you": 4, working: 3, "your-turn": 2, done: 1, ended: 0 };
+const URGENCY: Record<ConversationState, number> = { interrupted: 4, "needs-you": 4, working: 3, "your-turn": 2, done: 1, ended: 0 };
 
 /**
  * Last activity over a group's rows: a tree (a conversation with the ones it started or prepared,
@@ -115,7 +116,9 @@ export const conversationOrders = orders;
 
 function saveOrders(next: ConversationOrders): void {
   setOrders(next);
-  writeStored(ORDER_KEY, JSON.stringify(Object.fromEntries(next)));
+  // The ids of secret conversations stay in memory: nothing of them reaches storage.
+  const kept = new Map([...next].map(([group, ids]): [string, string[]] => [group, ids.filter((id) => !isSecretId(id))]));
+  writeStored(ORDER_KEY, JSON.stringify(Object.fromEntries(kept)));
 }
 
 /** The person chose a sort, or the own order (null), over `groups` as they come. Kept even when storage refuses it. */

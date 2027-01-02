@@ -16,7 +16,7 @@ const STAGE_CONTAIN = "[grid-template:minmax(0,1fr)/minmax(0,1fr)] place-items-c
 /** `none`: the image at its own size, centred while it fits, scrolled from its start when it does not. */
 const STAGE_NONE = "[place-content:safe_center] overflow-auto";
 /** The mockup's checkerboard (`.img-stage`), in the theme's surfaces so it follows dark mode. */
-const CHECKER = "[background-image:repeating-conic-gradient(var(--surface-2)_0%_25%,var(--surface)_0%_50%)] [background-position:center] [background-size:18px_18px]";
+export const CHECKER = "[background-image:repeating-conic-gradient(var(--surface-2)_0%_25%,var(--surface)_0%_50%)] [background-position:center] [background-size:18px_18px]";
 
 export function stageClass(fit: "contain" | "none", backdrop: "checker" | "plain"): string {
   return cx(STAGE, fit === "contain" ? STAGE_CONTAIN : STAGE_NONE, backdrop === "checker" ? CHECKER : undefined);

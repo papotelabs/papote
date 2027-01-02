@@ -2,8 +2,10 @@
 //! slot handlers › End actions): the core calls `worktree.endPlan` when the end dialog opens or
 //! an option changes, which changes nothing, and `worktree.end` once the person confirms. Four
 //! actions, declared in the manifest's `end` list:
-//! - **discard** removes the worktree and its branch `papote/<slug>` (`--force`): the plan counts
-//!   what is lost and gives the hash that restores the branch, and asks for **I understand**;
+//! - **discard** removes the worktree and its branch `papote/<slug>` (`--force`) at once: the
+//!   manifest marks it `immediate`, so the shell shows no dialog and sends no option (one an older
+//!   shell sends is ignored). Its plan still counts what is lost (`loses` names the menu's title),
+//!   and its toast says what went and, when commits are on no other branch, how to restore it;
 //! - **merge** brings the branch into the main checkout's current branch, whichever it is
 //!   (`merge.rs`), then removes the worktree and the branch;
 //! - **push** pushes the branch to a remote under a name the person picks, sets its upstream and
@@ -168,7 +170,7 @@ impl Facts {
 /// included); `gone` otherwise.
 pub fn owned_entry(git: &Git, path: &str, conversation: &str) -> Result<(String, Value), Value> {
     let Some(slug) = worktree::slug_of_path(path) else {
-        return Err(refusal("gone", format!("{} is not a worktree Git made (.papote/work/<name>): Git has nothing to end there", clip(path))));
+        return Err(refusal("gone", format!("The folder {} is not a worktree Git made (.papote/work/<name>): Git has nothing to end there", clip(path))));
     };
     match worktree::entry_of(&worktree::read_record(git), slug, conversation) {
         Some(entry) => Ok((slug.to_owned(), entry.clone())),
@@ -252,14 +254,10 @@ pub struct Inputs {
     pub remotes: Vec<String>,
     /// The branch name on the remote.
     pub name: String,
-    /// **I understand**, for discard.
-    pub understand: bool,
     /// The [`TARGET`] the person confirmed, for merge; None when the call sent none.
     pub target: Option<String>,
     /// The pull request's fields, for pull-request.
     pub pull: Option<PullInputs>,
-    /// The worktree's fingerprint the dialog showed (`finish_state.rs`), for discard.
-    pub state: Option<String>,
 }
 
 fn text(options: &Map<String, Value>, id: &str) -> Option<String> {
@@ -276,10 +274,8 @@ pub fn inputs(git: &mut Git, limits: &Limits, facts: &Facts, call: &Call) -> Res
         remote: None,
         remotes: Vec::new(),
         name: text(&call.options, "branch").unwrap_or_else(|| facts.branch.clone()),
-        understand: call.options.get("understand") == Some(&json!(true)),
         target: text(&call.options, TARGET),
         pull: None,
-        state: text(&call.options, crate::finish_state::STATE),
     };
     let trailer = crate::gutter::conversation_id(&call.conversation);
     if call.action == Action::Merge && how != MergeHow::Rebase {
@@ -287,9 +283,15 @@ pub fn inputs(git: &mut Git, limits: &Limits, facts: &Facts, call: &Call) -> Res
             (Some(target), Some(tip)) => subjects(git, &[&format!("{target}..{tip}")])?,
             _ => (Vec::new(), 0),
         };
-        let files = if how == MergeHow::Squash { listed(facts.dirty()) } else { (Vec::new(), 0) };
-        let draft = finish_plan::draft(&facts.title(), &[("Commits:", &commits), ("Uncommitted files:", &files)], trailer);
-        inputs.message = text(&call.options, "message").unwrap_or(draft);
+        // Only a squash takes the uncommitted files into the message's commit; a merge commit's
+        // has them committed before it, with their own message.
+        let draft_of = |files: &(Vec<String>, usize)| finish_plan::draft(&facts.title(), &[("Commits:", &commits), ("Uncommitted files:", files)], trailer);
+        let (squash, merge) = (draft_of(&listed(facts.dirty())), draft_of(&(Vec::new(), 0)));
+        let draft = if how == MergeHow::Squash { squash.clone() } else { merge.clone() };
+        // The dialog sends its fields back when How changes: a message still as another way drafted
+        // it is drafted again for the way chosen, one the person wrote is kept.
+        let untouched = |given: &str| [&squash, &merge].iter().any(|d| given.replace("\r\n", "\n").trim() == d.trim());
+        inputs.message = text(&call.options, "message").filter(|given| !untouched(given)).unwrap_or(draft);
     }
     if !facts.dirty().is_empty() {
         let draft = finish_plan::draft(&facts.title(), &[("Files:", &listed(facts.dirty()))], trailer);
@@ -317,7 +319,11 @@ pub fn blockers(git: &mut Git, facts: &Facts, action: Action, inputs: &Inputs) -
     if action != Action::Discard && facts.tip.is_none() {
         out.push(refusal(
             "gone",
-            format!("the branch {} is gone, and with it the work to {}", facts.branch, if action == Action::Merge { "merge" } else { "push" }),
+            format!(
+                "the branch {} is gone, and with it the work to {}: End and discard removes what is left of the worktree",
+                facts.branch,
+                if action == Action::Merge { "merge" } else { "push" }
+            ),
         ));
         return Ok(out);
     }
@@ -368,7 +374,7 @@ fn merge_blockers(git: &mut Git, facts: &Facts, inputs: &Inputs, out: &mut Vec<V
         out.push(refusal(
             "nothing-to-merge",
             format!(
-                "{} has no commit that {target} lacks and no uncommitted file: there is nothing to merge (End and discard removes the worktree)",
+                "the branch {} has no commit that {target} lacks and no uncommitted file: there is nothing to merge (End and discard removes the worktree)",
                 facts.branch
             ),
         ));
@@ -381,7 +387,9 @@ fn merge_blockers(git: &mut Git, facts: &Facts, inputs: &Inputs, out: &mut Vec<V
 pub(crate) fn push_blockers(git: &mut Git, inputs: &Inputs, out: &mut Vec<Value>) -> Result<(), Value> {
     match &inputs.remote {
         None => out.push(refusal("no-remote", "this repository has no remote to push to: add one (git remote add origin <https URL>) first")),
-        Some(remote) if !inputs.remotes.contains(remote) => out.push(refusal("no-remote", format!("there is no remote named {}", clip(remote)))),
+        Some(remote) if !inputs.remotes.contains(remote) => {
+            out.push(refusal("no-remote", format!("there is no remote named {}: choose one of the remotes listed", clip(remote))))
+        }
         Some(remote) => {
             let urls = network::urls(git, remote, true).map_err(|m| not_run(git, m))?;
             out.extend(network::push_refusal(&urls, remote));
@@ -428,11 +436,12 @@ fn run(git: &mut Git, workspace: &str, limits: &Limits, call: &Call) -> Value {
             return Err(first);
         }
         match call.action {
-            Action::Discard => finish_end::discard(git, &facts, &inputs),
+            Action::Discard => finish_end::discard(git, &facts, call.options.get(finish_end::ONLY_IF_NOTHING_LOST) == Some(&Value::Bool(true))),
             Action::Merge => merge::merge(git, limits, &facts, &inputs),
             Action::Push => finish_end::push(git, limits, &facts, &inputs),
             Action::PullRequest => finish_pr::end(git, limits, &facts, &inputs, call),
         }
     })();
-    answer.unwrap_or_else(|refusal| refusal)
+    // The dialog shows a refusal as it is: a sentence.
+    finish_plan::as_sentence(answer.unwrap_or_else(|refusal| refusal))
 }

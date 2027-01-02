@@ -100,6 +100,20 @@ describe("the end dialog", () => {
     expect(calls("conversation.end")).toEqual([{ conversation: "c", action: "merge", options: { target } }]);
   });
 
+  it("draws nothing for an option of a kind newer than the shell, title included, and still sends its value", async () => {
+    const hidden = { id: "base", title: "Base commit", kind: "later" as string as EndPlan["options"][number]["kind"], value: "0123456" };
+    serve(() => mergePlan({ options: [hidden, { id: "message", title: "Commit message", kind: "multiline", value: "Fix" }] }));
+    await mount();
+    openEnd({ conversation: "c", action: merge, card: null });
+    await flush();
+    expect(q('[data-end-option="message"]')).not.toBeNull();
+    expect(q('[data-end-option="base"]')).toBeNull();
+    expect(q('[data-dialog="end"]')?.textContent).not.toContain("Base commit");
+    endButton()?.click();
+    await flush();
+    expect(calls("conversation.end")).toEqual([{ conversation: "c", action: "merge", options: { base: "0123456", message: "Fix" } }]);
+  });
+
   it("shows a single-choice value of another form as it is", async () => {
     serve(() => mergePlan({ options: [{ id: "target", title: "Into", kind: "choice", value: "develop", choices: [{ id: "develop", title: "develop" }] }] }));
     await mount();
@@ -177,6 +191,142 @@ describe("the end dialog", () => {
     expect(q("[data-end-error]")?.textContent).toBe("src/a.rs conflicts with develop");
     expect(endRequest()).not.toBeNull();
     expect(endButton()?.disabled).toBe(false);
+    // An outcome the plugin explains: nothing to investigate.
+    expect(q('[data-dialog="end"] [data-action="investigate"]')).toBeNull();
+  });
+
+  it("offers Investigate for a call that failed", async () => {
+    serve(() => mergePlan(), () => Promise.reject(new RpcFailure({ code: codes.internal, message: "engine: the worktree could not be read" })));
+    await mount();
+    openEnd({ conversation: "c", action: merge, card: null });
+    await flush();
+    endButton()?.click();
+    await flush();
+    expect(q("[data-end-error]")?.textContent).toContain("could not be read");
+    expect(q('[data-dialog="end"] [data-action="investigate"]')).not.toBeNull();
+  });
+
+  it("keeps the plan's fields in a part that scrolls, the reason and the buttons after it", async () => {
+    serve(() => mergePlan(), () => Promise.reject(new RpcFailure({ code: codes.conflict, message: "refused", data: { reason: "conflicts", message: "src/a.rs conflicts" } })));
+    await mount();
+    openEnd({ conversation: "c", action: merge, card: null });
+    await flush();
+    endButton()?.click();
+    await flush();
+    const fields = q("[data-end-fields]");
+    expect(fields?.className).toContain("overflow-auto");
+    expect(fields?.className).toContain("min-block-0");
+    expect(fields?.querySelector('[data-end-option="how"]')).not.toBeNull();
+    expect(fields?.contains(q("[data-end-error]") ?? null)).toBe(false);
+    expect(fields?.contains(endButton())).toBe(false);
+    // The dialog's boxes shrink to its height, so that part scrolls, not the dialog.
+    expect(q(".ui-dialog-in")?.className).toContain("min-block-0");
+    expect(q(".ui-dialog-body")?.className).toContain("min-block-0");
+  });
+
+  // QA: choosing "Merge commit" left the focus on the page's body (the fields were drawn anew for
+  // the new plan), and the button, off while that plan was asked, ignored Enter.
+  it("keeps the focus on the choice used while the plan is asked again, the button on", async () => {
+    let answer: (p: EndPlan) => void = () => undefined;
+    fakes.request.mockImplementation((method, params) => {
+      if (method === "conversation.end") return Promise.resolve({ conversation: { id: "c" } });
+      if (method !== "conversation.endPlan") return Promise.reject(new Error(method));
+      if (params.options === undefined) return Promise.resolve({ plan: mergePlan() });
+      return new Promise((resolve) => { answer = (p) => { resolve({ plan: p }); }; });
+    });
+    await mount();
+    openEnd({ conversation: "c", action: merge, card: null });
+    await flush();
+    const choiceOf = (title: string) => [...document.querySelectorAll<HTMLButtonElement>('[data-end-option="how"] button')].find((b) => b.textContent === title);
+    const choice = choiceOf("Merge commit");
+    choice?.focus();
+    choice?.click();
+    await flush();
+    // Asking: the button stays on.
+    expect(endButton()?.disabled).toBe(false);
+    expect(endButton()?.hasAttribute("aria-disabled")).toBe(false);
+    answer(mergePlan({ summary: "A merge commit joins it" }));
+    await flush();
+    expect(q("[data-end-summary]")?.textContent).toContain("A merge commit joins it");
+    expect(choice?.isConnected).toBe(true);
+    expect(document.activeElement).toBe(choice);
+  });
+
+  /** A dialog whose first plan answers at once and each later ask waits for `answer` (or `fail`). */
+  async function heldAsks() {
+    const held: { answer: (p: EndPlan) => void; fail: (e: Error) => void } = { answer: () => undefined, fail: () => undefined };
+    fakes.request.mockImplementation((method, params) => {
+      if (method === "conversation.end") return Promise.resolve({ conversation: { id: "c" } });
+      if (method !== "conversation.endPlan") return Promise.reject(new Error(method));
+      if (params.options === undefined) return Promise.resolve({ plan: mergePlan() });
+      return new Promise((resolve, reject) => { held.answer = (p) => { resolve({ plan: p }); }; held.fail = reject; });
+    });
+    await mount();
+    openEnd({ conversation: "c", action: merge, card: null });
+    await flush();
+    [...document.querySelectorAll<HTMLButtonElement>('[data-end-option="how"] button')].find((b) => b.textContent === "Rebase")?.click();
+    await flush();
+    return held;
+  }
+
+  it("runs nothing when the plan a press waited for differs from the one drawn: the new plan drawn, a second press ends", async () => {
+    const held = await heldAsks();
+    endButton()?.focus();
+    endButton()?.click();
+    expect(endButton()?.getAttribute("aria-busy")).toBe("true");
+    held.answer(mergePlan({ summary: "Rebased", warnings: ["2 commits are rewritten"] }));
+    await flush();
+    expect(calls("conversation.end")).toEqual([]);
+    expect(q("[data-end-warnings]")?.textContent).toContain("2 commits are rewritten");
+    expect(endButton()?.disabled).toBe(false);
+    expect(document.activeElement).toBe(endButton());
+    endButton()?.click();
+    await flush();
+    expect(calls("conversation.end")).toEqual([{ conversation: "c", action: "merge", options: { how: "rebase", message: "Fix the runner" } }]);
+  });
+
+  it("runs a press that waited when the plan came back as drawn", async () => {
+    const held = await heldAsks();
+    endButton()?.click();
+    expect(calls("conversation.end")).toEqual([]);
+    held.answer(mergePlan());
+    await flush();
+    expect(calls("conversation.end")).toEqual([{ conversation: "c", action: "merge", options: { how: "rebase", message: "Fix the runner" } }]);
+  });
+
+  it("turns its button off when the plan asked again fails, says so above the fields with Retry, and the press waiting does nothing", async () => {
+    const held = await heldAsks();
+    endButton()?.click();
+    held.fail(new Error("socket closed"));
+    await flush();
+    expect(calls("conversation.end")).toEqual([]);
+    const said = q("[data-end-plan-error]");
+    expect(said?.textContent).toContain("socket closed");
+    expect(said?.compareDocumentPosition(q("[data-end-fields]") as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(endButton()?.disabled || endButton()?.getAttribute("aria-disabled") === "true").toBe(true);
+    said?.querySelector<HTMLButtonElement>('[data-action="retry"]')?.click();
+    expect(calls("conversation.endPlan").at(-1)).toEqual({ conversation: "c", action: "merge", options: { how: "rebase", message: "Fix the runner" } });
+    held.answer(mergePlan());
+    await flush();
+    expect(q("[data-end-plan-error]")).toBeNull();
+    expect(endButton()?.disabled).toBe(false);
+  });
+
+  it("leaves Cancel and ✕ live while a press waits, and never ends once cancelled", async () => {
+    for (const close of ['[data-action="cancel"]', '[data-action="close-dialog"]']) {
+      const held = await heldAsks();
+      endButton()?.click();
+      const button = document.querySelector<HTMLButtonElement>(`[data-dialog="end"] ${close}`);
+      expect(button?.disabled).toBe(false);
+      button?.click();
+      await flush();
+      expect(endRequest()).toBeNull();
+      held.answer(mergePlan());
+      await flush();
+      expect(calls("conversation.end")).toEqual([]);
+      dispose?.();
+      document.body.innerHTML = "";
+    }
   });
 
   it("opened from a card, asks and ends with that card, and its Cancel declines it cancelled", async () => {

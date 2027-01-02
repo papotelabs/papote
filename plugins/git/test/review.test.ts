@@ -1,11 +1,12 @@
 // The Review panel (views/review.ts) and its screen in the Git tab (views/reviewDiff.ts) against a
 // stand-in shell and backend: the "n of m viewed" line, a review that cannot be read, the file's
-// diff and its Viewed toggle. The compare picker has its own file (reviewPicker.test.ts).
+// diff and its Viewed toggle. The compare picker has its own file (reviewPicker.test.ts), the list
+// for choosing what to review its own (reviewChooser.test.ts).
 
 import { describe, expect, it, vi } from "vitest";
 import { FakeBackend } from "./fakeBackend.ts";
 import { FakeShell, preload, type Node } from "./fakeShell.ts";
-import { BRANCHES, PR_12, backend, review } from "./reviewPaneFixtures.ts";
+import { BRANCHES, PR_12, backend, compare, review } from "./reviewPaneFixtures.ts";
 
 await preload(() => Promise.all([import("../views/review.ts"), import("../views/tab.ts")]));
 
@@ -14,6 +15,7 @@ let shell: FakeShell;
 /** views/review.ts debounces focus by this much (not imported: importing it would run the view). */
 const FOCUS_DEBOUNCE_MS = 300;
 
+/** The pane, with no review in its address; with a `kept` source, Compare two branches… pressed, which reads it. */
 async function startPane(b: FakeBackend, kept?: unknown, route: { path: string[]; query: Record<string, string> } = { path: [], query: {} }): Promise<void> {
   shell = new FakeShell(b.handlers());
   if (kept !== undefined) shell.state.set("review.source", kept);
@@ -22,6 +24,7 @@ async function startPane(b: FakeBackend, kept?: unknown, route: { path: string[]
   await import("../views/review.ts");
   shell.initReview(route.path, route.query);
   await shell.settle();
+  if (kept !== undefined) await compare(shell);
   expect(shell.refused).toEqual([]);
 }
 
@@ -35,7 +38,7 @@ const texts = (): string[] => shell.all("ui-text").map((n) => shell.textOf(n));
 const opens = (b: FakeBackend): Record<string, unknown>[] => b.reviewCalls.filter((c) => c.handler === "review.open");
 
 describe("the Review panel's source", () => {
-  it("says a review that could not be read in a toast", async () => {
+  it("says a review that could not be read in its place, and in a toast once the person asked for it", async () => {
     const b = backend();
     let fail = true;
     const handlers = b.handlers();
@@ -49,13 +52,19 @@ describe("the Review panel's source", () => {
     await import("../views/review.ts");
     shell.initReview();
     await shell.settle();
-    expect(shell.told("danger")).toEqual(["Could not read the review: git diff failed"]);
+    await compare(shell);
+    // The kept source read for the picker is the pane's own read: said in its place, not in a toast.
+    expect(shell.told("danger")).toEqual([]);
     expect(texts()).toContain("Review not loaded");
     expect(shell.all("ui-tree")).toEqual([]);
+    // Retry is the person's: a failure again is told.
+    shell.event(shell.byText("ui-button", "Retry"), "press");
+    await shell.settle();
+    expect(shell.told("danger")).toEqual(["Could not read the review: git diff failed"]);
     fail = false;
     shell.pressToast("git-review");
     await shell.settle();
-    expect(texts()).toContain("1 of 3 viewed");
+    expect(texts()).toContain("1 of 3 files viewed");
     // Nothing is drawn in red.
     expect(shell.all("ui-text", { tone: "danger" })).toEqual([]);
   });
@@ -99,7 +108,7 @@ describe("the Review panel's focus", () => {
 describe("the Review panel's files", () => {
   it("says how many are reviewed and how many are modified", async () => {
     await startPane(backend(), { source: PR_12, folder: null });
-    expect(texts()).toContain("1 of 3 viewed");
+    expect(texts()).toContain("1 of 3 files viewed");
     expect(texts()).toContain("1 edited since viewed");
   });
 
@@ -107,7 +116,7 @@ describe("the Review panel's files", () => {
     const b = backend();
     b.reviews.set(JSON.stringify(PR_12), review(PR_12, { counts: { unreviewed: 2, reviewed: 1, modified: 0 } }));
     await startPane(b, { source: PR_12, folder: null });
-    expect(texts()).toContain("1 of 3 viewed");
+    expect(texts()).toContain("1 of 3 files viewed");
     expect(texts().some((t) => t.endsWith("edited since viewed"))).toBe(false);
   });
 
@@ -168,10 +177,9 @@ describe("a reviewed file's diff in the Git tab", () => {
     expect(b.reviewCalls.filter((c) => c.handler === "review.file")).toEqual([{ handler: "review.file", source: BRANCHES, path: "src/a.rs" }]);
     const diff = shell.one("ui-diff");
     expect(diff.props.b).toEqual(expect.objectContaining({ source: "side", args: { path: "src/a.rs", ref: "commit", commit: "b".repeat(40) } }));
-    // The file is the tree's selection, and the header says it is viewed.
-    expect(shell.one("ui-tree").props.selected).toEqual(["file:unstaged:src/a.rs"]);
+    // The header says it is viewed, and the bar how many are left.
     expect(shell.one("ui-switch", { label: "Viewed" }).props.checked).toBe(true);
-    expect(texts()).toContain("1 of 3 viewed");
+    expect(texts()).toContain("2 files left to view");
   });
 
   it("marks the file through review.mark from its header, and says a mark not kept in a toast", async () => {
@@ -181,13 +189,13 @@ describe("a reviewed file's diff in the Git tab", () => {
     await startTab(b, query);
     await act(shell.one("ui-switch", { label: "Viewed" }), "change", { checked: false });
     expect(b.reviewCalls.filter((c) => c.handler === "review.mark")).toEqual([{ handler: "review.mark", source: BRANCHES, path: "src/a.rs", reviewed: false, id: "i1" }]);
-    expect(texts()).toContain("0 of 3 viewed");
+    expect(texts()).toContain("3 files left to view");
     const again = backend();
     again.reviewFiles.set("src/a.rs", sides);
     await startTab(again, query, { "review.mark": () => { throw new Error("boom"); } });
     await act(shell.one("ui-switch", { label: "Viewed" }), "change", { checked: false });
     expect(shell.toasts().at(-1)).toMatchObject({ id: "git-review-mark", tone: "danger", text: "Could not mark src/a.rs: boom" });
-    expect(texts()).toContain("1 of 3 viewed");
+    expect(texts()).toContain("2 files left to view");
   });
 
   it("says a file's diff that could not be read in a toast, and Diff not loaded with Retry in its place", async () => {
@@ -217,19 +225,23 @@ describe("a reviewed file's diff in the Git tab", () => {
     expect(shell.refused).toEqual([]);
   });
 
-  it("keeps the remembered layout whatever the view's width, and says a change of whitespace alone with Show all", async () => {
+  it("keeps the remembered layout for every width but compact, and says a change of whitespace alone with Show all", async () => {
     const b = backend();
     const query = { view: "review", kind: "branches", base: "main", head: "feature/x" };
     b.reviewFiles.set("src/a.rs", sides);
     await startTab(b, query);
     expect(shell.one("ui-diff").props.layout).toBe("inline");
     await act(shell.one("ui-segmented", { label: "Layout" }), "change", { value: "split" });
+    // At compact size the diff is Unified until Split is picked in ⋯; the Split kept comes back wider.
     shell.init(["src", "a.rs"], "compact", query);
+    await shell.settle();
+    expect([shell.one("ui-diff").props.layout, shell.all("ui-segmented", { label: "Layout" })]).toEqual(["inline", []]);
+    shell.init(["src", "a.rs"], "wide", query);
     await shell.settle();
     expect(shell.one("ui-diff").props.layout).toBe("split");
     await act(shell.one("ui-segmented", { label: "Layout" }), "change", { value: "inline" });
     b.reviewFiles.set("src/a.rs", { ...sides, noChange: true });
-    await act(shell.one("ui-switch", { label: "Hide whitespace" }), "change", { checked: true });
+    await act(shell.one("ui-page-toolbar"), "press", { key: "whitespace" });
     expect(shell.text()).toContain("Only whitespace changed in src/a.rs: nothing is left once whitespace is ignored (Ignore all whitespace).");
     expect(shell.all("ui-diff")).toEqual([]);
     b.reviewFiles.set("src/a.rs", sides);

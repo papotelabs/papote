@@ -78,6 +78,11 @@ pub struct SegmentRequest {
     /// Where the adapter says that this start waits for a process slot, so the conversation
     /// shows it; an adapter with no slots ignores it.
     pub slot_wait: crate::slot_wait::SlotWait,
+    /// The conversation is secret ([`crate::conversation::Conversation::secret`]): the agent
+    /// keeps no session file of the segment (it is never resumed, so `session` is
+    /// [`SessionStart::New`] and `prompt` holds the whole history), and an adapter that cannot
+    /// run so refuses it ([`OutsideAgent::keeps_no_session`]).
+    pub secret: bool,
 }
 
 /// An image handed to an outside agent with the prompt.
@@ -99,6 +104,33 @@ pub struct PlanWindow {
     /// When the window resets, in Unix seconds; `null` when not said.
     #[ts(type = "number | null")]
     pub resets_at: Option<u64>,
+}
+
+impl PlanWindow {
+    /// How much the window's usage rose from the reading `self` to the later one `after`, in
+    /// millionths of a percent point of the window (5 % is `5_000_000`, the scale of a cost cap
+    /// in millionths of a dollar), never negative.
+    ///
+    /// A window that reset between the two readings (`resetsAt` changed, or the utilization
+    /// fell) counts `after`'s usage alone: what was used in the old window after `self`'s
+    /// reading is unknown, and `1 - self.utilization` is the part left unused, not used, so
+    /// adding it would overstate the turn. The count is then a lower bound.
+    pub fn rise_micros(&self, after: &PlanWindow) -> u64 {
+        let reset = after.utilization < self.utilization
+            || matches!((self.resets_at, after.resets_at), (Some(a), Some(b)) if a != b);
+        let share = if reset {
+            after.utilization
+        } else {
+            after.utilization - self.utilization
+        };
+        // Utilization is 0 to 1: a percent is 100 times it, in millionths 1e8 times.
+        let micros = (share * 100_000_000.0).round();
+        if micros.is_finite() && micros > 0.0 {
+            micros as u64
+        } else {
+            0
+        }
+    }
 }
 
 /// The subscription's usage, from the agent's rate-limit reports: the chip's panel shows it
@@ -200,6 +232,20 @@ pub struct OutsideSession {
     /// The plan's usage as last reported.
     #[serde(default)]
     pub plan: Option<PlanUsage>,
+    /// What the conversation's turns on the subscription used of the plan's five-hour window,
+    /// in millionths of a percent point (5 % is `5_000_000`): the sum of those turns'
+    /// `planMicros`. Kept apart from `Conversation::cost_micros`, which also holds those turns'
+    /// estimated dollars ([`Self::plan_cost_micros`]): a view shows a subscription's share as a
+    /// percent and the rest as dollars, never the two added.
+    #[serde(default)]
+    #[ts(type = "number")]
+    pub plan_micros: u64,
+    /// The part of `Conversation::cost_micros` those turns on the subscription account for, in
+    /// millionths of a US dollar: an estimate at list price, not money spent. What the
+    /// conversation spent in dollars is `costMicros - planCostMicros`.
+    #[serde(default)]
+    #[ts(type = "number")]
+    pub plan_cost_micros: u64,
     /// The latest notice of the running turn ("Claude Code is retrying: overloaded"); cleared
     /// when a segment starts.
     #[serde(default)]
@@ -344,6 +390,12 @@ pub trait SegmentStream: Send {
 pub trait OutsideAgent: Send + Sync {
     /// A fresh session id for a conversation's first segment.
     fn new_session_id(&self) -> String;
+    /// Whether the agent can run a segment without keeping a session file on disk
+    /// ([`SegmentRequest::secret`]). A secret conversation never runs on an agent that cannot:
+    /// the engine refuses it rather than leave the conversation in the agent's own files.
+    fn keeps_no_session(&self) -> bool {
+        false
+    }
     /// Starts a segment. May wait for a free slot (a cap on conversations running at once),
     /// saying so on the request's [`SegmentRequest::slot_wait`]; a segment of a conversation
     /// that already holds one (a nested run) shares it.

@@ -1,5 +1,6 @@
 //! The plugin's part of the protocol: the Docker tab's calls (by name) and the
-//! runner timer `jobs` that follows compose up and the scans. No agent tools.
+//! runner timer `jobs` that follows compose up, the scans and the actions, telling in the bell
+//! those that fail in the background (`notices.rs`). No agent tools.
 
 use std::collections::BTreeSet;
 
@@ -17,6 +18,7 @@ use crate::host::Host;
 use crate::image;
 use crate::jobs::{self, Jobs};
 use crate::logs;
+use crate::notices::Notices;
 use crate::probe::Probe;
 use crate::security::{self, Security};
 use crate::sockets::Target;
@@ -42,6 +44,8 @@ pub struct DockerPlugin {
     pub files: FilesCache,
     /// The running jobs in the status bar's tray (`activity.rs`).
     shown: Shown,
+    /// The bell entries sent, to send none Papote would drop (`notices.rs`).
+    notices: Notices,
 }
 
 #[derive(Deserialize)]
@@ -114,6 +118,7 @@ impl DockerPlugin {
             probe: Probe::default(),
             files: FilesCache::default(),
             shown: Shown::default(),
+            notices: Notices::default(),
         }
     }
 
@@ -356,21 +361,11 @@ impl DockerPlugin {
         Ok(files)
     }
 
-    /// Tells the person, in the bell, what they would otherwise only see in the tab: an action
-    /// that failed, and the engine going from answering to not (once per change, not per poll).
-    /// Docker not set up (`missing`), or an engine found stopped at the first look, is a state the
-    /// tab draws, not a failure: no notice.
+    /// Tells the person, in the bell, the engine going from answering to not (once per change, not
+    /// per poll). Docker not set up (`missing`), or an engine found stopped at the first look, is
+    /// a state the tab draws, not a failure: no notice. An action refused at once, or answered
+    /// failed, is no notice either: only the tab calls them, and it tells that in its toast.
     fn tell(&mut self, method: &str, answer: &Result<Value, String>, out: &mut Outbox) {
-        let action = match method {
-            "up" => Some("Bringing services up failed"),
-            _ => Kind::of(method).map(Kind::failed_title),
-        };
-        match (action, answer) {
-            (Some(title), Err(error)) => out.notice(title, Some(error)),
-            // An action that could not even start answers it failed.
-            (Some(title), Ok(value)) if Kind::of(method).is_some() && value["state"] == "failed" => out.notice(title, value["message"].as_str()),
-            _ => {}
-        }
         let state = match (method, answer) {
             ("containers", Ok(value)) => value.get("state").and_then(Value::as_str).map(str::to_owned),
             _ => None,
@@ -379,7 +374,7 @@ impl DockerPlugin {
             let was = self.engine_state.replace(state.clone());
             if state == "unavailable" && was.as_deref() == Some("available") {
                 let message = answer.as_ref().ok().and_then(|v| v.get("message")).and_then(Value::as_str);
-                out.notice("The Docker engine is not answering", message);
+                self.notices.send(out, self.host.now_ms(), "The Docker engine is not answering", message);
             }
         }
     }
@@ -423,14 +418,22 @@ impl Plugin for DockerPlugin {
         })
     }
 
+    /// Follows the jobs. One that failed now ran in the background, maybe with the tab closed: it
+    /// is told in the bell (`notices.rs`), and marked `noticed` when that went, so the tab, which
+    /// reads it, does not tell it a second time; one whose notice Papote would drop is the tab's.
     fn timer(&mut self, id: &str, out: &mut Outbox) {
         if id == jobs::TIMER {
             let running: Vec<String> = self.jobs.ups.values().filter(|u| u.state == jobs::State::Running).map(|u| u.file.clone()).collect();
-            for action in self.ticked() {
-                out.notice(action.kind.failed_title(), action.message.as_deref());
+            let failed = self.ticked();
+            let now = self.host.now_ms();
+            for action in failed {
+                let noticed = self.notices.send(out, now, action.kind.failed_title(), action.message.as_deref());
+                if let Some(kept) = self.jobs.actions.last_mut(action.kind).filter(|kept| kept.started_at == action.started_at) {
+                    kept.noticed = noticed;
+                }
             }
-            for up in self.jobs.ups.values().filter(|u| u.state == jobs::State::Failed && running.contains(&u.file)) {
-                out.notice(&format!("Bringing up {} failed", up.file), up.message.as_deref());
+            for up in self.jobs.ups.values_mut().filter(|u| u.state == jobs::State::Failed && running.contains(&u.file)) {
+                up.noticed = self.notices.send(out, now, &format!("Bringing up {} failed", up.file), up.message.as_deref());
             }
             self.timer_for_jobs(out);
         }

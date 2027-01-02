@@ -5,6 +5,7 @@
 import { vi } from "vitest";
 import { strings } from "../views/strings.ts";
 import { FakeShell, type Handler } from "./fakeShell.ts";
+import "./loadTab.ts";
 
 export const s = strings("en");
 

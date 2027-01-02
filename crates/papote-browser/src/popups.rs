@@ -12,7 +12,14 @@
 //! browser says it is gone.
 //!
 //! **Known gap:** the window is closed when the browser reports it, not before it starts, so a
-//! request it makes at once may leave before the close.
+//! request it makes at once may leave before the close: its first load, which no guard sees.
+//! The engine's Local Network Access does not hold a top-level load, so that first load may
+//! reach the machine or the person's network (measured on Edge 159: a public page's
+//! `window.open` of `127.0.0.1` reached it); what the window does after it loads is held by
+//! it ([`crate::guard`]). Accepted for now: it is one GET whose answer the page cannot read
+//! (the window is another site's, then closed). What would close it is a proxy for the
+//! engine (`launch.rs` takes one), at the cost of the person's tabs, or making agents' pages
+//! in a browser context of their own, which would lose the person's sign-ins.
 
 use crate::client::{CALL_TIMEOUT, CdpClient, Event};
 use crate::disguise::Disguise;

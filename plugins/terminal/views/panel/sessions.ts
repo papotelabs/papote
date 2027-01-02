@@ -16,8 +16,8 @@
 // Bundled into dist/views/panel/sessions.js by `pnpm build`.
 
 import {
-  ROOT_ID, call, el, insert, navigate, onContext, onDispose, onEnvironmentChange, onInit, onViewEvent, poller, remove, send, workspaceLink,
-  type ElementNode,
+  ROOT_ID, call, el, insert, navigate, notLoadedPage, onContext, onDispose, onEnvironmentChange, onInit, onViewEvent, poller, ReadTeller, remove, send, workspaceLink,
+  type ElementNode, type RetryAction,
 } from "@papote/plugin/view";
 import { profilesOf, reasonOf, sessionsOf, type Profile, type Session } from "../model.ts";
 import { layoutTabs } from "../restore.ts";
@@ -64,6 +64,20 @@ async function read(): Promise<Session[] | null> {
   return list;
 }
 
+/** Tells a failed read once in its toast (the sessions already read stay shown), until it changes or Retry asks again. */
+const teller = new ReadTeller("read:terminal-sessions");
+let asked = false;
+
+function tell(): void {
+  teller.end(problem === null ? null : w.t("panel.problem", { reason: problem }), asked, retryAction());
+  asked = false;
+}
+
+/** Retry: reads again, and tells the next failure even when it is the same. */
+function retryAction(): RetryAction {
+  return { label: w.t("panel.tryAgain"), run: () => { asked = true; poll.refresh(); } };
+}
+
 const openTerminal = (): void => { navigate(workspaceLink(["terminal"])); };
 
 function row(r: PanelRow, brief: boolean): ElementNode {
@@ -75,9 +89,7 @@ function row(r: PanelRow, brief: boolean): ElementNode {
 }
 
 function body(): ElementNode {
-  if (problem !== null) {
-    return el("ui-error-state", { title: w.t("panel.problem", { reason: problem }), retryLabel: w.t("panel.tryAgain") }, [], { retry: () => { poll.refresh(); } });
-  }
+  if (sessions === null && problem !== null) return notLoadedPage(w.t("panel.notLoaded"), retryAction(), { compact: true });
   if (sessions === null) return el("ui-empty", { title: w.t("panel.reading") }, [el("ui-spinner", {})]);
   if (sessions.length === 0) {
     return el("ui-empty", { title: w.t("panel.emptyTitle"), text: w.t("panel.emptyText"), icon: "terminal" }, [
@@ -104,7 +116,7 @@ function body(): ElementNode {
 function draw(): void {
   if (!started) return;
   const list = sessions === null ? null : panelList(sessions, profiles, w, readAt);
-  const sig = JSON.stringify([w.locale, narrow(columns, size), problem, list]);
+  const sig = JSON.stringify([w.locale, narrow(columns, size), sessions === null && problem !== null, list]);
   if (sig === drawn) return;
   const records = drawn === null ? [] : [remove(ROOT_ID, 0)];
   drawn = sig;
@@ -122,10 +134,12 @@ const poll = poller<Session[] | null>({
       readAt = Date.now();
       problem = null;
     }
+    tell();
     draw();
   },
   onError: (e) => {
     problem = reasonOf(e);
+    tell();
     draw();
   },
   everyMs: READ_MS,

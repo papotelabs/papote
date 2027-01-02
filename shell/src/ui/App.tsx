@@ -20,12 +20,15 @@ import { PageBoundary, lazyPage } from "./frame/PageBoundary";
 import { GearIcon } from "./icons";
 import { Toasts } from "./frame/Toasts";
 import { InstallGrantsHost } from "./settings/InstallGrantsHost";
+import { StartGrantsHost } from "./settings/StartGrantsHost";
 import { LearnDialog } from "./dock/LearnDialog";
 import { EndDialog, EndKey } from "./dock/EndDialog";
 import { NoProviderDialog } from "./frame/NoProviderDialog";
 import { UnlockPrompt } from "./secrets/UnlockPrompt";
 import { StartConversationsDialog } from "./cards/StartConversationsDialog";
 import { ShellMenuHost } from "./plugins/ShellMenu";
+import { SecretCloseDialog } from "./dock/SecretCloseDialog";
+import { StartDialogHost } from "./prepared/StartDialog";
 import { InjectPlace } from "./plugins/InjectPlace";
 import { PluginStyles } from "./plugins/PluginStyles";
 import { Replaceable } from "./plugins/Replaceable";
@@ -135,13 +138,16 @@ export function App() {
       <Toasts />
       <DevRestartHost />
       <InstallGrantsHost />
+      <StartGrantsHost />
       <LearnDialog />
       <EndDialog />
+      <SecretCloseDialog />
       <EndKey />
       <NoProviderDialog />
       <UnlockPrompt />
       <StartConversationsDialog />
       <ShellMenuHost />
+      <StartDialogHost />
       <ContextMenuHost />
       <KeymapHost workspace={slug()} />
       {/* Power plugins' interface changes: their style sheets, their modules, and the overlay layer last, over everything. */}

@@ -74,6 +74,10 @@ impl PluginHost for Host {
         self.inner.stop_runs_under(ws, folder, within).await
     }
 
+    async fn forget_workspace_files(&self, ws: &WorkspaceSlug) -> Result<(), String> {
+        self.forget_files_of(ws).await
+    }
+
     fn secret_changed(&self, plugin: &PluginId, id: &str, set: bool) {
         self.inner.secret_changed(plugin, id, set);
     }
@@ -143,6 +147,19 @@ impl PluginHost for Host {
         timeout: Duration,
     ) -> Result<Value, PluginError> {
         self.handler_call_within(None, ws, plugin, handler, args, timeout)
+            .await
+    }
+
+    async fn call_end_handler(
+        &self,
+        conversation: &ConversationId,
+        ws: &WorkspaceSlug,
+        plugin: &str,
+        handler: &str,
+        args: Value,
+        timeout: Duration,
+    ) -> Result<Value, PluginError> {
+        self.handler_call_ending(conversation, ws, plugin, handler, args, timeout)
             .await
     }
 

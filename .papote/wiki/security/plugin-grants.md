@@ -49,6 +49,10 @@ An item in Blocked is refused at once, with no card, whatever a level says. The 
 
 The workspace's Always deny list (of the approval levels, not of one plugin) refuses the same way. An item of it that no longer parses, because the item grammar changed since it was saved, still denies: when its kind reads and takes a glob it is enforced as `<kind>:*`, so everything of that kind is refused until the person edits the list; when even its kind does not read, the list fails to read and the engine falls back to *Ask every* with no Always deny list. Its text is kept and written back in a save ([levels_deny.rs](file:crates/papote-store-sqlite/src/levels_deny.rs)).
 
+## Dismissed items
+
+What an update, a Reload or a start lists as new is `asked_beyond`: what the manifest asks that is not Blocked, not covered by a granted item (`files.write:${workspace}/.papote` covers `${workspace}/.papote/mockups`, a network glob each of its hosts; a program only by a glob, else by name), and not dismissed ([new_asks.rs](file:crates/papote-core/src/plugin/new_asks.rs)). `GrantItems.dismissed` holds the items the person was shown and said no to for now: left unticked at **Add** (an `account` item excepted) or on a new-permissions card, the card closed with **Not now** (`plugin.dismissNew`), or taken out of Granted on the plugin's page or by `plugin.revoke` ([gateway_add.rs](file:crates/papote-core/src/plugin/gateway_add.rs), [gateway_reload.rs](file:crates/papote-core/src/plugin/gateway_reload.rs), [gateway_new_asks.rs](file:crates/papote-core/src/plugin/gateway_new_asks.rs), [gateway_grant.rs](file:crates/papote-core/src/plugin/gateway_grant.rs)). A dismissed item is neither granted nor blocked: a run-time card may still ask for it, and **Grant again** adds it. Only that exact item is dismissed; a narrower or wider one is new. A grant saved before the list has it empty, so all of it is asked once more.
+
 ## When a change applies
 
 - Network, program and secret items reach a running runner at once, as a `grant.update` notification ([live_grant.rs](file:crates/papote-core/src/plugin/live_grant.rs)).

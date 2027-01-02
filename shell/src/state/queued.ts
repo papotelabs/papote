@@ -3,7 +3,8 @@
 // allows. Reading one sends `null` at `["messages", <queued id>]`, then the read message,
 // `complete`, under a new id where the model read it; both land in one frame of patches
 // (api/topics.ts), so the queued one never shows beside its read copy. Until then
-// `conversation.unqueue` takes one back (its images are unsent attachments again), and on the
+// `conversation.unqueue` takes one back (its images are unsent attachments again; a notice from
+// Papote or another agent's message is only removed, never put in the draft), and on the
 // person's turn (after a restart) `conversation.sendQueued` starts a turn from those left.
 // These rules are pure; the requests are in client.ts and the view is ui/dock/QueuedMessages.tsx.
 
@@ -62,6 +63,7 @@ export function sendMode(state: ConversationState): "send" | "queue" | null {
       return "send";
     case "working":
     case "needs-you":
+    case "interrupted":
       return "queue";
     case "ended":
       return null;

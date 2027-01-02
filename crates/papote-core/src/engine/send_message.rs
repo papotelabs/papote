@@ -1,8 +1,9 @@
 //! `papote.send_message` ([`crate::send_message`]): the target is checked (another conversation
 //! of the caller's workspace, not closed), the call is held on the gate's `confirmation` card
-//! at every approval level but one that never asks (where it is sent at once) and but for a
-//! conversation the caller started on its level (sent at once, on the caller's budget pool),
-//! and once the person confirms every check is made again and the message is delivered as one the person sends is ([`Engine::send_with`]): it starts a
+//! at every approval level but one that never asks (where it is sent at once). A conversation
+//! the caller started on its level is judged by the act `conversation.child:send` instead
+//! ([`super::child_gate`]): sent at once, on the caller's budget pool, where the level allows it.
+//! Once the person confirms every check is made again and the message is delivered as one the person sends is ([`Engine::send_with`]): it starts a
 //! turn in an idle conversation, handed to the [`TurnStarter`] to drive, and waits in the queue
 //! of one whose turn is in progress ([`super::queue`]). With `wait`, the call then waits for the
 //! answer ([`super::send_message_wait`]).
@@ -10,6 +11,7 @@
 //! The sending turn holds its own conversation only: the target is held for the delivery
 //! alone, as for a send of the person's.
 
+use super::child_gate::child_refused;
 use super::drive::Run;
 use super::queue::Sent;
 use super::send_message_wait::Delivered;
@@ -20,6 +22,7 @@ use crate::card::CardBody;
 use crate::confirm;
 use crate::conversation::{Conversation, ConversationState};
 use crate::ids::{ToolCallId, WorkspaceSlug};
+use crate::permission_items::State;
 use crate::send_message::{
     Outgoing, SELF_REFUSED, SEND_MESSAGE, Sender, TurnStarter, busy, closed, confirmation,
     incoming_text, not_here, parse_send_message, sent_text,
@@ -73,19 +76,22 @@ impl Engine {
             }
         }
         // A conversation this one started, still on the approval level the sender runs under
-        // now (the person may have changed either since the start, during this turn too): no
-        // card, the message is delivered at once and the turn it starts draws on the sender's
-        // budget pool. Any other level could let the message do what the sender's own level
-        // would ask about.
-        match self.started_by(&run.conv.id, &target).await {
-            Ok(true) if target.approval_mode == run.approval_mode() => {
-                return self.deliver_message(run, &out, &target, true).await;
+        // now (the person may have changed either since the start, during this turn too): the
+        // level's rule for `conversation.child:send` decides. Allow delivers at once, and the
+        // turn it starts draws on the sender's budget pool; Ask holds the message on the card
+        // below; Deny refuses it. Any other level could let the message do what the sender's own
+        // level would ask about, so that target is judged as any other conversation.
+        match self.is_child_here(run, &target).await {
+            Ok(true) => match self.child_state(run, "send") {
+                State::Allow => return self.deliver_message(run, &out, &target, true).await,
+                State::Deny => return ToolStep::error(child_refused("send")),
+                State::Ask => {}
+            },
+            Ok(false) if unasked.is_some() => {
+                return not_asked(self.deliver_message(run, &out, &target, false).await);
             }
-            Ok(_) => {}
-            Err(e) => return ToolStep::error(e.to_string()),
-        }
-        if unasked.is_some() {
-            return not_asked(self.deliver_message(run, &out, &target, false).await);
+            Ok(false) => {}
+            Err(e) => return ToolStep::error(e),
         }
         let minutes = self.wait_minutes(run, &out).await;
         let data = confirmation(&target, &out.message, minutes);
@@ -101,7 +107,9 @@ impl Engine {
 
     /// Runs a `papote.send_message` call the person confirmed on the gate's card. The checks
     /// are made again: the target may have been closed, deleted or moved while the card waited,
-    /// and a wait may close a cycle now.
+    /// and a wait may close a cycle now. A message to a conversation the caller started is
+    /// refused when a Deny of `conversation.child:send` came while the card waited, and its turn
+    /// draws on the caller's budget pool, as when the level allows it at once.
     pub(super) async fn apply_send_message_call(&self, run: &Run, input: &Value) -> ToolStep {
         let Some(ws) = &run.conv.workspace else {
             return unknown(SEND_MESSAGE);
@@ -110,7 +118,17 @@ impl Engine {
             Ok(checked) => checked,
             Err(e) => return ToolStep::error(e),
         };
-        self.deliver_message(run, &out, &target, false).await
+        let child = match self.is_child_here(run, &target).await {
+            Ok(child) => child,
+            Err(e) => return ToolStep::error(e),
+        };
+        if child && self.child_state(run, "send") == State::Deny {
+            return ToolStep::error(format!(
+                "{} any more (denied while the card waited)",
+                child_refused("send")
+            ));
+        }
+        self.deliver_message(run, &out, &target, child).await
     }
 
     /// Delivers `out` to `target` as one the person sends is, then with `wait` waits for its
@@ -140,20 +158,26 @@ impl Engine {
             },
             None => None,
         };
+        // A wait on a conversation the caller started hears of its change from the answer: the
+        // notice of that change is held back until the wait is over ([`super::child_notice`]).
+        let waiting = minutes.map(|_| self.child_notes.begin_wait(&run.conv.id, &target.id));
         let from = Sender {
             conversation: &run.conv.id,
             title: &run.conv.title,
             agent: &run.choice.agent,
         };
         let text = incoming_text(&from, &out.message);
-        let sent = if pooled {
+        let pool = if pooled {
             match self.pool_of(run).await {
-                Ok(pool) => self.send_pooled(&target.id, &text, &pool).await,
+                Ok(pool) => Some(pool),
                 Err(e) => return ToolStep::error(e.to_string()),
             }
         } else {
-            self.send_with(&target.id, &text, &[]).await
+            None
         };
+        // An agent's message: a conversation it reaches stays within its bound, even unsent.
+        let by = crate::tool_bound::SentBy::Agent;
+        let sent = self.send_from(&target.id, &text, by, pool.as_ref()).await;
         let delivered = match sent {
             Ok(Sent::Turn(turn)) => {
                 starter.start(turn.clone());
@@ -179,6 +203,10 @@ impl Engine {
             Ok(Some(conv)) => conv,
             _ => target.clone(),
         };
+        self.child_notes.report(&run.conv.id, &target.id, now.state);
+        if let Some(waiting) = waiting {
+            self.finish_wait(waiting).await;
+        }
         let (content, is_error) = wait_text(Target::from(&now), &end);
         ToolStep::Done { content, is_error }
     }

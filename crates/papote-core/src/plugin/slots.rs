@@ -149,8 +149,17 @@ pub struct MenuEntry {
     /// conversation's own menu: its row, its `⋯` menu, the open conversation's header;
     /// `handler`, `command` and `copy` items only; facts `conversation`, `title`, `workPlace`,
     /// `folder`), an owner-named menu `<plugin>.<name>`, or `start` (the New-conversation
-    /// form's wand; presets only).
+    /// form's wand; presets only) or `new-menu` (the conversation list's New menu; presets only).
+    /// May be left out of a `prepared` item that sets `places`; once read it always holds the
+    /// first place.
+    #[serde(default)]
     pub place: String,
+    /// A `prepared` item only: the places it is offered, one or more (each a `place` form). Set
+    /// instead of `place`; once read, a `prepared` item always has it, a lone `place` as a list
+    /// of one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<String>>")]
+    pub places: Vec<String>,
     /// The label; may be absent only with `command`, whose title is the default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -202,6 +211,25 @@ pub struct MenuEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub when: Option<When>,
+}
+
+impl MenuEntry {
+    /// Every place the item is offered, as written: `places`, else the lone `place`.
+    pub fn each_place(&self) -> impl Iterator<Item = &str> {
+        let lone =
+            (self.places.is_empty() && !self.place.is_empty()).then_some(self.place.as_str());
+        self.places.iter().map(String::as_str).chain(lone)
+    }
+
+    /// Makes `place` the first place and, for a `prepared` item, `places` the whole list.
+    pub(super) fn normalize_places(&mut self) {
+        if self.places.is_empty() && !self.place.is_empty() && self.prepared.is_some() {
+            self.places = vec![self.place.clone()];
+        }
+        if let Some(first) = self.places.first() {
+            self.place.clone_from(first);
+        }
+    }
 }
 
 /// What a `copy` menu item puts on the clipboard: the string fact `fact` of the place's
@@ -424,6 +452,11 @@ pub struct EndAction {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub safe_icon: Option<String>,
+    /// The shell runs it at once when chosen: no dialog, no plan shown, no options sent (Git's
+    /// discard). A boolean; absent: false, and a dialog first.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub immediate: bool,
 }
 
 /// `keys` of a command: one binding or a list in the manifest, always a list when served.
@@ -455,5 +488,6 @@ impl<'de> Deserialize<'de> for KeyList {
 mod checks;
 pub(super) use checks::{
     check_bar, check_end_actions, check_fence_langs, check_match, check_menu_action,
-    check_opt_icon, check_place, check_scheme, check_scope, check_title, check_widget_props,
+    check_menu_places, check_opt_icon, check_place, check_scheme, check_scope, check_title,
+    check_widget_props,
 };

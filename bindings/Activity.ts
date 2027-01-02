@@ -101,4 +101,21 @@ conversation?: string,
 /**
  * For a model request: what it was for.
  */
-purpose?: ModelPurpose, };
+purpose?: ModelPurpose, 
+/**
+ * For the core's own records of agents, the person and plugins' events (interfaces `tool`,
+ * `request`, `user`, `event`): a stable, dotted, machine-matchable name (`tool.call`,
+ * `request.ask`, `user.answer`, `git.pull-request.merged`), matched by prefix.
+ * [`super::activity_kinds`], [`super::activity_event`].
+ */
+kind?: string, 
+/**
+ * For a plugin's event: its short summary, for the person.
+ */
+summary?: string, 
+/**
+ * Small structured facts about the entry, for whoever matches on its `kind` (never a
+ * secret, an argument or a result). At most [`super::activity_event::MAX_EVENT_DATA`]
+ * bytes once written.
+ */
+data?: unknown, };

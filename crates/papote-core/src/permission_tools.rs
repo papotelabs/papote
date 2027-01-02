@@ -52,12 +52,13 @@ no permissions: the level and `alwaysDeny` alone answer them.";
 pub const REQUEST_PERMISSION_DESCRIPTION: &str = "Asks for an item to be added to a plugin's \
 Granted list: before you call a tool that needs it, when a result says the plugin lacks it (a \
 source read again, a refusal), or for a glob (`network:https://*.docker.io`) that one access \
-would not ask for. `item` is `kind:target` (`network:https://quay.io`, `program:git`, \
+would not ask for; not while a result says to wait for the person's answer to a card already \
+shown. `item` is `kind:target` (`network:https://quay.io`, `program:git`, \
 `files.write:${workspace}/out`); `reason` says why, and is shown to the person. Your approval \
 level decides: it may add the item at once, ask the person on a card, or refuse. It is refused \
 when the plugin is not added here, when the item is already granted, and, with no card, when \
 the person blocked it: only then, or when your level refuses, is it for the person to add in \
-the plugin's settings. One item per call. A file item applies once the plugin restarts \
+the plugin's settings, and you say which of the two. One item per call. A file item applies once the plugin restarts \
 (papote__restart_plugin). What a tool reaches while it runs is asked for by Papote itself: do \
 not ask ahead for what already works. Papote itself (`papote`) has no permissions to add: its \
 tools are judged by your approval level alone. An account of the person (`account:google`, or \

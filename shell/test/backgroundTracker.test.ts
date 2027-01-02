@@ -131,6 +131,34 @@ describe("a declaration the server does not take", () => {
     other.end();
     expect(odd.of("end")).toHaveLength(0);
   });
+
+  it("an update that throws is dropped like one refused, and a refused end stays quiet", async () => {
+    const p = fakePorts();
+    const clock = fakeClock();
+    let breaks = true;
+    const ports: BackgroundPorts = {
+      ...p.ports,
+      update: (params) => {
+        if (!breaks) return p.ports.update(params);
+        breaks = false;
+        throw new Error("no socket");
+      },
+    };
+    const handle = new BackgroundTracker(ports, clock.deps).begin({ label: "Syncing" });
+    p.sent[0]?.resolve({ id: "bg_1" });
+    await settle();
+    handle.update({ progress: 0.1 });
+    handle.update({ progress: 0.2 });
+    await settle();
+    clock.advance(UPDATE_GAP_MS);
+    // The throw was taken as an answer: the next change waited for the gap, then went.
+    expect(p.of("update").map((s) => s.params)).toEqual([{ id: "bg_1", progress: 0.2 }]);
+    handle.end();
+    p.of("end")[0]?.reject(new RpcFailure({ code: codes.disconnected, message: "Not connected" }));
+    await settle();
+    // A rejection left unhandled would fail the run.
+    expect(p.of("end").map((s) => s.params)).toEqual([{ id: "bg_1" }]);
+  });
 });
 
 describe("track", () => {
@@ -215,5 +243,27 @@ describe("a new connection", () => {
     t.of("update")[0]?.reject(new RpcFailure({ code: codes.notFound, message: "no such background activity" }));
     await settle();
     expect(t.of("begin")[1]?.params).toEqual({ label: "Downloading", progress: 0.4, estimate: { remainingMs: 5_000 } });
+  });
+});
+
+describe("a port's rejection is handled", () => {
+  it("takes a begin, an update and an end that reject as refusals, never unhandled", async () => {
+    // A rejection nobody handled would fail the whole run (vitest reports it), so reaching the end proves they were.
+    const refuse = () => Promise.reject(new RpcFailure({ code: codes.disconnected, message: "Not connected" }));
+    const rejecting: BackgroundPorts = { begin: refuse, update: refuse, end: refuse };
+    const made = new BackgroundTracker(rejecting);
+    const refused = made.begin({ label: "Refused" });
+    refused.update({ progress: 0.5 });
+    refused.end();
+    const p = fakePorts();
+    const okBegin: BackgroundPorts = { begin: (params) => p.ports.begin(params), update: refuse, end: refuse };
+    const accepted = new BackgroundTracker(okBegin).begin({ label: "Accepted" });
+    p.sent[0]?.resolve({ id: "bg_1" });
+    await settle();
+    accepted.update({ progress: 0.2 });
+    await settle();
+    accepted.end();
+    await settle();
+    expect(made.running).toBe(0);
   });
 });

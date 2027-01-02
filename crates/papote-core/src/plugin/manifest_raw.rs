@@ -4,6 +4,7 @@
 
 use super::perms::{RawPrograms, RawTools};
 use super::{Backend, ConfirmReason};
+use crate::plugin::manifest_instructions::RawInstruction;
 use crate::plugin::power_ui::{FrameEntry, UiSection};
 use serde::Deserialize;
 use serde::de::{Deserializer, MapAccess, Visitor};
@@ -59,6 +60,8 @@ pub(super) struct Raw {
     pub(super) guide: Option<String>,
     #[serde(default)]
     pub(super) note: Option<String>,
+    #[serde(default)]
+    pub(super) instructions: Vec<RawInstruction>,
     #[serde(default)]
     pub(super) experimental: bool,
     #[serde(default)]

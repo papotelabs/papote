@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DashboardData, PanelData } from "../shared/types.ts";
 import { FakeBackend } from "./fakeBackend.ts";
 import { FakeShell, type Node } from "./fakeShell.ts";
+import "./loadDashboard.ts";
 
 let shell: FakeShell;
 let backend: FakeBackend;
@@ -328,8 +329,8 @@ describe("several dashboards", () => {
     expect(shell.all("ui-tab").map((t) => t.props.label)).toEqual(["Release", "Today"]);
     const bar = shell.one("ui-page-toolbar", { label: "Dashboard actions", overflowLabel: "Actions for Today" });
     const items = () => (bar.props.items as { key: string; show?: string; disabled?: boolean }[]).map((i) => `${i.key}:${i.show ?? "always"}${i.disabled === true ? ":off" : ""}`);
-    expect(items()).toEqual(["add-panel:menu", "details:menu", "left:menu", "right:menu:off", "delete:menu"]);
-    expect(shell.one("ui-page-header", { title: "Dashboard" }).props.meta).toBe("1 panel");
+    expect(items()).toEqual(["add-panel:always", "details:menu", "left:menu", "right:menu:off", "delete:menu"]);
+    expect(shell.one("ui-page-header", { title: "Dashboard" }).props).toMatchObject({ lead: "tabs", meta: "1 panel" });
     await press(bar, "press", { key: "left" });
     expect(shell.all("ui-tab").map((t) => t.props.label)).toEqual(["Today", "Release"]);
     expect(shell.sent("announce").at(-1)).toMatchObject({ text: "Today moved to place 1." });
@@ -355,11 +356,21 @@ describe("several dashboards", () => {
     expect(shell.sent("navigate").at(-1)).toMatchObject({ path: ["d_3"] });
   });
 
-  it("asks the shell to draw the tabs as a picker below 48 rem, and draws no picker of its own", async () => {
-    await start(two(), [], "compact");
-    expect(shell.one("ui-tabs").props.collapse).toBe(true);
-    expect(shell.all("ui-tab")).toHaveLength(2);
-    expect(shell.all("ui-chip")).toHaveLength(0);
+  it("lets its tabs lead the header at every width: no title icon, no picker, Add panel primary in the bar", async () => {
+    for (const size of ["wide", "compact"]) {
+      await start(two(), [], size);
+      const header = shell.one("ui-page-header", { title: "Dashboard" });
+      expect(header.props.lead).toBe("tabs");
+      expect(header.props.icon).toBeUndefined();
+      expect(shell.one("ui-tabs").props.collapse).toBeUndefined();
+      expect(shell.all("ui-tab")).toHaveLength(2);
+      expect(shell.all("ui-chip")).toHaveLength(0);
+      const add = (shell.one("ui-page-toolbar").props.items as { key: string; tone?: string; show?: string; icon?: string }[])[0];
+      // Not "plus": below 24 rem only its icon shows, beside the strip's "+" of New dashboard.
+      expect(add).toMatchObject({ key: "add-panel", tone: "primary", icon: "grid-2x2-plus" });
+      expect(shell.one("ui-tabs").props.addLabel).toBe("New dashboard");
+      expect(add?.show).toBeUndefined();
+    }
   });
 });
 

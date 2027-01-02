@@ -100,6 +100,25 @@ pub trait PluginHost: Send + Sync {
         self.call_handler(workspace, plugin, handler, args).await
     }
 
+    /// [`PluginHost::call_handler_within`] for `<handler>.end` of a working-folder end action,
+    /// made because the person pressed End on `conversation`: a host that tells callers apart lets
+    /// what the plugin asks of the core while serving it attach conversation meta items to that
+    /// conversation, which it learns here and never from the plugin. The default is
+    /// `call_handler_within`.
+    async fn call_end_handler(
+        &self,
+        conversation: &ConversationId,
+        workspace: &WorkspaceSlug,
+        plugin: &str,
+        handler: &str,
+        args: Value,
+        timeout: std::time::Duration,
+    ) -> Result<Value, PluginError> {
+        let _ = conversation;
+        self.call_handler_within(workspace, plugin, handler, args, timeout)
+            .await
+    }
+
     /// [`PluginHost::call_tool`] made by a turn of `conversation`: the host may let what the
     /// plugin asks of the core while serving it act for that conversation (its browser page,
     /// Browser plugin decision 14). The engine calls this one; a host that tells callers apart
@@ -272,6 +291,13 @@ pub trait PluginHost: Send + Sync {
         _within: std::time::Duration,
     ) -> super::working_folder_runs::FolderRunsStopped {
         super::working_folder_runs::FolderRunsStopped::default()
+    }
+
+    /// Removes what the plugins kept on disk for `workspace` (their data and cache folders, keyed
+    /// by slug): called once it is deleted, and at a creation, for what an older deletion left, so
+    /// a new workspace of the same slug never inherits it. Fails with why. The default keeps none.
+    async fn forget_workspace_files(&self, _workspace: &WorkspaceSlug) -> Result<(), String> {
+        Ok(())
     }
 
     /// Every plugin found, valid or refused, for the add and remove rules. Starts nothing.

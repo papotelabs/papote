@@ -44,6 +44,7 @@ const EN = {
   "field.browse": "Browse…",
   "field.browseLabel": "Browse… {label}",
   "field.checking": "Checking…",
+  "field.draft": "Not saved yet. Press Enter to save it, Escape to put the saved path back.",
   "stat.denied": "Papote cannot open this: the system refused.",
   "stat.not-found": "There is nothing at this path.",
   "stat.not-a-folder": "A part of this path is a file, not a folder.",

@@ -239,10 +239,11 @@ pub struct ConversationTools {
     pub not_offered: Vec<ToolEntry>,
     /// Every change made here, oldest first.
     pub changes: Vec<ToolChange>,
-    /// The agents whose tools bound this conversation's for good, first first
+    /// The agents whose tools bound this conversation's, first first
     /// ([`crate::conversation::Conversation::tool_bound`]): the one that prepared or started it,
     /// each one a handoff left. A tool one of them lacked is in `notOffered`, whatever the
-    /// agent's file says. Absent: unbound.
+    /// agent's file says. Absent: unbound, as is a task prepared with `new` that the person has
+    /// not sent yet: the list then shows what it will have once they send it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(as = "Option<Vec<String>>", optional)]
     pub bound_by: Vec<String>,

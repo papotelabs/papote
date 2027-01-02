@@ -6,8 +6,8 @@ import { describe, expect, it } from "vitest";
 import { approvalWords } from "../src/state/pame";
 import { lendChips } from "../src/state/pluginAdmin";
 import { checkQuery, parsePluginQuery, tabHref } from "../src/state/pluginAddress";
-import { expandPrompt, missingFacts } from "../src/state/prepared";
-import { sampleFacts } from "../src/state/preparedSettings";
+import { factsLacking, factsToSend } from "../src/state/prepared";
+import { sampleFacts } from "../src/state/preparedForm";
 
 describe("own keys only", () => {
   it("reads a level of the person's own named like Object's members as its id", () => {
@@ -31,16 +31,18 @@ describe("own keys only", () => {
     expect(chips[1]).toBe("An entry for another plugin");
   });
 
-  it("says `{__proto__}` and `{constructor}` are missing rather than expanding them", () => {
-    expect(missingFacts("{__proto__} {constructor} {file}", { file: "a.rs" })).toEqual(["__proto__", "constructor"]);
-    expect(expandPrompt("Look at {constructor}", {})).toEqual({ ok: false, reason: "missing", missing: ["constructor"] });
+  it("says `fact.__proto__` and `fact.constructor` are lacking rather than reading Object's, and sends no such fact", () => {
+    expect(factsLacking(["__proto__", "constructor", "file"], { file: "a.rs" })).toEqual(["__proto__", "constructor"]);
+    expect(factsToSend(JSON.parse('{"__proto__":"p","constructor":"c"}') as Record<string, unknown>)).toEqual(JSON.parse('{"__proto__":"p","constructor":"c"}'));
+    expect(Object.keys(factsToSend({}))).toEqual([]);
   });
 
-  it("previews `{__proto__}` and `{constructor}` as placeholders of their own", () => {
-    const facts = sampleFacts("{__proto__} {constructor} {workspace}", "dev", "dice");
+  it("gives Test start `fact.__proto__` and `fact.constructor` as samples of their own", () => {
+    const facts = sampleFacts(undefined, ["__proto__", "constructor", "workspace"]);
     expect(Object.hasOwn(facts, "__proto__")).toBe(true);
     expect(facts.constructor).toBe("‹constructor›");
-    expect(expandPrompt("{__proto__} {constructor} {workspace}", facts)).toEqual({ ok: true, prompt: "‹__proto__› ‹constructor› dev", cut: false });
+    // The core adds `workspace` and `plugin` itself.
+    expect(Object.hasOwn(facts, "workspace")).toBe(false);
   });
 });
 

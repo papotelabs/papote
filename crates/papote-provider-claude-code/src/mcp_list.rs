@@ -6,7 +6,8 @@
 //! tool is deferred: left out of the start of the request, named in a message Claude Code
 //! writes itself, and loaded by the model with Claude Code's `ToolSearch` (checked on 2.1.358;
 //! a `claude` that does not read the key loads the tool upfront). A segment defers the tools
-//! its session did not start with ([`crate::kept`]).
+//! its session did not start with upfront ([`crate::kept`]): those added since, and, from a
+//! session's first segment on, those the engine marked deferred (the agent's `upfrontTools`).
 //!
 //! Claude Code sends the `ToolSearch` definition only when a tool is deferred, and that
 //! definition is at the start of the request too. So one tool is deferred from a session's
@@ -32,6 +33,13 @@ const MORE_TOOLS_DESCRIPTION: &str = "Does nothing: do not call it. It only keep
     of deferred tools in place. A tool that Papote adds while this conversation runs (a plugin \
     added to the workspace, a tool added to the conversation) appears in the list of deferred \
     tools: load it with the tool search, then call it.";
+
+/// The sentence that ends the system prompt of a session whose first segment defers tools
+/// ([`crate::kept`]), before the tag's: the model is told where the tools it does not see are.
+/// Never in a session that defers nothing at its start, whose prompt stays as it was.
+pub(crate) const DEFERRED_RULE: &str = "Some of your tools are deferred: listed by name only, \
+    their definitions not loaded. Load them with ToolSearch (`select:<name>,<name>`, several \
+    related ones in one search) before you say a tool is missing, then call them.";
 
 /// The entries of a segment's `tools`, in their order, those of `offer.deferred` marked so;
 /// then [`MORE_TOOLS`]. With tool search off (a segment with no tools), the entries alone.

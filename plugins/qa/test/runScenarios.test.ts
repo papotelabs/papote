@@ -117,6 +117,24 @@ describe("Run all", () => {
     expect(shell.toasts().at(-1)?.text).toBe("Started 13 QA runs.");
   });
 
+  it("sends every run's attachConversation, and on a Cancel every dropRun, before the first answer", async () => {
+    const { shell } = await boot({ scenarios: many(13), runs: [], findings: [] });
+    // How many calls of each the view had sent when the backend answered the first one.
+    const sentAtFirstAnswer: Record<string, number> = {};
+    for (const name of ["attachConversation", "dropRun"]) {
+      const answer = shell.handlers[name]!;
+      shell.handlers[name] = async (a) => {
+        await new Promise((r) => setTimeout(r, 0));
+        sentAtFirstAnswer[name] ??= calls(shell, name).length;
+        return answer(a);
+      };
+    }
+    await act(shell, header(shell).runAll);
+    shell.startError = () => ({ code: "declined", message: "The person pressed Cancel." });
+    await act(shell, header(shell).runAll);
+    expect(sentAtFirstAnswer).toEqual({ attachConversation: 13, dropRun: 13 });
+  });
+
   it("drops every run and says nothing when the person cancels the card", async () => {
     const { shell, backend } = await boot();
     shell.startError = () => ({ code: "declined", message: "The person pressed Cancel." });

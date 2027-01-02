@@ -1,46 +1,50 @@
-// The ⋯ menu of an open conversation, and its "Move to a workspace…" picker (mockup: home.html,
-// #cv-menu-home and #cv-move). Mark done, Reopen and End conversation show as its state allows
+// The ⋯ menu of an open conversation (mockup: home.html, #cv-menu-home; pame/Proposal 5, drawing 3
+// for Tools…). Mark done, Reopen and End conversation show as its state allows
 // (state/conversationMenu.ts); a conversation whose working folder's filler declares end actions
 // shows those in place of End conversation, each opening the end dialog (state/conversationEnd.ts,
-// EndDialog.tsx). Delete… has no dialog, its toast offers Undo
+// EndDialog.tsx), or ending at once when the action is `immediate` (state/endNow.ts). Delete… has no dialog, its toast offers Undo
 // (state/conversationDelete.ts). Rename… opens a small dialog (RenameDialog.tsx; `conversation.rename`),
-// and Edit tags… another (TagsDialog.tsx; `conversation.setTags`).
+// Edit tags… another (TagsDialog.tsx; `conversation.setTags`), and Tools… the tools it has
+// (ToolsDialog.tsx), where its agent chip shows (not on an automated run). Move to a workspace… and
+// Compact with… open their pickers (ConversationPickers.tsx).
 // The list rows' right-click menu (RowMenu.tsx) shares its
 // items and its picker. A right-click on the header (`head`) opens the same items as data, with
 // Copy link and Copy id (dockMenus.ts). All three hold what the plugins of the conversation's
 // workspace lend it (state/conversationPluginItems.ts).
 
-import { cx } from "../lib/native";
 import type { Conversation } from "@bindings/Conversation";
-import { For, Show, createEffect, createSignal, createUniqueId } from "solid-js";
-import { messageOf, moveConversation, workspaces } from "../../state/client";
+import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
+import { messageOf, resumeConversation } from "../../state/client";
 import { deleteWithUndo } from "../../state/conversationDelete";
 import { setStateWithUndo } from "../../state/conversationStateUndo";
 import { compacting, runCompaction } from "../../state/conversationCompact";
 import { exportWithToast } from "../../state/conversationExportToast";
-import { choices } from "../../state/choices";
-import { canMove, conversationOffers } from "../../state/conversationMenu";
-import { openEnd, useEndActions } from "../../state/conversationEnd";
+import { conversationOffers, leadsSomewhere } from "../../state/conversationMenu";
+import { useEndActions } from "../../state/conversationEnd";
+import { chooseEnd, drawnAsSafe, endsAtOnce } from "../../state/endNow";
+import { changedCount } from "../../state/conversationTools";
 import { probeEndSafety, shownEnd } from "../../state/endSafety";
 import { openLearn } from "../../state/learn";
 import { conversationsHref, navigate, worktreeParam } from "../../state/router";
 import { showWorktreeInTabs } from "../../state/conversationWorktree";
-import { WorkspaceAvatar } from "../brand/Avatar";
-import { avatarOfWorkspace } from "../../state/workspaceAvatars";
-import { Button, IconButton, Listbox, Menu, MenuDivider, MenuItem, Popover } from "../lib";
-import * as L from "./look";
-import { FORM_ERROR } from "../look";
-import { InvestigateError } from "../InvestigateButton";
+import { IconButton, Menu, MenuDivider, MenuItem } from "../lib";
 import { contextMenu } from "../lib/contextMenu";
 import { conversationCopy } from "./conversationCopy";
-import { STATE_ITEM, conversationLink, endItem, headEntries } from "./dockMenus";
+import { CompactPopover, MovePopover } from "./ConversationPickers";
+import { STATE_ITEM, conversationLink, endItem, headEntries, toolsItem } from "./dockMenus";
 import { dmt } from "../../state/dockMenuStrings";
 import { usePluginItems } from "../../state/conversationPluginItems";
 import { PluginItems } from "./PluginItems";
 import { RenameConversationDialog } from "./RenameDialog";
 import { TagsDialog } from "./TagsDialog";
+import { ToolsDialog } from "./ToolsDialog";
 
-type View = "closed" | "menu" | "move" | "compact" | "rename" | "tags";
+type View = "closed" | "menu" | "move" | "compact" | "rename" | "tags" | "tools";
+
+/** Whether Tools… is offered: where the conversation shows its agent chip, as its Tools entry was. */
+export function offersTools(c: Pick<Conversation, "automation">): boolean {
+  return !c.automation;
+}
 
 export function ConversationMenu(props: {
   conversation: Conversation;
@@ -76,6 +80,7 @@ export function ConversationMenu(props: {
       return headEntries(
         { ...offers, ends: offers.ends.map((a) => shownEnd(c.id, a)) },
         {
+          resume: () => { runAction(props.onError, resumeConversation(c.id)); },
           fullView: () => { navigate(conversationsHref(c.id)); },
           worktree: (slug) => { if (c.workspace !== null) showWorktreeInTabs(c.workspace, c.id, slug); },
           move: () => { setView("move"); },
@@ -83,11 +88,15 @@ export function ConversationMenu(props: {
           compactWith: () => { setView("compact"); },
           learn: () => { openLearn([c]); },
           exportFile: () => { void exportWithToast(c.id); },
-          setState: (offer) => { runAction(props.onError, setStateWithUndo(c, offer.to)); },
-          // The item's action is the shown one: the dialog gets the declared one.
-          end: (action) => { openEnd({ conversation: c.id, action: offers.ends.find((a) => a.id === action.id) ?? action, card: null }); },
+          setState: (offer) => { runAction(props.onError, setStateWithUndo(c, offer.to).then(() => undefined)); },
+          // The item's action is the shown one, as drawn when the menu opened: the dialog gets the declared one.
+          end: (action) => {
+            const declared = offers.ends.find((a) => a.id === action.id) ?? action;
+            chooseEnd({ conversation: c.id, action: declared, card: null }, drawnAsSafe(declared, action));
+          },
           rename: () => { setView("rename"); },
           editTags: () => { setView("tags"); },
+          tools: offersTools(c) ? { changed: changedCount(c.toolChanges), open: () => { setView("tools"); } } : undefined,
           remove: () => { runAction(props.onError, deleteWithUndo(c.id, c.title)); },
         },
         conversationLink(location.origin, c.id),
@@ -125,6 +134,7 @@ export function ConversationMenu(props: {
           onCompactWith={() => { setView("compact"); }}
           onRename={() => { setView("rename"); }}
           onEditTags={() => { setView("tags"); }}
+          onTools={() => { setView("tools"); }}
           onError={props.onError}
         />
       </Menu>
@@ -132,6 +142,7 @@ export function ConversationMenu(props: {
       <CompactPopover id="cv-compact" open={view() === "compact"} conversation={props.conversation} anchor={button()} placement="bottom-end" onClose={closeMove} />
       <RenameConversationDialog open={view() === "rename"} conversation={props.conversation} onClose={closeMove} />
       <TagsDialog open={view() === "tags"} conversation={props.conversation} onClose={closeMove} />
+      <ToolsDialog open={view() === "tools"} conversation={props.conversation} onClose={closeMove} />
     </div>
   );
 }
@@ -146,8 +157,8 @@ function runAction(onError: (message: string | null) => void, action: Promise<vo
 
 /**
  * The items both conversation menus hold after their first: Open in full view, Move to a
- * workspace…, what the plugins of its workspace lend (PluginItems.tsx), the state items, Compact,
- * Learn, Export conversation, Delete….
+ * workspace…, what the plugins of its workspace lend (PluginItems.tsx), Rename…, Edit tags…,
+ * Tools…, the state items, Compact, Learn, Export conversation, Delete….
  */
 export function SharedItems(props: {
   conversation: Conversation;
@@ -160,6 +171,8 @@ export function SharedItems(props: {
   onRename: () => void;
   /** Opens the tags dialog. */
   onEditTags: () => void;
+  /** Opens the tools dialog. */
+  onTools: () => void;
   onError: (message: string | null) => void;
 }) {
   const ends = useEndActions(() => props.conversation);
@@ -171,6 +184,17 @@ export function SharedItems(props: {
   createEffect(() => { probeEndSafety(id(), offers().ends); });
   return (
     <>
+      <Show when={offers().resume}>
+        <MenuItem
+          icon="play"
+          label={dmt("item.resume")}
+          detail={dmt("item.resume.detail")}
+          data-action="resume"
+          onSelect={() => { run(resumeConversation(id())); }}
+        />
+        {/* Without an item that leads somewhere, the next group's own line is enough. */}
+        <Show when={leadsSomewhere(offers())}><MenuDivider /></Show>
+      </Show>
       <Show when={offers().fullView}>
         <MenuItem icon="maximize-2" label={dmt("item.fullView")} data-action="open-full-view" onSelect={() => { navigate(conversationsHref(props.conversation.id)); }} />
       </Show>
@@ -210,6 +234,16 @@ export function SharedItems(props: {
         aria-haspopup="dialog"
         onSelect={() => { props.onEditTags(); }}
       />
+      <Show when={offersTools(props.conversation)}>
+        <MenuItem
+          icon="tools"
+          label={toolsItem(changedCount(props.conversation.toolChanges)).label}
+          detail={toolsItem(changedCount(props.conversation.toolChanges)).detail}
+          data-action="tools"
+          aria-haspopup="dialog"
+          onSelect={() => { props.onTools(); }}
+        />
+      </Show>
       <For each={offers().states}>
         {(offer) => (
           <MenuItem
@@ -218,22 +252,23 @@ export function SharedItems(props: {
             detail={offer.why ?? offer.detail}
             disabled={offer.why !== null}
             data-action={`state-${offer.action}`}
-            onSelect={() => { run(setStateWithUndo(props.conversation, offer.to)); }}
+            onSelect={() => { run(setStateWithUndo(props.conversation, offer.to).then(() => undefined)); }}
           />
         )}
       </For>
       <For each={offers().ends}>
         {(declared) => {
-          const action = () => shownEnd(id(), declared);
+          // A memo: the click reads the title as drawn, not as the clock would give it then.
+          const action = createMemo(() => shownEnd(id(), declared));
           return (
             <MenuItem
               icon={endItem(action()).icon}
               label={endItem(action()).label}
               danger={endItem(action()).danger}
               data-action={`end-${declared.id}`}
-              aria-haspopup="dialog"
+              aria-haspopup={endsAtOnce(declared) ? undefined : "dialog"}
               // The dialog gets the declared action and shows it by its own plan.
-              onSelect={() => { openEnd({ conversation: id(), action: declared, card: null }); }}
+              onSelect={() => { chooseEnd({ conversation: id(), action: declared, card: null }, drawnAsSafe(declared, action())); }}
             />
           );
         }}
@@ -283,170 +318,5 @@ export function SharedItems(props: {
         onSelect={() => { run(deleteWithUndo(id(), props.conversation.title)); }}
       />
     </>
-  );
-}
-
-/**
- * The move picker in its popover. `anchor` is the element it opened from (a press on it is not
- * outside); `near` places it without that. `onClose` gives focus back.
- */
-export function MovePopover(props: {
-  id: string;
-  open: boolean;
-  conversation: Conversation;
-  anchor?: HTMLElement;
-  near?: HTMLElement;
-  placement: "bottom-start" | "bottom-end";
-  onClose: () => void;
-}) {
-  return (
-    <Popover
-      open={props.open}
-      anchor={props.anchor}
-      near={props.near}
-      placement={props.placement}
-      label="Move to a workspace"
-      id={props.id}
-      class={L.MOVE_POP}
-      onClose={() => { props.onClose(); }}
-    >
-      <MovePicker conversation={props.conversation} onClose={() => { props.onClose(); }} />
-    </Popover>
-  );
-}
-
-/**
- * The picker of the model to compact with, in its popover: every model of every configured
- * provider, the conversation's own first. Picking one compacts at once (a toast says how it went).
- */
-export function CompactPopover(props: {
-  id: string;
-  open: boolean;
-  conversation: Conversation;
-  anchor?: HTMLElement;
-  near?: HTMLElement;
-  placement: "bottom-start" | "bottom-end";
-  onClose: () => void;
-}) {
-  const labelId = createUniqueId();
-  const own = () => `${props.conversation.provider}/${props.conversation.model}`;
-  const options = () => {
-    // A model that bears its provider's name (the demo's) is named once.
-    const all = (choices.options?.providers ?? []).flatMap((p) =>
-      p.models.map((m) => ({
-        value: `${p.id}/${m.id}`,
-        label: m.label.toLowerCase().includes(p.label.toLowerCase()) ? m.label : `${p.label} · ${m.label}`,
-        detail: undefined as string | undefined,
-      })),
-    );
-    const mine = all.filter((o) => o.value === own()).map((o) => ({ ...o, detail: dmt("compact.own") }));
-    return [...mine, ...all.filter((o) => o.value !== own())];
-  };
-  const pick = (value: string) => {
-    const slash = value.indexOf("/");
-    const provider = value.slice(0, slash);
-    const model = value.slice(slash + 1);
-    props.onClose();
-    // Its own model: the provider's own compaction is tried first, as with Compact.
-    void runCompaction(props.conversation.id, value === own() ? undefined : { provider, model });
-  };
-  return (
-    <Popover
-      open={props.open}
-      anchor={props.anchor}
-      near={props.near}
-      placement={props.placement}
-      label="Compact with a model"
-      id={props.id}
-      class={L.MOVE_POP}
-      onClose={() => { props.onClose(); }}
-    >
-      <span class={L.POP_LABEL} id={labelId}>Compact with</span>
-      <Show
-        when={choices.status === "ready" && options().length > 0}
-        fallback={<output class="text-xs text-muted block">{choices.status === "error" ? `The models could not be listed: ${choices.error ?? ""}` : "Loading the models…"}</output>}
-      >
-        <Listbox aria-labelledby={labelId} data-picker="compact" options={options()} onChange={pick} />
-      </Show>
-      <p class={L.MOVE_NOTE}>A summary replaces the earlier messages in what the model reads; you still see them all. Its cost counts in the conversation.</p>
-      <div class="flex items-center gap-2">
-        <span class="flex-1" />
-        <Button emphasis="low" onPress={() => { props.onClose(); }}>Cancel</Button>
-      </div>
-    </Popover>
-  );
-}
-
-/** One way only, on the person's turn or once done; everything carries over, only its workspace changes. */
-function MovePicker(props: { conversation: Conversation; onClose: () => void }) {
-  const [busy, setBusy] = createSignal<string | null>(null);
-  const [error, setError] = createSignal<string | null>(null);
-  const labelId = createUniqueId();
-  const movable = () => canMove(props.conversation.state);
-  const move = async (slug: string) => {
-    if (busy() !== null || !movable()) return;
-    setBusy(slug);
-    setError(null);
-    try {
-      await moveConversation(props.conversation.id, slug);
-      props.onClose();
-    } catch (err) {
-      setError(messageOf(err));
-    } finally {
-      setBusy(null);
-    }
-  };
-  return (
-    <>
-      <span class={L.POP_LABEL} id={labelId}>Move to</span>
-      <WorkspaceChoices labelledBy={labelId} busy={busy()} disabled={!movable()} onPick={(slug) => void move(slug)} />
-      <Show
-        when={movable()}
-        fallback={
-          <output class={cx(L.MOVE_NOTE, "block")}>
-            {props.conversation.state === "ended"
-              ? "It has ended: reopen it to move it."
-              : "It can be moved once it is your turn: not while the Assistant works or a card waits."}
-          </output>
-        }
-      >
-        <p class={L.MOVE_NOTE}>Its messages, cost and model stay. From the next step it gets the workspace's plugins. It cannot be moved back.</p>
-      </Show>
-      <Show when={error()}>{(m) => <><p class="text-xs text-bad-text" role="alert">{m()}</p><InvestigateError surface="conversation-panel" area="Conversation menu: move" message={m()} details={{ Conversation: props.conversation.id }} /></>}</Show>
-      <div class="flex items-center gap-2">
-        <span class="flex-1" />
-        <Button emphasis="low" onPress={() => { props.onClose(); }}>Cancel</Button>
-      </div>
-    </>
-  );
-}
-
-/**
- * The workspaces to move to, as a listbox under the label `labelledBy`, or why there are none.
- * `busy`: the workspace a move to is under way (all are disabled meanwhile).
- */
-export function WorkspaceChoices(props: { labelledBy: string; busy: string | null; disabled: boolean; onPick: (slug: string) => void }) {
-  return (
-    <Show when={workspaces.status === "ready"} fallback={
-      <Show
-        when={workspaces.status === "error"}
-        fallback={<output class="block text-xs text-muted">Loading your workspaces…</output>}
-      >
-        <p class={FORM_ERROR} role="alert">{`Your workspaces could not be listed: ${workspaces.error ?? ""}`}</p>
-        <InvestigateError surface="conversation-panel" area="Conversation menu: move" message={`Your workspaces could not be listed: ${workspaces.error ?? ""}`} />
-      </Show>
-    }>
-      <Show when={workspaces.list.length > 0} fallback={<p class={L.MOVE_NOTE}>No workspace yet: start one from Home first.</p>}>
-        <Listbox
-          aria-labelledby={props.labelledBy}
-          data-picker="move"
-          options={workspaces.list.map((w) => ({ value: w.slug, label: w.name, detail: props.busy === w.slug ? "Moving…" : undefined }))}
-          disabled={props.disabled || props.busy !== null}
-          lead={(o) => <WorkspaceAvatar slug={o.value} avatar={avatarOfWorkspace(o.value)} size={20} />}
-          onChange={(slug) => { props.onPick(slug); }}
-        />
-        <Show when={props.busy !== null}><output class="sr-only">Moving…</output></Show>
-      </Show>
-    </Show>
   );
 }

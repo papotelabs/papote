@@ -27,7 +27,7 @@ describe("uiClaimLines", () => {
     expect(text).toContain("a layer over the whole window");
     expect(text).toContain("ui/theme.css");
     expect(text).toContain("the address (reads and changes)");
-    expect(text).toContain("the header tabs (reads)");
+    expect(text).toContain("the workspace's tabs (reads)");
     expect(text).toContain("https://grafana.example.com");
   });
 

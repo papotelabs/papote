@@ -12,9 +12,18 @@
 import type { Conversation } from "@bindings/Conversation";
 import type { ConversationState } from "@bindings/ConversationState";
 import { STATE_LABEL } from "./format";
+import { queryTokens } from "./queryTokens";
 
-/** Every state a conversation has, in the order the list's chips show them: what waits on the person first. */
-export const CONVERSATION_STATES: readonly ConversationState[] = ["needs-you", "your-turn", "working", "done", "ended"];
+/** A state that has a chip of its own: `interrupted` has none, it counts in Needs you's. */
+export type ChipState = Exclude<ConversationState, "interrupted">;
+
+/** Every state with a chip, in the order the list's chips show them: what waits on the person first. */
+export const CONVERSATION_STATES: readonly ChipState[] = ["needs-you", "your-turn", "working", "done", "ended"];
+
+/** The chip a state counts under: an interrupted conversation waits on the person, so in Needs you. */
+export function chipState(state: ConversationState): ChipState {
+  return state === "interrupted" ? "needs-you" : state;
+}
 
 /** Lower case, accents and other combining marks dropped, so "resume" finds "Résumé". */
 export function foldText(text: string): string {
@@ -85,23 +94,28 @@ export interface ListQuery {
   /** The agent's id or label matches each. */
   agents: string[];
   /** A list for each `status:`: the state is in every one (an unknown name gives an empty list). */
-  states: ConversationState[][];
+  states: ChipState[][];
 }
 
 const bare = (text: string): string => text.replace(/[^\p{L}\p{N}]/gu, "");
 
 /** The states `value` names, by the start of their id or label: `needs`, `Needs-You`, `done,ended`. */
-export function statesNamed(value: string): ConversationState[] {
+export function statesNamed(value: string): ChipState[] {
   const parts = foldText(value).split(",").map(bare).filter((part) => part !== "");
   return CONVERSATION_STATES.filter((state) => {
     const names = [bare(state), bare(foldText(STATE_LABEL[state].text))];
+    if (state === "needs-you") names.push(bare(foldText(STATE_LABEL.interrupted.text)));
     return parts.some((part) => names.some((name) => name.startsWith(part)));
   });
 }
 
-/** A `name:"value with spaces"`, or a run of characters with no space. */
-const TOKEN = /([a-z]+):"([^"]*)"|\S+/giu;
-const FIELD = /^([a-z]+):(.+)$/su;
+/** `name:value` as `[text, name, value]`: lower-case letters, a colon, then at least one character; `null` otherwise. */
+export function fieldOf(text: string): [string, string, string] | null {
+  let end = 0;
+  while (end < text.length && text.charAt(end) >= "a" && text.charAt(end) <= "z") end += 1;
+  if (end === 0 || text.charAt(end) !== ":" || end + 1 >= text.length) return null;
+  return [text, text.slice(0, end), text.slice(end + 1)];
+}
 
 /** Adds `name:value` to the query when `name` is a field and the value says something. */
 function addField(q: ListQuery, name: string, value: string): boolean {
@@ -126,12 +140,12 @@ function addField(q: ListQuery, name: string, value: string): boolean {
 export function parseQuery(query: string): ListQuery {
   const q: ListQuery = { words: [], title: [], tags: [], agents: [], states: [] };
   const plain: string[] = [];
-  for (const m of foldText(query).matchAll(TOKEN)) {
-    const quoted = m[1] !== undefined;
-    const field = quoted ? m : FIELD.exec(m[0]);
+  for (const token of queryTokens(foldText(query))) {
+    const quoted = token.name !== undefined;
+    const field = quoted ? [token.text, token.name, token.value] : fieldOf(token.text);
     if (field !== null && addField(q, field[1] ?? "", field[2] ?? "")) continue;
-    if (quoted) plain.push(...m[0].split(/\s+/u));
-    else plain.push(m[0]);
+    if (quoted) plain.push(...token.text.split(/\s+/u));
+    else plain.push(token.text);
   }
   if (plain.some(hasWildcard)) q.title.push(plain.join(" "));
   else q.words = plain.map((w) => w.replace(/^#+/u, "")).filter((w) => w !== "");
@@ -156,7 +170,7 @@ export function matchesWords(c: Conversation, words: readonly string[], groupNam
 
 /** Whether the conversation passes every part of the query. */
 export function matchesQuery(c: Conversation, q: ListQuery, groupName: string, agentLabel: string): boolean {
-  if (!q.states.every((states) => states.includes(c.state))) return false;
+  if (!q.states.every((states) => states.includes(chipState(c.state)))) return false;
   if (!matchesWords(c, q.words, groupName, agentLabel)) return false;
   if (q.title.length > 0) {
     const title = foldLine(c.title);

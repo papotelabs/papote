@@ -542,6 +542,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
+name = "minijinja"
+version = "3.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "509eeb2603a84eccabb4d75f6ec8ba23b46bbf441aaeb863d6b83a5887fd51e4"
+dependencies = [
+ "percent-encoding",
+]
+
+[[package]]
 name = "mio"
 version = "1.2.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -581,7 +590,7 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "papote-browser"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -596,11 +605,12 @@ dependencies = [
 
 [[package]]
 name = "papote-core"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
  "futures-util",
+ "minijinja",
  "regex",
  "serde",
  "serde_json",
@@ -629,7 +639,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-host"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "libc",
@@ -648,7 +658,7 @@ dependencies = [
 
 [[package]]
 name = "papote-process"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "libc",
  "process-wrap",
@@ -659,7 +669,7 @@ dependencies = [
 
 [[package]]
 name = "papote-proxy"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "base64 0.23.1",
  "getrandom 0.3.4",
@@ -670,7 +680,7 @@ dependencies = [
 
 [[package]]
 name = "papote-runs"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "papote-core",
  "papote-process",
@@ -681,7 +691,7 @@ dependencies = [
 
 [[package]]
 name = "papote-terminal"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "alacritty_terminal",
  "async-trait",

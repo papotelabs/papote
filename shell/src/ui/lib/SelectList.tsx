@@ -32,8 +32,9 @@ import { For, Show, createEffect, createMemo, createSignal, createUniqueId, on, 
 import { applyMove, compareOf, dropTarget, focusTarget, groupSlices, pageOf, pageWindow, sortItems, stepTarget, type ReorderTarget, type SortState } from "./listOrder";
 import { createProgressiveHold } from "./progressive";
 import type { ActivateVia, SelectListProps, SelectListRow } from "./SelectListTypes";
-import { classes, cx, inControl } from "./native";
+import { classes, cx, inControl, inOwnMenu } from "./native";
 import { ltCount } from "./listStrings";
+import { ROW_LINKS } from "./linkLook";
 import { FOCUS_INSET, TOUCH } from "./look";
 import { createRowDrag } from "./rowDrag";
 import { NO_SELECTION, extend, inListOrder, pick, sameKeys, selectAll, type PickMods, type Selection } from "./selection";
@@ -50,11 +51,13 @@ const GROUP_LABEL = "ui-select-group-label flex items-center gap-2 px-2 pbs-3 pb
  * A row: hovered, selected (the accent's tint) or current (the accent's line too, as a list's open
  * item). A drag draws itself (dragGhost.ts). Never shrunk: in a list lower than its rows, which
  * scrolls, the touch size's minimum height would else let a row be squeezed under its content.
+ * A link in it is its title (ROW_LINKS).
  */
 const ITEM = cx(
   "ui-select-item flex inline-full flex-none cursor-default items-start rounded-md border border-transparent px-[0.6rem] py-[0.55rem] text-start select-none",
   "not-aria-selected:hover:border-border not-aria-selected:hover:bg-bg aria-selected:bg-accent-soft",
   "aria-[current=true]:border-accent-line aria-[current=true]:bg-accent-soft",
+  ROW_LINKS,
   FOCUS_INSET,
   TOUCH,
 );
@@ -77,7 +80,7 @@ export function SelectList<T, G = never>(props: SelectListProps<T, G>) {
   const [own, rest] = splitProps(props, [
     "label", "items", "groups", "groupItems", "groupLabel", "itemKey", "children", "multiple", "selected",
     "onSelectionChange", "onActivate", "activateOn", "current", "onMenu", "onKeyDown", "class",
-    "sortOptions", "sort", "onSortChange", "arrange", "movable", "onExpand", "pageSize", "page", "onPageChange", "onReorder", "reorderAcrossGroups", "manualOrder", "treegrid",
+    "sortOptions", "sort", "onSortChange", "sortMenu", "arrange", "movable", "onExpand", "pageSize", "page", "onPageChange", "onReorder", "reorderAcrossGroups", "manualOrder", "treegrid",
   ]);
   const roles = () => (own.treegrid ? GRID_ROLES : LIST_ROLES);
   const uid = createUniqueId();
@@ -278,7 +281,7 @@ export function SelectList<T, G = never>(props: SelectListProps<T, G>) {
     own.onMenu?.(item, at, row);
   };
   const onItemMenu = (item: T, e: MouseEvent & { currentTarget: HTMLElement }) => {
-    if (!own.onMenu || inControl(e)) return;
+    if (!own.onMenu || inControl(e) || inOwnMenu(e)) return;
     e.preventDefault();
     openMenu(item, { x: e.clientX, y: e.clientY }, e.currentTarget);
   };
@@ -341,7 +344,9 @@ export function SelectList<T, G = never>(props: SelectListProps<T, G>) {
 
   const onKey = (e: KeyboardEvent) => {
     own.onKeyDown?.(e);
-    if (e.defaultPrevented || inControl(e)) return;
+    // The Menu key on an element of the row that declares its own menu (a pill) is that menu's:
+    // the shell's listener opens it, not the row's.
+    if (e.defaultPrevented || inControl(e) || (isMenuKey(e) && inOwnMenu(e))) return;
     const key = tabKey();
     const at = key === null ? -1 : indexOf().get(key) ?? -1;
     const item = flat()[at];
@@ -435,7 +440,7 @@ export function SelectList<T, G = never>(props: SelectListProps<T, G>) {
   return (
     <Show when={framed()} fallback={listbox(own.class)}>
       <div class={classes(FRAME, own.class)}>
-        <Show when={(own.sortOptions?.length ?? 0) > 0}>
+        <Show when={(own.sortOptions?.length ?? 0) > 0 && own.sortMenu !== "none"}>
           <SortMenu options={own.sortOptions ?? []} sort={sort()} onChange={changeSort} controls={listId()} manualOrder={own.manualOrder ?? own.onReorder !== undefined} />
         </Show>
         {listbox(LIST_IN_FRAME)}

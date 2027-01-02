@@ -35,15 +35,20 @@
   --core: #5b4fd6; --plug: #0b5e66; --glue: #8a2552;
   /* Colours the stylesheets had written as literals; theme.css gives their dark values */
   --accent-hover: #3d3350; --accent-line: #d8cfe4; --focus-ring: rgb(42 34 56 / 0.14);
+  --link-line: #a8a094;       /* a link's soft underline among words, at rest (ui/lib/linkLook.ts) */
   --text-2: #4a463f;          /* a second line of text, between --text and --muted */
   --review: #b07a12;          /* awaiting review: the badge, a proposed dashed border */
   --plug-fill: #0b5e66;       /* a plugin colour under white text */
   --glue-ico-bg: #fffafc;
   --veil: rgb(255 255 255 / 0.7);  /* hover on the rails */
   --pop-shadow: 0 8px 28px rgb(40 30 10 / 0.16);
+  /* What floats above the page and its panes (a toast): a ground apart from --bg and --surface, and
+     the step on it a hover or an inset takes (where --surface-2 is on --surface) */
+  --raised: #f4f1ec; --raised-2: #ebe7e0;
   --backdrop: rgb(31 29 26 / 0.35);
   --tip-bg: #1f1d1a; --tip-text: #ece6dc;
   --code-bg: #1f1d1a; --code-text: #ece6dc;
+  --diff-word: 13%;           /* how much of a tone's ink marks a changed word in a diff: the most every syntax colour still reads on, 4.5:1 (test/diffContrast.test.ts) */
   --tint-blue: #e8ecfb; --tint-blue-text: #2d3f8f; --tint-warm: #fdeede; --tint-warm-text: #8a4b12; --tint-green: #e6f4e4;
   /* The logo (ui/brand): plum ink, cream on dark; tangerine in both */
   --logo-ink: #2a2238; --logo-acc: #ff7043;
@@ -108,8 +113,9 @@
 /* The element resets, and Papote's element defaults on Tailwind's Preflight (tailwind.css, in the
    `preflight` layer under this one): the resets keep the boot screen right before the bundle (and
    Preflight) loads; the defaults give back what Preflight takes and the screens count on: bold
-   headings, a link in the accent, underlined, a placeholder in the muted colour. A utility (the
-   utilities layer) wins over all of them. */
+   headings, a link in its text's own colour over a thin soft underline that takes the text's colour
+   on hover and focus (ui/lib/linkLook.ts's TEXT_LINK), a placeholder in the muted colour. A utility
+   (the utilities layer) wins over all of them. */
 @layer base {
   *, *::before, *::after { box-sizing: border-box; }
   [hidden] { display: none !important; }
@@ -119,7 +125,8 @@
   body { margin: 0; background: var(--bg); color: var(--text); font: var(--fs-md)/1.5 var(--font-sans); }
   h1, h2, h3, h4, p { margin: 0; }
   h1, h2, h3, h4, h5, h6 { font-weight: bold; }
-  :any-link { color: var(--accent-text); text-decoration: underline; }
+  :any-link { color: inherit; text-decoration: underline 1px var(--link-line); text-underline-offset: 3px; }
+  :any-link:hover, :any-link:focus-visible { text-decoration-color: currentColor; }
   button { font: inherit; color: inherit; cursor: pointer; }
   input, select, textarea { font: inherit; color: inherit; }
   ::placeholder { color: var(--muted); opacity: 1; }

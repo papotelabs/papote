@@ -3,7 +3,7 @@
 // is opened (`search.file`). Flattened into rows for the virtual `ui-tree`. Pure: no worker.
 
 import { TreeRows, type TreeItem } from "@papote/plugin/view";
-import type { SearchCount, SearchLine } from "../shared/types.ts";
+import type { SearchCount, SearchLine, TextRange } from "../shared/types.ts";
 
 /** One visible row: a file (depth 0) or one of its lines (depth 1). */
 export interface SearchRow {
@@ -14,6 +14,8 @@ export interface SearchRow {
   line?: number;
   /** A file row's path, or a line row's text. */
   label: string;
+  /** A line row's matches, as UTF-16 columns of its untrimmed text: none when the answer had none. */
+  ranges?: readonly TextRange[];
   /** A file row's count of matching lines. */
   count?: number;
   expanded: boolean;
@@ -64,6 +66,17 @@ export class SearchResults {
     this.flat = null;
   }
 
+  /** Drops the files at or under `path` (deleted or moved): how many files went, and their matching lines. */
+  drop(path: string): { files: number; lines: number } {
+    const gone = this.files.filter((f) => f.path === path || f.path.startsWith(`${path}/`));
+    if (gone.length === 0) return { files: 0, lines: 0 };
+    this.files = this.files.filter((f) => !gone.includes(f));
+    for (const f of gone) this.lines.delete(f.path);
+    this.model.invalidate();
+    this.flat = null;
+    return { files: gone.length, lines: gone.reduce((n, f) => n + f.count, 0) };
+  }
+
   /** How many files the results list. */
   get size(): number {
     return this.files.length;
@@ -83,7 +96,7 @@ export class SearchResults {
       children: () => {
         const known = this.lines.get(f.path);
         if (!known) return [];
-        const lines: TreeItem<RowValue>[] = known.matches.map((m) => ({ key: lineKey(f.path, m.line), value: { path: f.path, line: m.line, label: m.text } }));
+        const lines: TreeItem<RowValue>[] = known.matches.map((m) => ({ key: lineKey(f.path, m.line), value: { path: f.path, line: m.line, label: m.text, ranges: m.ranges ?? [] } }));
         if (known.more > 0) lines.push({ key: moreKey(f.path), value: { path: f.path, label: "", more: known.more } });
         return lines;
       },

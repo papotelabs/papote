@@ -43,7 +43,8 @@ FROM (SELECT plugin, outcome, at, workspace,
     coalesce(json_extract(body, '$.bytes'), 0) AS b,
     json_extract(body, '$.reason') AS reason
   FROM activity)
-WHERE workspace = ? AND coalesce(iface, '') <> 'grant'";
+WHERE workspace = ?
+  AND coalesce(iface, '') NOT IN ('grant', 'tool', 'request', 'user', 'event')";
 
 /// One row of [`USAGE_SELECT`].
 fn usage_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<PluginUsage> {
@@ -154,6 +155,28 @@ impl ActivityStore for SqliteStore {
         if let Some(before) = filter.before {
             sql.push_str(" AND number < ?");
             args.push(SqlValue::Integer(int(before)?));
+        }
+        if let Some(interface) = &filter.interface {
+            sql.push_str(" AND json_extract(body, '$.interface') = ?");
+            args.push(SqlValue::Text(tag(interface)?));
+        }
+        if let Some(kind) = &filter.kind {
+            // A prefix, compared as text: `LIKE` would read `%` and `_` of a kind as wildcards.
+            sql.push_str(" AND substr(json_extract(body, '$.kind'), 1, ?) = ?");
+            args.push(SqlValue::Integer(kind.chars().count() as i64));
+            args.push(SqlValue::Text(kind.clone()));
+        }
+        if let Some(conversation) = &filter.conversation {
+            sql.push_str(" AND json_extract(body, '$.conversation') = ?");
+            args.push(SqlValue::Text(conversation.clone()));
+        }
+        if let Some(since) = filter.since {
+            sql.push_str(" AND at >= ?");
+            args.push(SqlValue::Integer(since.0));
+        }
+        if let Some(until) = filter.until {
+            sql.push_str(" AND at < ?");
+            args.push(SqlValue::Integer(until.0));
         }
         sql.push_str(" ORDER BY number DESC LIMIT ?");
         args.push(SqlValue::Integer(int(filter.capped_limit() as u64)?));

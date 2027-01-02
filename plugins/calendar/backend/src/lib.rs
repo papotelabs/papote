@@ -1,6 +1,6 @@
 //! The Calendar plugin's backend: the workspace's events in `.papote/calendar/events.json`, the
 //! views' handlers and the Assistant's tools. A WebAssembly component of the `papote:plugin@0.1.0`
-//! world (crates/papote-plugin-runner/wit/plugin.wit), built on `papote-plugin-sdk`, which speaks
+//! world (crates/papote-plugin-sdk/wit/plugin.wit), built on `papote-plugin-sdk`, which speaks
 //! the protocol and exports the component. Its one file grant, `files.write` on
 //! `${workspace}/.papote/calendar`, is pre-opened as `/workspace/.papote/calendar`.
 //!

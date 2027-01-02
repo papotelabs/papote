@@ -144,6 +144,21 @@ impl ActivityWriter {
     }
 }
 
+/// `papote.read_activity` reads the stored log through the writer, so what is queued is
+/// written first, as for `activity.list`.
+#[async_trait::async_trait]
+impl papote_core::read_activity::ActivityReader for ActivityWriter {
+    async fn read(
+        &self,
+        workspace: &WorkspaceSlug,
+        filter: &ActivityFilter,
+    ) -> Result<Vec<ActivityEntry>, String> {
+        self.list(workspace, filter)
+            .await
+            .map_err(|e| format!("the Activity log could not be read: {e}"))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     // Test helpers panic on a broken setup: that is a failing test.

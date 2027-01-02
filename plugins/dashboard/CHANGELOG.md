@@ -6,6 +6,23 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.2.8] - 2027-01-02
+
+### Added
+
+- A guide for agents (`GUIDE.md`, read with `papote__guide { "plugin": "dashboard" }`): the fields of the `dashboard.panel` slot, a panel's context, how to place one, and an example panel. It moved here from Papote's plugin-writing guide.
+
+### Changed
+
+- The dashboards are the page's header: their tabs start it, the current one underlined, the "+" of **New dashboard** right after them, then the count of panels, **Add a panel** and the ⋯ menu, on one 48 px row at every width. On a narrow page the count goes first, then the tabs scroll sideways (the current one kept in view) while "+", **Add a panel** and ⋯ stay; below 24 rem **Add a panel** is its icon alone, a grid with a "+" in a corner rather than a second bare "+". No more picker, and **Add a panel** is no longer in the ⋯ menu.
+- Switching to another dashboard or renaming one keeps the strip where it was scrolled and the focus on its tab.
+- Rebuilt for Papote 0.3.0.
+
+### Fixed
+
+- At an address that names no dashboard ("No such dashboard"), **Add a panel** and the ⋯ menu's entries are disabled, and the ⋯ is named "Dashboard actions"; they were drawn enabled and did nothing.
+- Panels of one plugin titled alike (two **URL check** panels, even on the same address) are regions a screen reader tells apart: each is named with its place among them, in reading order ("URL check (1 of 2), lent by Browser"). They bore one name (axe `landmark-unique`). Renaming one names them again, without restarting the lent views.
+
 ## [0.2.5] - 2026-12-30
 
 ### Changed

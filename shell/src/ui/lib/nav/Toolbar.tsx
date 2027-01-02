@@ -38,13 +38,21 @@ export interface ToolbarProps extends Native<HTMLElement> {
   sized?: boolean;
   /** Told the bar's widths once measured, and whenever they change. */
   onSize?: (size: ToolbarSize) => void;
+  /**
+   * The text of an entry with an icon may be hidden by its container's look (a tabs-led page
+   * header, narrow): it is wrapped (`.ui-toolbar-label`), kept as the accessible name, and the
+   * button is given a tooltip.
+   */
+  foldLabels?: boolean;
 }
 
 /** A `sized` bar: least as its basis and floor, the room every entry wants as its ceiling (`--bar-*`, set once measured). */
 const SIZED = "flex-[1000_1_var(--bar-least,auto)] min-inline-[var(--bar-least,0px)] max-inline-[var(--bar-full,none)]";
 
 export function Toolbar(props: ToolbarProps) {
-  const [own, rest] = splitProps(props, ["label", "items", "overflowLabel", "onPress", "class", "sized", "onSize"]);
+  const [own, rest] = splitProps(props, ["label", "items", "overflowLabel", "onPress", "class", "sized", "onSize", "foldLabels"]);
+  /** Whether `item`'s text may be hidden, its icon left. */
+  const folds = (item: ToolbarItem) => own.foldLabels === true && item.icon !== undefined;
   const fit = createFitMeasure();
   /** The bar's widths, once the probe has measured every entry. */
   const size = createMemo((): ToolbarSize | undefined => {
@@ -117,11 +125,12 @@ export function Toolbar(props: ToolbarProps) {
         disabled={item.disabled}
         aria-pressed={item.pressed}
         data-key={item.key}
+        title={folds(item) ? item.label : undefined}
         tabIndex={live ? tabOf(item.key) : -1}
         onFocus={() => { if (live) setFocused(item.key); }}
         onPress={() => { own.onPress?.(item.key); }}
       >
-        {item.label}
+        <Show when={folds(item)} fallback={item.label}><span class="ui-toolbar-label">{item.label}</span></Show>
       </Button>
     </Show>
   );

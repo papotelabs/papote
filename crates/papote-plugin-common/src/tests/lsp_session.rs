@@ -92,6 +92,48 @@ fn a_server_that_pulls_its_configuration_gets_it_for_its_section_and_when_it_cha
 }
 
 #[test]
+fn a_pinned_part_of_the_configuration_outlives_every_new_configuration() {
+    let pinned = json!({ "cargo": { "extraEnv": { "PIN": "1" } } });
+    let config = crate::session::pinned_over(
+        json!({ "a": 1, "cargo": { "extraEnv": { "X": "" }, "keep": true } }),
+        &pinned,
+    );
+    assert_eq!(
+        config,
+        json!({ "a": 1, "cargo": { "extraEnv": { "X": "", "PIN": "1" }, "keep": true } })
+    );
+    assert_eq!(
+        crate::session::pinned_over(json!({ "a": 1 }), &Value::Null),
+        json!({ "a": 1 })
+    );
+    let (mut session, wire) = started::<Pulling>(HashMap::new(), config.clone());
+    session.pin_config(pinned);
+    assert!(
+        sent(&wire, "workspace/didChangeConfiguration").is_empty(),
+        "started with the pins: nothing changed"
+    );
+    // The settings change, the pin stays, even over a value that would replace it.
+    session.configure(json!({ "a": 2, "cargo": { "extraEnv": { "PIN": "0" } } }));
+    assert_eq!(sent(&wire, "workspace/didChangeConfiguration").len(), 1);
+    server_says(
+        &wire,
+        json!({ "jsonrpc": "2.0", "id": 90, "method": "workspace/configuration", "params": { "items": [{ "section": "pulling" }] } }),
+    );
+    session.pump(0);
+    let answer = wire
+        .borrow()
+        .sent
+        .iter()
+        .find(|m| m.get("method").is_none())
+        .cloned()
+        .expect("an answer");
+    assert_eq!(
+        answer["result"],
+        json!([{ "a": 2, "cargo": { "extraEnv": { "PIN": "1" } } }])
+    );
+}
+
+#[test]
 fn a_server_that_reads_its_options_once_gets_nothing_for_its_sections() {
     let (mut session, wire) = started::<Plain>(HashMap::new(), json!({ "a": 1 }));
     server_says(

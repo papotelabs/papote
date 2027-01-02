@@ -14,7 +14,7 @@
       { "tone": "accent", "points": [[10, 0], [16, 0], [16, 6]] }
     ]
   },
-  "version": "0.1.20",
+  "version": "0.1.23",
   "api": 1,
   "publisher": {
     "name": "Papote",
@@ -22,7 +22,7 @@
   },
   "license": "BUSL-1.1",
   "keywords": ["diagrams", "mermaid", "salt", "wireframe", "markdown"],
-  "releaseNotes": "First release: fenced `mermaid` and `salt` blocks are drawn wherever Papote shows Markdown (the Files tab, Wiki pages, Dashboard notes, agents' replies). It needs no permission: its drawing code runs in a sandboxed frame that reaches nothing.",
+  "releaseNotes": "Rebuilt for Papote 0.3.0; nothing else changes. No new permission.",
   "about": "Diagrams draws the fenced **`mermaid`** and **`salt`** blocks of every Markdown document Papote shows: a file in the Files tab, a Wiki page, a Dashboard note, an agent's reply.\n\n- **Mermaid**: flowcharts, sequence, class, state and ER diagrams, and the rest of what [Mermaid](https://mermaid.js.org) draws, in the app's colours.\n- **Salt**: wireframes in [PlantUML Salt](https://plantuml.com/salt)'s notation: buttons, fields, dropdowns, checkboxes, radio buttons and groups.\n\nEach drawing fits the column. Hover it (or focus it) for **Zoom in**, **Zoom out**, **Fit** and **Maximise**; **Ctrl + wheel** zooms around the pointer, a drag pans, a double-click fits. Maximised, it fills the window; **Escape** puts it back.\n\nA block that cannot be drawn shows its text and why. Without this plugin, the blocks show as code.\n\n**Permissions:** none. The drawing code runs in a hidden, sandboxed frame that can make no request and sees nothing of Papote; it is sent the block's text and answers a picture, which Papote cleans before showing it.",
   "guide": "GUIDE.md",
   "contribute": {

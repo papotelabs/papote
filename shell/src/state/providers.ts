@@ -42,7 +42,7 @@ export interface ProvidersDeps {
 
 export interface ProvidersPage {
   state: ProvidersPageState;
-  /** `providers.list`: on open, on Try again and on each reconnection. */
+  /** `providers.list`: on open, on Retry and on each reconnection. */
   load: () => void;
   detect: () => void;
   /** Saves `provider` as the default, or clears it with null. */
@@ -63,7 +63,7 @@ export function createProvidersPage(deps: ProvidersDeps): ProvidersPage {
   const load = () => {
     const ticket = ++listTicket;
     const since = actionViews;
-    // A reload (Try again, a reconnection) keeps the view shown, and Detect usable, while it runs.
+    // A reload (Retry, a reconnection) keeps the view shown, and Detect usable, while it runs.
     if (state.view === null) setState({ status: "loading", error: null });
     deps.list().then(
       (view) => {

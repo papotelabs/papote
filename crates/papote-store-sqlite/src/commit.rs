@@ -47,13 +47,33 @@ pub(crate) fn write_all(conn: &mut Connection, changes: &ChangeSet) -> Result<()
     for c in &changes.conversations {
         tx.execute(
             "INSERT INTO conversations (id, workspace, body) VALUES (?1, ?2, ?3) \
-             ON CONFLICT (id) DO UPDATE SET workspace = excluded.workspace, body = excluded.body",
+             ON CONFLICT (id) DO UPDATE SET workspace = excluded.workspace, body = CASE \
+               WHEN json_extract(conversations.body, '$.meta') IS NULL \
+               THEN json_remove(excluded.body, '$.meta') \
+               ELSE json_set(excluded.body, '$.meta', \
+                             json(json_extract(conversations.body, '$.meta'))) END",
             params![
                 c.id.as_str(),
                 c.workspace.as_ref().map(|w| w.as_str()),
                 encode(c)?
             ],
         )
+        .map_err(backend)?;
+    }
+    // The items plugins attached: a header above never changes them, only this does.
+    for (conversation, items) in &changes.conversation_meta {
+        if items.is_empty() {
+            tx.execute(
+                "UPDATE conversations SET body = json_remove(body, '$.meta') WHERE id = ?1",
+                [conversation.as_str()],
+            )
+        } else {
+            tx.execute(
+                "UPDATE conversations SET body = json_set(body, '$.meta', json(?2)) \
+                 WHERE id = ?1",
+                params![conversation.as_str(), encode(items)?],
+            )
+        }
         .map_err(backend)?;
     }
     let losing = prompt_texts::losing_a_record(&tx, changes)?;

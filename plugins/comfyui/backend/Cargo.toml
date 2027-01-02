@@ -1,0 +1,25 @@
+# The ComfyUI plugin's backend: a WebAssembly component of the `papote:plugin@0.1.0` world
+# (crates/papote-plugin-sdk/wit/plugin.wit), built for wasm32-wasip2 by `pnpm build`
+# (scripts/build-backend.mjs) into dist/backend/comfyui.wasm, which plugin.json names. A member of
+# the plugins' workspace (plugins/Cargo.toml); built on papote-plugin-sdk. `cargo test` runs its
+# logic natively.
+[package]
+name = "papote-plugin-comfyui"
+version = "0.1.2"
+edition = "2024"
+rust-version = "1.90"
+license = "BUSL-1.1"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# The protocol, the component entry and the bindings; `http`: ComfyUI's local API.
+papote-plugin-sdk = { path = "../../../crates/papote-plugin-sdk", features = ["http"] }
+# The core's `run.*` requests behind a trait, and the JSON files' atomic write.
+papote-plugin-support = { path = "../../shared/plugin-support", features = ["stored-file"] }
+serde_json = "1.0"
+
+[dev-dependencies]
+papote-plugin-support = { path = "../../shared/plugin-support", features = ["testing", "stored-file"] }

@@ -38,6 +38,8 @@ import type { ConversationPromptTextResult } from "@bindings/ConversationPromptT
 import type { ConversationRenameParams } from "@bindings/ConversationRenameParams";
 import type { ConversationRenameResult } from "@bindings/ConversationRenameResult";
 import type { ConversationRestoreResult } from "@bindings/ConversationRestoreResult";
+import type { ConversationResumeParams } from "@bindings/ConversationResumeParams";
+import type { ConversationResumeResult } from "@bindings/ConversationResumeResult";
 import type { ConversationSearchAnswer } from "@bindings/ConversationSearchAnswer";
 import type { ConversationSearchParams } from "@bindings/ConversationSearchParams";
 import type { ConversationEndParams } from "@bindings/ConversationEndParams";
@@ -77,6 +79,8 @@ import type { KeysSetParams } from "@bindings/KeysSetParams";
 import type { LinkResolveParams } from "@bindings/LinkResolveParams";
 import type { LinkResolveResult } from "@bindings/LinkResolveResult";
 import type { NotificationsListParams } from "@bindings/NotificationsListParams";
+import type { NotificationsDismissedParams } from "@bindings/NotificationsDismissedParams";
+import type { NotificationsDismissParams } from "@bindings/NotificationsDismissParams";
 import type { NotificationsListResult } from "@bindings/NotificationsListResult";
 import type { NotificationsMarkAllReadParams } from "@bindings/NotificationsMarkAllReadParams";
 import type { NotificationsMarkReadParams } from "@bindings/NotificationsMarkReadParams";
@@ -90,7 +94,10 @@ import type { PluginAssetResult } from "@bindings/PluginAssetResult";
 import type { PluginCallParams } from "@bindings/PluginCallParams";
 import type { PluginCallResult } from "@bindings/PluginCallResult";
 import type { PluginDetailsParams } from "@bindings/PluginDetailsParams";
+import type { PluginDismissNewParams } from "@bindings/PluginDismissNewParams";
 import type { PluginGrantNewParams } from "@bindings/PluginGrantNewParams";
+import type { PluginUngrantedParams } from "@bindings/PluginUngrantedParams";
+import type { PluginUngrantedResult } from "@bindings/PluginUngrantedResult";
 import type { PluginInstallParams } from "@bindings/PluginInstallParams";
 import type { PluginInstallPlanParams } from "@bindings/PluginInstallPlanParams";
 import type { PluginInstallPlanResult } from "@bindings/PluginInstallPlanResult";
@@ -243,6 +250,8 @@ export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMeth
   "conversation.move": { params: ConversationMoveParams; result: ConversationMoveResult };
   /** Mark done, End or Reopen: `-32002` while `working` or `needs-you`, and from `ended` to `done`. */
   "conversation.setState": { params: ConversationSetStateParams; result: ConversationSetStateResult };
+  /** Answers an `interrupted` conversation's turn-failed card with Resume; `-32002` when it is not interrupted. */
+  "conversation.resume": { params: ConversationResumeParams; result: ConversationResumeResult };
   /** What ending with an end action of its folder's filler would do (or, with `card`, the card's); changes nothing. `-32602` for an action the filler does not declare. */
   "conversation.endPlan": { params: ConversationEndPlanParams; result: ConversationEndPlanResult };
   /** Ends it with that action; `-32002` with `EndRefusal` as `data` when the plugin refused, the conversation unchanged. With `card`, answers that pending card. */
@@ -312,6 +321,10 @@ export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMeth
   "plugin.reload": { params: PluginReloadParams; result: PluginReloadResult };
   /** Grants in one workspace exactly what `plugin.reload` said is new there; `-32002` `changed`, `-32003` busy. Answers `{}`. */
   "plugin.grantNew": { params: PluginGrantNewParams; result: unknown };
+  /** What the added plugins' manifests, as read at start, ask for beyond their grants, in `plugin.reload`'s shape; changes nothing. */
+  "plugin.ungranted": { params: PluginUngrantedParams; result: PluginUngrantedResult };
+  /** The card that showed `permissions` closed without granting them: not asked again. Answers `{}`. */
+  "plugin.dismissNew": { params: PluginDismissNewParams; result: unknown };
   /** A plugin's store page, from its manifest; instance-wide, so no workspace. */
   "plugin.details": { params: PluginDetailsParams; result: PluginDetailsResult };
   /** One image its manifest declared (logo, screenshots, `aboutImages`), base64. */
@@ -373,6 +386,8 @@ export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMeth
   "notifications.markRead": { params: NotificationsMarkReadParams; result: NotificationsReadParams };
   /** Marks every entry read, or one workspace's; answers as `notifications.markRead`. */
   "notifications.markAllRead": { params: NotificationsMarkAllReadParams; result: NotificationsReadParams };
+  /** Removes entries by id, or every entry of a conversation (read or not); answers what was removed and the counts after. */
+  "notifications.dismiss": { params: NotificationsDismissParams; result: NotificationsDismissedParams };
   /** Totals of a workspace's Activity per plugin over 24 h, 7 days or all kept. */
   "activity.usage": { params: ActivityUsageParams; result: ActivityUsageResult };
   /** Finds a plugin's granted programs again (path, version, state) and records them in its grant. */

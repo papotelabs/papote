@@ -63,9 +63,9 @@ async fn hostile_paths_are_refused_or_not_found() {
         "/assets//app.js",
         "/%00",
         "/app.js%00.png",
-        "/%zz",
-        "/%e0%a4%a",
-        "/%ff",
+        "/assets/a%ZZ.js",
+        "/../%zz",
+        "/.git/%zz",
         "/.env",
         "/%2eenv",
         "/.git/config",
@@ -101,6 +101,38 @@ async fn hostile_paths_are_refused_or_not_found() {
         shell.resolve("/../outside.txt").await,
         Lookup::File(_)
     ));
+}
+
+#[tokio::test]
+async fn a_route_with_a_malformed_escape_gets_the_index() {
+    let (_dir, shell) = shell();
+    for target in ["/%zz", "/%e0%a4%a", "/w/%E0%A4%A", "/w/dev/%ZZ", "/w/%A"] {
+        let found = shell.resolve(target).await;
+        assert!(is_index(&found), "{target:?} gave {found:?}");
+    }
+}
+
+#[test]
+fn segments_refuse_a_malformed_escape() {
+    for target in ["/%zz", "/%e0%a4%a", "/%ff", "/w/%E0%A4%A"] {
+        assert!(segments(target).is_none(), "{target}");
+    }
+}
+
+#[tokio::test]
+async fn an_asset_with_a_malformed_escape_stays_bad() {
+    let (_dir, shell) = shell();
+    // Escapes that decode to bytes that are not UTF-8 (an overlong `/`) are no mistyped address.
+    for target in [
+        "/assets/a%ZZ.js",
+        "/../%zz",
+        "/.git/%zz",
+        "/%ff",
+        "/%c0%af",
+        "/w/%c0%ae%c0%ae",
+    ] {
+        assert_eq!(shell.resolve(target).await, Lookup::Bad, "{target}");
+    }
 }
 
 #[tokio::test]

@@ -11,6 +11,7 @@ Papote is released publicly as a local Windows app for one use case, an AI IDE o
 - Try the installer on a clean machine with no dev tools: first run with no provider, and a `release.mjs build` after a `rotate-root` that changes a key.
 - Decide Windows code signing: the NSIS installer is unsigned, so SmartScreen warns.
 - Run the Security plugin's scanners on the installer and the bundled plugins for secrets, private paths and personal e-mail.
+- **Security: a false "all clear" for the dependency audits and Trivy.** Selecting one of them in the Security tab's list, or passing its id as `scanner` to `security.scan`, leaves out its own findings, so its row can say "0 findings" when it found some; **All scanners** lists and counts them. Cause: the parsers tag a finding's `foundBy` with the program (`cargo-audit`, `npm-audit`, `pnpm-audit`, `trivy`; [parsers.rs](file:plugins/security/backend/src/parsers.rs), [sarif.rs](file:plugins/security/backend/src/parsers/sarif.rs)), while the filters and counts compare it with the scanner's id (`dependencies`, `trivyConfig`, `trivyImage`): `page` in [tools.rs](file:plugins/security/backend/src/tools.rs), `inScope` and `openCounts` in [model.ts](file:plugins/security/views/model.ts). Results already kept on disk carry the old tags. Read in the code on 2026-12-30, not yet reproduced on screen.
 - Write the install notes the README lacks: where the logs are and where to report bugs.
 - Run what has never been seen: the Terminal end-to-end suite, Unix-only code, the Screenshot desktop route, the Claude tab's signed-out and missing-CLI sentences, `rust.test` from an agent turn, the secret store's OS-vault switch with **Show** and **Copy**, Claude Code signed out and at its rate limit.
 - Run Papote's own update end to end with a turn running, `on-quit`, the beta channel and a data migration ([[Marketplace and updates]]).
@@ -30,7 +31,6 @@ Each needs one rule, written on the page that owns it.
 - **Terminal share.** Share set to Read hands an agent the whole history from before the share.
 - **Browser.** Localhost on any port opens without asking; the proxy forwards a plain-HTTP `Host` unchecked and CONNECT does not check SNI.
 - **Shell.** A `ui-dialog` can pose as Papote (no origin mark); a notification button's label is the agent's words with the command only in the tooltip.
-- **Environment deny-list.** `GIT_SSH_COMMAND`, `GIT_CONFIG_*` and `RUSTC_WRAPPER` still pass to programs.
 - **Terminal profiles.** The profile lookup finds `.bat` and `.cmd` files that `papote-process` refuses on the ConPTY path.
 - **Security plugin finding ids** are 64 bits of unsalted SHA-256 and sit in committed allowlists, so a weak secret can be brute-forced.
 - **Junctions.** Every junction is refused, so a plugin cannot work in a pnpm `node_modules` tree on Windows; allow some, or accept it.
@@ -56,7 +56,7 @@ Each needs one rule, written on the page that owns it.
 - **SDK.** Publish `@papote/plugin` to npm after one worker per card instance and an instance id on `view-event` ([[Plugin system › SDK]], [[Plugin system › Remote rendering]]).
 - **Slots.** Contribution toggles and the person's choices on `one` and `chain` slots, conflicts found at add or update, richer slots (badges, bottom and global panes) ([[Plugin system › Core slots]]).
 - **Runtime.** WASI 0.3 asynchronous exports so a long tool call does not block the plugin; `card.raise` and `card.update`; a file watcher for local folder sources ([[Plugin system › Runtime]]).
-- **Plugin interface file.** The doc comment of `interface browser` in [plugin.wit](file:crates/papote-plugin-runner/wit/plugin.wit) still says a request made while serving no view of the person's is refused, which `browser.check` no longer is (any view of the plugin may ask, acting for the person or not). The file's hash is pinned by a test fixture ([[WIP]], the `test-plugin` entry), so changing the comment needs that fixture rebuilt and its stamp rewritten.
+- **Plugin interface file.** The doc comment of `interface browser` in [plugin.wit](file:crates/papote-plugin-sdk/wit/plugin.wit) still says a request made while serving no view of the person's is refused, which `browser.check` no longer is (any view of the plugin may ask, acting for the person or not). The file's hash is pinned by a test fixture ([[WIP]], the `test-plugin` entry), so changing the comment needs that fixture rebuilt and its stamp rewritten.
 - **Plugin writer.** A personal plugins folder `~/.papote/plugins/` and a core check tool for a plugin folder ([[Plugin system › Writing a plugin with an agent]]).
 - **Widgets.** A calendar widget, a data table beyond `ui-table` (column filters, edit mode, raw view, as in the Mockups plugin's `ui-lib/data-table` set), an unsaved-buffer backup in the code editor, and a visual code viewer plugin ([[UI guidelines › Component library]]).
 - **Dashboard.** A page-runtime panel has no `saveConfig`; the add card's **Add** stays enabled in a workspace with no folder ([[Dashboard plugin]]).
@@ -67,13 +67,17 @@ Each needs one rule, written on the page that owns it.
 - **Claude.** Sign-in from the plugin and an opt-in usage endpoint.
 - **Rust and TypeScript.** Semantic colouring in the editor through a Files slot, `rename` and `call_hierarchy` tools, one language server for all workspaces.
 - **Browser.** Page tabs in the tab, lending `ui-browser` to other plugins, deleting a conversation's screenshots with it; run the engine on macOS and Linux.
+- **Browser, known limits** (from the plugin's review on 2026-12-31). An agent's `open`, `wait_for` or `request_access` still holds up a new tab and an address typed in the bar (the calls the runner relays, tab list and Stop sharing among them, no longer wait: [[Plugin system › Runtime]]); Escape does nothing in the address bar; on two occasions a tab whose page failed to load kept its spinner for 10 to 15 s, cause not confirmed; the plugin has its own copy of the marking helpers, which the SDK should share.
+- **QA scenarios.** Very long typed text in the Conversations, Diagrams, JSON editor, Dashboard and QA error scenarios can freeze a QA run.
 - **Terminal.** An agent tool for `share` (agents already open, type into, read and close sessions), and Activity entries for create, write and close.
 - **Security.** The leak watch raising a bell entry, **Investigate…** on one finding (only **Investigate all findings** exists), a scanner settings dialog.
 - **Docker, Screenshot, Mockups, Diagrams.** Try Docker against a real engine; Screenshot capture on macOS and Linux; a Mockups viewer; a Diagrams SVG export.
 
 ## Platforms and remote
 
-- Linux and macOS bundles and updates: only the Windows NSIS installer is built; Apple notarisation if macOS ships ([[Desktop app (Tauri)]]).
+- Linux and macOS bundles and updates: only the Windows NSIS installer is built; Apple notarisation if macOS ships ([[Desktop app (Tauri)]]). A Linux bundle needs its own step that places `papote-server`, the plugin runner and `rtk` beside the app, and the release scripts expect `.exe` names.
+- **Linux desktop gaps.** In an Ubuntu 24.04 container on 2026-12-30, a debug build of the app started, drew its window and closed cleanly, and most plugins worked. Still missing there: spell check; clicks on a desktop notification, and removing the old ones; the guard on where the main window may navigate; capturing the whole screen (Screenshot). Never tried: a real desktop session, Wayland, a release build, the lookup of the default browser.
+- **Rust plugin on Linux.** A build script that compiles C (the `cc` crate) finds no `cc` or `ar`, since a plugin's programs get a `PATH` of the granted programs' folders only; a system with no `/usr/bin/cc` (NixOS) cannot link.
 - A second sandbox line: a separate OS user for programs with a firewall keyed on it, and per-OS walls around the runner (AppContainer and a Job object, bubblewrap and Landlock) ([[Plugin isolation]]).
 - Remote boxes: one isolated Docker box per user reached by a phone app; hosted updates, the server image on GHCR ([[Remote backend]]).
 - A phone app and phone-width top bar.

@@ -26,11 +26,14 @@ pub const REASON_MAX: usize = 500;
 pub const REQUEST_TOOL_DESCRIPTION: &str = "Asks for one more tool in this conversation, \
 available from your next step: when a tool you need exists in this workspace but you were not \
 given it (a call of it answered that it exists but is not available to this conversation). \
-`tool` is its dotted name (`papote.read_conversation`, `git.push`), never a pattern; `reason` \
+`tool` is its dotted name (`papote.read_conversation`, `acme.tool`), never a pattern; `reason` \
 says why, and is shown to the person. Your approval level decides: it may add the tool at once, \
 ask the person on a card, or refuse. It is refused, with no card, for a tool already offered, \
 one the person removed from this conversation, and, for an agent another one called, one its \
-caller does not have. A tool added here is for this conversation only.";
+caller does not have: only the person adds those. A tool added here is for this conversation \
+only; ask only for what the task needs. \
+papote.list_prepared, papote.set_prepared and papote.delete_prepared exist for showing, adding, \
+changing, splitting, hiding or deleting the person's prepared conversations.";
 
 /// The tools that cannot be requested: they depend on where or how the conversation runs
 /// (outside a workspace, the dev loop, a lesson run). `papote.read_conversation` is the one
@@ -49,7 +52,7 @@ pub fn request_tool_schema() -> Value {
         "properties": {
             "tool": {
                 "type": "string",
-                "description": "The tool's dotted name, as an agent file writes it: `papote.read_conversation`, `git.push`."
+                "description": "The tool's dotted name, as an agent file writes it: `papote.read_conversation`, `acme.tool`."
             },
             "reason": { "type": "string", "description": "Why you need it: shown to the person." }
         },

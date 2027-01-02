@@ -35,6 +35,8 @@ use crate::permission_tools::{LIST_PERMISSIONS, REQUEST_PERMISSION};
 use crate::plugin::PluginError;
 use crate::plugin::added::PluginGrant;
 use crate::plugin::secrets::{SecretReadError, SecretSource};
+use crate::prepared_tools::{DELETE_PREPARED, LIST_PREPARED, SET_PREPARED};
+use crate::read_activity::READ_ACTIVITY;
 use crate::request_restart::{self, REQUEST_RESTART, parse_request_restart};
 use crate::request_tool::REQUEST_TOOL;
 use crate::restart_plugin::RESTART_PLUGIN;
@@ -144,12 +146,16 @@ impl Engine {
             | RELOAD_PLUGIN_SOURCE
             | RESTART_PLUGIN
             | LIST_CONVERSATIONS
+            | READ_ACTIVITY
             | EDIT_CONVERSATION
             | SET_CONVERSATION_STATE
             | DELETE_CONVERSATION
             | WAIT_CONVERSATION
             | STOP_CONVERSATION
             | CLOSE_CONVERSATION
+            | LIST_PREPARED
+            | SET_PREPARED
+            | DELETE_PREPARED
             | SEND_MESSAGE => match &run.conv.workspace {
                 None => failed(format!("unknown tool: {name}")),
                 Some(ws) => match self.core_tool_gate(run, id, name, input).await {
@@ -208,7 +214,7 @@ impl Engine {
             REQUEST_TOOL => self.request_tool_tool(run, id, input).await,
             LIST_AGENTS => self.list_agents_tool(run, ws, input).await,
             CALL_AGENT => self.call_agent_tool(run, id, input).await,
-            SHOW_SECRET => self.show_secret(run, ws, id, input, added).await,
+            SHOW_SECRET => self.reference_card(run, ws, id, input, added).await,
             SHOW_FILE => self.show_file_tool(run, id, input).await,
             GUIDE => self.guide(ws, input).await,
             SEARCH_PLUGINS => self.search_plugins_tool(input, added).await,
@@ -221,6 +227,8 @@ impl Engine {
             SEND_MESSAGE => self.send_message_tool(run, ws, id, input).await,
             // Read-only: titles, tags and dates of this workspace's conversations.
             LIST_CONVERSATIONS => self.list_conversations_tool(run, ws, input).await,
+            // Judged as `tool:papote.read_activity` (medium) before it gets here; read-only.
+            READ_ACTIVITY => self.read_activity_tool(ws, input).await,
             // Offered by name only: the permission to change conversations the caller did not
             // start.
             EDIT_CONVERSATION => self.edit_conversation_tool(run, ws, input).await,
@@ -232,6 +240,10 @@ impl Engine {
             WAIT_CONVERSATION => self.wait_conversation_tool(run, input).await,
             STOP_CONVERSATION => self.stop_conversation_tool(run, input).await,
             CLOSE_CONVERSATION => self.close_conversation_tool(run, input).await,
+            // Offered by name only; set is judged as a settings change, delete by the gate.
+            LIST_PREPARED | SET_PREPARED | DELETE_PREPARED => {
+                self.prepared_tool(run, ws, id, name, input).await
+            }
             _ => failed(format!("unknown tool: {name}")),
         }
     }
@@ -355,7 +367,10 @@ impl Engine {
         }
     }
 
-    async fn show_secret(
+    /// `papote.show_secret`'s card: it shows the reference and its label, never the value. It
+    /// asks the store only whether a value is set; **Show** and **Copy** read the value later,
+    /// for the person alone ([`super::secret_reveal`]).
+    async fn reference_card(
         &self,
         run: &Run,
         workspace: &WorkspaceSlug,

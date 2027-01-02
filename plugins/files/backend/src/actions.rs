@@ -9,7 +9,7 @@
 //! deleted and the person is told.
 
 use crate::trash::{RestoreError, Trash, Undos};
-use crate::workspace::{Workspace, io_error, refuse_git};
+use crate::workspace::{NAME_MAX, Workspace, io_error, name_too_long, refuse_git};
 use papote_plugin_sdk::Args;
 use serde_json::{Value, json};
 
@@ -58,6 +58,11 @@ pub fn check_name(rel: &str) -> Result<(), String> {
     }
     if let Some(s) = rel.split('/').find(|s| is_device_name(s)) {
         return Err(format!("{rel}: {s} is a reserved device name on Windows, with or without an extension"));
+    }
+    // Only what no disk takes is refused here; a name within it that this disk refuses is told
+    // as the same sentence by `io_error`.
+    if let Some(s) = rel.split('/').find(|s| s.encode_utf16().count() > NAME_MAX) {
+        return Err(name_too_long(s));
     }
     Ok(())
 }

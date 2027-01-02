@@ -10,9 +10,7 @@ use crate::host::{Host, lock};
 use crate::lifecycle::InUse;
 use crate::workspace_meta::{WORKSPACE_META, tool_meta};
 use papote_core::history::STOPPED;
-#[cfg(test)]
-use papote_core::ids::ConversationId;
-use papote_core::ids::WorkspaceSlug;
+use papote_core::ids::{ConversationId, WorkspaceSlug};
 use papote_core::not_found::NotFoundReason;
 use papote_core::plugin::handler_limit::with_limit;
 use papote_core::plugin::handler_progress::ProgressSink;
@@ -129,6 +127,14 @@ fn handler_params(mut args: Value, caller: Option<&Caller>, limit: Option<Durati
 /// no token nor more time).
 pub(crate) struct ViewCall<'a>(pub Option<&'a ViewRef>, pub Option<ProgressSink>);
 
+/// Who a handler call is made for.
+enum Origin<'a, 'b> {
+    /// The core (`None`) or a view's `plugin.call`.
+    View(Option<ViewCall<'a>>),
+    /// The core, ending this conversation.
+    Ending(&'b ConversationId),
+}
+
 impl Host {
     /// MCP `tools/call` of the bare `tool` of `plugin`, for `caller`. `folder` is the
     /// conversation's working folder; `None` (a call no conversation made): the workspace's
@@ -229,6 +235,36 @@ impl Host {
         args: Value,
         timeout: Duration,
     ) -> Result<Value, PluginError> {
+        self.handler_call_as(Origin::View(from), ws, plugin, handler, args, timeout)
+            .await
+    }
+
+    /// `<handler>.end` of a working-folder end action, made by the core because the person
+    /// pressed End on `conversation`: while the plugin serves it, its `conversation.meta.*`
+    /// requests without a `conversation` act on that conversation ([`Caller::Ending`]).
+    pub(crate) async fn handler_call_ending(
+        &self,
+        conversation: &ConversationId,
+        ws: &WorkspaceSlug,
+        plugin: &str,
+        handler: &str,
+        args: Value,
+        timeout: Duration,
+    ) -> Result<Value, PluginError> {
+        let origin = Origin::Ending(conversation);
+        self.handler_call_as(origin, ws, plugin, handler, args, timeout)
+            .await
+    }
+
+    async fn handler_call_as(
+        &self,
+        origin: Origin<'_, '_>,
+        ws: &WorkspaceSlug,
+        plugin: &str,
+        handler: &str,
+        args: Value,
+        timeout: Duration,
+    ) -> Result<Value, PluginError> {
         check_handler(handler).map_err(PluginError::Invalid)?;
         let args = match args {
             Value::Null => json!({}),
@@ -236,13 +272,14 @@ impl Host {
             _ => return Err(PluginError::Invalid("`args` must be an object".into())),
         };
         let slot = self.inner.slot(ws, plugin)?;
-        let (caller, progress) = match from {
-            Some(ViewCall(view, sink)) => {
+        let (caller, progress) = match origin {
+            Origin::View(Some(ViewCall(view, sink))) => {
                 let caller = Caller::of_view(&slot.manifest.contribute, view)
                     .map_err(|why| PluginError::Invalid(format!("plugin {plugin}: {why}")))?;
                 (Some(caller), sink)
             }
-            None => (None, None),
+            Origin::View(None) => (None, None),
+            Origin::Ending(conversation) => (Some(Caller::Ending(conversation.clone())), None),
         };
         // A runner bounds the call by its own handler limit unless told the one waited under
         // here; a native backend has no such bound, and its params stay as they were.

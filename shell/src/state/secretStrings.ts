@@ -11,7 +11,7 @@ const EN = {
   "page.lede": "Where Papote keeps tokens, keys and passwords, and what unlocks them. Values are never shown here.",
   "page.loading": "Loading the secret store…",
   "page.failed": "The secret store's state could not be read: {message}",
-  "page.retry": "Try again",
+  "page.retry": "Retry",
   "store.h": "The store",
   "store.vault": "Unlocked by the OS vault",
   "store.vaultMeta": "Opens with your sign-in to this computer; nothing to type.",

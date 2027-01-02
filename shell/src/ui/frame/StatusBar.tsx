@@ -14,6 +14,8 @@ import { pluginList, usePlugins } from "../../state/plugins";
 import { conversationParam, followLink, navigate, settingsHref } from "../../state/router";
 import { formatTime as clockTime } from "../../state/format";
 import { nt } from "../../state/notificationStrings";
+import { kindOf } from "../../state/outside";
+import { capUnitOf } from "../../state/planCost";
 import { dndUntilNow } from "../../state/notifications";
 import { Glyph } from "../lib";
 import { contextMenu } from "../lib/contextMenu";
@@ -24,7 +26,8 @@ import { BackgroundTray } from "./BackgroundTray";
 import { connectionLabel } from "./connectionText";
 import { statusEntries } from "./frameMenus";
 import { DND_ITEM, OWN_ITEM, STATUS_BAR } from "./statusLook";
-import { providerDot } from "../../state/pame";
+import { providerDot, providerLabel, shownModel } from "../../state/pame";
+import { choices } from "../../state/choices";
 import { provDot } from "../dock/look";
 
 export function StatusBar(props: { snapshot: WorkspaceSnapshot }) {
@@ -38,6 +41,11 @@ export function StatusBar(props: { snapshot: WorkspaceSnapshot }) {
     // `Object.hasOwn`: the id comes from the address, so `?c=toString` must not find a function.
     const all = props.snapshot.conversations;
     return id !== null && Object.hasOwn(all, id) ? all[id] : undefined;
+  };
+  // The cost cap's unit follows the open conversation's provider; both while none is open or it is not known.
+  const capUnit = () => {
+    const c = open() ?? undefined;
+    return capUnitOf(c, c !== undefined && kindOf(choices.options, c.provider) === "api");
   };
   const connected = () => connection.status().kind === "ready";
   // The background tray: this workspace's activities and those of none; unknown while not connected.
@@ -63,7 +71,7 @@ export function StatusBar(props: { snapshot: WorkspaceSnapshot }) {
         data-status="turn-cap"
         onClick={(e) => { followLink(e, capHref()); }}
       >
-        {capStatusText(settings())}
+        {capStatusText(settings(), capUnit())}
         <span class="sr-only"> (Papote: Settings › Workspace › Limits)</span>
       </a>
       <PluginStatusItems workspace={slug()} snapshot={plugins().data} place="left" />
@@ -73,7 +81,7 @@ export function StatusBar(props: { snapshot: WorkspaceSnapshot }) {
       <Show when={open()}>
         {(c) => (
           <span class={OWN_ITEM} data-from="Papote: the open conversation's model" data-status="model">
-            <span class={provDot(providerDot(c().provider))} aria-hidden="true" /> {c().provider} · {c().model}
+            <span class={provDot(providerDot(c().provider))} aria-hidden="true" /> {providerLabel(choices.options, c().provider)} · {shownModel(choices.options, c())}
           </span>
         )}
       </Show>

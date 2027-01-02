@@ -16,11 +16,18 @@ pub struct RecordingSink {
     bell: Mutex<Vec<crate::notification::Notification>>,
     reads: Mutex<Vec<crate::notification::NotificationsRead>>,
     settles: Mutex<Vec<crate::notification::NotificationsSettled>>,
+    dismissals: Mutex<Vec<crate::notification::NotificationsDismissed>>,
     notices: Mutex<Vec<crate::view::Notice>>,
     turns_ended: Mutex<Vec<crate::turn_ended::TurnEnded>>,
+    gone: Mutex<Vec<Topic>>,
 }
 
 impl RecordingSink {
+    /// The topics told gone so far, in order.
+    pub fn gone_topics(&self) -> Vec<Topic> {
+        lock(&self.gone).clone()
+    }
+
     /// The `linksChanged` relayed so far.
     pub fn links_changed(&self) -> Vec<LinksChanged> {
         lock(&self.links_changed).clone()
@@ -39,6 +46,11 @@ impl RecordingSink {
     /// The settled cards sent so far.
     pub fn settles(&self) -> Vec<crate::notification::NotificationsSettled> {
         lock(&self.settles).clone()
+    }
+
+    /// The dismissals sent so far.
+    pub fn dismissals(&self) -> Vec<crate::notification::NotificationsDismissed> {
+        lock(&self.dismissals).clone()
     }
 
     /// The notices sent so far.
@@ -84,6 +96,10 @@ impl EventSink for RecordingSink {
         lock(&self.ops).extend(ops.into_iter().map(|op| (topic.clone(), op)));
     }
 
+    fn gone(&self, topic: &Topic) {
+        lock(&self.gone).push(topic.clone());
+    }
+
     fn plugin_event(&self, event: PluginEvent) {
         lock(&self.events).push(event);
     }
@@ -106,6 +122,10 @@ impl EventSink for RecordingSink {
 
     fn notifications_settled(&self, settled: crate::notification::NotificationsSettled) {
         lock(&self.settles).push(settled);
+    }
+
+    fn notifications_dismissed(&self, dismissed: crate::notification::NotificationsDismissed) {
+        lock(&self.dismissals).push(dismissed);
     }
 
     fn notice(&self, notice: crate::view::Notice) {

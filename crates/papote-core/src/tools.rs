@@ -51,6 +51,7 @@ use crate::permission_tools::{
 };
 use crate::propose::{PROPOSE_PLUGIN, PROPOSE_PLUGIN_DESCRIPTION, propose_plugin_schema};
 use crate::provider::ToolSpec;
+use crate::read_activity::{READ_ACTIVITY, READ_ACTIVITY_DESCRIPTION, read_activity_schema};
 use crate::request_restart::{
     REQUEST_RESTART, REQUEST_RESTART_DESCRIPTION, request_restart_schema,
 };
@@ -93,10 +94,8 @@ pub fn dotted_name(wire: &str) -> String {
 /// offered all of them: [`WORKSPACE_ONLY_TOOLS`] need a workspace, [`OUTSIDE_ONLY_TOOLS`]
 /// need none; see [`core_tools_for`].
 pub fn core_tools() -> Vec<ToolSpec> {
-    let tool = |name: &str, description: &str, input_schema| ToolSpec {
-        name: wire_name(name),
-        description: description.to_owned(),
-        input_schema,
+    let tool = |name: &str, description: &str, input_schema| {
+        ToolSpec::new(wire_name(name), description, input_schema)
     };
     vec![
         tool(ASK, ASK_DESCRIPTION, ask_schema()),
@@ -141,6 +140,11 @@ pub fn core_tools() -> Vec<ToolSpec> {
             LIST_CONVERSATIONS,
             LIST_CONVERSATIONS_DESCRIPTION,
             list_conversations_schema(),
+        ),
+        tool(
+            READ_ACTIVITY,
+            READ_ACTIVITY_DESCRIPTION,
+            read_activity_schema(),
         ),
         tool(TAG, TAG_DESCRIPTION, tag_schema()),
         tool(RENAME, RENAME_DESCRIPTION, rename_schema()),
@@ -248,16 +252,19 @@ pub fn core_tools() -> Vec<ToolSpec> {
             delete_workspace_schema(),
         ),
     ]
+    .into_iter()
+    .chain(crate::prepared_tools::specs().map(|(n, d, s)| tool(n, d, s)))
+    .collect()
 }
 
 /// `papote.request_restart`, offered besides [`core_tools`] only while Papote runs in its dev
 /// loop ([`crate::engine::Engine::with_dev_loop`]).
 pub fn request_restart_tool() -> ToolSpec {
-    ToolSpec {
-        name: wire_name(REQUEST_RESTART),
-        description: REQUEST_RESTART_DESCRIPTION.to_owned(),
-        input_schema: request_restart_schema(),
-    }
+    ToolSpec::new(
+        wire_name(REQUEST_RESTART),
+        REQUEST_RESTART_DESCRIPTION,
+        request_restart_schema(),
+    )
 }
 
 /// The core's tools that need a workspace, so are not offered to a conversation outside any:
@@ -271,6 +278,7 @@ pub fn request_restart_tool() -> ToolSpec {
 /// only a workspace's.
 pub const WORKSPACE_ONLY_TOOLS: &[&str] = &[
     LIST_CONVERSATIONS,
+    READ_ACTIVITY,
     EDIT_CONVERSATION,
     SET_CONVERSATION_STATE,
     DELETE_CONVERSATION,
@@ -297,6 +305,9 @@ pub const WORKSPACE_ONLY_TOOLS: &[&str] = &[
     REQUEST_PERMISSION,
     REQUEST_TOOL,
     LIST_AGENTS,
+    crate::prepared_tools::LIST_PREPARED,
+    crate::prepared_tools::SET_PREPARED,
+    crate::prepared_tools::DELETE_PREPARED,
 ];
 
 /// Whether an agent whose file's tool rules are `filter` is offered, and may call, the tool of
@@ -329,7 +340,8 @@ pub fn offered_to(filter: &crate::agent_file::ToolFilter, name: &str) -> bool {
 /// teacher's, or given on purpose (wiki: Core tools and cards › `papote.request_tool`), and so
 /// is sending a message into one ([`crate::send_message`]), and so is changing the title and
 /// tags of one the caller did not start ([`crate::edit_conversation`]), its state
-/// ([`crate::set_conversation_state`]), or deleting it ([`crate::delete_conversation`]). A
+/// ([`crate::set_conversation_state`]), or deleting it ([`crate::delete_conversation`]), and
+/// reading or changing the workspace's prepared conversations ([`crate::prepared_tools`]). A
 /// called agent has one only when its caller has it too
 /// ([`crate::agent_file::ToolFilter::names`]).
 pub const BY_NAME_ONLY: &[&str] = &[
@@ -338,6 +350,9 @@ pub const BY_NAME_ONLY: &[&str] = &[
     EDIT_CONVERSATION,
     SET_CONVERSATION_STATE,
     DELETE_CONVERSATION,
+    crate::prepared_tools::LIST_PREPARED,
+    crate::prepared_tools::SET_PREPARED,
+    crate::prepared_tools::DELETE_PREPARED,
 ];
 
 /// The core's tools an agent is offered wherever it may call `papote.call_agent`
@@ -355,8 +370,8 @@ pub const FOLLOW_CALL_AGENT: &[&str] = &[
 
 /// The tools offered by name only that an agent which may call `papote.call_agent` and has
 /// started a conversation is served anyway, and may call on a conversation it started alone:
-/// `papote.send_message` there needs no card, `papote.read_conversation` there needs no
-/// adding. Any other target is refused, unless the agent's file or the conversation names the
+/// `papote.send_message` there is judged as `conversation.child:send` (no card where the level
+/// allows it), `papote.read_conversation` there needs no adding. Any other target is refused, unless the agent's file or the conversation names the
 /// tool ([`crate::agent_file::ToolFilter::names`]), whose usual rules then stand.
 pub const STARTED_ONLY: &[&str] = &[
     crate::send_message::SEND_MESSAGE,
@@ -458,8 +473,8 @@ mod tests {
         let inside: Vec<String> = core_tools_for(true).into_iter().map(|t| t.name).collect();
         assert_eq!(
             inside.len(),
-            39,
-            "the ten, the three that control a started conversation, window_console, find_place, show_file, search_plugins, the two plugin source tools, restart_plugin, link_mcp, list_conversations, edit_conversation, set_conversation_state, delete_conversation, the two settings tools, the two agent defaults tools, the two global settings tools, the two security settings tools, set_conversation_level, the two permission tools, request_tool, list_agents and delete_workspace: {inside:?}"
+            43,
+            "the ten, the three that control a started conversation, window_console, find_place, show_file, search_plugins, the two plugin source tools, restart_plugin, link_mcp, list_conversations, read_activity, edit_conversation, set_conversation_state, delete_conversation, the two settings tools, the two agent defaults tools, the two global settings tools, the two security settings tools, set_conversation_level, the two permission tools, request_tool, list_agents, delete_workspace and the three prepared conversation tools: {inside:?}"
         );
         for t in core_tools() {
             assert_eq!(t.input_schema["type"], "object", "{}", t.name);

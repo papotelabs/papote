@@ -26,16 +26,15 @@ fn unmarked(mut body: Value) -> Value {
 }
 
 fn msg(n: u8, role: Role, blocks: Vec<Block>) -> Message {
-    Message {
-        id: MessageId::parse(&format!("m_{n:026}")).unwrap(),
-        conversation_id: ConversationId::parse(&format!("c_{:026}", 0)).unwrap(),
-        turn_id: RunId::parse(&format!("r_{:026}", 0)).unwrap(),
+    Message::new(
+        MessageId::parse(&format!("m_{n:026}")).unwrap(),
+        ConversationId::parse(&format!("c_{:026}", 0)).unwrap(),
+        RunId::parse(&format!("r_{:026}", 0)).unwrap(),
         role,
-        status: MessageStatus::Complete,
-        created_at: Timestamp(0),
+        MessageStatus::Complete,
+        Timestamp(0),
         blocks,
-        prompt_sources: None,
-    }
+    )
 }
 
 fn text(n: u8, role: Role, t: &str) -> Message {
@@ -89,11 +88,11 @@ fn tool_loop() -> ModelRequest {
             msg(4, Role::Tool, vec![result(&other, "a's text")]),
             text(5, Role::User, "Go on."),
         ],
-        tools: vec![ToolSpec {
-            name: "papote__ask".into(),
-            description: "Ask.".into(),
-            input_schema: json!({ "type": "object" }),
-        }],
+        tools: vec![ToolSpec::new(
+            "papote__ask",
+            "Ask.",
+            json!({ "type": "object" }),
+        )],
         max_tokens: 1024,
         effort: None,
         attachments: BTreeMap::new(),
@@ -137,6 +136,19 @@ fn maps_roles_tools_and_parallel_results() {
     };
     let body = present(&with_effort);
     assert_eq!(body["output_config"], json!({ "effort": "max" }));
+}
+
+#[test]
+fn a_tool_marked_deferred_is_sent_whole_as_any_other() {
+    // Only Claude Code's provider defers a definition: here the mark changes nothing.
+    let upfront = present(&tool_loop());
+    let mut marked = tool_loop();
+    marked.tools = marked
+        .tools
+        .into_iter()
+        .map(|t| t.with_deferred(true))
+        .collect();
+    assert_eq!(present(&marked), upfront);
 }
 
 #[test]

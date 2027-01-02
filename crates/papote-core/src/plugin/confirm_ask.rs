@@ -279,13 +279,10 @@ fn check_choices(choices: &[PluginChoice]) -> Result<Vec<PluginChoice>, ConfirmR
     Ok(checked)
 }
 
-/// Whether `icon` is a Lucide name: 1 to 64 of `a-z`, `0-9` and `-`. A plugin's own `.svg` is
+/// Whether `icon` is a Lucide name ([`super::names::is_lucide_name`]). A plugin's own `.svg` is
 /// not taken: the card is the core's, drawn without the plugin's files.
 fn is_lucide_name(icon: &str) -> bool {
-    (1..=64).contains(&icon.len())
-        && icon
-            .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+    super::names::is_lucide_name(icon)
 }
 
 /// Whether `id` is `[a-z][a-z0-9-]{0,31}`.

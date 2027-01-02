@@ -15,7 +15,7 @@
 //! capacity, using only the `set` op. The shell orders by `number`. At start,
 //! [`ActivityLog::load`] seeds each ring with the newest stored entries and resumes numbering.
 
-use super::activity::{Activity, ActivityOutcome};
+use super::activity::{Activity, ActivityInterface, ActivityOutcome};
 use super::activity_store::{ActivityRetention, ActivityStore};
 use super::refused_desk::RefusalDesk;
 use crate::ids::WorkspaceSlug;
@@ -80,12 +80,43 @@ pub struct ActivityFilter {
     pub before: Option<u64>,
     /// At most this many; [`MAX_LIST`] when absent or larger.
     pub limit: Option<usize>,
+    /// Only those of this interface.
+    pub interface: Option<ActivityInterface>,
+    /// Only those whose `kind` starts with this text (`git.pull` finds `git.pull-request.merged`).
+    pub kind: Option<String>,
+    /// Only those for this conversation (its id).
+    pub conversation: Option<String>,
+    /// Only those recorded at or after this time.
+    pub since: Option<Timestamp>,
+    /// Only those recorded before this time.
+    pub until: Option<Timestamp>,
 }
 
 impl ActivityFilter {
     /// The limit to apply: `limit`, at most [`MAX_LIST`].
     pub fn capped_limit(&self) -> usize {
         self.limit.unwrap_or(MAX_LIST).min(MAX_LIST)
+    }
+
+    /// Whether `entry` passes every field but `before` and `limit`: the reference the SQLite
+    /// query is checked against, and the in-memory store's test.
+    pub fn matches(&self, entry: &ActivityEntry) -> bool {
+        let a = &entry.activity;
+        self.plugin
+            .as_deref()
+            .is_none_or(|p| a.plugin.as_str() == p)
+            && self.outcome.is_none_or(|o| a.outcome == o)
+            && self.interface.is_none_or(|i| a.interface == i)
+            && self
+                .kind
+                .as_deref()
+                .is_none_or(|k| a.kind.as_deref().is_some_and(|own| own.starts_with(k)))
+            && self
+                .conversation
+                .as_deref()
+                .is_none_or(|c| a.conversation.as_deref() == Some(c))
+            && self.since.is_none_or(|t| entry.at >= t)
+            && self.until.is_none_or(|t| entry.at < t)
     }
 }
 
@@ -263,7 +294,13 @@ impl ActivityLog {
     ) -> Result<FlushReport, StoreError> {
         let (batch, dropped) = {
             let mut state = self.lock();
-            let batch: Vec<ActivityEntry> = state.pending.drain(..).collect();
+            let mut batch: Vec<ActivityEntry> = state.pending.drain(..).collect();
+            // Whatever reached the queue about a secret conversation is never written.
+            batch.retain(|e| {
+                !e.activity.conversation.as_deref().is_some_and(|id| {
+                    crate::ids::ConversationId::parse(id).is_ok_and(|id| store.is_secret(&id))
+                })
+            });
             state.forgotten.clear();
             (batch, std::mem::take(&mut state.dropped))
         };
@@ -377,6 +414,10 @@ impl ActivitySink {
 impl EventSink for ActivitySink {
     fn publish(&self, topic: &Topic, ops: Vec<PatchOp>) {
         self.inner.publish(topic, ops);
+    }
+
+    fn gone(&self, topic: &Topic) {
+        self.inner.gone(topic);
     }
 
     fn plugin_event(&self, event: crate::plugin::event::PluginEvent) {

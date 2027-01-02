@@ -17,7 +17,7 @@
       { "tone": "ground", "points": [[8, 5], [10.6, 6.5], [10.6, 9.5], [8, 11], [5.4, 9.5], [5.4, 6.5]] }
     ]
   },
-  "version": "0.1.4",
+  "version": "0.1.7",
   "api": 1,
   "experimental": true,
   "publisher": {
@@ -25,7 +25,7 @@
     "url": "https://papote.dev"
   },
   "license": "BUSL-1.1",
-  "releaseNotes": "First version: the OpenAI tab (hidden until **Show the tab** is on in the plugin's settings) and Dashboard panel, and the API key's setting for Papote's OpenAI provider.",
+  "releaseNotes": "Rebuilt for Papote 0.3.0; nothing else changes. No new permission.",
   "keywords": [
     "openai",
     "gpt",

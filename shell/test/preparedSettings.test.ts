@@ -1,13 +1,11 @@
-import type { ChoiceOptions } from "@bindings/ChoiceOptions";
 import type { PluginView } from "@bindings/PluginView";
 import type { PluginsSnapshot } from "@bindings/PluginsSnapshot";
 import type { PluginGrant } from "@bindings/PluginGrant";
-import type { PreparedPreset } from "@bindings/PreparedPreset";
 import { describe, expect, it } from "vitest";
 import {
-  checkForm, choiceOf, coreFacts, editOf, formOf, groupPresets, hiddenEdit, matchesFilter, placeCounts, placesOf,
-  sampleFacts, wandEdit, wandPlaces, withProvider, type PresetForm,
+  changeOf, coreFacts, groupPresets, hiddenEdit, matchesFilter, placeCounts, placesOf, placesOfPreset, wandEdit, wandPlaces,
 } from "../src/state/preparedSettings";
+import { presetFixture as preset } from "./preparedFixtures";
 
 function grant(id: string): PluginGrant {
   return { plugin: id, version: "0.1.0", permissions: {} as PluginGrant["permissions"], programPaths: {},
@@ -23,21 +21,10 @@ function plugin(id: string, over: Partial<PluginView> = {}): PluginView {
 }
 const snapshot = (...plugins: PluginView[]): PluginsSnapshot => ({ plugins: Object.fromEntries(plugins.map((p) => [p.id, p])) });
 
-function preset(id: string, over: Partial<PreparedPreset> = {}): PreparedPreset {
-  const [owner = "own"] = id.split(".");
-  return { id, plugin: owner, place: "files.tree-row", title: id, prompt: "Look at {path}", priority: 0, hidden: false, edited: false, missing: [], ...over };
-}
-
-const options: ChoiceOptions = {
-  agents: [{ name: "assistant", label: "Assistant" }, { name: "reviewer", label: "Reviewer" }] as ChoiceOptions["agents"],
-  providers: [{ id: "anthropic", label: "Anthropic", models: [{ id: "opus", label: "Opus" }, { id: "haiku", label: "Haiku" }] }] as unknown as ChoiceOptions["providers"],
-};
-
-const form = (over: Partial<PresetForm> = {}): PresetForm => ({ ...formOf(null), title: "Mine", prompt: "Plan {workspace}", ...over });
-
 describe("places and facts", () => {
-  it("knows the core places' facts as the reader does, and not a plugin's or a pane's item", () => {
+  it("knows the core places' facts as the reader does, the New menu's none, and not a plugin's or a pane's item", () => {
     expect(coreFacts("start")).toEqual([]);
+    expect(coreFacts("new-menu")).toEqual([]);
     expect(coreFacts("conversation/message")).toEqual(["conversation", "message", "role"]);
     expect(coreFacts("tab:files/title")).toEqual(["tab"]);
     expect(coreFacts("pane:git:changes/title")).toEqual(["pane"]);
@@ -45,16 +32,19 @@ describe("places and facts", () => {
     expect(coreFacts("files.tree-row")).toBeNull();
   });
 
-  it("lists Papote's places, then each plugin's menu places once, normalized, and keeps an own preset's place", () => {
+  it("lists Papote's places, the New menu first, then each plugin's once, normalized, and keeps an own preset's places", () => {
     const files = plugin("files", { menus: [
       { id: "a", place: "files.tree-row", title: "A", handler: "a", priority: 0, danger: false },
       { id: "b", place: "files.tree-row", title: "B", handler: "b", priority: 0, danger: false },
       { id: "c", place: "pane:changes/item", title: "C", handler: "c", priority: 0, danger: false },
     ] as PluginView["menus"] });
-    const places = placesOf(snapshot(files), [preset("wiki.update", { place: "wiki.page" })], "tab:gone/title");
-    expect(places.map((p) => p.place)).toEqual(["start", "conversation/message", "files.tree-row", "pane:files:changes/item", "wiki.page", "tab:gone/title"]);
-    expect(places[2]?.plugin).toBe("FILES");
-    expect(places[5]?.facts).toEqual(["tab"]);
+    const places = placesOf(snapshot(files), [preset("wiki.update", { places: ["wiki.page", "wiki.other"] })], ["tab:gone/title", "start"]);
+    expect(places.map((p) => p.place)).toEqual([
+      "new-menu", "start", "conversation/message", "files.tree-row", "pane:files:changes/item", "wiki.page", "wiki.other", "tab:gone/title",
+    ]);
+    expect(places[0]).toMatchObject({ label: "New menu (＋ New ▾)", plugin: null, facts: [] });
+    expect(places[3]?.plugin).toBe("FILES");
+    expect(places[7]?.facts).toEqual(["tab"]);
   });
 
   it("never offers a conversation's own menu, which takes no preset, whoever names it", () => {
@@ -65,25 +55,29 @@ describe("places and facts", () => {
       ] as PluginView["menus"],
       menuPlaces: [{ place: "conversation/item", context: ["conversation"] }],
     });
-    const places = placesOf(snapshot(git), [preset("git.odd", { place: "conversation/item" })], "conversation/item");
-    expect(places.map((p) => p.place)).toEqual(["start", "conversation/message", "files.tree-row"]);
-    // Its facts are known all the same, as the backend's reader knows them.
-    expect(coreFacts("conversation/item")).toEqual(["conversation", "title", "workPlace", "folder"]);
+    const places = placesOf(snapshot(git), [preset("git.odd", { place: "conversation/item" })], ["conversation/item"]);
+    expect(places.map((p) => p.place)).toEqual(["new-menu", "start", "conversation/message", "files.tree-row"]);
   });
 
   it("lists a plugin's menuPlaces with their context as the facts, and leaves a place no view lists unknown", () => {
     const files = plugin("files", { menuPlaces: [{ place: "files.editor-selection", context: ["path", "selection"] }] });
-    const places = placesOf(snapshot(files), [], null);
-    expect(places.map((p) => p.place)).toEqual(["start", "conversation/message", "files.editor-selection"]);
-    expect(places[2]).toMatchObject({ plugin: "FILES", facts: ["path", "selection"] });
-    expect(checkForm(form({ prompt: "{path} {selection} {workspace}" }), { facts: places[2]?.facts ?? null, options: null, initial: form() })).toEqual({});
-    expect(checkForm(form({ prompt: "{nope}" }), { facts: places[2]?.facts ?? null, options: null, initial: form() }).prompt).toBeDefined();
-    expect(placesOf(snapshot(files), [], "x.unlisted")[3]?.facts).toBeNull();
+    expect(placesOf(snapshot(files), [], [])[3]).toMatchObject({ place: "files.editor-selection", plugin: "FILES", facts: ["path", "selection"] });
+    expect(placesOf(snapshot(files), [], ["x.unlisted"])[4]?.facts).toBeNull();
+  });
+
+  it("reads a plugin preset's places as the shell opens them, an own one's as written", () => {
+    expect(placesOfPreset(preset("git.x", { places: ["pane:changes/item", "tab:Git/title"] }))).toEqual(["pane:git:changes/item", "tab:git/title"]);
+    expect(placesOfPreset(preset("own.1", { places: ["pane:x/title", "start"] }))).toEqual(["pane:x/title", "start"]);
   });
 });
 
 describe("the list", () => {
-  const list = [preset("files.a"), preset("own.1", { place: "start" }), preset("wiki.b", { place: "wiki.page", hidden: true }), preset("files.c")];
+  const list = [
+    preset("files.a"),
+    preset("own.1", { places: ["start", "new-menu"] }),
+    preset("wiki.b", { place: "wiki.page", hidden: true }),
+    preset("files.c", { places: ["files.tree-row", "new-menu"] }),
+  ];
 
   it("puts the person's own first, then each plugin's in the order listed", () => {
     expect(groupPresets(list).map((g) => [g.key, g.presets.map((p) => p.id)])).toEqual([
@@ -91,87 +85,53 @@ describe("the list", () => {
     ]);
   });
 
-  it("filters by place and by hidden, and counts each place", () => {
+  it("filters by any of a preset's places and by hidden, and counts a preset at each of its places", () => {
     expect(list.filter((p) => matchesFilter(p, { kind: "hidden" })).map((p) => p.id)).toEqual(["wiki.b"]);
-    expect(list.filter((p) => matchesFilter(p, { kind: "place", place: "start" })).map((p) => p.id)).toEqual(["own.1"]);
-    expect(placeCounts(list)).toEqual([{ place: "files.tree-row", count: 2 }, { place: "start", count: 1 }, { place: "wiki.page", count: 1 }]);
+    expect(list.filter((p) => matchesFilter(p, { kind: "place", place: "new-menu" })).map((p) => p.id)).toEqual(["own.1", "files.c"]);
+    expect(list.filter((p) => matchesFilter(p, { kind: "all" }))).toHaveLength(4);
+    expect(placeCounts(list)).toEqual([
+      { place: "files.tree-row", count: 2 }, { place: "start", count: 1 }, { place: "new-menu", count: 2 }, { place: "wiki.page", count: 1 },
+    ]);
+    // A place named twice counts once.
+    expect(placeCounts([preset("own.2", { places: ["start", "start"] })])).toEqual([{ place: "start", count: 1 }]);
   });
 
-  it("lists a wand switch for each place with a preset, and for a hidden wand's place", () => {
-    expect(wandPlaces(list, ["pane:git:changes/item", "start"])).toEqual(["files.tree-row", "start", "wiki.page", "pane:git:changes/item"]);
-  });
-});
-
-describe("the editor's checks", () => {
-  const initial = form();
-  const ctx = { facts: [] as string[] | null, options, initial };
-
-  it("refuses an empty or long title, a malformed brace, an unknown placeholder at a place whose facts are known", () => {
-    expect(checkForm(form({ title: "  " }), ctx).title).toBeDefined();
-    expect(checkForm(form({ title: "x".repeat(121) }), ctx).title).toBeDefined();
-    expect(checkForm(form({ prompt: "Look at {path" }), ctx).prompt).toBeDefined();
-    expect(checkForm(form({ prompt: "Look at {path}" }), ctx).prompt).toContain("{path}");
-    expect(checkForm(form({ prompt: "{{literal}} in {workspace} by {plugin}" }), ctx)).toEqual({});
-  });
-
-  it("does not check placeholders when the place's facts are unknown", () => {
-    expect(checkForm(form({ prompt: "Look at {path}" }), { ...ctx, facts: null })).toEqual({});
-  });
-
-  it("refuses an agent, provider or model the workspace lacks, unless kept as saved", () => {
-    expect(checkForm(form({ agent: "ghost" }), ctx).agent).toBeDefined();
-    expect(checkForm(form({ provider: "openai" }), ctx).provider).toBeDefined();
-    expect(checkForm(form({ provider: "anthropic", model: "gpt" }), ctx).model).toBeDefined();
-    expect(checkForm(form({ agent: "ghost" }), { ...ctx, initial: form({ agent: "ghost" }) })).toEqual({});
-    expect(checkForm(form({ agent: "ghost" }), { ...ctx, options: null })).toEqual({});
-  });
-
-  it("drops the model when the new provider does not offer it", () => {
-    expect(withProvider(form({ provider: "anthropic", model: "opus" }), "", options).model).toBe("");
-    expect(withProvider(form({ provider: "x", model: "opus" }), "anthropic", options).model).toBe("opus");
-  });
-
-  it("builds the setup from the fields set; a model only with its provider", () => {
-    expect(choiceOf(form())).toEqual({});
-    expect(choiceOf(form({ agent: "reviewer", model: "opus", effort: "high" }))).toEqual({ agent: "reviewer", effort: "high" });
-    expect(choiceOf(form({ provider: "anthropic", model: "opus" }))).toEqual({ provider: "anthropic", model: "opus" });
-  });
-
-  it("fills the preview's facts: the workspace and source as they are, others as ‹name›", () => {
-    expect(sampleFacts("{path} in {workspace}", "dev", "own")).toEqual({ workspace: "dev", plugin: "own", path: "‹path›" });
+  it("lists a switch for each place with a preset, for a place whose switch is off, and always the New menu", () => {
+    expect(wandPlaces(list, ["pane:git:changes/item", "start"])).toEqual(["files.tree-row", "start", "new-menu", "wiki.page", "pane:git:changes/item"]);
+    // A message draws no wand: its presets are its right-click's, with no switch to show.
+    const atMessage = [preset("own.9", { place: "conversation/message", places: ["conversation/message"] })];
+    expect(wandPlaces(atMessage, ["conversation/message"])).toEqual(["new-menu"]);
+    // The ▾ part of ＋ New shows with no preset at all: its switch is listed.
+    expect(wandPlaces([], [])).toEqual(["new-menu"]);
+    expect(wandPlaces([preset("own.2", { places: ["start"] })], [])).toEqual(["start", "new-menu"]);
   });
 });
 
-describe("the edits", () => {
-  it("adds a new own preset whole, without id, the wand icon left out", () => {
-    expect(editOf(null, form({ place: "start", agent: "reviewer" }))).toEqual({
-      preset: { title: "Mine", prompt: "Plan {workspace}", place: "start", choice: { agent: "reviewer" } },
-    });
-  });
+describe("the list's edits", () => {
+  const inputs = [{ name: "ticket", type: "text" as const, required: true }];
 
-  it("replaces an own preset whole, keeping hidden and order", () => {
-    const own = preset("own.2", { place: "start", hidden: true, order: 3, choice: { agent: "reviewer" } });
-    expect(editOf(own, { ...formOf(own), title: "Renamed", agent: "" })).toEqual({
-      id: "own.2", preset: { title: "Renamed", prompt: "Look at {path}", place: "start", hidden: true, order: 3, choice: {} },
+  it("shows or hides a preset with its other fields as they are: places, inputs and syntax kept", () => {
+    const p = preset("files.explain", { order: 1, inputs });
+    expect(hiddenEdit(p, true)).toEqual({
+      id: "files.explain", preset: { title: "explain", prompt: "Look at {{ fact.path }}", syntax: "jinja", inputs, hidden: true, order: 1 },
     });
-  });
-
-  it("sends a plugin preset's every field, never its place; a setup with nothing set left out when it had none", () => {
-    const shipped = preset("files.explain", { icon: "search" });
-    expect(editOf(shipped, { ...formOf(shipped), prompt: "Explain {path}" })).toEqual({
-      id: "files.explain", preset: { title: "files.explain", prompt: "Explain {path}", icon: "search" },
-    });
-  });
-
-  it("shows or hides a preset with its other fields as they are", () => {
-    const p = preset("files.explain", { order: 1 });
-    expect(hiddenEdit(p, true)).toEqual({ id: "files.explain", preset: { title: "files.explain", prompt: "Look at {path}", hidden: true, order: 1 } });
     expect(hiddenEdit({ ...p, hidden: true }, false).preset.hidden).toBeUndefined();
-    expect(hiddenEdit(preset("own.1"), true).preset.place).toBe("files.tree-row");
+    const own = hiddenEdit(preset("own.1", { places: ["start", "new-menu"], inputs, syntax: "legacy" }), true).preset;
+    expect(own).toMatchObject({ places: ["start", "new-menu"], inputs, syntax: "legacy", hidden: true });
+    expect(own).not.toHaveProperty("place");
   });
 
-  it("switches a place's wand off with a place row, on by removing it", () => {
+  it("copies a preset's lists, so a change of the edit never reaches the list", () => {
+    const p = preset("own.3", { places: ["start"], inputs });
+    const change = changeOf(p);
+    change.places?.push("new-menu");
+    change.inputs?.push({ name: "x", type: "bool" });
+    expect(p.places).toEqual(["start"]);
+    expect(p.inputs).toHaveLength(1);
+  });
+
+  it("switches a place's wand, or the New menu's ▾ part, off with a place row, on by removing it", () => {
     expect(wandEdit("start", false)).toEqual({ id: "place:start", preset: { wandHidden: true } });
-    expect(wandEdit("start", true)).toEqual({ id: "place:start", preset: {} });
+    expect(wandEdit("new-menu", true)).toEqual({ id: "place:new-menu", preset: {} });
   });
 });

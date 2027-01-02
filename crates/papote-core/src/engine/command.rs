@@ -148,6 +148,8 @@ impl Engine {
         match name {
             READ_OUTPUT => self.read_output_tool(&ports, run, &slug, input).await,
             TRIM_LOG => self.trim_log_tool(&ports, run, &slug, input).await,
+            // Refused before validation: a denied program's refusal is an Activity entry.
+            _ if run.conv.secret => failed(super::command_run::SECRET_REFUSED),
             _ => match parse_run(input) {
                 Ok(call) => {
                     let checked = self

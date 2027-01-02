@@ -3,6 +3,20 @@
 // Test helpers panic on a broken setup: that is a failing test, as an unwrap in a #[test] is.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+#[path = "guards/orphans.rs"]
+mod orphans;
+#[path = "guards/plugin_names.rs"]
+mod plugin_names;
+#[path = "guards/plugin_names_known.rs"]
+mod plugin_names_known;
+#[path = "guards/plugin_names_md.rs"]
+mod plugin_names_md;
+#[path = "guards/plugin_names_md_known.rs"]
+mod plugin_names_md_known;
+#[path = "guards/plugin_names_md_scan.rs"]
+mod plugin_names_md_scan;
+#[path = "guards/plugin_names_scan.rs"]
+mod plugin_names_scan;
 #[path = "guards/support.rs"]
 mod support;
 

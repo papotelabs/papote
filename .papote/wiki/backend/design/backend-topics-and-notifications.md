@@ -18,7 +18,7 @@ State reaches the client as topics (snapshot, then patches); events that are not
 | `secrets`, `mcpLinks`, `accounts` | Instance-wide: the secret store's state (names, never values); the MCP links; the connected accounts |
 | `background` | Instance-wide: the background activities running now, of every workspace and of none (below) |
 
-Ids are prefixed ULIDs (`c_` conversation, `m_` message, `r_` run or turn, `k_` card, `bg_` background activity). Conversation states are `your-turn`, `working`, `needs-you`, `done` and `ended` ([conversation.rs](file:crates/papote-core/src/conversation.rs)). A header may also carry `waitingForPlaceSince`, the time its start began to wait for a process slot (`claudeMaxProcesses`), while it waits; the state stays `working`. The engine keeps it in memory and puts it only on what it publishes and on snapshots: it is never saved, `updatedAt` does not change with it, and a restart leaves none ([place_wait.rs](file:crates/papote-core/src/engine/place_wait.rs), [slot_wait.rs](file:crates/papote-core/src/slot_wait.rs)). Times are `Timestamp`, milliseconds since the Unix epoch, set by the core's clock.
+Ids are prefixed ULIDs (`c_` conversation, `m_` message, `r_` run or turn, `k_` card, `bg_` background activity). Conversation states are `your-turn`, `working`, `needs-you`, `interrupted`, `done` and `ended` ([conversation.rs](file:crates/papote-core/src/conversation.rs)). `interrupted` is a turn a restart or a crash cut off: it is counted and filtered with `needs-you`, and resumed from its card or with `conversation.resume`. A header may also carry `waitingForPlaceSince`, the time its start began to wait for a process slot (`claudeMaxProcesses`), while it waits; the state stays `working`. The engine keeps it in memory and puts it only on what it publishes and on snapshots: it is never saved, `updatedAt` does not change with it, and a restart leaves none ([place_wait.rs](file:crates/papote-core/src/engine/place_wait.rs), [slot_wait.rs](file:crates/papote-core/src/slot_wait.rs)). Times are `Timestamp`, milliseconds since the Unix epoch, set by the core's clock.
 
 The Activity topic's array is in slot order, not time order. The log is written to SQLite in batches every 500 ms ([activity_writer.rs](file:crates/papote-server/src/activity_writer.rs)); the core's queue holds at most 10,000 entries ([activity_log.rs](file:crates/papote-core/src/plugin/activity_log.rs)).
 
@@ -39,7 +39,7 @@ An activity belongs to the connection that began it: another connection's update
 
 ## Notifications
 
-A notification is not a patch and never moves a topic's `seq`; nothing is stored or replayed except the bell. The set is the `EventSink` trait in [view.rs](file:crates/papote-core/src/view.rs): `plugin_event`, `notice` (a toast that belongs to no conversation), `turn_ended`, `notification` and its read and settled changes. The hub sends each to the connections watching the workspace, or to every connection, as the entry says ([hub.rs](file:crates/papote-server/src/hub.rs)).
+A notification is not a patch and never moves a topic's `seq`; nothing is stored or replayed except the bell. The set is the `EventSink` trait in [view.rs](file:crates/papote-core/src/view.rs): `plugin_event`, `notice` (a toast that belongs to no conversation), `turn_ended`, `notification` and its read, settled and dismissed changes. The hub sends each to the connections watching the workspace, or to every connection, as the entry says ([hub.rs](file:crates/papote-server/src/hub.rs)).
 
 ## The bell
 
@@ -55,9 +55,19 @@ An entry is saved before it is sent, unread, then reaches every connection that 
 
 The newest 500 within 30 days are kept (`KEEP_MAX`, `KEEP_DAYS`). A change of read state reaches every connection as `notifications.read`, so the bell is the same in every window. A `needs-you` entry takes a `settled` mark when its card is answered, declined or expired; read state is untouched.
 
+**Removing entries.** The method `notifications.dismiss` deletes entries from the store for good, read or not, so they are gone from every window and after a restart ([dismissed.rs](file:crates/papote-core/src/notification/dismissed.rs)). Unlike a read, it leaves nothing behind: a card that settles afterwards finds no entry to mark.
+
+| | Shape |
+|---|---|
+| Params (`NotificationsDismissParams`) | Exactly one of `ids` (these entries; one no longer kept, pruned, purged or dismissed already, is passed over), `conversation` (every entry of that conversation, in any workspace) or `through` (every entry with that id or older; ids sort by time, and that entry need not be kept any more). `through` may be narrowed by `workspace` (that workspace's entries) or `outsideWorkspaces: true` (those outside any workspace), never both. None or several of the three, both narrowings, or a narrowing without `through` is `-32602` |
+| Result (`NotificationsDismissedParams`) | `{ ids, unread, needsYou }`: the ids removed, oldest first (empty when none was), and the counts left, of every workspace and outside any |
+| Notification `notifications.dismissed` | The same object, sent to every connection that said `hello` once the rows are deleted, only when `ids` is not empty |
+
+The store removes them in one transaction (`dismiss_notifications` in [store.rs](file:crates/papote-core/src/notification/store.rs)); `Notifications::dismiss` in [service.rs](file:crates/papote-core/src/notification/service.rs) reads the counts after it and tells the sink. Clearing the bell names the newest entry the person saw (`through`) rather than "all", for two reasons: a call that names nothing can never clear the bell, and an entry raised after the person looked is newer, so it stays. The client calls it when the person opens an entry or presses its x, for a whole conversation once it is on screen, and with `through` for Delete all ([[Notifications and the bell#Removing entries]]).
+
 ## Web Push
 
-A remote backend also pushes new bell entries to the browsers that asked, so a phone with Papote closed or locked hears of them. When push is on, the VAPID key, the SSRF rules and how long a subscription lives are in [[Remote backend#Web Push]]. Every entry passes the bell's sink, `PushTap` ([tap.rs](file:crates/papote-server/src/push/tap.rs)), whichever kind raised it: the hub hears of it first, then it is offered to the push sender and never waited on. A `notifications.read` or `notifications.settled` tells the sender not to push those entries if it has not yet. Checked against the code on 2026-12-28.
+A remote backend also pushes new bell entries to the browsers that asked, so a phone with Papote closed or locked hears of them. When push is on, the VAPID key, the SSRF rules and how long a subscription lives are in [[Remote backend#Web Push]]. Every entry passes the bell's sink, `PushTap` ([tap.rs](file:crates/papote-server/src/push/tap.rs)), whichever kind raised it: the hub hears of it first, then it is offered to the push sender and never waited on. A `notifications.read`, `notifications.settled` or `notifications.dismissed` tells the sender not to push those entries if it has not yet. Checked against the code on 2026-12-28.
 
 **Methods** ([methods.rs](file:crates/papote-server/src/push/methods.rs); types in [wire.rs](file:crates/papote-server/src/push/wire.rs), generated into `bindings/`). Each waits up to 10 s for push to finish starting.
 

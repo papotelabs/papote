@@ -58,6 +58,7 @@ fn crash_mid_step(
         created_at: crate::time::Timestamp(0),
         blocks,
         prompt_sources: None,
+        agent: None,
     };
     block_on(w.store.commit(ChangeSet {
         messages: vec![msg],
@@ -81,7 +82,7 @@ fn a_running_turn_is_interrupted_and_resume_resends() {
     let engine = w.restarted();
     assert_eq!(block_on(engine.recover()).unwrap(), 1);
     assert_eq!(w.messages()[1].status, MessageStatus::Interrupted);
-    assert_eq!(w.conversation().state, ConversationState::NeedsYou);
+    assert_eq!(w.conversation().state, ConversationState::Interrupted);
     let card = w.pending_card();
     let CardBody::TurnFailed(data) = &card.body else {
         panic!("not turn-failed")
@@ -98,6 +99,7 @@ fn a_running_turn_is_interrupted_and_resume_resends() {
     let again = block_on(engine.answer_card(&card.id, &resume))
         .unwrap()
         .unwrap();
+    assert_eq!(w.conversation().state, ConversationState::Working);
     block_on(engine.drive(&again)).unwrap();
     assert_eq!(
         w.provider.requests()[0].messages.len(),
@@ -106,6 +108,61 @@ fn a_running_turn_is_interrupted_and_resume_resends() {
     );
     assert_eq!(w.turn(&run).status, TurnStatus::Completed);
     assert!(!w.turn(&run).interrupted);
+}
+
+#[test]
+fn resume_without_the_card_id_resumes_an_interrupted_conversation() {
+    let w = world();
+    let run = crash_mid_step(&w, MessageStatus::Streaming, vec![]);
+    let engine = w.restarted();
+    block_on(engine.recover()).unwrap();
+    assert_eq!(w.conversation().state, ConversationState::Interrupted);
+
+    w.provider.push_text("Whole");
+    let again = block_on(engine.resume_interrupted(&w.conv)).unwrap();
+    assert_eq!(again, run);
+    assert_eq!(w.conversation().state, ConversationState::Working);
+    assert_eq!(w.cards().pop().unwrap().status, Some(CardStatus::Answered));
+    block_on(engine.drive(&again)).unwrap();
+    assert_eq!(w.turn(&run).status, TurnStatus::Completed);
+    assert_eq!(w.conversation().state, ConversationState::YourTurn);
+}
+
+#[test]
+fn a_message_to_an_interrupted_conversation_queues_in_its_turn() {
+    let w = world();
+    crash_mid_step(&w, MessageStatus::Streaming, vec![]);
+    let engine = w.restarted();
+    block_on(engine.recover()).unwrap();
+
+    let sent = block_on(engine.send(&w.conv, "Also this.")).unwrap_err();
+    // `send` starts turns only on the person's turn; `send_with` queues in the open one.
+    assert!(matches!(sent, crate::engine::EngineError::Conflict(_)));
+    let queued = block_on(engine.send_with(&w.conv, "Also this.", &[])).unwrap();
+    assert!(matches!(queued, crate::engine::Sent::Queued(_)));
+    assert_eq!(w.conversation().state, ConversationState::Interrupted);
+}
+
+#[test]
+fn resume_is_refused_on_a_conversation_that_is_not_interrupted() {
+    let w = world();
+    let refused = block_on(w.engine.resume_interrupted(&w.conv));
+    assert!(matches!(
+        refused,
+        Err(crate::engine::EngineError::Conflict(_))
+    ));
+
+    // A turn waiting on a question is `needs-you`, not interrupted.
+    w.provider
+        .push_tool_call("toolu_1", "papote__ask", ask_input());
+    w.send("Pick.");
+    assert_eq!(w.conversation().state, ConversationState::NeedsYou);
+    let refused = block_on(w.engine.resume_interrupted(&w.conv));
+    assert!(matches!(
+        refused,
+        Err(crate::engine::EngineError::Conflict(_))
+    ));
+    assert_eq!(w.pending_card().status, Some(CardStatus::Pending));
 }
 
 #[test]
@@ -163,6 +220,7 @@ fn stop_on_an_interrupted_turn_expires_the_card() {
         block_on(engine.answer_card(&card.id, &switch)).is_err(),
         "an interrupted turn takes Resume or Stop"
     );
+    assert_eq!(w.conversation().state, ConversationState::Interrupted);
     let stop = CardAnswer::TurnFailed {
         choice: TurnFailedChoice::Stop,
         provider: None,

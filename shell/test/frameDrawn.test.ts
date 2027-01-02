@@ -25,11 +25,14 @@ vi.mock("../src/state/notifications", async (importOriginal) => ({
   openEntry: (n: { id: string }, href: string | null) => { opened.entries.push(`${n.id} ${String(href)}`); },
 }));
 
+import type { ChoiceOptions } from "@bindings/ChoiceOptions";
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
 import type { Boot } from "../src/state/bootController";
+import { setChoices } from "../src/state/choices";
 import { StatusBar } from "../src/ui/frame/StatusBar";
 import { lendTabMove } from "../src/state/tabStripKeys";
 import { toasts } from "../src/state/toasts";
+import { updatePrefs } from "../src/state/notificationPrefs";
 import { BootPanel } from "../src/ui/boot/BootPanel";
 import { AllTabs } from "../src/ui/frame/AllTabs";
 import { Toasts } from "../src/ui/frame/Toasts";
@@ -97,11 +100,16 @@ describe("the header tabs' moves", () => {
     strip.append(tab);
     document.body.append(strip);
     const move = vi.fn();
-    const giveBack = lendTabMove(move);
+    const giveBack = lendTabMove(move, () => strip);
     tab.focus();
     const e = key(tab, { key: "ArrowLeft", code: "ArrowLeft", altKey: true, shiftKey: true });
     expect(move).toHaveBeenCalledWith("files", -1);
     expect(e.defaultPrevented).toBe(true);
+    // Down the tabs rail, Alt+Shift+↑ and ↓ move it too, toward the start and the end.
+    move.mockClear();
+    key(tab, { key: "ArrowUp", code: "ArrowUp", altKey: true, shiftKey: true });
+    key(tab, { key: "ArrowDown", code: "ArrowDown", altKey: true, shiftKey: true });
+    expect(move.mock.calls).toEqual([["files", -1], ["files", 1]]);
     // Outside the strip the same key is not a tab move.
     move.mockClear();
     tab.blur();
@@ -160,19 +168,34 @@ describe("the toast stack", () => {
     toasts.dismiss(id);
   });
 
-  it("draws the newest first, and drops a pointer's press on a toast it just pushed down", () => {
+  it("draws the newest nearest its corner, and drops a pointer's press on a toast it just pushed away", () => {
     const host = mount(() => createComponent(Toasts, {}));
+    const stack = host.querySelector<HTMLElement>("[data-toasts]");
     const first = toasts.pushView({}, null, "Dice", { text: "Rolled a 2" }, null);
     const second = toasts.pushView({}, null, "Dice", { text: "Rolled a 5" }, null);
     const order = () => [...host.querySelectorAll<HTMLElement>("[data-toast]")].map((el) => Number(el.dataset.toast));
-    expect(order()).toEqual([second, first]);
+    // Bottom left by default: the newest last, nearest the bottom edge.
+    expect([stack?.dataset.side, stack?.dataset.edge]).toEqual(["left", "bottom"]);
+    expect(order()).toEqual([first, second]);
     const close = host.querySelector<HTMLElement>(`[data-toast="${String(first)}"] button`);
     close?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+    expect(order()).toEqual([first, second]);
+    // Another corner moves the stack at once: at the top the newest is first. The focus stays on its control.
+    const kept = [first, second].map((id) => host.querySelector<HTMLElement>(`[data-toast="${String(id)}"] button`));
+    for (const [i, position] of (["top-right", "bottom-right", "top-right", "bottom-right"] as const).entries()) {
+      const control = kept[i < 2 ? 0 : 1];
+      control?.focus();
+      updatePrefs((p) => { p.toastPosition = position; });
+      expect(document.activeElement).toBe(control);
+    }
+    updatePrefs((p) => { p.toastPosition = "top-right"; });
+    expect([stack?.dataset.side, stack?.dataset.edge]).toEqual(["right", "top"]);
     expect(order()).toEqual([second, first]);
     // The keyboard's press (detail 0) goes through: the focus moved with the toast.
     close?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 0 }));
     expect(order()).toEqual([second]);
     toasts.dismiss(second);
+    updatePrefs((p) => { p.toastPosition = "bottom-left"; });
   });
 
   it("a view's error toast puts its action and Investigate on one line under its words", () => {
@@ -263,10 +286,15 @@ describe("the status bar's model chip", () => {
     address.conversation = null;
   });
 
-  it("shows the open conversation's provider and model", () => {
+  it("shows the open conversation's provider and model by name, never their ids", () => {
     address.conversation = "c1";
-    const host = mount(() => createComponent(StatusBar, { snapshot: snapshot({ c1: { provider: "claude", model: "opus" } }) }));
-    expect(host.querySelector('[data-status="model"]')?.textContent).toContain("claude · opus");
+    const host = mount(() => createComponent(StatusBar, { snapshot: snapshot({ c1: { provider: "demo", model: "demo" } }) }));
+    // No options yet: the provider's known name, the model's id as the last resort.
+    expect(host.querySelector('[data-status="model"]')?.textContent).toContain("Demo · demo");
+    const options = { agents: [], providers: [{ id: "demo", label: "Demo provider", models: [{ id: "demo", label: "Demo model" }] }] };
+    setChoices({ status: "ready", error: null, options: options as unknown as ChoiceOptions });
+    expect(host.querySelector('[data-status="model"]')?.textContent).toContain("Demo provider · Demo model");
+    setChoices({ status: "loading", error: null, options: null });
     address.conversation = null;
   });
 });

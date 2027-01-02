@@ -19,10 +19,11 @@
 //! A card of a turn that ended (completed, stopped) does not hold the conversation: the
 //! person's turn follows the turn's end, and the card may still be answered from there.
 
+use super::child_notice::StateChanges;
 use super::{Engine, EngineError};
 use crate::card::{Card, CardStatus};
 use crate::conversation::{Conversation, ConversationState, Turn, TurnStatus};
-use crate::ids::{CardId, ConversationId, RunId};
+use crate::ids::{CardId, ConversationId, MessageId, RunId};
 use crate::path;
 use crate::store::ChangeSet;
 use crate::view::{PatchOp, Topic};
@@ -45,10 +46,40 @@ impl Engine {
     /// (`set ["turns", id]` on their conversation's topic) and the headers it brought in: every
     /// turn saved reaches the views here, so no caller can forget to. The other records are
     /// published by the callers.
-    pub(super) async fn commit(&self, mut changes: ChangeSet) -> Result<(), EngineError> {
+    pub(super) async fn commit(&self, changes: ChangeSet) -> Result<(), EngineError> {
+        self.commit_with(changes, true).await
+    }
+
+    /// [`Engine::commit`] that tells no parent of a started conversation's change of state
+    /// ([`super::child_notice`]): recovery at startup.
+    pub(super) async fn commit_quiet(&self, changes: ChangeSet) -> Result<(), EngineError> {
+        self.commit_with(changes, false).await
+    }
+
+    async fn commit_with(&self, mut changes: ChangeSet, tell: bool) -> Result<(), EngineError> {
         let reflected = self.reflect_cards(&mut changes).await?;
         let turns = changes.turns.clone();
-        self.ports.store.commit(changes).await?;
+        // Read before the save: what a started conversation's parent is told is the change.
+        let changing = if tell {
+            self.state_changes(&changes.conversations, &changes.turns)
+                .await
+        } else {
+            self.child_notes.forget_told(&changes.conversations);
+            StateChanges::default()
+        };
+        let removed: Vec<MessageId> = changes
+            .messages_removed
+            .iter()
+            .map(|(_, m)| m.clone())
+            .collect();
+        let saved = self.ports.store.commit(changes).await;
+        if saved.is_err() {
+            // Not saved, so not told: the change is told when it is saved. A parent's stop
+            // stays noted, for the save that ends its turn.
+            self.child_notes.untell(&changing.noted());
+        }
+        saved?;
+        self.told_saved(&changing, &removed);
         {
             let mut permits = self.permits();
             for (conv, needs) in &reflected.marks {
@@ -70,6 +101,9 @@ impl Engine {
         }
         for (conv, card) in &reflected.tell {
             self.tell_needs_you(conv, card).await;
+        }
+        for change in &changing.tell {
+            self.notify_parent(change).await;
         }
         Ok(())
     }

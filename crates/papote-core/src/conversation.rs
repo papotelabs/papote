@@ -1,7 +1,7 @@
 //! Workspaces, conversations and turns: the records the loop moves between states.
 
 use crate::choice::{ASSISTANT, ApprovalMode, Choice, Effort};
-use crate::ids::{ConversationId, MessageId, RunId, ToolCallId, WorkspaceSlug};
+use crate::ids::{ConversationId, MessageId, WorkspaceSlug};
 use crate::time::Timestamp;
 use crate::workspace_avatar::WorkspaceAvatar;
 use serde::{Deserialize, Serialize};
@@ -11,6 +11,11 @@ use ts_rs::TS;
 #[path = "conversation_settings.rs"]
 mod settings;
 pub use settings::*;
+
+/// A turn of a conversation.
+#[path = "conversation_turn.rs"]
+mod turn;
+pub use turn::*;
 
 /// A workspace: a name, its settings and, once set, its folder on this machine.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -50,6 +55,8 @@ pub enum ConversationState {
     Working,
     /// A turn waits on a card the person must answer.
     NeedsYou,
+    /// A turn was cut off by a restart or a crash; its `turn-failed` card offers Resume and Stop.
+    Interrupted,
     /// The person marked it done (`conversation.setState`): nothing is left for them. Only
     /// the person sets it, or an agent given `papote.set_conversation_state` for another
     /// conversation; never the engine by itself. A message sent to it resumes it like one
@@ -80,6 +87,13 @@ pub struct Conversation {
     /// Rows written before tags existed load with none.
     #[serde(default)]
     pub tags: Vec<String>,
+    /// What plugins attached to it ([`crate::conversation_meta`]): a pull request's pill, in
+    /// the order set. Kept by the store apart from the header's other fields: a header saved
+    /// with other items does not change them, only [`crate::store::ChangeSet::conversation_meta`]
+    /// does. Rows written before it existed load none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<crate::conversation_meta::MetaItem>>", optional)]
+    pub meta: Vec<crate::conversation_meta::MetaItem>,
     /// What it waits for.
     pub state: ConversationState,
     /// The agent that runs it (`assistant`). Changed with `conversation.choose`, like the
@@ -189,13 +203,23 @@ pub struct Conversation {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub prepared_by: Option<PreparedBy>,
-    /// The agents whose tools bound this conversation's, for good and across all its turns,
-    /// first first: the agent that made it (`papote.call_agent` in mode `new` or `start`) and
-    /// each agent a handoff left, each with the tools it had then (its own and those of every
-    /// agent bounding it: a nested run's callers, the conversation's own agent), recorded when
-    /// the bound was set. Whatever agent runs a turn here is offered only the tools each of
-    /// them allows too (`Engine::turn_agent`), so a conversation never gets a tool its caller
-    /// lacked, and an agent file edited later never widens it. Absent: unbound.
+    /// The title of the prepared conversation it was started from (`prepared.start`, or
+    /// `conversation.create` with `preset`), as it was then: the list says "prepared: <title>".
+    /// A title only: never the template, a value, or a setup (and never an approval level).
+    /// Absent for any other conversation; rows written before it existed load none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub preset_title: Option<String>,
+    /// The agents whose tools bound this conversation's, across all its turns, first first: the
+    /// agent that made it (`papote.call_agent` in mode `new` or `start`) and each agent a
+    /// handoff left, each with the tools it had then (its own and those of every agent bounding
+    /// it: a nested run's callers, the conversation's own agent), recorded when the bound was
+    /// set. Whatever agent runs a turn here is offered only the tools each of them allows too
+    /// (`Engine::turn_agent`), so a conversation never gets a tool its caller lacked, and an
+    /// agent file edited later never widens it. Kept for good, with one exception: a task
+    /// prepared with `new` that the person sends themselves is theirs, and their send of its
+    /// first message clears it ([`crate::tool_bound::lift_on_send`]); one an agent sent first
+    /// keeps it. Absent: unbound.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(as = "Option<Vec<crate::tool_bound::BoundAgent>>", optional)]
     pub tool_bound: Vec<crate::tool_bound::BoundAgent>,
@@ -206,6 +230,15 @@ pub struct Conversation {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub automation: Option<crate::automation::AutomationTag>,
+    /// A **secret** conversation: it lives in memory only ([`crate::secret_conversations`]).
+    /// Neither it, its messages, tool calls, results, title and tags, nor anything about it
+    /// reaches the database, a file, Activity, the logs, the usage records, the Teacher or a
+    /// model's auto title, and it is gone when the server stops. Every conversation started
+    /// from it is secret too. Set once, when it is created; absent (`false`) for every other
+    /// conversation and in every row written before it existed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub secret: bool,
     /// When its start began to wait for a process slot (`claudeMaxProcesses`), while it waits:
     /// its `state` stays `working`, and the shell says it waits for a place rather than
     /// thinks. Absent when it does not wait. Set by the engine on the copies it publishes and
@@ -239,7 +272,8 @@ pub struct WorkingFolder {
 
 /// Who prepared a conversation with `papote.call_agent` in mode `new`. Its agent, provider,
 /// model, effort and approval level are the conversation's own, and the task is its
-/// `nextMessage`.
+/// `nextMessage`. The preparer's tools bound it (`toolBound`) unless the person sends the task:
+/// their send of its first message lifts that bound; a first message from an agent keeps it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -366,113 +400,6 @@ impl Conversation {
         if let Some(by) = &mut self.prepared_by {
             by.shared_folder = false;
         }
-    }
-}
-
-/// Where a turn is in its life.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "kebab-case")]
-#[ts(export)]
-pub enum TurnStatus {
-    /// The loop runs it (or ran it when Papote stopped: then it is interrupted on start).
-    Running,
-    /// Suspended on a pending card; survives a restart.
-    Waiting,
-    /// Ended normally.
-    Completed,
-    /// The person stopped it: **Stop** on a card, or `conversation.stop`.
-    Stopped,
-}
-
-/// One turn: the loop's run for one person's message, until it ends.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct Turn {
-    /// Its id.
-    pub id: RunId,
-    /// Its conversation.
-    pub conversation_id: ConversationId,
-    /// Where it is.
-    pub status: TurnStatus,
-    /// Model calls made so far.
-    pub steps: u32,
-    /// Model calls allowed before the next pause: the setting, raised by each **Continue once**.
-    /// 0: no cap, as the setting's 0.
-    pub step_allowance: u32,
-    /// Spent so far, in millionths of a US dollar.
-    #[ts(type = "number")]
-    pub cost_micros: u64,
-    /// Spend allowed before the next pause, in millionths of a US dollar. 0: no cap, as the
-    /// setting's 0.
-    #[ts(type = "number")]
-    pub cost_allowance_micros: u64,
-    /// Set when Papote restarted mid-step: on resume, tool calls without a result are reported
-    /// to the model as cut off instead of being run again.
-    pub interrupted: bool,
-    /// When it started: the person's message was saved.
-    pub started_at: Timestamp,
-    /// When it ended: `completed` or `stopped` (also a `turn-failed` card answered with Stop).
-    /// Absent while it runs or waits on a card. `endedAt - startedAt` is the turn's duration,
-    /// waits on cards included.
-    #[ts(optional)]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ended_at: Option<Timestamp>,
-    /// Set on a **nested run** (`papote.call_agent` with `mode: "nested"`): the call that
-    /// started it. Its messages are in the conversation under this turn's id and are left out
-    /// of the caller's history; it is driven inside its caller's call, never on its own.
-    /// Absent: a turn of the person's message.
-    #[ts(optional)]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub parent: Option<TurnParent>,
-    /// The agents this turn was handed over from (`papote.call_agent` with `mode: "handoff"`),
-    /// first first. The agent running the turn is offered only the tools each of them has too,
-    /// until the turn ends, so a handoff never widens the caller's tools. Saved with the turn,
-    /// so the bound holds across a wait on a card and a restart. Absent: never handed over.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    #[ts(as = "Option<Vec<String>>", optional)]
-    pub handed_from: Vec<String>,
-    /// Set on the turn of an automation's run: nobody is there to answer. It never waits on a
-    /// card: what the approval level would ask about is refused, and a cap or a failure ends
-    /// it (wiki: Automated notes › Unattended runs). Absent: a turn of the person's message.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    #[ts(as = "Option<bool>", optional)]
-    pub unattended: bool,
-    /// The budget pool this turn draws on: the turn (a person's, never a nested run) that
-    /// started its conversation with `papote.call_agent` mode `start`, or whose pool that turn
-    /// drew on. That turn, its nested runs and every turn of the conversations it started,
-    /// transitively, share its cost and step allowance. On such a turn `stepAllowance` and
-    /// `costAllowanceMicros` are the pool's ceilings (what the pool's total spend may reach),
-    /// not its own share; **Continue once** raises its ceiling. Absent: an ordinary turn, which
-    /// the normal per-turn cap bounds (a turn the person starts in a started conversation is
-    /// one).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub pool: Option<RunId>,
-}
-
-/// The call a nested run answers, and the agent that runs it.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct TurnParent {
-    /// The calling turn.
-    pub turn: RunId,
-    /// Its `papote.call_agent` call.
-    pub tool_call: ToolCallId,
-    /// The called agent's name (`mockups.designer`).
-    pub agent: String,
-    /// The called agent's own session at an outside agent (Claude Code), when it runs on
-    /// one: never the conversation's, which is its caller's.
-    #[ts(optional)]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub outside_session: Option<Box<crate::outside::OutsideSession>>,
-}
-
-impl Turn {
-    /// Whether it is a nested run.
-    pub fn is_nested(&self) -> bool {
-        self.parent.is_some()
     }
 }
 

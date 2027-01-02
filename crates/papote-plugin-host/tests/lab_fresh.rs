@@ -19,7 +19,7 @@ const SOURCES: [&str; 4] = [
     "lab-plugin/src/lib.rs",
     "lab-plugin/Cargo.toml",
     "lab-plugin/Cargo.lock",
-    "../papote-plugin-runner/wit/plugin.wit",
+    "../papote-plugin-sdk/wit/plugin.wit",
 ];
 
 /// The built components, relative to the crate: one build, copied beside each manifest.

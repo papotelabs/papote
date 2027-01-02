@@ -27,7 +27,7 @@ Have ready: the repository, cloned or opened, and access to the tracker. For Git
 
 ## What the workspace gets
 
-Plugins that come with Papote: Git, Files, Runner, the language's plugin (Rust or TypeScript), Terminal, Browser, Security and Dashboard, plus Docker when the project is containerised. Browser and Docker are experimental: the Assistant can add them only once Settings › Experimental › Experimental plugins is on.
+Plugins that come with Papote: Git, Files, Runner, the language's plugin (Rust or TypeScript), Terminal, Browser, Security and Dashboard, plus Docker when the project is containerised. Docker is experimental: the Assistant can add it only once Settings › Experimental › Experimental plugins is on.
 
 The workspace's own plugin (a power plugin) holds what the project lacks in Papote. For the request above:
 

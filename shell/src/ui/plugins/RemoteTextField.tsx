@@ -4,14 +4,16 @@
 // in the field and sent as `pick` (wiki: Remote rendering, "Text fields: the shell owns the value").
 // `autoFocus`: focused with its text selected once shown (in a dialog, when it opens), only as
 // ui/lib/focusGate.ts allows (focus in the view, on nothing, or the person's gesture in it); `maxLength`:
-// the longest text typed (1 to 10,000; none otherwise).
+// the longest text typed (1 to 10,000; none otherwise). A `search` field's ArrowDown, with no
+// suggestions open, moves to the list after it (ui/lib/filterList.ts).
 
 import { createEffect, createSignal, on } from "solid-js";
 import { keyHintOf, maxLengthOf, textOf } from "../../plugins/components";
 import { TextField as LibTextField } from "../lib/fields";
-import { Noted, noteAttrs } from "../lib/FieldNote";
+import { GROW, Noted, noteAttrs } from "../lib/FieldNote";
 import { notesOf } from "../lib/formModel";
 import { Suggestions } from "../lib/Suggestions";
+import { listAfter } from "../lib/filterList";
 import { fieldTakesEscape, suggestionId, suggestionKey } from "../lib/suggestionKeys";
 import { bind, flag, type Part } from "./remoteCtx";
 
@@ -46,6 +48,13 @@ export const TextField: Part = (props) => {
       props.ctx.rt.input(id(), "");
       return;
     }
+    if (action === null && e.key === "ArrowDown" && search() && !(e.altKey || e.ctrlKey || e.metaKey || e.shiftKey)) {
+      const list = e.currentTarget instanceof HTMLElement ? listAfter(e.currentTarget) : null;
+      if (list === null) return;
+      e.preventDefault();
+      list.focus();
+      return;
+    }
     if (action === null) return;
     e.preventDefault();
     e.stopPropagation();
@@ -55,11 +64,11 @@ export const TextField: Part = (props) => {
   };
   return (
     <>
-      <Noted id={noteId()} hint={notes().hint} error={notes().error}>
+      <Noted id={noteId()} hint={notes().hint} error={notes().error} grow={flag(props.node.props.grow)}>
       <LibTextField
         {...noteAttrs(noteId(), notes())}
         ref={(el) => { setInput(el); bind(el, id(), props.ctx); }}
-        class={flag(props.node.props.grow) ? "flex-1 min-inline-0" : undefined}
+        class={flag(props.node.props.grow) ? GROW : undefined}
         label={label()}
         labelHidden={flag(props.node.props.labelHidden)}
         placeholder={textOf(props.node.props.placeholder)}
@@ -80,6 +89,7 @@ export const TextField: Part = (props) => {
         onFocus={() => { setFocused(true); }}
         onBlur={() => { setFocused(false); close(); }}
         onKeyDown={onKeyDown}
+        onClear={() => { props.ctx.rt.input(id(), ""); }}
         onInput={(value) => { props.ctx.rt.input(id(), value); }}
         onSubmit={(value) => { close(); props.ctx.rt.event(id(), "submit", { value }); }}
       />

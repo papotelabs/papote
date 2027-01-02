@@ -17,10 +17,25 @@ import type { ActivityOutcome } from "@bindings/ActivityOutcome";
 /** The outcome filter: every entry, or only those that ended so. */
 export type OutcomeFilter = "all" | ActivityOutcome;
 
+/**
+ * The type filter: every entry, plugin uses (the sandbox's interfaces: network, programs, files…),
+ * or one of the interfaces the core records for agents, the person and plugins' events.
+ */
+export type TypeFilter = "all" | "plugin" | ActivityInterface;
+
+/** The interfaces that are not a plugin's use of the sandbox: each is a type of its own. */
+const OWN_TYPES: readonly ActivityInterface[] = ["model", "tool", "request", "user", "event"];
+
+/** A type's own interface, or null for `all` and `plugin` (no single interface: the server cannot filter them). */
+export function typeInterface(type: TypeFilter): ActivityInterface | null {
+  return type === "all" || type === "plugin" ? null : type;
+}
+
 export interface ActivityFilter {
   /** A plugin id, or null for every plugin. */
   plugin: string | null;
   outcome: OutcomeFilter;
+  type: TypeFilter;
 }
 
 /** The entries newest first; the same objects, so a row is kept while its entry is. */
@@ -30,6 +45,7 @@ export function newestFirst(entries: readonly ActivityEntry[]): ActivityEntry[] 
 
 export function matches(entry: ActivityEntry, filter: ActivityFilter): boolean {
   if (filter.plugin !== null && entry.plugin !== filter.plugin) return false;
+  if (filter.type === "plugin" ? OWN_TYPES.includes(entry.interface) : filter.type !== "all" && entry.interface !== filter.type) return false;
   return filter.outcome === "all" || entry.outcome === filter.outcome;
 }
 
@@ -83,7 +99,83 @@ export const INTERFACE_LABEL: Record<ActivityInterface, string> = {
   notify: "Notification",
   automation: "Automation",
   model: "Model",
+  tool: "Tool call",
+  request: "Request",
+  user: "You",
+  event: "Event",
 };
+
+/** The interfaces the core records for agents and the person: their rows name no plugin. */
+const CORE_RECORDS: readonly ActivityInterface[] = ["tool", "request", "user"];
+
+/** A row's own glyph name (an Icon) for the interfaces that are not a plugin's use of the sandbox. */
+export const INTERFACE_ICON: Partial<Record<ActivityInterface, "wrench" | "circle-help" | "message-square" | "zap">> = {
+  tool: "wrench",
+  request: "circle-help",
+  user: "message-square",
+  event: "zap",
+};
+
+/** The `data` fields a row may show, compactly; the rest of `data` is never shown. */
+const DATA_FIELDS = ["decision"] as const;
+
+/** The known, scalar fields of an entry's `data`, as text parts (`answered`); never the whole of it. */
+export function dataParts(entry: ActivityEntry): string[] {
+  const data = entry.data;
+  if (typeof data !== "object" || data === null) return [];
+  const parts: string[] = [];
+  for (const field of DATA_FIELDS) {
+    const value = (data as Record<string, unknown>)[field];
+    if (typeof value === "string" && value !== "") parts.push(value);
+  }
+  return parts;
+}
+
+/** A row's main text: a plugin event's (or any entry's) summary when there is one, else a grant's words, else its target. */
+export function rowText(entry: ActivityEntry): string {
+  if (entry.summary !== undefined && entry.summary !== "") return entry.summary;
+  if (isCoreRecord(entry)) return kindPhrase(entry) ?? (entry.kind !== undefined && entry.kind !== "" && entry.kind !== "tool.call" ? entry.kind : entry.target);
+  return isGrant(entry) ? grantText(entry) : entry.target;
+}
+
+/** Whether the row's main text is plain words (a summary or a phrase from the kind), not a target to show in mono. */
+export function isPlainText(entry: ActivityEntry): boolean {
+  if (entry.summary !== undefined && entry.summary !== "") return true;
+  return isCoreRecord(entry) && (kindPhrase(entry) !== null || (entry.kind !== undefined && entry.kind !== "" && entry.kind !== "tool.call"));
+}
+
+/** A tool, request or user record the core wrote (not a plugin's). */
+function isCoreRecord(entry: ActivityEntry): boolean {
+  return entry.plugin === "papote" && CORE_RECORDS.includes(entry.interface);
+}
+
+const KIND_PHRASE: Readonly<Record<string, string>> = {
+  "request.ask": "Asked a question",
+  "request.confirm": "Asked to confirm",
+  "request.permission": "Asked for a permission",
+  "request.tool": "Asked for a tool",
+  "request.plugin": "Proposed a plugin",
+  "request.link": "Proposed an MCP link",
+  "request.lesson": "Proposed a lesson",
+  "request.gate": "Asked to pass a gate",
+  "request.card": "Showed a card",
+  "request.agent.nested": "Called an agent (nested)",
+  "request.agent.handoff": "Handed off to an agent",
+  "request.agent.new": "Started a new agent",
+  "request.agent.start": "Started an agent",
+  "user.message": "Sent a message",
+  "user.stop": "Stopped a turn",
+  "user.conversation.close": "Closed a conversation",
+  "user.conversation.reopen": "Reopened a conversation",
+};
+
+/** A readable phrase for a core record's kind, or null when the kind has none (a tool call, an unknown kind). */
+function kindPhrase(entry: ActivityEntry): string | null {
+  const kind = entry.kind ?? "";
+  if (kind === "user.answer") return entry.data !== null && typeof entry.data === "object" && (entry.data as Record<string, unknown>).decision === "declined" ? "Declined a card" : "Answered a card";
+  if (kind === "user.setting") return entry.target !== "" && !entry.target.startsWith("c_") ? `Changed a setting: ${entry.target}` : "Changed a setting";
+  return Object.hasOwn(KIND_PHRASE, kind) ? KIND_PHRASE[kind] ?? null : null;
+}
 
 export const OUTCOME_LABEL: Record<ActivityOutcome, string> = {
   allowed: "Allowed",
@@ -179,13 +271,15 @@ export function rowMeta(entry: ActivityEntry, pluginName: string): RowMeta {
   const grant = isGrant(entry);
   const detail = grant ? "" : (entry.reason ?? "");
   const warn = !grant && (entry.outcome !== "allowed" || /^exit\s+(?!0\b)/i.test(detail));
-  return { plugin: entry.interface === "model" ? null : pluginName, parts: metaParts(entry), detail, warn };
+  const noPlugin = entry.interface === "model" || CORE_RECORDS.includes(entry.interface);
+  return { plugin: noPlugin ? null : pluginName, parts: metaParts(entry), detail, warn };
 }
 
 /** The meta line's parts, in order: interface, access, uses, bytes (a model request: see `modelParts`). */
 export function metaParts(entry: ActivityEntry): string[] {
   if (isGrant(entry)) return [INTERFACE_LABEL.grant, grantField(entry)].filter((p) => p !== "");
   if (entry.interface === "model") return modelParts(entry);
+  if (OWN_TYPES.includes(entry.interface)) return [INTERFACE_LABEL[entry.interface], entry.kind ?? "", ...dataParts(entry)].filter((p) => p !== "");
   const parts: string[] = [INTERFACE_LABEL[entry.interface]];
   if (entry.access !== undefined) parts.push(entry.access === "write" ? "write" : "read");
   if (entry.count > 1) parts.push(`${entry.count} uses`);

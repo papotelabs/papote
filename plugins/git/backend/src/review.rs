@@ -19,8 +19,10 @@
 //! refuses a slug that names none, never a path.
 //!
 //! **Handlers**: `review.pulls { remote? }`, `review.open { source }`, `review.file { source, path,
-//! from?, whitespace? }` and `review.mark { source, path, reviewed }`. The branches and worktrees to
-//! pick from are the existing `branches` and `worktrees` handlers.
+//! from?, whitespace? }` and `review.mark { source, path, reviewed }`, whose kept mark is told to
+//! the views as `review.marked`; `review.share { … }` relays what the Review pane and the screen in
+//! the tab tell each other (`plugin.rs`). The branches and worktrees to pick from are the existing
+//! `branches` and `worktrees` handlers.
 //!
 //! **Marks.** A review is identified by its key: `pr:<n>` (`pr:<n>:<base>` on a chosen base),
 //! `branches:<base>...<head>` or `folder:<worktree slug, empty for the main checkout>:<base>`.
@@ -47,7 +49,7 @@ pub use crate::review_fold::FOLD_TEST;
 use crate::review_fold::{self, fold_test};
 use crate::review_folder::{folder_file, folder_list};
 pub use crate::review_marks::review_state;
-use crate::review_marks::{identities, now, read_record, write_record};
+use crate::review_marks::{identities, now, read_checked, read_record, write_record};
 use crate::switch::{not_run, refusal};
 use crate::viewed;
 use crate::worktree;
@@ -60,8 +62,33 @@ pub const OPEN: &str = "review.open";
 pub const FILE: &str = "review.file";
 /// `review.mark`: marks a file Reviewed, or unmarks it.
 pub const MARK: &str = "review.mark";
+pub use crate::review_ahead::AHEAD;
+pub use crate::review_started::STARTED;
 /// The handlers of this module.
-pub const NAMES: [&str; 5] = [PULLS, OPEN, FILE, MARK, FOLD_TEST];
+pub const NAMES: [&str; 7] = [PULLS, OPEN, FILE, MARK, FOLD_TEST, STARTED, AHEAD];
+/// `review.share`: what the Review pane tells the Review screen in the tab, or the screen the pane
+/// (the list's filter and options, a read again, an ask for the list), relayed to the plugin's views
+/// in every window as the notice [`SHARED`]: two views have no other way to each other. The views
+/// tag each message with the review it is about and drop the others; a file is opened through the
+/// window's own address, not here. Nothing is read nor kept.
+pub const SHARE: &str = "review.share";
+/// The notice of [`SHARE`].
+pub const SHARED: &str = "review.shared";
+/// The notice of a mark kept: [`mark`]'s answer, so that the pane and the screen both follow it.
+pub const MARKED: &str = "review.marked";
+/// The most a [`SHARE`] carries, in bytes of its JSON: far under a notice's 64 KiB.
+pub const SHARE_MAX: usize = 4 * 1024;
+
+/// What [`SHARE`] relays: its params but the call's `folder`, an object of at most [`SHARE_MAX`].
+pub fn share(params: &Value) -> Result<Value, String> {
+    let mut data = params.as_object().cloned().ok_or("review.share takes an object")?;
+    data.remove("folder");
+    let size = serde_json::to_string(&data).map_err(|e| e.to_string())?.len();
+    if size > SHARE_MAX {
+        return Err(format!("review.share carries at most {SHARE_MAX} bytes, not {size}"));
+    }
+    Ok(Value::Object(data))
+}
 /// The marks' file, inside the repository's `.git` folder.
 pub const RECORD: &str = ".git/papote-review.json";
 /// Where a pull request's fetched refs live.
@@ -412,7 +439,10 @@ pub fn mark(git: &mut Git, params: &Value) -> Result<Value, String> {
         return Ok(say("changed", format!("{path} changed since it was shown: refresh the review before marking it")));
     }
     let key = key_of(git, &source);
-    let mut record = read_record(git);
+    let mut record = match read_checked(git) {
+        Ok(record) => record,
+        Err(why) => return Ok(say("not-saved", format!("the review mark of {path} was not kept: {why}, and writing it would lose the marks it holds"))),
+    };
     let at = now();
     if reviewed {
         record["reviews"][&key]["files"][&path] = json!({ "id": id, "at": at });
@@ -434,13 +464,16 @@ pub fn call(git: &mut Git, repo: &Repo, limits: &Limits, method: &str, params: &
     if method == FOLD_TEST {
         return fold_test(limits, params);
     }
-    if repo.unborn && method != PULLS {
+    // The pull requests and the reviews begun need no commit of this repository's.
+    if repo.unborn && method != PULLS && method != STARTED {
         return Ok(say("no-commits", "there is no commit yet: nothing to review"));
     }
     match method {
         PULLS => pulls(git, params),
         OPEN => open(git, limits, params),
         FILE => file(git, limits, params),
+        STARTED => crate::review_started::started(git, params),
+        AHEAD => crate::review_ahead::ahead(git, params),
         _ => mark(git, params),
     }
 }

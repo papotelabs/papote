@@ -296,6 +296,19 @@ pub fn created(response: &HttpResponse, repository: &Repository, sent: &Pull, co
 /// The open pull request the answer to [`open_request`] lists first, when it is from `head` into
 /// `base` of this repository: its number and its page.
 pub fn open_pull(response: &HttpResponse, repository: &Repository, head: &str, base: &str) -> Option<(u64, String)> {
+    open_pull_full(response, repository, head, base).map(|pull| (pull.number, pull.url))
+}
+
+/// An open pull request as [`open_pull_full`] reads it.
+pub struct OpenPull {
+    pub number: u64,
+    pub url: String,
+    pub title: String,
+    pub draft: bool,
+}
+
+/// [`open_pull`] with the pull request's title and draft state too.
+pub fn open_pull_full(response: &HttpResponse, repository: &Repository, head: &str, base: &str) -> Option<OpenPull> {
     if response.status != 200 {
         return None;
     }
@@ -309,7 +322,12 @@ pub fn open_pull(response: &HttpResponse, repository: &Repository, head: &str, b
         return None;
     }
     let number = first["number"].as_u64()?;
-    Some((number, page(&first["html_url"], repository, number)))
+    Some(OpenPull {
+        number,
+        url: page(&first["html_url"], repository, number),
+        title: first["title"].as_str().unwrap_or_default().to_owned(),
+        draft: first["draft"].as_bool().unwrap_or(false),
+    })
 }
 
 /// What an answer that is not the one hoped for means: a reason and a sentence that says what to

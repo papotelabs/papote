@@ -6,7 +6,7 @@ The list is `CORE_SLOTS` in [contribute_parse.rs](file:crates/papote-core/src/pl
 
 | Slot | An entry gives | Handled by |
 |---|---|---|
-| `shell.tab` | A page with a header tab, at `/w/<workspace>/<id>`. `id`, `title`, `view` | The shell draws the view. Default order: the stable plugins' tabs, `dashboard`, `files`, `git`, `runner`, `terminal`, `wiki`, `mockups`, `diagrams`, `security`, `monitor` first (`CORE_TAB_PLUGINS`), then the others by id; then the `experimental` plugins' by id. A tab's `after` moves it only within its own group (stable or experimental). A tab whose id is taken by an earlier plugin, or is `conversations`, `plugins`, `customisations` or `settings`, is left out ([slots.ts](file:shell/src/plugins/slots.ts)) |
+| `shell.tab` | A page with a tab among the workspace's tabs (the rail beside the page from regular width, the top bar under it), at `/w/<workspace>/<id>`. `id`, `title`, `view` | The shell draws the view. Default order: the stable plugins' tabs, `dashboard`, `files`, `git`, `runner`, `terminal`, `wiki`, `mockups`, `diagrams`, `security`, `monitor` first (`CORE_TAB_PLUGINS`), then the others by id; then the `experimental` plugins' by id. A tab's `after` moves it only within its own group (stable or experimental). A tab whose id is taken by an earlier plugin, or is `conversations`, `plugins`, `customisations` or `settings`, is left out ([slots.ts](file:shell/src/plugins/slots.ts)) |
 | `shell.pane` | A pane in the left column of a tab (`bar: "tab:<id>"`) or the right bar. `id`, `title`, `bar`, `view` | The shell |
 | `shell.status` | A small live item, in the status bar, the top bar (`area: "header"`) or after the workspace switcher (`area: "workspace"`). A `handler` or a `view` | A handler answers `{ text, icon?, tone?, tooltip?, link? }` when asked; the backend may push a new value with `status.changed` |
 | `shell.command` | A Ctrl+K command. `id`, `title` and one of `handler`, `link`, `event` | `plugin.runCommand`: the core calls the handler with `{ workspace, command, context }` |
@@ -17,7 +17,7 @@ The list is `CORE_SLOTS` in [contribute_parse.rs](file:crates/papote-core/src/pl
 | `shell.fence` | A renderer for Markdown code blocks of some languages. `id`, `langs`, `frame` | The shell draws them in the plugin's render frame (the Diagrams plugin) |
 | `shell.widget` | A view other plugins' views may place. `id`, `view`, `props` | The shell, through `ui-slot` |
 | `conversation.card` | The card of a tool result. `kind`, `view` | The shell draws it from the result's `_meta["papote/card"]` (`kind`, `data`, `fallback`) |
-| `conversation.workingFolder` | At most one entry: gives a conversation a folder of its own. `handler` is a prefix; `end` lists at most 5 ways to end it | The core calls `<handler>.create`, `.resolve`, `.endPlan` and `.end` ([working_folder.rs](file:crates/papote-core/src/plugin/working_folder.rs)) |
+| `conversation.workingFolder` | At most one entry: gives a conversation a folder of its own. `handler` is a prefix; `end` lists at most 5 ways to end it; one with `"immediate": true` (default false) runs `.end` with no options as soon as it is picked from a menu or a card, with no dialog, its toast the only account of what it did (an `?end=` address still opens the dialog) ([endNow.ts](file:shell/src/state/endNow.ts)) | The core calls `<handler>.create`, `.resolve`, `.endPlan` and `.end` ([working_folder.rs](file:crates/papote-core/src/plugin/working_folder.rs)) |
 
 ## Rules every entry shares
 
@@ -29,15 +29,16 @@ The list is `CORE_SLOTS` in [contribute_parse.rs](file:crates/papote-core/src/pl
 
 ## Menu places
 
-A `shell.menu` entry's `place` is one of these ([slot_checks.rs](file:crates/papote-core/src/plugin/slot_checks.rs)); every place also has the facts `workspace` and `plugin` ([prepared.rs](file:crates/papote-core/src/plugin/prepared.rs)).
+A `shell.menu` entry's `place` is one of these ([slot_checks.rs](file:crates/papote-core/src/plugin/slot_checks.rs)); every place also has the facts `workspace` and `plugin` ([prepared.rs](file:crates/papote-core/src/plugin/prepared.rs)). A `prepared` item may set `places` instead, one to 8 of these, and its `prompt` is a MiniJinja template when `syntax` is `"jinja"`, the old `{fact}` syntax otherwise ([[Prepared conversations]]).
 
 | Place | Menu | Takes | Facts |
 |---|---|---|---|
 | `tab:<tab>/title`, `pane:<pane>/title` | A tab's or a pane's title | Any item | `tab` (a tab's), `pane` (a pane's) |
 | `pane:<pane>/item` | A row of a pane | Any item | The row's `menuContext`, set by the pane's view |
-| `conversation/message` | A message | Any item | `conversation`, `message`, `role` |
+| `conversation/message` | A message's right-click, after its copy items | Any item but a handler's `submenu`, which this menu does not show yet ([messageLends.ts](file:shell/src/ui/dock/messageLends.ts)) | `conversation` (its id), `message` (its text, its text blocks joined; left out when it has none), `role` |
 | `conversation/item` | A conversation's own menu: right-click on its row, its `⋯` menu, the open conversation's header | `handler`, `command` and `copy` only; a `submenu` or `prepared` item refuses the manifest, and a person's preset cannot name it | `conversation`, `title`, `workPlace`, `folder` |
 | `start` | The New-conversation form's wand | `prepared` only | None of its own |
+| `new-menu` | The ▾ part of the conversation list's **＋ New** | `prepared` only | None of its own |
 | `<plugin>.<menu>` | A menu a plugin offers (`files.tree-row`) | Any item | Declared by the owner |
 
 `workPlace` is `own` (a folder of its own), `shared` (a folder made for another conversation), `own-pending` (its own, not made yet) or `workspace` (the workspace folder); `folder`, the working folder's path relative to the workspace folder, is given only for `own` and `shared`. The shell draws `conversation/item` items from the plugins of the conversation's own workspace, none for a conversation outside any workspace or when several conversations are selected ([conversationPluginItems.ts](file:shell/src/state/conversationPluginItems.ts)). **Built 2026-12-26.**

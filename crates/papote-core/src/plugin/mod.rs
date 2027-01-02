@@ -8,6 +8,8 @@
 
 pub mod accounts;
 pub mod activity;
+pub mod activity_event;
+pub mod activity_kinds;
 pub mod activity_log;
 pub mod activity_model;
 pub mod activity_store;
@@ -53,11 +55,13 @@ pub mod live_grant;
 pub mod local_folder;
 pub mod loopback;
 pub mod manifest;
+pub mod manifest_instructions;
 pub mod mark;
 pub mod mcp;
 pub mod missing_program;
 pub mod names;
 pub mod network;
+pub mod new_asks;
 mod no_plugins;
 pub mod offer;
 pub mod offers;
@@ -121,7 +125,11 @@ pub mod fake;
 #[cfg(any(test, feature = "fakes"))]
 mod fake_callers;
 #[cfg(any(test, feature = "fakes"))]
+pub mod fake_one_at_a_time;
+#[cfg(any(test, feature = "fakes"))]
 pub mod fake_settings;
+#[cfg(any(test, feature = "fakes"))]
+pub mod fake_workspace_files;
 
 #[cfg(test)]
 mod added_tests;
@@ -139,6 +147,8 @@ mod host_manifest_tests;
 mod manifest_permission_tests;
 #[cfg(test)]
 mod manifest_tests;
+#[cfg(test)]
+mod prepared_places_tests;
 #[cfg(test)]
 mod prepared_tests;
 #[cfg(test)]

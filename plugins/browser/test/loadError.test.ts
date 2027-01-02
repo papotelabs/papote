@@ -7,7 +7,7 @@ import { initial, moved, started } from "../views/model.ts";
 import { words } from "../views/strings.ts";
 import type { Tab } from "../views/tabsModel.ts";
 
-const tab = (over: Partial<Tab> = {}): Tab => ({ id: "t1", page: { tab: 1 }, agent: null, url: "http://127.0.0.1:59999/", title: "", loading: false, closed: false, shares: [], loadError: null, ...over });
+const tab = (over: Partial<Tab> = {}): Tab => ({ id: "t1", page: { tab: 1 }, agent: null, url: "http://127.0.0.1:59999/", title: "", loading: false, closed: false, shares: [], loadError: null, loadingUrl: null, ...over });
 const REFUSED = "net::ERR_CONNECTION_REFUSED";
 
 describe("the engine's code", () => {
@@ -40,7 +40,7 @@ describe("what the window draws", () => {
   });
 
   it("is an address refused before the page moved, with a Retry that opens it again, until the tab is asked something else", () => {
-    const s = openFailed(started(initial(), true), "http://127.0.0.1:9/", "could not open http://127.0.0.1:9/: net::ERR_UNSAFE_PORT");
+    const s = openFailed(started(initial(), "http://127.0.0.1:9/"), "http://127.0.0.1:9/", "could not open http://127.0.0.1:9/: net::ERR_UNSAFE_PORT");
     expect(s).toMatchObject({ busy: false, error: null, refused: { url: "http://127.0.0.1:9/", code: "net::ERR_UNSAFE_PORT" } });
     expect(loadProblem(tab({ url: "about:blank" }), s)).toEqual({ url: "http://127.0.0.1:9/", code: "net::ERR_UNSAFE_PORT", retry: "open" });
     expect(started(s).refused).toBeNull();
@@ -50,7 +50,7 @@ describe("what the window draws", () => {
   it("shows a refusal newer than the error page it stands over, until a page commits", () => {
     const old = tab({ url: "chrome-error://chromewebdata/", loadError: REFUSED });
     expect(errorPageOf(tab())).toBeNull();
-    const s = openFailed(started(initial(), true), "http://127.0.0.1:9/", "could not open http://127.0.0.1:9/: net::ERR_UNSAFE_PORT", errorPageOf(old));
+    const s = openFailed(started(initial(), "http://127.0.0.1:9/"), "http://127.0.0.1:9/", "could not open http://127.0.0.1:9/: net::ERR_UNSAFE_PORT", errorPageOf(old));
     expect(refusalStale(old, s)).toBe(false);
     expect(loadProblem(old, s)).toEqual({ url: "http://127.0.0.1:9/", code: "net::ERR_UNSAFE_PORT", retry: "open" });
     // The engine committed another error page: it is newer, and named by the address asked for.
@@ -63,7 +63,7 @@ describe("what the window draws", () => {
   });
 
   it("keeps a failure that is not a page's load as a notice", () => {
-    const s = openFailed(started(initial(), true), "javascript:1", "page.open: only http, https and about:blank addresses open");
+    const s = openFailed(started(initial(), "javascript:1"), "javascript:1", "page.open: only http, https and about:blank addresses open");
     expect(s).toMatchObject({ busy: false, refused: null, error: "page.open: only http, https and about:blank addresses open" });
   });
 

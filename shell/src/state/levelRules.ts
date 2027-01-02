@@ -8,20 +8,21 @@ import type { LevelRule, LevelState, SizeCondition } from "../api/levelWire";
 /** The kinds a rule may name, in the order Add rule lists them, with an example target for each. */
 export const RULE_KINDS: readonly { kind: string; example: string }[] = [
   { kind: "program", example: "bash" },
-  { kind: "tool", example: "git.push" },
-  { kind: "agent.call", example: "nested:rust.writer" },
+  { kind: "tool", example: "acme.tool" },
+  { kind: "agent.call", example: "nested:acme.agent" },
   { kind: "settings.change", example: "maxCostPerTurn" },
-  { kind: "plugin.add", example: "docker" },
-  { kind: "plugin.grant", example: "docker:network:https://quay.io" },
+  { kind: "plugin.add", example: "acme" },
+  { kind: "plugin.grant", example: "acme:network:https://example.org" },
   { kind: "page", example: "https://example.org" },
-  { kind: "network", example: "https://*.docker.io" },
+  { kind: "network", example: "https://*.example.org" },
   { kind: "embed", example: "https://example.org" },
   { kind: "files.read", example: "${workspace}/**" },
   { kind: "files.write", example: "${workspace}/out/**" },
   { kind: "files.cache", example: "${cache}/**" },
-  { kind: "secret", example: "git/token" },
+  { kind: "secret", example: "acme/token" },
   { kind: "capability", example: "clipboard.write" },
   { kind: "workspace.delete", example: "*" },
+  { kind: "conversation.child", example: "send" },
 ];
 
 /** Each kind in plain words: what a rule of it is about, as the kind selects list it, then its group's heading in Risk sizes. */
@@ -41,6 +42,7 @@ const KIND_WORDS: Readonly<Record<string, readonly [choice: string, heading: str
   secret: ["Read a secret", "Secrets"],
   capability: ["Use a capability", "Capabilities"],
   "workspace.delete": ["Delete a workspace", "Deleting workspaces"],
+  "conversation.child": ["Act on a conversation it started", "Conversations it started"],
 };
 
 /** A kind in plain words, for a select's option or (`heading`) its group in Risk sizes; a kind with no words as it is. The value sent stays the kind. */
@@ -110,8 +112,22 @@ const WORDS: Readonly<Record<string, Words>> = {
   secret: (t) => `Reads the secret ${t}`,
   capability: (t) => `Uses ${t}`,
   "workspace.delete": () => "Deletes a workspace",
+  "conversation.child": childWords,
   "tool.add": toolAddWords,
 };
+
+const CHILD_ACTS: Readonly<Record<string, string>> = {
+  start: "Starts a conversation in the background",
+  send: "Sends a message to a conversation the agent started",
+  stop: "Stops a conversation the agent started",
+  close: "Closes a conversation the agent started",
+  wait: "Waits for a conversation the agent started",
+};
+
+function childWords(t: string, any: boolean): string {
+  if (any) return "Acts on any conversation the agent started";
+  return (Object.hasOwn(CHILD_ACTS, t) ? CHILD_ACTS[t] : undefined) ?? `Acts on a conversation the agent started (${t})`;
+}
 
 function toolAddWords(t: string, any: boolean, item: string): string {
   if (any) return "Adds any tool to a conversation";

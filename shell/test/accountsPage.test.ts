@@ -41,7 +41,8 @@ vi.mock("../src/state/secrets", async () => {
   return { useSecrets: () => topic };
 });
 vi.mock("../src/state/unlockPrompt", () => ({ askUnlock: fake.unlock }));
-vi.mock("../src/state/external", () => ({ openExternal: fake.open }));
+// A sign-in page opens in the system browser, never the Browser tab: `openInSystemBrowser` alone.
+vi.mock("../src/state/external", () => ({ openInSystemBrowser: fake.open, openExternal: () => { throw new Error("a sign-in page went to openExternal"); } }));
 vi.mock("../src/state/client", async () => {
   const { createSignal } = await import("solid-js");
   const [connecting] = createSignal<unknown>({ status: "loading" });
@@ -105,7 +106,7 @@ describe("the page's states", () => {
     expect(q("[data-provider]")).toBeNull();
   });
 
-  it("says why the list failed, with a Try again that is pressable", async () => {
+  it("says why the list failed, with a Retry that is pressable", async () => {
     fake.topic({ status: "error", error: "boom" });
     drawPage();
     expect(q("[data-view-error='accounts']")?.textContent).toContain("The accounts could not be listed: boom");

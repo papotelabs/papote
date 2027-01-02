@@ -1,7 +1,8 @@
 // The buttons of a plugin's `confirm.ask` card with `choices` (wiki: Git plugin, Core: a plugin
 // card that answers; mockup git-worktrees page 10): one per choice, the first as primary, in place
 // of Confirm. A choice that names an end action of the conversation's working-folder filler (the
-// same plugin) opens the end dialog on this card, which answers it once confirmed; any other choice
+// same plugin) opens the end dialog on this card, which answers it once confirmed (an `immediate`
+// action answers it at once, state/endNow.ts, its buttons off meanwhile); any other choice
 // answers the card at once with its `pick`. Cancel is ConfirmationCard's Decline. In a conversation
 // that works in a folder it does not own, such a choice is off (the server refuses it), and a line
 // says whose the folder is (state/sharedFolder.ts).
@@ -10,9 +11,10 @@ import type { Card } from "@bindings/Card";
 import type { CardAnswer } from "@bindings/CardAnswer";
 import type { PluginChoice } from "@bindings/PluginChoice";
 import type { EndAction } from "@bindings/EndAction";
-import { For, Show, createEffect } from "solid-js";
+import { For, Show, createEffect, createMemo } from "solid-js";
 import { useConversation } from "../../state/client";
-import { endActionOfChoice, openEnd, useEndActionState } from "../../state/conversationEnd";
+import { endActionOfChoice, useEndActionState } from "../../state/conversationEnd";
+import { chooseEnd, endingNow } from "../../state/endNow";
 import { endLoses, probeEndSafety } from "../../state/endSafety";
 import { et } from "../../state/endStrings";
 import { sharedFolderNote } from "../../state/sharedFolder";
@@ -53,16 +55,17 @@ export function ConfirmChoices(props: { card: ConfirmationRecord; busy: boolean;
     const safe = choicesOf(props.card).map(endOf).filter((a) => a?.safeTitle !== undefined);
     if (props.card.status === "pending" && safe.length > 0) probeEndSafety(props.card.conversationId, safe as EndAction[], props.card.id);
   });
-  const shown = (choice: PluginChoice): { title: string; icon: string | undefined; danger: boolean } => {
+  const shown = (choice: PluginChoice): { title: string; icon: string | undefined; danger: boolean; safe: boolean } => {
     const action = endOf(choice);
     if (action?.safeTitle !== undefined && endLoses(props.card.conversationId, action.id, props.card.id) === false) {
-      return { title: action.safeTitle, icon: action.safeIcon ?? choice.icon, danger: false };
+      return { title: action.safeTitle, icon: action.safeIcon ?? choice.icon, danger: false, safe: true };
     }
-    return { title: choice.title, icon: choice.icon, danger: choice.danger === true };
+    return { title: choice.title, icon: choice.icon, danger: choice.danger === true, safe: false };
   };
-  const press = (choice: PluginChoice) => {
+  /** `drawnSafe`: the button wore the safe title when pressed. */
+  const press = (choice: PluginChoice, drawnSafe: boolean) => {
     const action = endActionOfChoice(props.card, choice.id, header()?.workingFolder?.plugin, ends.actions());
-    if (action !== undefined) openEnd({ conversation: props.card.conversationId, action, card: props.card.id });
+    if (action !== undefined) chooseEnd({ conversation: props.card.conversationId, action, card: props.card.id }, drawnSafe);
     else props.send({ kind: "confirmation", choice: "confirm", pick: choice.id });
   };
   return (
@@ -80,19 +83,23 @@ export function ConfirmChoices(props: { card: ConfirmationRecord; busy: boolean;
         {(note) => <p class="m-0 basis-full text-xs text-muted" role="note" data-choices-shared="">{note()}</p>}
       </Show>
       <For each={choicesOf(props.card)}>
-      {(choice, i) => (
-        <Button
-          tone={shown(choice).danger ? "danger" : i() === 0 ? "primary" : undefined}
-          emphasis={shown(choice).danger ? "low" : undefined}
-          icon={shown(choice).icon}
-          disabled={props.busy || undecided() || refused(choice)}
-          data-action="choice"
-          data-choice={choice.id}
-          onPress={() => { press(choice); }}
-        >
-          {shown(choice).title}
-        </Button>
-      )}
+      {(choice, i) => {
+        // A memo: the press reads the title as drawn, not as the clock would give it then.
+        const look = createMemo(() => shown(choice));
+        return (
+          <Button
+            tone={look().danger ? "danger" : i() === 0 ? "primary" : undefined}
+            emphasis={look().danger ? "low" : undefined}
+            icon={look().icon}
+            disabled={props.busy || undecided() || refused(choice) || endingNow(props.card.conversationId)}
+            data-action="choice"
+            data-choice={choice.id}
+            onPress={() => { press(choice, look().safe); }}
+          >
+            {look().title}
+          </Button>
+        );
+      }}
       </For>
     </>
   );

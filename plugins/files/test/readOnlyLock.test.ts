@@ -1,7 +1,8 @@
 // A file the editor opens read-only (views/editorEvents.ts, filePane.ts): its tab is locked, the
 // header says Read-only, Save is not offered, and the reason is said once in a toast: the file is
 // not UTF-8, or a line of it is too long for the editor to hold whole (`readOnlyReason` of the
-// editor's `ready`, from `editor.open`).
+// editor's `ready`, from `editor.open`), or it is over Files' size setting (the window mode), which
+// the header's meta line keeps saying.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { strings } from "../views/strings.ts";
@@ -28,12 +29,16 @@ const toasts = () => shell.messages.filter((m) => (m as { t?: string }).t === "t
 const tabs = () => shell.find("ui-tabs", (n) => n.props.label === s.t("tabsLabel")).children.map((id) => shell.nodes.get(id)?.props ?? {});
 const lockOf = (key: string) => tabs().find((t) => t.key === key)?.lock;
 const badge = () => shell.find("ui-page-header", (n) => n.props.icon === undefined).props.badge ?? null;
+const meta = () => shell.find("ui-page-header", (n) => n.props.icon === undefined).props.meta ?? null;
 const saveShown = () => shell.all("ui-button").some((n) => shell.text(n) === s.t("save"));
 
 beforeEach(async () => {
   shell = new FakeShell({
     "tree.list": ({ path }) => ({ path, entries: [{ name: "min.js", dir: false, size: 2_000_000 }, { name: "b.txt", dir: false, size: 10 }] }),
-    "file.info": ({ path }) => ({ path, size: 10, binary: false, tooLarge: false, maxOpenMB: 20 }),
+    "file.info": ({ path }) => {
+      if (path === "gone.js") throw new Error("file not found: gone.js");
+      return { path, size: 10, binary: false, tooLarge: false, maxOpenMB: 20 };
+    },
     "editor.options": () => ({ liveDebounceMs: 300, liveMaxKB: 1024 }),
     "editor.proposals": () => ({ proposals: [] }),
   });
@@ -79,14 +84,28 @@ describe("a file opened read-only", () => {
     expect(toasts().map((t) => t.text)).toEqual([s.t("notUtf8", { encoding: "latin-1" })]);
   });
 
-  it("is locked without a word in the window mode, and not at all for a reason it does not know", async () => {
+  it("says in the window mode that the file is over the setting, under its path too; and is not locked for a reason it does not know", async () => {
     await open("min.js");
     await ready({ mode: "window", readOnly: true });
     expect(lockOf("min.js")).toBe(true);
-    expect(toasts()).toEqual([]);
+    // The size and the limit `file.info` gave, and the setting's name, said once and kept in the header.
+    const why = s.t("overLimit", { size: s.size(10), limit: s.megabytes(20) });
+    expect(why).toContain("Largest file the editor opens");
+    expect(toasts().map((t) => t.text)).toEqual([why]);
+    expect(meta()).toBe(why);
     await open("b.txt");
     await ready({ readOnlyReason: "something-new" });
     expect(lockOf("b.txt")).toBe(false);
-    expect(toasts()).toEqual([]);
+    expect(toasts()).toHaveLength(1);
+    expect(meta()).toBeNull();
+  });
+
+  it("never says the size of the file shown before, for one `file.info` did not describe", async () => {
+    await open("min.js");
+    await ready({ mode: "window", readOnly: true });
+    // Gone from disk, its edits kept in the shell's store: the editor shows them, in the window mode.
+    await open("gone.js");
+    await ready({ mode: "window", readOnly: true });
+    expect(meta()).toBe(s.t("overLimitPlain"));
   });
 });

@@ -3,10 +3,15 @@
 // sends `plugin.grantNew` with exactly what is shown (wiki: Plugin runtime › As built: Reload).
 // A reload never widens a grant: until the person grants here, the plugin runs with its old one.
 //
-// `-32002` `changed` (the manifest moved again) says so and offers to reload that plugin again,
-// whose new answer replaces its entries. Mounted when there is something to ask; `onClose` runs
-// once it closes (Done, Not now, Escape), with what it did not grant.
+// `-32002` `changed` (the manifest moved again, or another window granted it) says so and offers
+// to read that plugin again (`recheck`: a Reload, or when the window connected a fresh
+// `plugin.ungranted`, which restarts nothing), whose new answer replaces its entries. Mounted when
+// there is something to ask; `onClose` runs once it closes (Done, Not now, Escape), with what it
+// did not grant; not while a grant is under way. `occasion` picks its words: after a Reload, an
+// install or update, or when the window connected; the last two dismiss what is left on close,
+// and say it can still be granted from the plugin's page.
 
+import type { PluginReloadResult } from "@bindings/PluginReloadResult";
 import { For, Match, Show, Switch, untrack } from "solid-js";
 import { InvestigateError } from "../InvestigateButton";
 import { createStore, produce, unwrap } from "solid-js/store";
@@ -14,7 +19,7 @@ import { workspaces } from "../../state/client";
 import { grantNewPermissions, reloadPlugin } from "../../state/plugins";
 import { defaultDeclined, toggled } from "../../state/requests";
 import { grantFailureOf, grantKey, reloadErrorText, replaceGrants, type GrantFailure, type NewGrant } from "../../state/pluginReload";
-import { rl } from "../../state/pluginReloadStrings";
+import { rl, type PluginReloadKey } from "../../state/pluginReloadStrings";
 import { heldBackText } from "../../state/installStrings";
 import { GrantList } from "../plugins/GrantList";
 import { Button, Dialog, DialogFooter } from "../lib";
@@ -34,7 +39,38 @@ interface Reloaded {
   held: string;
 }
 
-export function GrantNewDialog(props: { grants: readonly NewGrant[]; nameOf: (id: string) => string; onClose: (left: NewGrant[]) => void }) {
+/** Why the dialog asks: a Reload, an install or update, or the window connecting. */
+export type GrantOccasion = "reload" | "update" | "start";
+
+interface OccasionWords {
+  title: PluginReloadKey;
+  lede: PluginReloadKey;
+  /** The button that reads a plugin again after `changed`, and its words while it reads. */
+  again: PluginReloadKey;
+  againBusy: PluginReloadKey;
+  nothingNew: PluginReloadKey;
+  /** The list is empty (each entry was read again and asks for nothing). */
+  none: PluginReloadKey;
+  /** Closing dismisses what is left: the dialog says where it can still be granted. */
+  dismisses: boolean;
+}
+
+const WORDS: Record<GrantOccasion, OccasionWords> = {
+  reload: { title: "dlg.title", lede: "dlg.lede", again: "dlg.reloadAgain", againBusy: "row.reloading", nothingNew: "dlg.nothingNew", none: "row.noPlugin", dismisses: false },
+  update: { title: "upd.title", lede: "upd.lede", again: "dlg.reloadAgain", againBusy: "row.reloading", nothingNew: "dlg.nothingNew", none: "dlg.none", dismisses: true },
+  start: { title: "start.title", lede: "start.lede", again: "start.checkAgain", againBusy: "start.checking", nothingNew: "start.nothingNew", none: "dlg.none", dismisses: true },
+};
+
+export function GrantNewDialog(props: {
+  grants: readonly NewGrant[];
+  nameOf: (id: string) => string;
+  onClose: (left: NewGrant[]) => void;
+  /** "reload" when left out. */
+  occasion?: GrantOccasion;
+  /** Reads `plugin` again after a `changed` refusal; a Reload when left out. */
+  recheck?: (plugin: string) => Promise<PluginReloadResult>;
+}) {
+  const words = () => WORDS[props.occasion ?? "reload"];
   // The grants are fixed when it opens; a reload again from here changes them in its own store.
   const [state, setState] = createStore<{
     grants: NewGrant[];
@@ -55,6 +91,7 @@ export function GrantNewDialog(props: { grants: readonly NewGrant[]; nameOf: (id
   const entryOf = (g: NewGrant): EntryState => state.entries[grantKey(g)] ?? { kind: "open" };
   const wsName = (slug: string) => workspaces.list.find((w) => w.slug === slug)?.name ?? slug;
   const allSettled = () => state.grants.every((g) => entryOf(g).kind === "granted");
+  const granting = () => state.grants.some((g) => entryOf(g).kind === "busy");
 
   const grant = async (g: NewGrant) => {
     const key = grantKey(g);
@@ -72,7 +109,7 @@ export function GrantNewDialog(props: { grants: readonly NewGrant[]; nameOf: (id
     if (state.reloaded[plugin]?.busy === true) return;
     setState("reloaded", plugin, { busy: true, error: null, nothingNew: false, held: "" });
     try {
-      const result = await reloadPlugin(plugin);
+      const result = await (props.recheck ?? reloadPlugin)(plugin);
       setState(produce((s) => {
         s.grants = replaceGrants(s.grants, result);
         // Its entries start over: what is shown now is the new answer.
@@ -81,16 +118,18 @@ export function GrantNewDialog(props: { grants: readonly NewGrant[]; nameOf: (id
         s.reloaded[plugin] = { busy: false, error: null, nothingNew: result.ungranted.length === 0, held: heldBackText(result.heldBack, wsName, [props.nameOf(plugin)]) };
       }));
     } catch (error: unknown) {
-      setState("reloaded", plugin, { busy: false, error: reloadErrorText(error, props.nameOf(plugin)), nothingNew: false, held: "" });
+      const text = props.occasion === "start" ? rl("start.checkFailed", { plugin: props.nameOf(plugin) }) : reloadErrorText(error, props.nameOf(plugin));
+      setState("reloaded", plugin, { busy: false, error: text, nothingNew: false, held: "" });
     }
   };
 
-  const close = () => { props.onClose(unwrap(state.grants).filter((g) => entryOf(g).kind !== "granted")); };
+  // Not while a grant is under way: what it answers decides what is left.
+  const close = () => { if (!granting()) props.onClose(unwrap(state.grants).filter((g) => entryOf(g).kind !== "granted")); };
 
   return (
-    <Dialog open title={rl("dlg.title")} size="wide" aria-describedby="gn-d" data-dialog="plugin-grant-new" onClose={close}>
-      <p id="gn-d" class="text-sm">{rl("dlg.lede")}</p>
-      <Show when={state.grants.length > 0} fallback={<output class="block text-sm" data-grants-none="true">{rl("row.noPlugin")}</output>}>
+    <Dialog open title={rl(words().title)} size="wide" aria-describedby="gn-d" data-dialog="plugin-grant-new" data-occasion={props.occasion ?? "reload"} onClose={close}>
+      <p id="gn-d" class="text-sm">{rl(words().lede)}</p>
+      <Show when={state.grants.length > 0} fallback={<output class="block text-sm" data-grants-none="true">{rl(words().none)}</output>}>
         <ul class={PLUG_PLAN} aria-label={rl("dlg.title")}>
           <For each={state.grants}>
             {(g) => {
@@ -128,7 +167,7 @@ export function GrantNewDialog(props: { grants: readonly NewGrant[]; nameOf: (id
                                 disabled={state.reloaded[g.plugin]?.busy === true}
                                 onPress={() => void reloadAgain(g.plugin)}
                               >
-                                {state.reloaded[g.plugin]?.busy === true ? rl("row.reloading") : rl("dlg.reloadAgain", { plugin: name() })}
+                                {state.reloaded[g.plugin]?.busy === true ? rl(words().againBusy) : rl(words().again, { plugin: name() })}
                               </Button>
                             </Show>
                           </>
@@ -154,7 +193,7 @@ export function GrantNewDialog(props: { grants: readonly NewGrant[]; nameOf: (id
               {(m) => <><p class="text-xs text-bad-text" role="alert" data-reload-error={plugin}>{m()}</p><InvestigateError surface="settings" area="New permissions dialog: reload" message={m()} plugin={plugin} /></>}
             </Show>
             <Show when={r.nothingNew}>
-              <output class="block text-xs" data-nothing-new={plugin}>{rl("dlg.nothingNew", { plugin: props.nameOf(plugin) })}</output>
+              <output class="block text-xs" data-nothing-new={plugin}>{rl(words().nothingNew, { plugin: props.nameOf(plugin) })}</output>
             </Show>
             <Show when={r.held}>
               {(held) => <output class="block text-xs" data-held-back={plugin}>{held()}</output>}
@@ -162,8 +201,11 @@ export function GrantNewDialog(props: { grants: readonly NewGrant[]; nameOf: (id
           </>
         )}
       </For>
+      <Show when={words().dismisses && !allSettled()}>
+        <p class="m-0 text-xs text-muted" data-part="grant-later">{rl("dlg.later")}</p>
+      </Show>
       <DialogFooter>
-        <Button size="large" emphasis={allSettled() ? undefined : "low"} tone={allSettled() ? "primary" : undefined} data-action="close-grant-new" onPress={close}>
+        <Button size="large" emphasis={allSettled() ? undefined : "low"} tone={allSettled() ? "primary" : undefined} disabled={granting()} data-action="close-grant-new" onPress={close}>
           {allSettled() ? rl("dlg.done") : rl("dlg.notNow")}
         </Button>
       </DialogFooter>

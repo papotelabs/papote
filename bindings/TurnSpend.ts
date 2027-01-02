@@ -12,4 +12,10 @@ startedAt: Timestamp,
 /**
  * What it spent, its nested runs included, in millionths of a US dollar.
  */
-costMicros: number, };
+costMicros: number, 
+/**
+ * What it used of a subscription plan's five-hour window, in millionths of a percent point
+ * (5 % is `5_000_000`); present only for a turn on a plan, whose `costMicros` is then a
+ * dollar estimate the plan covers, not to be added to the dollars of other turns.
+ */
+planMicros?: number, };

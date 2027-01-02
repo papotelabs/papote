@@ -1,6 +1,7 @@
 //! The answer of `worktree.endPlan` (`finish.rs`): the dialog's Markdown summary, its warnings,
 //! its blockers and its fields, in the core's shapes (`EndPlan`, `EndOption`). Read-only: what it
-//! says comes from git, and the drafted messages call no model.
+//! says comes from git, and the drafted messages call no model. A discard's plan has no field (the
+//! action runs at once, `immediate`): its `loses` names the menu's title, its summary what goes.
 
 use serde_json::{Value, json};
 
@@ -39,12 +40,41 @@ pub fn draft(subject: &str, sections: &[(&str, &(Vec<String>, usize))], trailer:
 
 /// The plan when Git cannot go on at all: the refusal as its one blocker.
 pub fn refused(refusal: &Value) -> Value {
-    let message = refusal["message"].as_str().unwrap_or_default();
-    json!({ "summary": format!("Git cannot end this worktree now: {message}"), "warnings": [], "blockers": [blocker(refusal)], "options": [] })
+    let message = sentence(refusal["message"].as_str().unwrap_or_default());
+    json!({ "summary": format!("Git cannot end this worktree now. {message}"), "warnings": [], "blockers": [blocker(refusal)], "options": [] })
 }
 
 fn blocker(refusal: &Value) -> Value {
-    json!({ "reason": refusal["reason"], "message": refusal["message"] })
+    json!({ "reason": refusal["reason"], "message": sentence(refusal["message"].as_str().unwrap_or_default()) })
+}
+
+/// A message as the end dialog shows it: a sentence, with a capital and a final period. The first
+/// letter is raised only when the first word is a plain lower-case word, never a name (a path, a
+/// `papote/…` branch, a remote's `owner/repo`); the messages of the end that open with a branch name
+/// say "The branch …" first.
+pub fn sentence(text: &str) -> String {
+    let text = text.trim();
+    let word = text.split(|c: char| c.is_whitespace() || c == ',' || c == ':').next().unwrap_or_default();
+    let mut out = if !word.is_empty() && word.chars().all(|c| c.is_ascii_lowercase() || c == '\'') {
+        let mut chars = text.chars();
+        chars.next().map(|first| first.to_ascii_uppercase().to_string() + chars.as_str()).unwrap_or_default()
+    } else {
+        text.to_owned()
+    };
+    if !out.is_empty() && !out.ends_with(['.', '!', '?']) {
+        out.push('.');
+    }
+    out
+}
+
+/// A refusal of `worktree.end` with its message as a sentence ([`sentence`]); any other answer as it is.
+pub fn as_sentence(mut answer: Value) -> Value {
+    if answer["ok"] != json!(true)
+        && let Some(message) = answer["message"].as_str()
+    {
+        answer["message"] = json!(sentence(message));
+    }
+    answer
 }
 
 /// `text` as inline code, its backticks taken out.
@@ -67,12 +97,13 @@ pub(crate) fn plural(n: usize, one: &str) -> String {
     if n == 1 { format!("1 {one}") } else { format!("{n} {one}s") }
 }
 
-/// The uncommitted files, at most [`FILES_SHOWN`], after `heading`.
-pub(crate) fn uncommitted(out: &mut String, facts: &Facts, heading: &str) {
+/// The uncommitted files, at most [`FILES_SHOWN`], after `one` (said of one file) or `many`.
+pub(crate) fn uncommitted(out: &mut String, facts: &Facts, one: &str, many: &str) {
     let dirty = facts.dirty();
     if dirty.is_empty() {
         return;
     }
+    let heading = if dirty.len() == 1 { one } else { many };
     out.push_str(&format!("\n**{}** {heading}:\n", plural(dirty.len(), "uncommitted file")));
     let shown: Vec<String> = dirty.iter().take(FILES_SHOWN).cloned().collect();
     bullets(out, &shown, dirty.len(), true);
@@ -87,7 +118,7 @@ pub fn plan(git: &mut Git, facts: &Facts, call: &Call, inputs: &Inputs, blockers
     let mut warnings: Vec<String> = Vec::new();
     // `loses` is said for a discard only: the shell then shows its safe title when it is false.
     let (summary, options, loses) = match call.action {
-        Action::Discard => discard(git, facts, inputs)?,
+        Action::Discard => discard(git, facts)?,
         Action::Merge => without_loses(merge(git, facts, inputs)?),
         Action::Push => without_loses(push(git, facts, inputs)?),
         Action::PullRequest => without_loses(crate::finish_pr_plan::plan(git, facts, inputs, &mut warnings)?),
@@ -106,8 +137,8 @@ fn without_loses((summary, options): (String, Vec<Value>)) -> (String, Vec<Value
     (summary, options, None)
 }
 
-/// The discard's summary, its fields, and whether it loses work.
-fn discard(git: &mut Git, facts: &Facts, inputs: &Inputs) -> Result<(String, Vec<Value>, Option<bool>), Value> {
+/// The discard's summary, no field, and whether it loses work.
+fn discard(git: &mut Git, facts: &Facts) -> Result<(String, Vec<Value>, Option<bool>), Value> {
     let folder = worktree::folder(&facts.slug);
     if facts.folder.is_none() && facts.tip.is_none() && !facts.stray {
         let summary = format!("The worktree {} and its branch {} are already gone: ending removes what is left of them.\n", code(&folder), code(&facts.branch));
@@ -123,7 +154,7 @@ fn discard(git: &mut Git, facts: &Facts, inputs: &Inputs) -> Result<(String, Vec
         ));
         bullets(&mut out, &commits, lost, false);
     }
-    uncommitted(&mut out, facts, "are lost");
+    uncommitted(&mut out, facts, "is lost", "are lost");
     let ignored_total = deleted_ignored(git, facts, &mut out)?;
     if let Some(tip) = &facts.tip {
         out.push_str(&format!(
@@ -145,14 +176,9 @@ fn discard(git: &mut Git, facts: &Facts, inputs: &Inputs) -> Result<(String, Vec
     if !loses {
         out.push_str("\nNothing is lost: every commit is on another branch, and there is no uncommitted or ignored file.\n");
     }
-    let mut options = if loses {
-        vec![json!({ "id": "understand", "title": "I understand this work is lost", "kind": "check", "value": inputs.understand, "required": true })]
-    } else {
-        Vec::new()
-    };
-    // Binds the end to what this plan listed: `end` refuses when the worktree is not as it is now.
-    options.extend(crate::finish_state::field(git, facts)?);
-    Ok((out, options, Some(loses)))
+    // No field: the manifest marks discard `immediate`, so the shell runs it with no dialog; the
+    // menu still reads `loses` for its title.
+    Ok((out, Vec::new(), Some(loses)))
 }
 
 /// Says which ignored files and folders of the worktree (build output, dependencies, local
@@ -197,9 +223,12 @@ fn merge(git: &mut Git, facts: &Facts, inputs: &Inputs) -> Result<(String, Vec<V
             bullets(&mut out, &commits, total, false);
         }
     }
-    let heading =
-        if inputs.how == MergeHow::Squash { "go into the squash commit" } else { "are committed first, with the commit message of the uncommitted files" };
-    uncommitted(&mut out, facts, heading);
+    if inputs.how == MergeHow::Squash {
+        uncommitted(&mut out, facts, "goes into the squash commit", "go into the squash commit");
+    } else {
+        let then = "committed first, with the commit message of the uncommitted files";
+        uncommitted(&mut out, facts, &format!("is {then}"), &format!("are {then}"));
+    }
     deleted_ignored(git, facts, &mut out)?;
     out.push_str(&format!(
         "\nOnly a fast-forward touches the workspace folder: a conflict is refused and changes nothing there. Nothing reaches a remote: push {} from the Git tab.\n",
@@ -246,7 +275,7 @@ fn push(git: &mut Git, facts: &Facts, inputs: &Inputs) -> Result<(String, Vec<Va
             bullets(&mut out, &commits, total, false);
         }
     }
-    uncommitted(&mut out, facts, "are committed first, with the commit message below");
+    uncommitted(&mut out, facts, "is committed first, with the commit message below", "are committed first, with the commit message below");
     deleted_ignored(git, facts, &mut out)?;
     let mut options = Vec::new();
     if let Some(names) = remote_choices(&inputs.remotes, inputs.remote.as_deref()) {

@@ -50,7 +50,8 @@ impl Size {
             | Kind::Page
             | Kind::Embed
             | Kind::Tool
-            | Kind::ToolAdd => Size::Small,
+            | Kind::ToolAdd
+            | Kind::ConversationChild => Size::Small,
             Kind::FilesWrite | Kind::Capability | Kind::PluginGrant | Kind::WorkspaceDelete => {
                 Size::Large
             }
@@ -95,19 +96,30 @@ pub struct RiskSizes {
 /// other conversation is a permission of its own, `papote.edit_conversation`, medium. So is
 /// changing its state (`papote.set_conversation_state`, medium: the person reopens it in one
 /// click), and so is deleting it (`papote.delete_conversation`, large: its messages go with it
-/// once the undo window has passed).
+/// once the undo window has passed). What an agent does to a conversation it started (its child)
+/// is judged apart, by the `conversation.child:<act>` rows (start, send, stop, close, wait),
+/// small: the tool rows judge the acts on any other conversation.
 ///
 /// These sizes also stand when no row of the person's table covers the tool
 /// ([`core_tool_size`]): a table saved before a tool shipped has no row for it, and must not
 /// leave a tool that changes settings small.
-const CORE_TOOL_SIZES: [(&str, Size); 21] = [
+///
+/// The workspace's prepared conversations: listing them is small (it changes nothing);
+/// changing them is medium, as a setting of the workspace (a call is judged as
+/// `settings.change:preparedConversations`); deleting them is large, since an own preset goes
+/// for good.
+const CORE_TOOL_SIZES: [(&str, Size); 25] = [
     ("list_conversations", Size::Small),
     ("read_conversation", Size::Medium),
+    // The feed holds what plugins reached, what agents called and asked, and what the person
+    // did, so reading it is a permission of its own, as reading a conversation is.
+    ("read_activity", Size::Medium),
     ("edit_conversation", Size::Medium),
     ("set_conversation_state", Size::Medium),
     ("delete_conversation", Size::Large),
     // Control of a conversation the caller started: waiting reads, stopping and closing change
-    // it. Judged by no act of their own; the size is what adding one to a conversation asks at.
+    // it. A call is judged by the act `conversation.child:<wait|stop|close>`; the size here is
+    // what adding the tool to a conversation asks at.
     ("wait_conversation", Size::Small),
     ("stop_conversation", Size::Medium),
     ("close_conversation", Size::Medium),
@@ -128,6 +140,9 @@ const CORE_TOOL_SIZES: [(&str, Size); 21] = [
     // runs with no card where medium acts go through.
     ("create_workspace", Size::Medium),
     ("delete_workspace", Size::Large),
+    ("list_prepared", Size::Small),
+    ("set_prepared", Size::Medium),
+    ("delete_prepared", Size::Large),
 ];
 
 /// The settings whose change is large whatever the table says: the security settings an agent
@@ -164,6 +179,14 @@ impl RiskSizes {
                 CORE_TOOL_SIZES
                     .iter()
                     .map(|(t, s)| (format!("tool:papote.{t}"), *s)),
+            )
+            // What an agent does to a conversation it started: small, so a level that lets
+            // small acts through never asks about its own children (the person raises a row to
+            // have it asked).
+            .chain(
+                super::target::CHILD_ACTS
+                    .iter()
+                    .map(|act| (format!("conversation.child:{act}"), Size::Small)),
             )
             .filter_map(|(text, size)| {
                 Item::parse_for(&text, os)

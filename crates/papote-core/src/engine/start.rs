@@ -114,7 +114,7 @@ pub(super) struct PoolSpend {
 impl PoolSpend {
     fn of(turn: &Turn) -> Self {
         Self {
-            cost_micros: turn.cost_micros,
+            cost_micros: turn.cap_spent_micros(),
             steps: turn.steps,
         }
     }
@@ -125,7 +125,7 @@ impl PoolSpend {
     }
 
     pub(super) fn add(&mut self, turn: &Turn) {
-        self.cost_micros = self.cost_micros.saturating_add(turn.cost_micros);
+        self.cost_micros = self.cost_micros.saturating_add(turn.cap_spent_micros());
         self.steps = self.steps.saturating_add(turn.steps);
     }
 }
@@ -189,7 +189,9 @@ impl Engine {
         let (conv, slug, _) = self.make_prepared(run, plan, true).await?;
         let turn = {
             let _hold = self.hold(&conv.id)?;
-            self.start_turn_in(conv.clone(), &plan.task, &[], Some(&pool))
+            // The caller's task, sent by it: the conversation stays within its tools.
+            let by = crate::tool_bound::SentBy::Agent;
+            self.start_turn_in(conv.clone(), &plan.task, &[], Some(&pool), by)
                 .await?
         };
         starter.start(turn);

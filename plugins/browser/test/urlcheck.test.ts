@@ -4,78 +4,11 @@
 // check runs now" tried again quietly, checks only while shown, Check now, a new address from the
 // dashboard, and the layout by the dashboard's columns whatever the size class.
 
-import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ConfigHost } from "@papote/plugin-common/testing";
-import { FakeShell, type Handler, type Node } from "./fakeShell.ts";
+import { describe, expect, it, vi } from "vitest";
+import type { Node } from "./fakeShell.ts";
+import { URL, act, answer, button, checks, kv, open, panelLifecycle, refusal, settled, shell } from "./panelHarness.ts";
 
-class PanelShell extends FakeShell {
-  panel(config: Record<string, unknown>, columns: number, size: string): void {
-    this.initView("dashboard.panel", { instance: "p_1", dashboard: "d_1", columns, rows: "fit", config }, size);
-  }
-
-  /** The dashboard sends the panel's context again, with `config`. */
-  config(config: Record<string, unknown>, columns = 2): void {
-    this.sendContext({ instance: "p_1", dashboard: "d_1", columns, rows: "fit", config });
-  }
-
-  /** A handler's error reaches the view with its `data`, as the shell sends it. */
-  protected override failure(e: unknown): { code: string | number; message: string; data?: unknown } {
-    const data = typeof e === "object" && e !== null ? (e as { data?: unknown }).data : undefined;
-    return { ...super.failure(e), ...(data === undefined ? {} : { data }) };
-  }
-}
-
-let shell: PanelShell;
-let started: PanelShell[] = [];
-
-// Each panel keeps a timer for its next check until disposed: dispose them, and let it arrive.
-afterEach(async () => {
-  for (const s of started) s.dispose();
-  if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(1);
-  else await new Promise((r) => setTimeout(r, 0));
-  started = [];
-  vi.useRealTimers();
-});
-
-/** Lets the panel and the stand-in shell finish: the shell's own wait, or turns of a fake clock. */
-async function settled(): Promise<void> {
-  if (!vi.isFakeTimers()) return shell.settle();
-  for (let i = 0; i < 10; i += 1) await vi.advanceTimersByTimeAsync(1);
-}
-
-async function open(handlers: Record<string, Handler>, config: Record<string, unknown> = {}, opts: { host?: ConfigHost; columns?: number; size?: string; hidden?: boolean } = {}): Promise<void> {
-  shell = new PanelShell(handlers, opts.host);
-  started.push(shell);
-  shell.install();
-  vi.resetModules();
-  await import("../views/panel/urlcheck.ts");
-  shell.panel(config, opts.columns ?? 2, opts.size ?? "regular");
-  if (opts.hidden) shell.shown(false);
-  await settled();
-  expect(shell.refused).toEqual([]);
-}
-
-async function act(n: Node, name = "press", payload: unknown = null): Promise<void> {
-  shell.event(n, name, payload);
-  await settled();
-  expect(shell.refused).toEqual([]);
-}
-
-const URL = "http://localhost:5173/";
-const answer = (over: Record<string, unknown> = {}) => ({
-  url: URL, status: 200, elapsedMs: 412, title: "Home",
-  problems: { consoleErrors: 1, exceptions: 0, failedRequests: 2, blockedRequests: 0 },
-  thumbnail: { width: 320, height: 200, rev: 1 },
-  ...over,
-});
-const refusal = (kind: string, message: string) => Object.assign(new Error(message), { data: { kind, message } });
-const checks = () => shell.calls.filter((c) => c.handler === "url.check").map((c) => c.args.url);
-const kv = () => Object.fromEntries(shell.all("ui-kv-item").map((i) => [i.props.label, shell.textOf(i)]));
-const button = (label: string): Node => {
-  const found = [...shell.all("ui-button", { label }), ...shell.all("ui-icon-button", { label })];
-  if (found.length !== 1) throw new Error(`${found.length} buttons ${label}`);
-  return found[0] as Node;
-};
+panelLifecycle();
 
 describe("the URL check panel", () => {
   it("says no URL is set, and sets one with its interval into its config", async () => {
@@ -124,7 +57,17 @@ describe("the URL check panel", () => {
     expect(shell.one("ui-time").props.at).toEqual(expect.any(Number));
     const link = shell.find("ui-link", (l) => l.children.length > 0 && shell.nodes.get(l.children[0] ?? "")?.tag === "ui-image");
     expect(link.props.href).toBe("papote:browser?open=http%3A%2F%2Flocalhost%3A5173%2F");
-    expect(shell.one("ui-image").props).toMatchObject({ source: "url.thumbnail", args: { url: URL }, rev: 1, label: `The page at ${URL}: open it in the Browser tab` });
+    expect(shell.one("ui-image").props).toMatchObject({ source: "url.thumbnail", args: { url: URL }, rev: 1, label: `The page at ${URL}: put its address in the Browser tab's bar` }); // review L5: it fills the bar, it does not open
+  });
+
+  it("says Leads to only for a check that ended on another page, never for the slash the browser adds to an empty path", async () => {
+    await open({ "url.check": () => answer({ url: "http://localhost:60311/" }) }, { url: "http://localhost:60311" });
+    expect(kv()).toHaveProperty("Status code", "200");
+    expect(kv()).not.toHaveProperty("Leads to");
+    for (const ended of ["http://localhost:60311/login", "http://localhost:60312/", "https://localhost:60311/", "http://localhost:60311/?next=1", "http://127.0.0.1:60311/"]) {
+      await open({ "url.check": () => answer({ url: ended }) }, { url: "http://localhost:60311" });
+      expect(kv()).toHaveProperty("Leads to", ended);
+    }
   });
 
   it("is down from 400, says when there is no status, title or problem, and draws no picture it was not given", async () => {
@@ -265,7 +208,8 @@ describe("the URL check panel", () => {
     await open({ "url.check": () => answer() }, { url: URL }, { size: "compact" });
     const wide = () => {
       expect(shell.all("ui-button", { label: "Check now" })).toHaveLength(1);
-      expect(shell.one("ui-kv").props.layout).toBe("inline");
+      // Beside the thumbnail at two columns, each value under its name: an inline value column was squeezed (f_01MB9SGJ7V1RY8435J6YZPE5Z9).
+      expect(shell.one("ui-kv").props.layout).toBe("stacked");
       // The facts and the thumbnail side by side: one row holds both.
       const image = shell.one("ui-image");
       expect(shell.all("ui-row").some((r) => r.children.some((c) => shell.nodes.get(c)?.tag === "ui-stack") && shell.all("ui-link").some((l) => r.children.includes(l.id) && l.children.includes(image.id)))).toBe(true);
@@ -274,6 +218,14 @@ describe("the URL check panel", () => {
     shell.post({ t: "init", api: 1, slot: "dashboard.panel", context: {}, theme: { mode: "light", tokens: {} }, locale: "fr", size: "regular" });
     await settled();
     wide();
+  });
+
+  it("lays the facts inline from three columns, or at two without a thumbnail", async () => {
+    await open({ "url.check": () => answer() }, { url: URL }, { columns: 3 });
+    expect(shell.one("ui-kv").props.layout).toBe("inline");
+    expect(shell.all("ui-image")).toHaveLength(1);
+    await open({ "url.check": () => answer({ thumbnail: null }) }, { url: URL }, { columns: 2 });
+    expect(shell.one("ui-kv").props.layout).toBe("inline");
   });
 
   it("stacks the facts above the thumbnail in one column", async () => {

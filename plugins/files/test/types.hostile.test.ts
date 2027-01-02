@@ -167,6 +167,17 @@ describe("isFound, isSearchRun and isSearchFile", () => {
     expect(isSearchFile({ ...file, matches: [{ line: 1 }] })).toBe(false);
   });
 
+  it("take a line's ranges only as pairs of counts, and a line without them", () => {
+    const file = (ranges: unknown) => ({ path: "a", total: 1, matches: [{ line: 1, text: "xy", ranges }] });
+    expect(isSearchFile(file(undefined))).toBe(true);
+    expect(isSearchFile(file([]))).toBe(true);
+    // Order and bounds are the row's to check: a pair past the text is still a pair.
+    expect(isSearchFile(file([[0, 1], [5, 99]]))).toBe(true);
+    for (const bad of [null, "0,1", [[0]], [[0, 1, 2]], [[-1, 1]], [[0, 1.5]], [["0", 1]], [null], { 0: [0, 1] }]) {
+      expect(isSearchFile(file(bad))).toBe(false);
+    }
+  });
+
   it("walk a very long list without a stack overflow", () => {
     const files = Array.from({ length: 200_000 }, (_, i) => ({ path: `f${i}`, count: 1 }));
     expect(isSearchRun({ matches: files.length, files })).toBe(true);

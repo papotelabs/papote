@@ -28,6 +28,7 @@ struct Walker<'a> {
     ignores: Gitignores,
     out: Walked,
     until: Option<Instant>,
+    each: &'a mut dyn FnMut(&str, &Path),
 }
 
 /// Walks `dir` (relative to the workspace, empty for all of it), keeping the files that
@@ -35,6 +36,17 @@ struct Walker<'a> {
 /// path relative to the workspace otherwise ([`path_glob_match`]). At `until` the walk stops,
 /// `partial` set: a handler has 15 s in all (wiki: Plugin runtime).
 pub fn walk(ws: &Workspace, limits: &Limits, dir: &str, glob: Option<&str>, until: Option<Instant>) -> Walked {
+    let mut files = Vec::new();
+    let mut out = walk_each(ws, limits, dir, glob, until, &mut |rel, abs| files.push((rel.to_owned(), abs.to_path_buf())));
+    files.sort();
+    out.files = files;
+    out
+}
+
+/// As [`walk`], but calls `each(relative path, absolute path)` for each file as the walk finds
+/// it, in walk order, instead of collecting them: what `each` did is kept when the walk is cut at
+/// `until`. The `files` of the answer stay empty.
+pub fn walk_each(ws: &Workspace, limits: &Limits, dir: &str, glob: Option<&str>, until: Option<Instant>, each: &mut dyn FnMut(&str, &Path)) -> Walked {
     let mut w = Walker {
         ws,
         exclude: limits.exclude.iter().filter_map(|e| Rule::parse(e)).collect(),
@@ -43,6 +55,7 @@ pub fn walk(ws: &Workspace, limits: &Limits, dir: &str, glob: Option<&str>, unti
         ignores: Gitignores::default(),
         out: Walked::default(),
         until,
+        each,
     };
     if w.gitignore {
         // The scope's own `.gitignore` and that of every folder above it, as `tree.list` and rg
@@ -56,7 +69,6 @@ pub fn walk(ws: &Workspace, limits: &Limits, dir: &str, glob: Option<&str>, unti
     }
     let start = if dir.is_empty() { ws.root.clone() } else { ws.root.join(dir) };
     w.visit(&start, dir);
-    w.out.files.sort();
     w.out
 }
 
@@ -136,7 +148,7 @@ impl Walker<'_> {
             if is_dir {
                 self.enter(&entry.path(), &rel);
             } else if self.glob.is_none_or(|g| path_glob_match(g, &rel)) {
-                self.out.files.push((rel, entry.path()));
+                (self.each)(&rel, &entry.path());
             }
         }
     }

@@ -4,7 +4,7 @@
 
 import type { NotificationKind } from "@bindings/NotificationKind";
 import { fill, pluralForm } from "./catalog";
-import type { SoundName, ToastDuration, WorkspaceMode } from "./notificationPrefs";
+import type { SoundName, ToastDuration, ToastPosition, WorkspaceMode } from "./notificationPrefs";
 
 const EN = {
   // The bell
@@ -29,7 +29,7 @@ const EN = {
   "bell.yesterday": "Yesterday",
   "bell.loading": "Loading notifications…",
   "bell.error": "The notifications could not be listed: {error}",
-  "bell.retry": "Try again",
+  "bell.retry": "Retry",
   "bell.older": "Show older",
   "bell.loadingOlder": "Loading older…",
   "bell.empty.title": "You're all caught up",
@@ -37,10 +37,18 @@ const EN = {
   "bell.empty.keep": "Kept 30 days, the newest 500.",
   "bell.empty.filter": "Nothing here matches this filter.",
   "bell.settings": "Notification settings",
+  // Delete all, in the foot and the head's right-click menu; its tooltip says what the workspace picker leaves it
+  "bell.deleteAll": "Delete all",
+  "bell.deleteAll.all": "Delete every notification, of every workspace",
+  "bell.deleteAll.workspace": "Delete every notification of {workspace}",
+  "bell.deleteAll.outside": "Delete every notification outside any workspace",
   "bell.earlier.one": "+ {count} earlier from this conversation",
   "bell.earlier.other": "+ {count} earlier from this conversation",
   "bell.fewer": "Hide earlier",
   "bell.unread": "Unread",
+  // An entry's x: its tooltip, and its accessible name naming the entry
+  "bell.dismiss": "Remove",
+  "bell.dismissEntry": "Remove from notifications: {title}",
   // An entry's words after its bold title, on its line; the body goes on the next
   "entry.needs": "needs you",
   "entry.needed": "needed you",
@@ -138,6 +146,14 @@ export const DURATION_LABELS: Record<ToastDuration, { label: string; detail: str
   stay: { label: "Every toast stays until closed", detail: "" },
 };
 
+/** The toasts' corners, as the window's sides (also right to left). */
+export const POSITION_LABELS: Record<ToastPosition, string> = {
+  "top-left": "Top left",
+  "top-right": "Top right",
+  "bottom-left": "Bottom left",
+  "bottom-right": "Bottom right",
+};
+
 /** Each kind's row: its name, what it is, and the switches' accessible names. */
 export const KIND_ROWS: Record<NotificationKind, { name: string; detail: string; toast: string; sound: string; desktop: string }> = {
   "needs-you": {
@@ -199,6 +215,11 @@ const SETTINGS = {
   "kinds.sound": "Sound",
   "kinds.desktop": "System",
   "kinds.play": "Play {sound}",
+  // The "?" after the card's title, and the popover it opens (NotificationColumnsHelp.tsx)
+  "kinds.help": "What the columns mean",
+  "kinds.help.toast": "A small message inside Papote's window.",
+  "kinds.help.sound": "The sound played for that event; the play button (▶) lets you hear it. Unless you change it under Sounds, it plays only while Papote is not in front.",
+  "kinds.help.desktop": "A notification from your computer (Windows' notification centre, for example), shown outside Papote and only while Papote is not in front. It is also what reaches a phone that has notifications on.",
   "kinds.foot": "Each one is also a bell entry, always: the bell is the record. Nothing is raised for the conversation you have open while Papote is in front; its entry is marked read at once. With Papote behind another app, it reaches you like any other.",
   "desk.granted": "System notifications are allowed.",
   "desk.grantedTab": "System notifications are allowed, while Papote stays open in this browser.",
@@ -213,7 +234,7 @@ const SETTINGS = {
   "device.sub": "Alerts on this phone or computer when Papote is closed or the screen is locked: the kinds whose System switch is on, under the rules above.",
   "device.checking": "Checking whether this device can be alerted…",
   "device.statusError": "Papote could not check this device's notifications: {error}",
-  "device.retry": "Try again",
+  "device.retry": "Retry",
   "device.on": "On: this device is alerted while Papote is not in front.",
   "device.off": "Off: nothing reaches this device while Papote is closed or the screen is locked.",
   "device.turnOn": "Turn on for this device",
@@ -257,7 +278,9 @@ const SETTINGS = {
   "ws.field": "Notifications from {workspace}",
   "ws.none": "No workspace yet.",
   "adv.title": "Advanced",
-  "adv.hint": "how long toasts stay, a nightly schedule, Needs you through Do not disturb, text in system notifications",
+  "adv.hint": "where toasts appear, how long they stay, a nightly schedule, Needs you through Do not disturb, text in system notifications",
+  "adv.position": "Toast position",
+  "adv.positionNote": "The corner of Papote's window where toasts appear. On a phone they always appear at the bottom, full width. System notifications are placed by your system, not here.",
   "adv.duration": "How long a toast stays",
   "adv.seconds": "Hide after",
   "adv.durationNote": "At most three toasts at a time; a fourth pushes the oldest out, to the bell.",

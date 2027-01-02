@@ -5,7 +5,7 @@ export const FEEDBACK_WORDS = {
   dismiss: "Dismiss",
   detailsShow: "Details",
   detailsHide: "Hide details",
-  retry: "Try again",
+  retry: "Retry",
   confirm: "OK",
   submit: "Save",
   cancel: "Cancel",

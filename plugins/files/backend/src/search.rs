@@ -13,10 +13,11 @@
 use crate::ignore::is_glob;
 use crate::limits::{Limits, MAX_CONTEXT, MAX_MATCHES, to_usize};
 use crate::pattern::note_plain;
+use crate::ranges::ranges;
 use crate::read::{Answer, binary_value};
 use crate::rg::{self, Programs, Query, Scope};
-use crate::walk::walk;
-use crate::workspace::{Target, Unit, Workspace, clip, head, io_error, is_binary, line_text, opt_usize, scan};
+use crate::walk::{walk, walk_each};
+use crate::workspace::{Target, Unit, Workspace, byte_cut, clip, head, io_error, is_binary, line_text, opt_usize, scan};
 use papote_plugin_sdk::Args;
 use regex::{Regex, RegexBuilder};
 use serde_json::{Value, json};
@@ -68,6 +69,12 @@ pub fn search(ws: &Workspace, limits: &Limits, programs: &mut dyn Programs, args
 
 /// The search's answer as JSON: the tool sends it as text, the Files tab's handlers as it is.
 pub fn search_value(ws: &Workspace, limits: &Limits, programs: &mut dyn Programs, args: &Args) -> Result<Value, String> {
+    search_marked(ws, limits, programs, args, false)
+}
+
+/// [`search_value`], with `marks` for the Files tab's `search.file`: each line of one file then
+/// carries the `ranges` of its matches ([`crate::ranges`]). The agent's answer never has them.
+pub fn search_marked(ws: &Workspace, limits: &Limits, programs: &mut dyn Programs, args: &Args, marks: bool) -> Result<Value, String> {
     args.only_for(
         &["query", "names", "path", "regex", "caseSensitive", "lines", "context", "maxMatches"],
         "this tool",
@@ -96,7 +103,9 @@ pub fn search_value(ws: &Workspace, limits: &Limits, programs: &mut dyn Programs
         if pattern.is_empty() {
             return Err("query is empty".into());
         }
-        return one_file(&dir.abs, &dir.rel, &re, context, max, limits);
+        let mut found = Collector::new(limits.line_cap(max), context, max, limits.max_read_len());
+        found.marks = marks.then(|| re.clone());
+        return one_file(&dir.abs, &dir.rel, &re, found);
     }
     if !names && pattern.is_empty() {
         return Err("query is empty".into());
@@ -143,6 +152,9 @@ struct Collector {
     /// Lines of trailing context still owed after the last match.
     after: usize,
     last: usize,
+    /// With the regex that found them, each line carries the `ranges` of its matches (the Files
+    /// tab's `search.file`); a line of context, none.
+    marks: Option<Regex>,
 }
 
 impl Collector {
@@ -159,6 +171,7 @@ impl Collector {
             shown: 0,
             after: 0,
             last: 0,
+            marks: None,
         }
     }
 
@@ -166,6 +179,10 @@ impl Collector {
         let mut e = json!({ "line": n, "text": clip(text, self.cap, Unit::Bytes) });
         if hit && self.context > 0 {
             e["match"] = json!(true);
+        }
+        if let Some(re) = &self.marks {
+            let found = if hit { ranges(re, text, byte_cut(text, self.cap)) } else { Vec::new() };
+            e["ranges"] = json!(found);
         }
         self.used += e.to_string().len() + 1;
         self.matches.push(e);
@@ -207,13 +224,12 @@ impl Collector {
 }
 
 /// Decision 17: the matching lines of one file.
-fn one_file(abs: &Path, rel: &str, re: &Regex, context: usize, max: usize, limits: &Limits) -> Result<Value, String> {
+fn one_file(abs: &Path, rel: &str, re: &Regex, mut found: Collector) -> Result<Value, String> {
     let first = head(abs).map_err(|e| io_error(rel, &e))?;
     if is_binary(&first) {
         let size = std::fs::metadata(abs).map(|m| m.len()).unwrap_or(0);
         return binary_value(abs, rel, &first, size);
     }
-    let mut found = Collector::new(limits.line_cap(max), context, max, limits.max_read_len());
     let (version, _) = scan(abs, |n, raw| {
         let (text, _) = line_text(raw);
         let hit = re.is_match(&text);
@@ -367,19 +383,23 @@ fn searched(rel: &str, abs: &Path, a: &Across, cap: usize) -> Option<Value> {
 /// `until` before the end.
 fn by_walk(ws: &Workspace, limits: &Limits, a: &Across, cap: usize, until: Option<Instant>) -> (Vec<Value>, Value, bool) {
     let dir = if a.scope.dir == "." { "" } else { a.scope.dir };
-    let walked = walk(ws, limits, dir, a.scope.glob, until);
-    let mut partial = walked.partial;
-    let mut files = Vec::new();
+    let mut files: Vec<Value> = Vec::new();
     let mut binary = Vec::new();
-    for (rel, abs) in &walked.files {
+    let mut cut = false;
+    // Each file is searched as the walk finds it: a search cut at `until` answers what it found.
+    let walked = walk_each(ws, limits, dir, a.scope.glob, until, &mut |rel, abs| {
         if until.is_some_and(|t| Instant::now() >= t) {
-            partial = true;
-            break;
+            cut = true;
+            return;
         }
         if is_text(rel, abs, &mut binary) {
             files.extend(searched(rel, abs, a, cap));
         }
-    }
+    });
+    let partial = walked.partial || cut;
+    // The walk's order is not the order of whole paths (`a-b/x` before `a/x`).
+    files.sort_by(|x, y| x["path"].as_str().cmp(&y["path"].as_str()));
+    binary.sort();
     let note = "excluded and binary name what was skipped; gitignored counts the entries .gitignore left out".to_owned();
     let skipped = skipped(Some(listed(walked.excluded, 20)), Some(listed(binary, 20)), Some(walked.gitignored), note);
     (files, skipped, partial)

@@ -14,6 +14,8 @@ const EN = {
   "run.label": "Automated run, read only",
   /** The agent's name when the conversation's agent is not known. */
   "agent.fallback": "the Assistant",
+  /** An answered card saved before its asker was recorded, when nothing proves which agent asked. */
+  "agent.unknown": "the agent",
   "card.askedBy": "asked by {agent}",
   "card.reasonPlaceholder": "Reason (optional), told to {agent}",
   "card.declineNote": "Declined, it never runs; {agent} gets an error with your reason.",
@@ -73,8 +75,8 @@ const EN = {
   "ownFolder.defaultOff": "Off by default in this workspace:",
   "ownFolder.settings": "Settings › Workspace › Folder",
   // The header's working-folder chip (ui/dock/WorkingFolderChip.tsx)
-  "folderChip.title": "Works in its own folder: {path}",
-  "folderChip.sharedTitle": "Works in a folder it does not own: {path}",
+  "folderChip.title": "Works in its own folder: {label}\n{path}",
+  "folderChip.sharedTitle": "Works in a folder it does not own: {label}\n{path}",
   // A folder the conversation works in without owning it (state/sharedFolder.ts): in the chip's
   // popover, the end dialog and a card's choices; the shorter ones under a menu's End conversation.
   // `note` and `end` when a conversation owns the folder (`preparedBy.sharedFolder`), which is not
@@ -102,7 +104,7 @@ const EN = {
   "review.noEffort": "This model has no effort setting.",
   "review.choicesLoading": "Loading the choices…",
   "review.choicesFailed": "The choices could not be listed: {message}",
-  "review.retry": "Try again",
+  "review.retry": "Retry",
   "review.approval": "Approval",
   "review.worksIn": "Works in",
   /** The Works in select's options (`conversation.setWorkPlace`). */
@@ -142,6 +144,8 @@ const EN = {
   "queued.leftNote": "These messages were queued when the turn stopped. Send them, or cancel to edit them.",
   "queued.cancel": "Cancel",
   "queued.cancelTitle": "Take this message back into the message box",
+  /** Cancel on a queued notice from Papote or message from another agent: removed, never taken into the person's draft. */
+  "queued.removeTitle": "Remove this message before the agent reads it",
   "queued.send": "Send",
   "queued.sendTitle": "Start a turn with these messages",
   "queued.alreadySent": "Too late to cancel: {agent} already has this message and reads it at its next step.",

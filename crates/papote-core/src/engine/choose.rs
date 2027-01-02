@@ -96,18 +96,8 @@ impl Engine {
         choice: &ChoicePatch,
         own_working_folder: Option<bool>,
     ) -> Result<Conversation, EngineError> {
-        let (mut conv, ws) = self.resolved_conversation(slug, choice).await?;
-        if let (Some(slug), Some(ws)) = (slug, &ws) {
-            let wanted = own_working_folder.unwrap_or(ws.settings.own_working_folder_by_default);
-            conv.own_working_folder = wanted && self.has_working_folder_filler(slug).await?;
-        }
-        self.commit(ChangeSet {
-            conversations: vec![conv.clone()],
-            ..Default::default()
-        })
-        .await?;
-        self.publish_conversation(&conv);
-        Ok(conv)
+        self.create_marked(slug, choice, own_working_folder, None, false)
+            .await
     }
 
     /// A new conversation's header in `slug`, its agent, provider, model, effort and approval
@@ -156,6 +146,7 @@ impl Engine {
             workspace: slug.cloned(),
             title: String::new(),
             tags: Vec::new(),
+            meta: Vec::new(),
             state: ConversationState::YourTurn,
             agent: String::new(),
             provider: String::new(),
@@ -177,8 +168,10 @@ impl Engine {
             working_folder: None,
             proposed_by: None,
             prepared_by: None,
+            preset_title: None,
             tool_bound: Vec::new(),
             automation: None,
+            secret: false,
             waiting_for_place_since: None,
             created_at: now,
             updated_at: now,
@@ -230,6 +223,12 @@ impl Engine {
         let full = self
             .with_agent_choice(&conv, patch, (&agents, &options))
             .await?;
+        // A secret conversation never moves to a provider that would keep it in its own files.
+        if conv.secret
+            && let Some(provider) = full.provider.as_deref()
+        {
+            self.ensure_secret_provider(provider)?;
+        }
         let driven = {
             let map = self.busy.lock().unwrap_or_else(|p| p.into_inner());
             match map.get(id).map(|held| &held.signals) {

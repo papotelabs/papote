@@ -58,7 +58,7 @@ impl ClaudeStatusSource for SaysRefresh {
     async fn status(&self, refresh: bool) -> Result<ClaudeStatus, ClaudeStatusUnavailable> {
         let mut cli = ClaudeCli::from_check(&Default::default(), None);
         cli.problem = Some(format!("refresh={refresh}"));
-        Ok(ClaudeStatus { cli, plan: None })
+        Ok(ClaudeStatus::new(cli, None))
     }
 
     async fn anthropic_status(&self) -> Result<AnthropicStatus, ClaudeStatusUnavailable> {

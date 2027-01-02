@@ -165,6 +165,11 @@ pub(crate) struct Inner {
     /// Where background activities are shown ([`Host::set_background`]); a registry that
     /// records nothing until the server binds its own.
     pub background: RwLock<Arc<papote_core::background::BackgroundRegistry>>,
+    /// How many events each plugin reported over the last minute ([`crate::requests_event`]).
+    pub event_limiter: Arc<papote_core::plugin::activity_event::EventLimiter>,
+    /// The processes of plugins removed from each workspace, until their tree is gone: what the
+    /// removal of the workspace's plugin files waits for ([`crate::workspace_files`]).
+    pub stopping: crate::workspace_files::Stopping,
 }
 
 /// The plugin host. Cheap to clone. Implements the core's
@@ -227,6 +232,8 @@ impl Host {
             automations: RwLock::new(Arc::new(NoAutomations)),
             accounts: RwLock::new(Arc::new(NoAccounts)),
             background: RwLock::new(papote_core::background::BackgroundRegistry::detached()),
+            event_limiter: Arc::default(),
+            stopping: Default::default(),
         });
         crate::settings_watch::start(Arc::downgrade(&inner));
         if let Some(root) = inner.dev_root() {

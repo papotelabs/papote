@@ -48,6 +48,7 @@ fn base(title: &str) -> ChangeSet {
             workspace: Some(slug()),
             title: title.into(),
             tags: Vec::new(),
+            meta: Vec::new(),
             state: ConversationState::YourTurn,
             agent: "assistant".into(),
             provider: "anthropic".into(),
@@ -69,8 +70,10 @@ fn base(title: &str) -> ChangeSet {
             working_folder: None,
             proposed_by: None,
             prepared_by: None,
+            preset_title: None,
             tool_bound: Vec::new(),
             automation: None,
+            secret: false,
             waiting_for_place_since: None,
             created_at: Timestamp(1),
             updated_at: Timestamp(1),
@@ -83,6 +86,8 @@ fn base(title: &str) -> ChangeSet {
             step_allowance: 100,
             cost_micros: 0,
             cost_allowance_micros: 5_000_000,
+            plan_micros: None,
+            plan_mark: None,
             interrupted: false,
             started_at: Timestamp(1),
             ended_at: None,
@@ -96,16 +101,15 @@ fn base(title: &str) -> ChangeSet {
 }
 
 fn message(n: u32, text: &str) -> Message {
-    Message {
-        id: MessageId::parse(&format!("m_{}", ulid(n))).unwrap(),
-        conversation_id: conv_id(),
-        turn_id: run_id(),
-        role: Role::User,
-        status: MessageStatus::Complete,
-        created_at: Timestamp(n.into()),
-        blocks: vec![Block::Text { text: text.into() }],
-        prompt_sources: None,
-    }
+    Message::new(
+        MessageId::parse(&format!("m_{}", ulid(n))).unwrap(),
+        conv_id(),
+        run_id(),
+        Role::User,
+        MessageStatus::Complete,
+        Timestamp(n.into()),
+        vec![Block::Text { text: text.into() }],
+    )
 }
 
 /// A fresh folder for one test's database file.

@@ -1,7 +1,7 @@
 // The bell's server notifications read defensively (wiki: Backend design, "As built in the MVP: the
 // methods", row 190): `notification` (one entry, sent to every connection after `hello`),
-// `notifications.read` (entries that became read) and `notifications.settled` (needs-you entries
-// whose card settled). A field that does not read as its type is left
+// `notifications.read` (entries that became read), `notifications.dismissed` (entries removed) and
+// `notifications.settled` (needs-you entries whose card settled). A field that does not read as its type is left
 // out when optional, and the whole message dropped when required; nothing here throws.
 
 import type { CardStatus } from "@bindings/CardStatus";
@@ -11,6 +11,7 @@ import type { MissingProgram } from "@bindings/MissingProgram";
 import type { NotificationKind } from "@bindings/NotificationKind";
 import type { NotificationParams } from "@bindings/NotificationParams";
 import type { NotificationSettled } from "@bindings/NotificationSettled";
+import type { NotificationsDismissedParams } from "@bindings/NotificationsDismissedParams";
 import type { NotificationsReadParams } from "@bindings/NotificationsReadParams";
 import type { NotificationsSettledParams } from "@bindings/NotificationsSettledParams";
 import type { PluginAutoUpdatedParams } from "@bindings/PluginAutoUpdatedParams";
@@ -135,14 +136,24 @@ export function notificationOf(value: unknown): NotificationParams | null {
   return n;
 }
 
-/** `notifications.read` (and the mark methods' answer): its ids that are text, and the counts. */
-export function notificationsReadOf(value: unknown): NotificationsReadParams | null {
+/** Ids that are text and the server's counts after: what `notifications.read` and `notifications.dismissed` carry. */
+function idsAndCounts(value: unknown): { ids: string[]; unread: number; needsYou: number } | null {
   if (!isRecord(value) || !Array.isArray(value.ids) || !isCount(value.unread) || !isCount(value.needsYou)) return null;
   return {
     ids: value.ids.filter((id): id is string => typeof id === "string"),
     unread: countOf(value.unread),
     needsYou: countOf(value.needsYou),
   };
+}
+
+/** `notifications.read` (and the mark methods' answer): its ids that are text, and the counts. */
+export function notificationsReadOf(value: unknown): NotificationsReadParams | null {
+  return idsAndCounts(value);
+}
+
+/** `notifications.dismissed` (and `notifications.dismiss`'s answer): the ids removed that are text, and the counts after. */
+export function notificationsDismissedOf(value: unknown): NotificationsDismissedParams | null {
+  return idsAndCounts(value);
 }
 
 /** `notifications.settled`: its ids that are text (none: dropped), what they carry, the count. */

@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { DashboardData, PanelData } from "../shared/types.ts";
 import { FakeBackend } from "./fakeBackend.ts";
 import { FakeShell, type Node } from "./fakeShell.ts";
+import "./loadDashboard.ts";
 
 let shell: FakeShell;
 let backend: FakeBackend;
@@ -24,7 +25,9 @@ function listFor(a: Record<string, unknown>): unknown {
   if (mode === "denied") throw new Error('conversation.list: plugin dashboard is not granted the workspace\'s conversations (permissions.host: ["conversations.read"])');
   if (mode === "garbage") return "nope";
   const states = a.states as string[] | undefined;
-  const kept = conversations.filter((c) => (states === undefined || states.includes(c.state as string)) && (a.tag === undefined || (c.tags as string[]).includes(a.tag as string)));
+  // The core keeps the interrupted ones with `needs-you` (conversation_list.rs).
+  const wanted = (state: string) => states === undefined || states.includes(state) || (state === "interrupted" && states.includes("needs-you"));
+  const kept = conversations.filter((c) => wanted(c.state as string) && (a.tag === undefined || (c.tags as string[]).includes(a.tag as string)));
   return { conversations: kept, total: kept.length + beyond, caps: { maxStepsPerTurn: 40, maxCostPerTurn: cap } };
 }
 
@@ -87,6 +90,16 @@ describe("Needs you", () => {
     expect(shell.one("ui-panel").props.lent).toBeUndefined();
   });
 
+  it("lists a conversation a restart interrupted, here and by tag, and counts none as hidden", async () => {
+    await start(
+      [panel("p_n", "needs-you", 1, 1), panel("p_t", "by-tag", 1, 2, { tag: "x" })],
+      [conv("c_1", "interrupted", { tags: ["x"] })],
+    );
+    expect(shell.all("ui-list-item").map((n) => shell.textOf(n))).toEqual(["Title c_1 Interrupted", "Title c_1 Interrupted"]);
+    expect(shell.all("ui-badge", { tone: "warning" })).toHaveLength(2);
+    expect(shell.text()).not.toContain("more");
+  });
+
   it("says when nothing waits, and counts what it does not show", async () => {
     await start([panel("p_n", "needs-you", 1, 1)], [conv("c_3", "working")]);
     expect(shell.one("ui-empty").props.title).toBe("Nothing waits on you");
@@ -111,6 +124,14 @@ describe("Working now", () => {
     // One quiet line under the link: the agent as the shell names it, the caps only when there are any.
     expect(shell.textOf(shell.one("ui-list-item", { key: "c_1" }))).toBe("Title c_1 rust.writer · 12 of 40 steps · $0.42 of $2.00");
     expect(shell.textOf(shell.one("ui-list-item", { key: "c_2" }))).toBe("Title c_2 Assistant · 3 steps · $0.005");
+  });
+
+  it("shows a turn on a plan as a percent of the 5-hour window, against an allowance in percent", async () => {
+    await start(
+      [panel("p_w", "working", 1, 1)],
+      [conv("c_1", "working", { turn: { status: "running", startedAt: NOW, steps: 2, stepAllowance: 0, costMicros: 900_000, costAllowanceMicros: 5_000_000, planMicros: 1_500_000 } })],
+    );
+    expect(shell.textOf(shell.one("ui-list-item", { key: "c_1" }))).toBe("Title c_1 Assistant · 2 steps · 1.5 % of 5 %");
   });
 
   it("says when nothing is working", async () => {
@@ -193,8 +214,21 @@ describe("Spend", () => {
     ]);
     expect(keys()).toEqual(["c_2", "c_1", "c_3"]);
     expect(shell.textOf(shell.one("ui-list-item", { key: "c_2" }))).toBe("Title c_2 $3.00 · today $0.00");
-    expect(shell.text()).toContain("Cap per turn: $2.50.");
+    expect(shell.text()).toContain("Cap per turn: $2.50 on a pay-per-token provider, or 2.5 % of the plan's 5-hour window.");
     expect(shell.one("ui-segmented").props).toMatchObject({ label: "Top 5 by", value: "conversation" });
+  });
+
+  it("shows a plan turn's share of the 5-hour window beside the dollars, never added to them", async () => {
+    await start([panel("p_s", "spend", 1, 1)], [
+      conv("c_1", "done", { spend: [{ startedAt: NOW, costMicros: 7_000_000, planMicros: 4_000_000 }, { startedAt: NOW, costMicros: 1_500_000 }] }),
+      conv("c_2", "done", { spend: [{ startedAt: NOW, costMicros: 2_000_000, planMicros: 3_000_000 }] }),
+    ]);
+    expect(shell.all("ui-stat").map((n) => [n.props.label, n.props.value])).toEqual([
+      ["Today", "$1.50 · 7 %"],
+      ["Last 7 days", "$1.50 · 7 %"],
+    ]);
+    expect(shell.textOf(shell.one("ui-list-item", { key: "c_1" }))).toBe("Title c_1 $1.50 · 4 % · today $1.50 · 4 %");
+    expect(shell.textOf(shell.one("ui-list-item", { key: "c_2" }))).toBe("Title c_2 3 % · today 3 %");
   });
 
   it("ranks by agent once toggled, saved in the panel's settings", async () => {

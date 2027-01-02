@@ -3,7 +3,7 @@
 // is labelled where it stands (`aria-labelledby` or `aria-label`, as a settings row does). The
 // caller owns the value: a choice calls back at once and the caller sets the prop back.
 
-import { For, Show, createEffect, splitProps, type JSX } from "solid-js";
+import { For, Index, Show, createEffect, on, splitProps, type JSX } from "solid-js";
 import { rowsOf } from "../../plugins/components";
 import { CHOICE_BOX, CHOICE_GRID, DISABLED, FOCUS_INSET, TOUCH } from "./look";
 import { classes, cx, type Native } from "./native";
@@ -33,6 +33,21 @@ const FIELD_INLINE = cx(
   TOUCH,
 );
 const SELECT_INLINE = "ui-select ui-select-inline min-inline-0 self-stretch rounded-sm border-0 bg-transparent py-0 ps-0 pe-[0.4rem] text-xs font-normal text-text disabled:cursor-not-allowed max-regular:text-[16px]";
+
+/** The clear button at a filter's end: small, muted, with the icon's own size so the box keeps its height. */
+export const CLEAR_BUTTON = cx("inline-flex flex-none cursor-pointer items-center rounded-pill border-0 bg-transparent p-[0.1rem] text-muted hover:text-text", FOCUS_INSET, "[&>.ui-icon]:inline-[0.9rem] [&>.ui-icon]:block-[0.9rem]");
+
+/** The browser's own clear "x" in a `type="search"` input, hidden so the field never shows two. */
+const NO_NATIVE_CLEAR = "[&::-webkit-search-cancel-button]:appearance-none";
+
+/** A filter's clear button, for a box drawn by hand: the caller shows it while the field has text and empties the field in `onClear`. */
+export function ClearSearchButton(props: { onClear: () => void }) {
+  return (
+    <button type="button" tabindex="-1" class={CLEAR_BUTTON} aria-label={lib("field.clearSearch")} title={lib("field.clearSearch")} onClick={() => { props.onClear(); }}>
+      <Icon name="x" />
+    </button>
+  );
+}
 
 const CHECK_INPUT = "m-0 inline-[1rem] block-[1rem] accent-accent";
 
@@ -89,6 +104,8 @@ export interface TextFieldProps extends InputNative {
   onChange?: JSX.EventHandler<HTMLInputElement, Event>;
   /** A filter: a search icon at the field's start (Escape's emptying is the caller's). */
   search?: boolean;
+  /** A filter with text draws a clear button; this runs on its press (none: the input is emptied and `onInput` gets ""). */
+  onClear?: () => void;
   /** A key shown at the field's end, a hint only (`Esc`). */
   keyHint?: string;
   /** Focused, its text selected, once shown: at once, or when its dialog opens (autoFocus.ts). */
@@ -98,18 +115,34 @@ export interface TextFieldProps extends InputNative {
 }
 
 export function TextField(props: TextFieldProps) {
-  const [own, rest] = splitProps(props, ["label", "labelHidden", "placeholder", "value", "disabled", "type", "onInput", "onSubmit", "class", "onKeyDown", "search", "keyHint", "autoFocus", "focusRoot", "ref"]);
+  const [own, rest] = splitProps(props, ["label", "labelHidden", "placeholder", "value", "disabled", "type", "onInput", "onSubmit", "class", "onKeyDown", "search", "onClear", "keyHint", "autoFocus", "focusRoot", "ref"]);
   const boxed = () => own.search === true || own.keyHint !== undefined;
+  let field: HTMLInputElement | undefined;
+  // `autoFocus` turned on on a field already drawn (a view's "focus the filter": false, then true):
+  // focused as when it was inserted, under the same rule.
+  createEffect(on(() => own.autoFocus === true, (now, before) => {
+    if (now && before === false && field?.isConnected === true) autoFocusField(field, own.focusRoot);
+  }));
+  /** The clear button: the caller's `onClear`, else the input emptied through a real `input` event; focus returns to the input. */
+  const clear = () => {
+    if (own.onClear) own.onClear();
+    else if (field) {
+      field.value = "";
+      field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    }
+    field?.focus();
+  };
   const input = () => (
     <input
       {...rest}
       ref={(el) => {
+        field = el;
         if (own.autoFocus === true) autoFocusField(el, own.focusRoot);
         if (typeof own.ref === "function") own.ref(el);
       }}
       aria-label={fieldLabel(own.label, own.labelHidden).name ?? rest["aria-label"]}
       type={own.type ?? "text"}
-      class={boxed() ? FIELD_BARE : classes(cx("ui-text-field", FIELD, FIELD_CLIP), own.class)}
+      class={cx(NO_NATIVE_CLEAR, boxed() ? FIELD_BARE : classes(cx("ui-text-field", FIELD, FIELD_CLIP), own.class))}
       placeholder={own.placeholder}
       value={own.value ?? ""}
       disabled={own.disabled ?? false}
@@ -126,6 +159,9 @@ export function TextField(props: TextFieldProps) {
         <span class={classes(FIELD_BOX, own.class)} data-disabled={own.disabled === true ? "true" : undefined}>
           <Show when={own.search === true}><Icon name="search" /></Show>
           {input()}
+          <Show when={own.search === true && (own.value ?? "") !== "" && own.disabled !== true}>
+            <ClearSearchButton onClear={clear} />
+          </Show>
           <Show when={own.keyHint}>{(k) => <kbd class={FIELD_KEY_HINT} aria-hidden="true">{k()}</kbd>}</Show>
         </span>
       </Show>
@@ -356,25 +392,27 @@ export function Segmented(props: SegmentedProps) {
   const [own, rest] = splitProps(props, ["value", "options", "label", "disabled", "onChange", "lead", "class"]);
   return (
     <fieldset {...rest} class={classes(SEGMENTED, own.class)} aria-label={own.label ?? rest["aria-label"]}>
-      <For each={own.options}>
+      {/* By place, not by object: options made anew with the same values (a plan asked again) keep
+          their buttons, and the focus on the one pressed. */}
+      <Index each={own.options}>
         {(o) => {
-          const on = () => o.value === own.value;
+          const on = () => o().value === own.value;
           return (
             <button
               type="button"
               class={SEGMENT}
               aria-pressed={on()}
-              title={o.detail}
-              disabled={(own.disabled ?? false) || (o.disabled ?? false)}
-              data-value={o.value}
-              onClick={() => { if (!on()) own.onChange?.(o.value); }}
+              title={o().detail}
+              disabled={(own.disabled ?? false) || (o().disabled ?? false)}
+              data-value={o().value}
+              onClick={() => { if (!on()) own.onChange?.(o().value); }}
             >
-              {own.lead?.(o)}
-              {o.label}
+              {own.lead?.(o())}
+              {o().label}
             </button>
           );
         }}
-      </For>
+      </Index>
     </fieldset>
   );
 }

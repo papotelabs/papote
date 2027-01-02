@@ -4,10 +4,13 @@
 //! goes), so every window on that workspace follows it. Each answers the merged list.
 
 use super::{Engine, EngineError};
+use crate::conversation::Workspace;
 use crate::ids::WorkspaceSlug;
 use crate::path;
+use crate::plugin::prepared::{env_refusal, template_info};
 use crate::plugin::slots::MenuEntry;
-use crate::presets::merge::{PresetList, merge, narrow, plugin_presets};
+use crate::presets::merge::{PreparedPreset, PresetList, merge, narrow, plugin_presets};
+use crate::presets::upgrade::rows_to_upgrade;
 use crate::presets::{
     MAX_CHANGE, MAX_OWN, PresetChange, PresetEdit, PresetId, PresetRows, check_override, check_own,
     check_place_row,
@@ -21,8 +24,60 @@ impl Engine {
     /// whose plugin is gone. The slug must exist.
     pub async fn prepared_list(&self, slug: &WorkspaceSlug) -> Result<PresetList, EngineError> {
         self.workspace(slug).await?;
-        let saved = self.ports.store.prepared_presets(slug).await?;
+        let saved = self.saved_presets(slug).await?;
         self.merged(slug, &saved).await
+    }
+
+    /// Preset `id` of workspace `slug` as the list shows it (the person's changes applied),
+    /// with the workspace. [`EngineError::Invalid`] when the workspace has no such preset.
+    pub async fn prepared_preset(
+        &self,
+        slug: &WorkspaceSlug,
+        id: &PresetId,
+    ) -> Result<(PreparedPreset, Workspace), EngineError> {
+        let workspace = self.workspace(slug).await?;
+        let saved = self.saved_presets(slug).await?;
+        let preset = self
+            .merged(slug, &saved)
+            .await?
+            .presets
+            .into_iter()
+            .find(|p| &p.id == id)
+            .ok_or_else(|| EngineError::Invalid(format!("no preset {id} in this workspace")))?;
+        Ok((preset, workspace))
+    }
+
+    /// The workspace's stored rows, rewritten first when any is still in the old form (a single
+    /// `place`, a `{fact}` template): see [`rows_to_upgrade`]. Idempotent, and a no-op once
+    /// every row is upgraded.
+    pub(super) async fn saved_presets(
+        &self,
+        slug: &WorkspaceSlug,
+    ) -> Result<BTreeMap<PresetId, PresetChange>, EngineError> {
+        let saved = self.ports.store.prepared_presets(slug).await?;
+        if rows_to_upgrade(&saved).is_empty() {
+            return Ok(saved);
+        }
+        let _edit = self.edit_workspace(slug).await;
+        self.upgrade_stored(slug).await
+    }
+
+    /// [`Engine::saved_presets`] for a caller that holds the workspace's edit lock.
+    async fn upgrade_stored(
+        &self,
+        slug: &WorkspaceSlug,
+    ) -> Result<BTreeMap<PresetId, PresetChange>, EngineError> {
+        let saved = self.ports.store.prepared_presets(slug).await?;
+        let set = rows_to_upgrade(&saved);
+        if set.is_empty() {
+            return Ok(saved);
+        }
+        let rows = PresetRows {
+            set,
+            ..PresetRows::default()
+        };
+        self.ports.store.change_prepared_presets(slug, rows).await?;
+        Ok(self.ports.store.prepared_presets(slug).await?)
     }
 
     /// Adds, replaces or changes presets of workspace `slug`, all or none: an edit without
@@ -38,9 +93,22 @@ impl Engine {
         edits: Vec<PresetEdit>,
     ) -> Result<(PresetList, Vec<PresetId>), EngineError> {
         let _edit = self.edit_workspace(slug).await;
+        let planned = self.plan_prepared(slug, edits).await?;
+        self.write(slug, planned.rows).await
+    }
+
+    /// The rows [`Engine::set_prepared`] would write for `edits`, with every check it makes
+    /// and the same errors, and the rows saved now; nothing is written. `papote.set_prepared`
+    /// plans a call before its card, so a refused one shows none. The caller holds the
+    /// workspace's edit lock ([`Engine::edit_workspace`]): the old rows may be rewritten.
+    pub(super) async fn plan_prepared(
+        &self,
+        slug: &WorkspaceSlug,
+        edits: Vec<PresetEdit>,
+    ) -> Result<PlannedPresets, EngineError> {
         self.workspace(slug).await?;
         check_count(edits.len())?;
-        let saved = self.ports.store.prepared_presets(slug).await?;
+        let saved = self.upgrade_stored(slug).await?;
         let plugins = self.ports.plugins.snapshot(slug);
         let shipped = plugin_presets(&plugins);
         let mut plan = EditPlan {
@@ -60,7 +128,26 @@ impl Engine {
                 "at most {MAX_OWN} presets of your own in a workspace"
             )));
         }
+        Ok(PlannedPresets { rows, saved })
+    }
+
+    /// Writes rows [`Engine::plan_prepared`] planned; the caller holds the edit lock since it
+    /// planned them. Answers as [`Engine::set_prepared`] does.
+    pub(super) async fn write_prepared(
+        &self,
+        slug: &WorkspaceSlug,
+        rows: PresetRows,
+    ) -> Result<(PresetList, Vec<PresetId>), EngineError> {
         self.write(slug, rows).await
+    }
+
+    /// The merged list of `slug` over the rows `saved` (as stored, or as a plan leaves them).
+    pub(super) async fn prepared_over(
+        &self,
+        slug: &WorkspaceSlug,
+        saved: &BTreeMap<PresetId, PresetChange>,
+    ) -> Result<PresetList, EngineError> {
+        self.merged(slug, saved).await
     }
 
     /// Drops the person's title, icon, prompt and setup of plugin presets `ids` (**Reset**),
@@ -80,7 +167,7 @@ impl Engine {
                 "{own} is a preset of your own: delete it instead"
             )));
         }
-        let saved = self.ports.store.prepared_presets(slug).await?;
+        let saved = self.upgrade_stored(slug).await?;
         let mut rows = PresetRows::default();
         for id in ids {
             let Some(change) = saved.get(&id) else {
@@ -109,9 +196,21 @@ impl Engine {
         ids: Vec<PresetId>,
     ) -> Result<PresetList, EngineError> {
         let _edit = self.edit_workspace(slug).await;
+        let planned = self.plan_delete(slug, ids).await?;
+        Ok(self.write(slug, planned.rows).await?.0)
+    }
+
+    /// The rows [`Engine::delete_prepared`] would remove for `ids`, with its checks, and the
+    /// rows saved now; nothing is written. The caller holds the workspace's edit lock, as for
+    /// [`Engine::plan_prepared`].
+    pub(super) async fn plan_delete(
+        &self,
+        slug: &WorkspaceSlug,
+        ids: Vec<PresetId>,
+    ) -> Result<PlannedPresets, EngineError> {
         self.workspace(slug).await?;
         check_count(ids.len())?;
-        let saved = self.ports.store.prepared_presets(slug).await?;
+        let saved = self.upgrade_stored(slug).await?;
         let rows = PresetRows {
             remove: ids
                 .into_iter()
@@ -119,7 +218,7 @@ impl Engine {
                 .collect(),
             ..PresetRows::default()
         };
-        Ok(self.write(slug, rows).await?.0)
+        Ok(PlannedPresets { rows, saved })
     }
 
     /// Writes `rows`, publishes each row that changed, and answers the list after and the ids
@@ -169,6 +268,24 @@ impl Engine {
     }
 }
 
+/// The person's change of plugin preset `entry` names no `env.*`: a plugin's preset stays one,
+/// whoever wrote its prompt (wiki: Prepared conversations, Security). The person copies it into
+/// their own to read a variable.
+fn check_override_env(
+    plugin: &str,
+    entry: &MenuEntry,
+    change: &PresetChange,
+) -> Result<(), String> {
+    let Some(prompt) = &change.prompt else {
+        return Ok(());
+    };
+    let info = template_info(prompt, change.syntax)?;
+    match info.env.first() {
+        Some(name) => Err(env_refusal(&entry.id, plugin, name)),
+        None => Ok(()),
+    }
+}
+
 fn check_count(n: usize) -> Result<(), EngineError> {
     if n > MAX_CHANGE {
         return Err(EngineError::Invalid(format!(
@@ -176,6 +293,15 @@ fn check_count(n: usize) -> Result<(), EngineError> {
         )));
     }
     Ok(())
+}
+
+/// A batch of edits checked by [`Engine::plan_prepared`]: what it writes, over the rows saved
+/// when it was planned.
+pub(super) struct PlannedPresets {
+    /// What [`Engine::write_prepared`] writes.
+    pub(super) rows: PresetRows,
+    /// The workspace's rows as saved when planned.
+    pub(super) saved: BTreeMap<PresetId, PresetChange>,
 }
 
 /// The rows a batch of preset edits writes, built one edit at a time.
@@ -215,10 +341,11 @@ impl EditPlan<'_> {
             return Ok(());
         }
         let shipped = self.shipped;
-        let (_, entry) = shipped
+        let (plugin, entry) = shipped
             .get(&id)
             .ok_or_else(|| format!("no plugin added to this workspace ships the preset {id}"))?;
         check_override(&edit.preset)?;
+        check_override_env(plugin, entry, &edit.preset)?;
         self.set_or_remove(id, narrow(edit.preset, entry));
         Ok(())
     }

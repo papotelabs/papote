@@ -272,8 +272,11 @@ impl Engine {
                 .await
                 .is_some()
             {
-                let entry = crate::plugin::grant_log::never_ask(call.slug, owner, &r.target);
-                self.gateway.log_grant(&[entry]);
+                // A secret conversation leaves no entry, not even of what was lent to it.
+                if !call.run.conv.secret {
+                    let entry = crate::plugin::grant_log::never_ask(call.slug, owner, &r.target);
+                    self.gateway.log_grant(&[entry]);
+                }
                 loans.programs += 1;
                 again = true;
             } else if !loans.missing.contains(&r.target) {

@@ -12,6 +12,7 @@ use crate::plugin::Qa;
 use crate::prompt::{LABEL, label, task};
 use crate::run_watch::{AGENT_AT, caller_ref, resumable};
 use crate::scenario::{MAX_NAME, Scenario};
+use crate::worktree::{Here, WORKTREE};
 use papote_plugin_sdk::{Args, Outbox};
 use serde_json::{Value, json};
 
@@ -115,7 +116,9 @@ impl Qa {
     /// one that expired without being begun ([`began`]) takes no slot of the begun ones: the
     /// newest `keepRuns` of those are kept apart. A running run is never deleted, nor one whose
     /// agent may still come back to it ([`resumable`]), nor the first run of a finding a kept run
-    /// met again (`knownFindingIds`): the finding and its evidence live in that run.
+    /// met again (`knownFindingIds`): the finding and its evidence live in that run. Nor is the
+    /// newest begun run of a scenario (what `last_run` answers), nor a run that first found a
+    /// finding still open: several batches at once begin more than `keepRuns` runs in minutes.
     ///
     /// findings.json is read only when some run may go, and nothing goes when it cannot be read.
     /// The folders go first, and only the findings of those that went after: a folder that cannot
@@ -132,10 +135,25 @@ impl Qa {
             .filter(|r| !active(r) && !resumable(r, now))
             .map(|r| str_of(r, "id"))
             .collect();
+        // The newest begun run of each scenario stays: last_run answers it.
+        let mut seen: Vec<&str> = Vec::new();
+        for run in runs.iter().filter(|r| began(r)) {
+            let scenario = str_of(run, "scenario");
+            if !seen.contains(&scenario) {
+                seen.push(scenario);
+                old.retain(|id| *id != str_of(run, "id"));
+            }
+        }
         if old.is_empty() {
             return Ok(());
         }
         let mut findings = self.store.findings()?;
+        // A run that first found a finding still open (new, fixing) stays with it.
+        old.retain(|id| {
+            !findings.iter().any(|f| {
+                str_of(f, "runId") == *id && matches!(str_of(f, "state"), "new" | "fixing")
+            })
+        });
         spare_first_runs(&runs, &findings, &mut old);
         let mut failed = Ok(());
         old.retain(|id| match self.store.remove_run(id) {
@@ -226,9 +244,18 @@ impl Qa {
     /// The tool `begin_run`: turns the pending run `runId` running, or, given a `scenario`
     /// instead, creates a run of it and begins it. `caller` is the conversation the host says
     /// calls (`_meta["papote/conversation"]`), kept as `begunIn`: its turn is the run's life.
-    pub(crate) fn begin_run(&mut self, args: &Value, caller: &Value, out: &mut Outbox) -> Done {
+    /// A pending run is the tab's: it plays the main checkout's copy, and the call's worktree is
+    /// not looked at. Given a `scenario` from a worktree, the worktree's copy wins and the run
+    /// notes it in [`WORKTREE`]. The run is kept in the main checkout either way.
+    pub(crate) fn begin_run(
+        &mut self,
+        args: &Value,
+        caller: &Value,
+        here: &Here,
+        out: &mut Outbox,
+    ) -> Done {
         let begin = Begin::from_args(args)?;
-        let mut run = match (&begin.run_id, &begin.scenario) {
+        let (mut run, wt) = match (&begin.run_id, &begin.scenario) {
             (Some(id), _) => {
                 check_run_id(id)?;
                 let run = self.fresh(self.store.run(id)?)?;
@@ -238,11 +265,18 @@ impl Qa {
                         str_of(&run, "state")
                     ));
                 }
-                run
+                (run, None)
             }
             (None, Some(id)) => {
-                let scenario = self.store.scenario(id)?.ok_or_else(|| no_scenario(id))?;
-                self.new_pending(&scenario, None)?
+                let wt = here.worktree()?;
+                let shelf = self.shelf(wt.as_ref());
+                let (scenario, found_in) = shelf.located(id)?.ok_or_else(|| shelf.missing(id))?;
+                let found_in = found_in.map(str::to_owned);
+                let mut run = self.new_pending(&scenario, None)?;
+                if let Some(rel) = found_in {
+                    run[WORKTREE] = json!(rel);
+                }
+                (run, wt)
             }
             (None, None) => return Err("runId or scenario is required".into()),
         };
@@ -260,17 +294,18 @@ impl Qa {
             eprintln!("{e}");
         }
         Self::changed(out);
-        let mut answer = json!({ "runId": str_of(&run, "id") });
+        let run_id = str_of(&run, "id");
+        let mut answer = json!({ "runId": run_id });
         // The steps in hand right away (best effort: the run is begun), when they fit an answer.
         let id = str_of(&run, "scenario");
-        match self.store.scenario(id) {
+        match self.shelf(wt.as_ref()).scenario(id) {
             Ok(Some(scenario)) => answer["scenario"] = scenario.to_json(),
             Ok(None) => {}
             Err(e) => answer["scenarioError"] = json!(label(&e, LABEL)),
         }
         if json_len(&answer) > PAGE {
             answer["scenario"] = json!(format!(
-                "The scenario {id:?} is too long for this answer: read it whole with qa.read_scenario {{ id: {id:?} }}, in parts (from set to its next until next is null), before you play it."
+                "The scenario {id:?} is too long for this answer: read it whole with qa.read_scenario {{ id: {id:?}, runId: {run_id:?} }}, in parts (from set to its next until next is null), before you play it."
             ));
         }
         Ok(answer)

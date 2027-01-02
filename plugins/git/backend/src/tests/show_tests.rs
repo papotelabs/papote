@@ -46,7 +46,7 @@ fn a_folder_that_cannot_be_shown_is_refused_with_what_to_give() {
     // Its worktree was removed when its conversation ended: said, and the main checkout still shows.
     sh(&wt, &["reset", "-q", "--hard"]);
     sh(&wt, &["clean", "-q", "-fd"]);
-    ended(&end(&mut p, "discard", json!({ "understand": true })));
+    ended(&end(&mut p, "discard", json!({})));
     let refused = refusal(&mut p, json!({ "folder": "fix" }));
     assert!(refused.starts_with("the worktree .papote/work/fix was removed when its conversation ended"), "{refused}");
     assert!(refused.contains("No conversation has a worktree now. Give folder `.`"), "{refused}");

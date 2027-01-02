@@ -8,6 +8,7 @@
 // RemoteLog.tsx bridges a view's node to it.
 
 import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show, untrack } from "solid-js";
+import { SCROLL_FOCUS } from "../ui/lib/scrollFocus";
 import { throttle } from "../editor/throttle";
 import { Announcer } from "../plugins/announce";
 import { themeMode } from "../state/theme";
@@ -394,7 +395,7 @@ export function LogWidget(props: LogWidgetProps) {
   const shownCount = () => (filtered() ? rowCount() : null);
   const scrollLabel = () => (shownCount() === null ? props.label : t("log.labelFiltered", { label: props.label, shown: tn("log.shown", held(), props.locale, { shown: rowCount() }) }));
   return (
-    <div class={LOG} id={props.id} data-log-following={following() ? "true" : "false"} data-log-wrap={model.wrap() ? "true" : "false"} onKeyDown={keys.onWidgetKey}>
+    <div class={LOG} id={props.id} role="presentation" data-log-following={following() ? "true" : "false"} data-log-wrap={model.wrap() ? "true" : "false"} onKeyDown={keys.onWidgetKey}>
       <Show when={props.controls.length > 0}>
         <LogToolbar
           controls={props.controls}
@@ -438,7 +439,7 @@ export function LogWidget(props: LogWidgetProps) {
           role="log"
           aria-live="off"
           aria-label={scrollLabel()}
-          tabindex="0"
+          {...SCROLL_FOCUS}
           data-no-selection-copy
           onScroll={onScroll}
           onKeyDown={keys.onKey}

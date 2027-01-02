@@ -2,9 +2,10 @@
 // wordmark, which index.html draws before the bundle loads, one of three things:
 // - starting: one quiet status line, the step under way;
 // - taking longer than usual (15 s on one step): the step, a hint, Show details with the log;
-// - couldn't start: the reason, Try again and Open logs. The loader stands still (boot.css, :has).
+// - couldn't start: the reason, Retry and Open logs. The loader stands still (boot.css, :has).
 
 import { For, Match, Show, Switch, createSignal } from "solid-js";
+import { SCROLL_FOCUS } from "../lib/scrollFocus";
 import { failureReason, formatLogLine, stepText, waitingLine } from "../../state/boot";
 import type { Boot } from "../../state/bootController";
 import { Button } from "../lib";
@@ -57,7 +58,7 @@ function BootSlow(props: { boot: Boot }) {
       </p>
       <Show when={open()}>
         {/* Focusable: it scrolls, and a keyboard must reach it. */}
-        <pre class="boot-log" id="boot-log" role="region" tabindex="0" aria-label="Start-up log">
+        <pre class="boot-log" id="boot-log" role="region" {...SCROLL_FOCUS} aria-label="Start-up log">
           <For each={log()}>
             {(line) => (
               <>
@@ -86,7 +87,7 @@ function BootFailed(props: { boot: Boot; reason: string }) {
           disabled={props.boot.retrying()}
           onPress={() => void props.boot.retry()}
         >
-          {props.boot.retrying() ? "Trying again…" : "Try again"}
+          {props.boot.retrying() ? "Retrying…" : "Retry"}
         </Button>
         <Button
           size="large"

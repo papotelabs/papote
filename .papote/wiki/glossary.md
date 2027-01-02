@@ -7,7 +7,7 @@ The words the wiki and the code use, as they mean in Papote. Where a page detail
 | Term | Meaning |
 |---|---|
 | **Add (a plugin)** | Making a plugin work in one workspace. Adding grants the items its manifest asks for ([[Plugin grants]]). |
-| **Agent file** | A Markdown file with YAML front matter (`name`, `description`, `model`, `effort`, `tools`…) that defines an agent ([mod.rs](file:crates/papote-core/src/agent_file/mod.rs)). |
+| **Agent file** | A Markdown file with YAML front matter (`name`, `description`, `model`, `effort`, `tools`, optional `icon` and `color` for its avatar…) that defines an agent ([mod.rs](file:crates/papote-core/src/agent_file/mod.rs)). Without `icon` and `color` the avatar comes from the name: its role's symbol in its field's colour ([agentLook.ts](file:shell/src/ui/brand/agentLook.ts)). |
 | **Allow once / Always allow** | Answers on a `permission-refused` card: lend an item for the rest of one turn (never stored), or add it to Granted ([[Plugin grants]]). |
 | **`api`** | The contract version a client or plugin speaks; the first WebSocket message is `hello { api }` and a different value is refused ([[Backend › Transport]]). |
 | **App shell / shell** | The SolidJS frontend in `shell/`: header, tabs, panes, conversations panel, status bar. Plugins fill its slots ([[UI component guidelines]]). |
@@ -23,9 +23,9 @@ The words the wiki and the code use, as they mean in Papote. Where a page detail
 | **Card** | A block in a conversation that shows a result or asks the person something. The core draws `question`, `confirmation`, `notification`, `secret`, `add-plugin`, `link-mcp`, `agent-call`, `budget-paused`, `turn-failed`, `working-folder-failed`, `permission-refused` and `lessons`; plugins draw theirs with `conversation.card` ([card.rs](file:crates/papote-core/src/card.rs)). |
 | **Claude Code provider** | The `claude` command run as a provider, on the person's Claude subscription; an *outside agent*. |
 | **Compaction** | The core replaces the earlier part of the model's view with a summary when the context nears its window ([compact.rs](file:crates/papote-core/src/engine/compact.rs)). |
-| **Conversation state** | `your-turn`, `working`, `needs-you`, `done` or `ended` ([conversation.rs](file:crates/papote-core/src/conversation.rs)). A `working` one may be waiting for a place: its start waits for a process slot ([[Conversations]]). |
+| **Conversation state** | `your-turn`, `working`, `needs-you`, `interrupted` (a restart cut its turn off), `done` or `ended` ([conversation.rs](file:crates/papote-core/src/conversation.rs)). A `working` one may be waiting for a place: its start waits for a process slot ([[Conversations]]). |
 | **Core** | The core backend, or the `papote-core` crate inside it: the rules, with no IO, and traits implemented by adapter crates ([[Backend › Crates and responsibilities]]). |
-| **Core tools** | Tools Papote serves itself under `papote.`: `ask`, `confirm`, `notify`, `show_secret`, `call_agent`, `guide`, `tag`, `rename`, `close`, `request_tool`, `propose_plugin` and others. |
+| **Core tools** | Tools Papote serves itself under `papote.`: `ask`, `confirm`, `notify`, `show_secret`, `call_agent`, `guide`, `tag`, `rename`, `close`, `request_tool`, `propose_plugin`, `read_activity` and others. |
 | **Effort** | `low`, `medium`, `high` or `max`: how many tokens an agent may spend, mapped per provider ([choice.rs](file:crates/papote-core/src/choice.rs)). |
 | **Engine** | The core's agent loop, a struct in `papote-core` ([[Backend › A turn and an agent run]]). |
 | **Fallback** | Plain text a plugin card carries, shown when the plugin that draws its kind is gone. |
@@ -51,8 +51,8 @@ The words the wiki and the code use, as they mean in Papote. Where a page detail
 | **PluginHost** | The trait (port) in `papote-core` that the plugin host adapter implements ([host_port.rs](file:crates/papote-core/src/plugin/host_port.rs)). |
 | **Port / adapter** | `papote-core` defines traits (ports); outer crates implement them (adapters), so the core does no IO. |
 | **Power plugin** | A plugin with `"power": true`: it may have a native backend and change Papote's own interface. Only the person turns it on ([[Plugin isolation]]). |
-| **Prepared conversation** | A new conversation started from a place in the app with a preset setup and prompt, opened with the prompt in the composer and never sent for the person. |
-| **Preset (prepared)** | One entry of the **wand**: a title, place, setup and prompt template ([mod.rs](file:crates/papote-core/src/presets/mod.rs)). |
+| **Prepared conversation** | A new conversation started from a place in the app with a preset setup and a message rendered from a template: unsent in the composer, or, for one with inputs or env variables, sent by the person's **Start** in the Start dialog. |
+| **Preset (prepared)** | One entry of the **wand** or the New menu: a title, places, setup, input variables and a MiniJinja prompt template ([mod.rs](file:crates/papote-core/src/presets/mod.rs)). |
 | **Program** | An executable a plugin may run: a `program:` item resolved to a path recorded at add time, run as the person ([[Plugin isolation]]). |
 | **Proxy** | The `papote-proxy` crate: the checked route for the network traffic of the programs a plugin runs. |
 | **Risk size** | Small, medium or large: how far an item reaches. The Risk sizes table ships with Papote and the person may edit it ([size.rs](file:crates/papote-core/src/permission_items/size.rs)). A large item always needs the person's card. |

@@ -8,7 +8,7 @@
 //!   `unstage` then removes the paths from the index (`git rm --cached`, `git read-tree --empty`).
 //!   Neither is refused during a merge or a rebase: that is how a conflict is resolved.
 //! - **commit** takes the message on standard input (`git commit -F -`), is refused for an empty
-//!   message, nothing staged, a conflict or an operation in progress, and for a missing author
+//!   message (amending with none keeps the last commit's, `--no-edit`), nothing staged, a conflict or an operation in progress, and for a missing author
 //!   (the settings Commit author name and email, else the repository's own `user.*`). Hooks stay
 //!   off (`core.hooksPath` of `hardening.rs`) and signing is turned off.
 //! - **push** sends one branch to its upstream, or with `setUpstream` to `origin` and sets the
@@ -261,7 +261,9 @@ pub fn commit(git: &mut Git, repo: &Repo, limits: &Limits, commit: &CommitArgs) 
     if let Some(answer) = blocked(git, repo) {
         return Ok(answer);
     }
-    if message.trim().is_empty() {
+    // Amending with no message keeps the last commit's (`--no-edit`).
+    let keep = amend && message.trim().is_empty();
+    if message.trim().is_empty() && !amend {
         return Ok(refusal("empty-message", "the commit message is empty: say what the change does"));
     }
     if message.contains('\0') || message.len() > MAX_MESSAGE {
@@ -277,35 +279,54 @@ pub fn commit(git: &mut Git, repo: &Repo, limits: &Limits, commit: &CommitArgs) 
         answer["files"] = json!(state.conflicts.iter().map(|c| c.path.as_str()).collect::<Vec<_>>());
         return Ok(answer);
     }
-    if !amend && !state.changes.iter().any(|c| c.staged != '.' && c.staged != '?') {
+    let staged = state.changes.iter().any(|c| c.staged != '.' && c.staged != '?');
+    if !amend && !staged {
         return Ok(refusal("nothing-staged", "nothing is staged: stage the files to commit first"));
+    }
+    // Amending with neither a message nor a change would rewrite the last commit as it is.
+    if keep && !staged {
+        return Ok(refusal(
+            "nothing-staged",
+            "nothing is staged and no message is given: amending would change nothing; stage a change, or give the new message",
+        ));
     }
     if amend && crate::nested::empty_amend(git)? {
         return Ok(refusal("failed", "amending would leave the last commit with no change, and git makes no empty commit: stage a change first"));
     }
     let options = identity(git, limits)?;
-    let mut args: Vec<&str> = vec!["-c", "commit.gpgsign=false"];
+    // A trailer the message has already (an amend that keeps it) is not added twice.
+    let mut args: Vec<&str> = vec!["-c", "commit.gpgsign=false", "-c", "trailer.ifexists=addIfDifferent"];
     args.extend(options.iter().map(String::as_str));
-    args.extend(["commit", "--quiet", "--no-verify", "--cleanup=whitespace", "-F", "-"]);
-    if amend {
-        args.push("--amend");
+    if keep {
+        args.extend(["commit", "--quiet", "--no-verify", "--amend", "--no-edit"]);
+    } else {
+        args.extend(["commit", "--quiet", "--no-verify", "--cleanup=whitespace", "-F", "-"]);
+        if amend {
+            args.push("--amend");
+        }
     }
-    // An id that is not one an address can carry is not written: the gutter would not link it.
+    // An id that is not one an address can carry is not written: the gutter would not link it. A
+    // message kept as it was gets it too, so the lines the amend adds are blamed on this conversation.
     let trailer = commit.conversation.and_then(crate::gutter::conversation_id).map(|id| format!("{TRAILER}={id}"));
     if let Some(trailer) = &trailer {
         args.extend(["--trailer", trailer]);
     }
-    let output = git.run(&args, Some(message.as_bytes())).map_err(|m| not_run(git, m))?;
+    let output = git.run(&args, (!keep).then_some(message.as_bytes())).map_err(|m| not_run(git, m))?;
     if output.exit_code != Some(0) {
         return Ok(commit_failure(&output));
     }
     let hash = git.ok(&["rev-parse", "--short=7", "HEAD"]).map_err(|m| not_run(git, m))?;
     let branch = current_branch(git)?;
+    let hash = String::from_utf8_lossy(&hash).trim().to_owned();
+    let kept = if keep { String::from_utf8_lossy(&git.ok(&["log", "-1", "--format=%s"]).map_err(|m| not_run(git, m))?).into_owned() } else { String::new() };
+    let said = if keep { kept.as_str() } else { message };
+    let summary = clip(said.lines().find(|l| !l.trim().is_empty()).unwrap_or_default().trim());
+    crate::events::commit(git, &hash, branch.as_deref(), &summary, amend, commit.conversation);
     Ok(json!({
         "ok": true,
-        "commit": String::from_utf8_lossy(&hash).trim(),
+        "commit": hash,
         "branch": branch,
-        "summary": clip(message.lines().find(|l| !l.trim().is_empty()).unwrap_or_default().trim()),
+        "summary": summary,
         "amended": amend,
     }))
 }
@@ -448,6 +469,9 @@ pub fn push(git: &mut Git, repo: &Repo, args: &PushArgs) -> Result<Value, Value>
     let flag = stdout.lines().find(|l| l.contains('\t')).and_then(|l| l.chars().next());
     let name = destination.strip_prefix("refs/heads/").unwrap_or(&destination);
     let tracks = was_tracked || args.set_upstream;
+    if flag != Some('=') {
+        crate::events::push(git, &remote, &branch, &destination, flag == Some('*'), &stdout);
+    }
     Ok(json!({
         "ok": true,
         "remote": remote,

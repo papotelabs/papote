@@ -8,8 +8,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { FakeBackend } from "./fakeBackend.ts";
 import { FakeShell, preload } from "./fakeShell.ts";
-import { backend, review } from "./reviewPaneFixtures.ts";
-import { NO_MODS, act, held, range, reviewOf, rowOf, sidesOf, startScreen } from "./reviewScreenFixtures.ts";
+import { backend, compare, review } from "./reviewPaneFixtures.ts";
+import { held, key, range, reviewOf, rowOf, shown, sidesOf, startScreen } from "./reviewScreenFixtures.ts";
 
 await preload(() => Promise.all([import("../views/review.ts"), import("../views/tab.ts")]));
 
@@ -37,15 +37,15 @@ async function echo(s: FakeShell): Promise<void> {
   await range(s);
 }
 
-async function pressV(s: FakeShell): Promise<void> {
-  await act(s, s.one("ui-tree"), "key", { name: "v", mods: NO_MODS });
-}
+const pressV = (s: FakeShell): Promise<void> => key(s, "viewed");
+/** The person moves to the next file (`j`), whose address the screen writes; the files here are a.ts then b.ts. */
+const next = (s: FakeShell): Promise<void> => key(s, "next");
 
 describe("the Review screen on a commit the History opened", () => {
   it("keeps from=history in every address it writes: a file, another file, none once all are viewed", async () => {
     const { shell: s } = await startScreen(files(), { source: COMMIT, query: FROM_HISTORY });
     await echo(s);
-    await act(s, s.one("ui-tree"), "select", { key: "file:unstaged:b.ts", via: "click" });
+    await next(s);
     await echo(s);
     await pressV(s);
     await echo(s);
@@ -66,7 +66,7 @@ describe("the Review screen on a commit the History opened", () => {
     await range(s);
     expect(writes(s).at(-1)).toMatchObject({ path: ["a.ts"], query: PLAIN });
     await echo(s);
-    await act(s, s.one("ui-tree"), "select", { key: "file:unstaged:b.ts", via: "click" });
+    await next(s);
     expect(writes(s).at(-1)).toMatchObject({ path: ["b.ts"], query: PLAIN });
   });
 
@@ -91,7 +91,9 @@ describe("the Review screen on a commit the History opened", () => {
       await s.settle();
       expect(s.all("ui-diff")).toHaveLength(1);
     });
-    expect(s.one("ui-page-header").props).toMatchObject({ title: "Commit bbbbbbb" });
+    // Once read, the header is the file's, History in its menu.
+    expect(shown(s)).toBe("a.ts");
+    expect(s.one("ui-page-toolbar").props.items).toContainEqual(expect.objectContaining({ key: "history" }));
   });
 });
 
@@ -110,10 +112,16 @@ describe("the Review pane's Open the review", () => {
       s.reviewContext([], later);
       await s.settle();
     }
+    // The pane is the review's list: Review something else, then Compare two branches…, show the pickers and Open the review.
+    s.event(s.byText("ui-button", "Review something else"), "press");
+    await s.settle();
+    await compare(s);
     const button = s.all("ui-button").find((n) => s.textOf(n) === "Open the review");
     expect(button).toBeDefined();
     if (button !== undefined) s.event(button, "press");
     await s.settle();
+    // The review opened again: the pane is its list.
+    expect(s.all("ui-button").filter((n) => s.textOf(n) === "Review something else")).toHaveLength(1);
     const route = (s.sent("navigate").at(-1) as { route?: string } | undefined)?.route ?? "";
     return Object.fromEntries(new URLSearchParams(route.split("?")[1] ?? ""));
   }

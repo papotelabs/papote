@@ -6,6 +6,13 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.1.23] - 2027-01-02
+
+### Changed
+
+- A live mockup's box keeps its minimum height (17rem, the page scrolling below that) in Safari and Firefox too, not only in engines with `calc-size`.
+- Rebuilt for Papote 0.3.0.
+
 ## [0.1.20] - 2026-12-30
 
 ### Changed

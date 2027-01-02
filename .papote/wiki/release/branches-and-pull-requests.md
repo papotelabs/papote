@@ -48,7 +48,7 @@ In practice:
 ## Outside contributors
 
 - Settings › Actions (2026-12-20): the workflows of a pull request from a fork run only once a maintainer approves the run, for every external contributor, not only first-time ones.
-- [main-guard.yml](file:.github/workflows/main-guard.yml): a pull request into `main` opened by someone who is not the owner, a member or a collaborator is moved to `dev`, with a comment saying why. It runs on `pull_request_target` and never checks out or runs the pull request's code.
+- [main-guard.yml](file:.github/workflows/main-guard.yml): a pull request into `main` opened by someone who is not the owner, a member, a collaborator or anyone else with write access is moved to `dev`, with a comment saying why. This repository's own `dev` into `main` is always left alone; a fork's `dev` is not. The author's permission is read from the API as well, because the event does not say `MEMBER` for a private organisation membership. It runs on `pull_request_target` and never checks out or runs the pull request's code.
 - The CLA is checked by [cla.yml](file:.github/workflows/cla.yml).
 
 ## CI on each branch
@@ -59,7 +59,7 @@ CI, CodeQL, Security and Sonar run on every pull request and on pushes to `dev` 
 
 - `pnpm prepush` ([plan.mjs](file:scripts/prepush/plan.mjs)) compares with `origin/dev` by default; `--base origin/main` is for a fix to `main`. See "Branches" and "Before you push" in [CONTRIBUTING.md](file:CONTRIBUTING.md).
 - prepush finds its own programs ([childEnv.mjs](file:scripts/prepush/childEnv.mjs)): its steps' `PATH` gains, when they exist and are missing, node's folder, `%APPDATA%\npm`, `PNPM_HOME` or `%LOCALAPPDATA%\pnpm`, System32, `~\.cargo\bin` and Git's `cmd` folder; on Windows it fills `PATHEXT` and `ComSpec` and starts shims through `ComSpec` ([exec.mjs](file:scripts/prepush/exec.mjs)). A step whose program is still not found is a fail that names the folders searched ([steps.mjs](file:scripts/prepush/steps.mjs)). Checked 2026-12-21.
-- Agents run it as `node scripts/prepush.mjs` through `papote.run_trimmed`, with no environment set by hand: pnpm's `.cmd` shim needs `node` on the child's `PATH`, which a run_trimmed child has only once `node` ran in the conversation (see `papote.run_trimmed` on [[WIP]]).
+- Agents run `pnpm prepush` through `papote.run_trimmed`, with no environment set by hand, after running `node --version`, `git --version` and `cargo --version` once in the conversation: a run_trimmed child finds by name only programs the conversation already ran (see `papote.run_trimmed` on [[WIP]]).
 - Agents follow "Branches and pull requests" in [instructions.md](file:.papote/instructions.md): pull requests into `dev`, and `origin/dev` merged into a branch only on a conflict or when the branch needs code that landed since.
 - From a terminal, or by an agent with the `gh` CLI signed in as an admin: `gh pr merge <n> --squash --admin --match-head-commit <sha>` into `dev`, and `--merge` instead of `--squash` for `dev` into `main`. `--admin` uses the bypass; `--match-head-commit` makes GitHub refuse when someone pushed after the checks. Through `papote.run_trimmed`, an agent first runs `git --version` once in the conversation, since `gh` needs `git` on its `PATH`.
 

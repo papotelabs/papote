@@ -1,6 +1,6 @@
 [package]
 name = "papote-guards"
-description = "Architecture checks run by `cargo test`: no IO crates in papote-core, no raw process spawns, the 500-line cap."
+description = "Architecture checks run by `cargo test`: no IO crates in papote-core, no raw process spawns, the 500-line cap, no .rs file left out of its crate, no shipped plugin named by core code (string literals; known cases listed)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,6 +9,8 @@ publish.workspace = true
 
 [dev-dependencies]
 toml.workspace = true
+# Each plugin's `plugin.json`, for the ids the plugin-names check looks for.
+serde_json.workspace = true
 # A crate folder for the fixture of the test-binary check.
 tempfile.workspace = true
 

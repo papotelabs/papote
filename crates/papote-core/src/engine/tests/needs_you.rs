@@ -174,6 +174,8 @@ fn turn(n: u8, status: TurnStatus, parent: Option<u8>) -> Turn {
         step_allowance: 0,
         cost_micros: 0,
         cost_allowance_micros: 0,
+        plan_micros: None,
+        plan_mark: None,
         interrupted: false,
         started_at: Timestamp(0),
         ended_at: None,

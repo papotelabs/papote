@@ -6,7 +6,7 @@ A **power plugin** has `"power": true`. It may have a **native backend**: any pr
 
 ## 1. The workflow
 
-1. **Write the files** in `.papote/plugin/` with the Files tools: `plugin.json`, the backend, the views.
+1. **Write the files** in `.papote/plugin/` with the tools that write workspace files: `plugin.json`, the backend, the views.
 2. **The first time only:** call `papote__add_plugin_source` (no arguments: its `path` defaults to `.papote/plugin`). The person confirms on a card at every level but Never ask, where it is added with no card. The result gives the source's id and the plugin's id. Then call `papote__propose_plugin { "id": "<plugin id>", "reason": "…" }`. The person sees the add card (at Never ask the plugin is added with no card, as if they had pressed Add), marked **Power plugin**, with the permissions, and adds it or declines. Tell them it runs on their computer as them, with no Papote sandbox, and holds only what they asked for.
 3. **After each change:** call `papote__reload_plugin_source {}`. It reads `plugin.json` again and puts it in force at once. Your approval level judges the call: a sandboxed plugin's reload is small and runs with no card but at Ask every; a reload of a plugin with a native backend is large and asks the person on a card at every level but Never ask (and so does `papote__restart_plugin` of it). A running backend is stopped and started again from a fresh copy of the folder; open views start again. If the manifest now asks for permission items beyond the plugin's grant, the result lists each one with your next step: call `papote__request_permission { "plugin": "<id>", "item": "<item>", "reason": "…" }` for each. A request for a program is large: it asks the person on a card at every level but Never ask. A small or medium item is added at once at Only most important and Never ask, and asks at Ask every and Ask for shells. A file item applies once the plugin restarts (`papote__restart_plugin`).
 4. **Check it.** Call one of the plugin's own tools (section 4), `<plugin id>__<tool>`, from your next step: a good answer means the backend starts and reads its files. At Ask every and Ask for shells, the first call of a plugin's tool in a workspace asks the person once; at Only most important and Never ask it runs with no card, unless the tool is large (then Only most important asks on every call). Then ask the person to open the tab or the panel.
@@ -27,7 +27,7 @@ A **power plugin** has `"power": true`. It may have a **native backend**: any pr
 
 ## 2. plugin.json
 
-Strict JSON: no comments, no trailing commas. **An unknown key is refused**, at the top level and inside every entry of a core slot, so a typo never passes silently. The top-level keys are `$schema`, `id`, `name`, `description`, `category`, `version`, `api`, `papote`, `logo`, `icon`, `mark`, `backend`, `contribute`, `permissions`, `programs`, `tools`, `confirm`, `settings`, `offer`, `requires`, `agents`, `guide`, `note`, `experimental`, `power`, `ui`, `frames`, and the store-page keys (`publisher`, `about`, `screenshots`, `keywords`, `homepage`, `repository`, `support`, `license`, `releaseNotes`).
+Strict JSON: no comments, no trailing commas. **An unknown key is refused**, at the top level and inside every entry of a core slot, so a typo never passes silently. The top-level keys are `$schema`, `id`, `name`, `description`, `category`, `version`, `api`, `papote`, `logo`, `icon`, `mark`, `backend`, `contribute`, `permissions`, `programs`, `tools`, `confirm`, `settings`, `offer`, `requires`, `agents`, `guide`, `note`, `instructions`, `experimental`, `power`, `ui`, `frames`, and the store-page keys (`publisher`, `about`, `screenshots`, `keywords`, `homepage`, `repository`, `support`, `license`, `releaseNotes`).
 
 | Key | What to write |
 |---|---|
@@ -41,12 +41,13 @@ Strict JSON: no comments, no trailing commas. **An unknown key is refused**, at 
 | `icon` | A Lucide icon name (`table`, `list-checks`) or a relative `.svg` path. |
 | `backend` | See below. Leave it out for a plugin with views only and no calls. |
 | `permissions` | A list of items (below). |
-| `tools` | The agent tools the backend lists, by bare name, with their size: `{ "summary": {}, "clear": { "size": "large" } }`. `small` (the default), `medium` or `large`; the approval level decides whether a call asks first. The real list comes from the backend's `tools/list`. |
+| `tools` | The agent tools the backend lists, by bare name, with their size: `{ "summary": {}, "clear": { "size": "large" } }`. `small` (the default), `medium` or `large`; the approval level decides whether a call asks first. Mark the few tools an agent needs in almost every conversation `"upfront": true` (`{ "read": { "upfront": true } }`): an agent whose file lists `upfrontTools` gets their definitions at the start of each request, and the others' only when it loads them. The mark changes neither what is offered nor what is permitted. The real list comes from the backend's `tools/list`. |
 | `contribute` | What the plugin lends: a map from slot id to a list of entries (section 6). |
-| `settings` | Optional: a form Papote draws on the plugin's settings page; values reach the backend in `initialize` (section 4). Each key has a `type` (`boolean`, `integer`, `number`, `string`, `array`, `secret`), `title`, `default`. |
+| `settings` | Optional: a form Papote draws on the plugin's settings page; values reach the backend in `initialize` (section 4). Each key has a `type` (`boolean`, `integer`, `number`, `string`, `array`, `secret`), `title`, `default`, and may have a `description`, drawn as inline Markdown: put a glob or anything else holding `*` or `_` in a code span. |
 | `guide` | Optional: a Markdown file of the plugin, served to agents by `papote__guide { "plugin": "<id>" }`. |
-| `note` | Optional: one short line added to every agent's instructions in the workspace. |
-| `agents` | Optional: globs of agent files in the plugin, `["agents/*.md"]`. Each is Markdown with YAML front matter: `name` and `description` (required), `model` (`fast`, `balanced`, `best`), `effort`, `tools` (`[files.read, <plugin id>.*]`). Quote any value holding `: `. Outside the plugin an agent is `<plugin id>.<name>`. |
+| `note` | Optional: one short line (at most 600 characters) added, under Plugin notes, to the instructions of every agent offered one of the plugin's tools (of every agent, when `tools` lists none). Say when to use the plugin and what its tool list does not say; never list the tools, the agent has them. |
+| `instructions` | Optional: rules written with the note, in the plugin's words, each only where its `when` holds: `[{ "text": "…", "when": ["tool:acme.write", "git"] }]`. A term is `tool:<name or glob>` (the agent is offered it), `plugin:<id>` (added to the workspace) or `git` (the workspace's folder is a Git repository); every term must hold, none: always. Strict: an unknown term, an empty text, over 8 entries, over 600 characters an entry or 1,500 in all refuses the manifest. |
+| `agents` | Optional: globs of agent files in the plugin, `["agents/*.md"]`. Each is Markdown with YAML front matter: `name` and `description` (required), `model` (`fast`, `balanced`, `best`), `effort`, `tools` (`[acme.read, <plugin id>.*]`), `upfrontTools` (the tools whose definitions are sent at the start of each request, the others loaded on demand; absent: all of them), `icon` (a Lucide name) and `color` (`fig`, `lagoon`, `sage`, `iris`, `honey`, `neutral`) for its avatar. Quote any value holding `: `. Outside the plugin an agent is `<plugin id>.<name>`. |
 
 **`backend`.** A workspace plugin uses `"kind": "native"`:
 
@@ -61,7 +62,9 @@ Strict JSON: no comments, no trailing commas. **An unknown key is refused**, at 
 
 **`permissions`.** Each item is `kind:target`, or an object `{ "item": "…", "why": "…" }`. Kinds: `files.read`, `files.write`, `files.cache` (a folder: `${workspace}/data`, `${data}`, `${cache}`, `${home}/.tool`; no globs, no `..`), `program:<name>`, `network:https://host`, `embed:https://host` (a site a view may show in a frame), `secret:<id>`, `account:<provider>` (one of the person's connected accounts, below), `capability:<name>`. For a native backend Papote records them and shows them on the add card but does not enforce them: the backend can do what the person can. Still declare what it touches, honestly: the person reads the list. `embed:` is enforced for views; an account is given only as its grant says, whatever the backend.
 
-**An account** is asked by provider, with the scopes the plugin needs, all granted or none: `{ "item": "account:google", "scopes": ["gmail.readonly"], "why": "Reads your invoices" }`. Providers: `google`, `microsoft`, `meta`. Scopes are the catalogue's short names (`gmail.readonly`, `calendar.readonly`, `Mail.Read`…) or a full value, shown raw and sized large. `"optional": true` offers it unticked (a plugin that works with Google *or* Microsoft). The plugin never learns the person's other accounts, and only the person connects one, in Settings › Connected accounts (Settings › Experimental while it is new).
+**An account** is asked by provider, with the scopes the plugin needs, all granted or none: `{ "item": "account:google", "scopes": ["gmail.readonly"], "why": "Reads your invoices" }`. Providers: `google`, `microsoft`, `meta`. Scopes are the catalogue's short names (`gmail.readonly`, `calendar.readonly`, `Mail.Read`…) or a full value, shown raw and sized large. `"optional": true` offers it unticked (a plugin that works with Google *or* Microsoft). The plugin never learns the person's other accounts, and only the person connects one, in Settings › Connected accounts (Settings › Experimental while it is new). No token ever reaches an agent or a sandboxed plugin; a native backend reads one per use, and each read is logged. A plugin that uses an account its grant lacks during an agent's tool call raises the account card itself, sized by the scopes its manifest declares.
+
+**Sizes.** Each item has a size (as Papote ships them; the person can change sizes in Settings › Agents & models › Risk sizes), which the approval level judges when an item is requested with `papote__request_permission`: `files.read` and `files.cache` small; `files.write` medium in the workspace and the plugin's data and cache folders, large elsewhere; `network`, `page`, `embed` small for one origin, large for a glob; `secret` medium; `account` small to know who the person is, medium to read calendars or contacts, large to read mail or to write, send, delete or post; `capability` large, small for `clipboard.write`, `capture.window` and `conversations.read`. A request for any `program` is large (every program runs as the person), and so is a `network` or `secret` item the manifest did not declare. A large item asks the person on a card at every level that asks at all; Never ask adds it at once.
 
 ## 3. Views
 
@@ -81,12 +84,12 @@ Each view entry may say where it runs:
 |---|---|
 | `call(handler, args?)` | Calls a method of the plugin's backend (below). Answers its result. |
 | `on(name, fn)` | Listens; answers what stops listening. `"event"`: `{ name, data }` from the backend. `"context"`: the slot's new context. `"environment"`: `{ size, theme, locale }`. `"visible"`, `"hidden"`. A callback that throws fails the view. |
-| `context` | The slot's context: a tab gets `{ tab, path, query }`, its part of the address; a Dashboard panel gets the Dashboard's (section 6). |
+| `context` | The slot's context: a tab gets `{ tab, path, query }`, its part of the address; an entry lent to another plugin's slot gets the context that slot declares (section 6). |
 | `theme` | `{ mode: "light" \| "dark", tokens }`. Tokens: `surface`, `surface2`, `text`, `muted`, `border`, `accent`, `success`, `warning`, `danger`, `font`, `chart1` to `chart8`. Set them as CSS variables so the view follows the theme. |
 | `size`, `locale` | The view's size class and the person's language. |
 | `workspace`, `plugin` | The workspace's slug and the plugin's id. |
 | `navigate(to)` | Moves Papote's address: a route such as `"/w/<workspace>/<tab id>"` (a plugin tab's address); in a tab, `{ path: ["a", "b"], query: { "k": "v" } }` changes only the tab's own part of the address. |
-| `toast({ text, tone?, id?, action?, onAction?, timeoutMs? })` | A short message at the bottom of the window, signed with the plugin's name. `tone`: `neutral`, `primary`, `success`, `warning`, `danger`. One with the `id` of a toast still shown replaces it, whichever view of the plugin showed that one. `action: { label }` adds one button that runs `onAction` (it needs the `id`). This is how a view tells a failure or a start (below). |
+| `toast({ text, tone?, id?, action?, onAction?, timeoutMs? })` | A short message in the window's corner the person chose for toasts (bottom left unless they changed it; on a phone always at the bottom, full width), signed with the plugin's name. `tone`: `neutral`, `primary`, `success`, `warning`, `danger`. One with the `id` of a toast still shown replaces it, whichever view of the plugin showed that one. `action: { label }` adds one button that runs `onAction` (it needs the `id`). This is how a view tells a failure or a start (below). |
 | `signal` | An `AbortSignal` aborted when the view goes. |
 | `frame({ src, title, height? })` | An `<iframe>` element of a site the plugin's `embed:` items grant. |
 
@@ -103,7 +106,7 @@ Each view entry may say where it runs:
 - **What is the view's subject may stay on screen**, since it is a state and not a failure: a program not installed, signed out, a limit reached, a count of removed lines, the danger colour of a delete confirmation.
 - **An action that starts something long** (a scan, a run, a fetch, a build) says so at once: `ctx.toast({ id: "scan", text: "Scan started" })`. The toast of its end, with the same `id`, replaces it.
 
-A worker view has both as helpers of the toolkit (`@papote/plugin/view`): `fail(text, { id?, action?, lasting? })` and `started(text, { id? })`. `fail` shows the danger toast; `action` is `{ label: "Retry", run }`; `lasting: true` also raises an entry in the bell, once for a failure however often it repeats, for one the person must still find later (a background job, a load that keeps failing). The toolkit also has what views built on them share, each taking the plugin's own words (`retry` is `{ label: "Retry", run }`): `new ReadTeller(id).end(failure, asked, retry)` tells the failure of a read the view redoes by itself only when it is new or the person asked; `tellWrite(id, "Saving…")` tells a write's start once it has run a second (`SLOW_MS`) and answers `{ done(text), failed(text) }` for its end; `notLoaded(what, retry)` and `notLoadedPage(what, retry, { hint?, more? })` build the muted "Items not loaded" place with its Retry button. A page view has no bell entry of its own: its empty state stays until the load works.
+A worker view has both as helpers of the toolkit (`@papote/plugin/view`): `fail(text, { id?, action?, lasting?, cause? })` and `started(text, { id? })`. `fail` shows the danger toast (at most 600 characters of `text`), with **Investigate** unless `cause` is `null` (`cause`: the caught error, when the text does not hold it); `action` is `{ label: "Retry", run }`; `lasting: true` also raises an entry in the bell, once for a failure however often it repeats, for one the person must still find later (a background job, a load that keeps failing). The toolkit also has what views built on them share, each taking the plugin's own words (`retry` is `{ label: "Retry", run }`): `new ReadTeller(id).end(failure, asked, retry)` tells the failure of a read the view redoes by itself only when it is new or the person asked; `tellWrite(id, "Saving…")` tells a write's start once it has run a second (`SLOW_MS`) and answers `{ done(text), failed(text) }` for its end; `notLoaded(what, retry)` and `notLoadedPage(what, retry, { hint?, more? })` build the muted "Items not loaded" place with its Retry button. A page view has no bell entry of its own: its empty state stays until the load works.
 
 ## 4. The native backend
 
@@ -130,11 +133,17 @@ A native backend is a program that speaks JSON-RPC 2.0 with Papote: **one JSON m
 - A refusal is a JSON-RPC error whose message ends with a code after `; `: `account-not-granted`, `account-missing` (not connected, or signed out), `needs-sign-in` (the person reconnects it), `missing-scopes: <names>`, `store-locked`, `host-not-allowed`, `unavailable` (try later). Say it to the person in your words.
 - Papote sends the notification `account.changed` `{ "account", "status" }` when a granted account changes; `status` is `missing` once the person signed it out.
 
-**The workspace's conversations**, for a dashboard: declare `capability:conversations.read` (small: read only, never what is said in a conversation) and ask on the same channel `{ "jsonrpc": "2.0", "id": "c-1", "method": "conversation.list", "params": { "states"?: ["needs-you", "working"], "tag"?: "pr-ready", "since"?: <ms since the epoch>, "limit"?: 50 } }`, from any message (a view's call, a timer):
-- It answers `{ "conversations": [...], "total", "caps": { "maxStepsPerTurn", "maxCostPerTurn" } }`, this workspace's conversations only, last active first, at most `limit` (1 to 200, 50 by default); `total` counts every match. `states` are `your-turn`, `working`, `needs-you`, `done`, `ended`; `tag` is written as tags are kept (lower case, spaces as `-`); `since` keeps those active since then.
+**The workspace's conversations**, for a page or a panel that lists them: declare `capability:conversations.read` (small: read only, never what is said in a conversation) and ask on the same channel `{ "jsonrpc": "2.0", "id": "c-1", "method": "conversation.list", "params": { "states"?: ["needs-you", "working"], "tag"?: "pr-ready", "since"?: <ms since the epoch>, "limit"?: 50 } }`, from any message (a view's call, a timer):
+- It answers `{ "conversations": [...], "total", "caps": { "maxStepsPerTurn", "maxCostPerTurn" } }`, this workspace's conversations only, last active first, at most `limit` (1 to 200, 50 by default); `total` counts every match. `states` are `your-turn`, `working`, `needs-you`, `interrupted` (a restart or crash cut its turn off; a card offers Resume or Stop), `done`, `ended`; the filter `needs-you` also keeps the `interrupted` ones; `tag` is written as tags are kept (lower case, spaces as `-`); `since` keeps those active since then.
 - Each row: `{ id, title, state, tags, agent, createdAt, lastActiveAt, costMicros, turn?, waitingOn?, spend? }`. Times are milliseconds since the epoch, costs millionths of a US dollar. `turn` (a turn in progress): `{ status: "running" | "waiting", startedAt, steps, stepAllowance, costMicros, costAllowanceMicros }`, an allowance of 0 meaning no cap. `waitingOn` (needs-you only): `approval`, `question`, `cap` or `other`. `spend` (with `since` only): `[{ startedAt, costMicros }]`, the conversation's turns started since, to sum by day or week. Never a message, a prompt, a tool's input or output, or a card's content.
 - Refused `-32001` without the grant (logged in Activity), `-32602` for bad params.
 - After the list changes (a state, a title, a tag, a cost, a conversation made or deleted), every view of the plugin hears `ctx.on("event")` with `{ name: "conversations.changed", data: null }`, at most about once a second: list again then, rather than poll. The backend is not told.
+
+**Items on a conversation** (a pull request's pill in the conversation list): no grant, as for tags. A backend sets, removes and lists its own items with `conversation.meta.set { "item": {...}, "conversation"?: "c_…", "serving": <id of the request you answer: the tools/call, or the <handler>.end> }` → `{ "items" }` (the plugin's own items on that conversation after), `conversation.meta.remove { "key", "conversation"?, "serving" }` → `{ "items" }` and `conversation.meta.list { "kind"?, "state"? }` → `{ "items": [{ "conversation", "item" }] }` (the plugin's own items across the workspace, from any message). A wasm plugin sends the same without `serving` (the runner fills it) through `papote:plugin/conversation`. The conversation is the one whose `tools/call` is served, or, while the core's `<handler>.end` of a `conversation.workingFolder` end action runs, the one whose End the person pressed: the host knows it from its own call, never from the params (`conversation` may only name one the plugin already attached to).
+- The item: `{ key, kind, label, state?, url?, title?, data?, actions? }`. `key` is unique per plugin per conversation (`pr:owner/repo#123`): setting a key again replaces the item in place. `kind` says what it is (`pull-request`: the shell draws a pill), `label` is the pill's text (`#123`), `state` a short word `[a-z][a-z0-9-]*` the shell colours (`open`, `draft`, `merged`, `closed`, `failed`), `url` an `http` or `https` address without a name or password (the shell adds **Open in browser** and **Copy link** itself), `title` the tooltip, `data` a small JSON object for your commands, and `actions` up to 4 `{ id, label, command }`, `command` being the id of one of your own `shell.command`s, which the shell runs with the item as its argument. The owner (`plugin`) is the one asking: an item that carries a `plugin` is refused (`-32602`), and so is an action whose command your manifest does not declare.
+- Which conversation: the one whose tool call you serve. `conversation` names another one instead, only when you attached an item to it before (to refresh a state later, from a timer or a view's call); else `-32001`. You never touch another plugin's items.
+- Limits, all counted in UTF-16 code units (JavaScript's `string.length`; `data` as compact JSON text): 20 items per conversation and 10 per plugin (a new key past them is `-32001`; replacing one never is), key 200, kind 40, label 40, state 24, title 200, url 2000, data 4096, action id 32, label 40, command 64. Anything past them is `-32602` naming the field.
+- Each set and remove is logged in Activity (never the item's text, url or data). The items are saved with the conversation; the conversation's list and its open view receive the new items at once (`meta` on the `Conversation`, absent or empty when none).
 
 A wasm (sandboxed) plugin never gets a token: it writes `Bearer account:google/me@gmail.com` in its request's `Authorization` header (`Get::account` in the SDK) and Papote puts the token in, only over https to that provider's API hosts.
 
@@ -180,33 +189,21 @@ Permissions to declare: `program:node` (or your program; the reader requires it)
 | `conversation.card` | `kind`, `view` | | Draws a tool result as a card in the conversation. The tool's result adds `_meta: { "papote/card": { "kind", "data", "fallback" } }`; the card's view draws it from `data`; `fallback` is the plain text shown when the plugin is gone. |
 | `shell.pane` | `id`, `title`, `bar`, `view` | `icon`, `order`, `badge` (`{ "handler" }`), `when`, `actsForPerson` | A side pane: `bar` is `tab:<tab id>` (the left column of that tab) or `right`. Its context is `{ pane, tab, route }`. |
 | `shell.command` | `id`, `title`, and one of `handler`, `link`, `event` | `icon`, `keys` (`"Mod+Shift+J"`), `scope`, `group`, `global`, `when` | A command of the Ctrl K palette. A `handler` gets `{ workspace, command, context }` and may answer `{ route: { tab, path?, query?, pane? } }` to open one of the plugin's tabs: `path` is the segments under the tab, `query` string values (never the shell's own keys: `c`, `pane`, `q`…), and `pane` the bare id of one of the plugin's own `shell.pane` entries whose `bar` is `tab:<that tab>`, shown beside it (a pane of another tab, of the `right` bar or of another plugin fails the call). `event` sends the plugin's open views that event. |
-| `shell.menu` | `id`, `place`, and one of `command`, `handler`, `submenu`, `prepared`, `copy` | `title` (required unless `command`), `icon`, `group`, `priority`, `danger`, `keys`, `when` | An item of a right-click menu. `place`: `tab:<tab id>/title`, `pane:<pane id>/title`, `pane:<pane id>/item`, `conversation/message`, `conversation/item`, or a menu a plugin offers (`files.tree-row`). A `handler` gets `{ workspace, place, context, item }` and may answer a `route` as a command's does. `conversation/item` is a conversation's own menu (a right-click on its row, its `⋯` menu, the open conversation's header). It takes only `handler`, `command` and `copy` items (a `submenu` or `prepared` item there refuses the manifest), and is left out when several conversations are selected. Its `context`: `conversation` (the id), `title`, `workPlace` (`"own"`: a folder of its own; `"shared"`: a folder made for another conversation; `"own-pending"`: its own folder, not made yet; `"workspace"`: the workspace folder) and `folder` (the working folder's path relative to the workspace folder, only for `"own"` and `"shared"`). |
-| `shell.viewer` | `id`, `title`, `match` (`{ "mime": [], "glob": [] }`, one not empty), `view` | `icon`, `priority`, `actsForPerson` | Shows files of a type, in Files and elsewhere. Context: `{ name, path?, mime, size?, source }`; the viewer reads the file itself. |
+| `shell.menu` | `id`, `place` (or `places`, a `prepared` item's), and one of `command`, `handler`, `submenu`, `prepared`, `copy` | `title` (required unless `command`), `icon`, `group`, `priority`, `danger`, `keys`, `when` | An item of a right-click menu. `place`: `tab:<tab id>/title`, `pane:<pane id>/title`, `pane:<pane id>/item`, `conversation/message`, `conversation/item`, or a menu a plugin offers (`acme.tree-row`). A `handler` gets `{ workspace, place, context, item }` and may answer a `route` as a command's does. `conversation/item` is a conversation's own menu (a right-click on its row, its `⋯` menu, the open conversation's header). It takes only `handler`, `command` and `copy` items (a `submenu` or `prepared` item there refuses the manifest), and is left out when several conversations are selected. Its `context`: `conversation` (the id), `title`, `workPlace` (`"own"`: a folder of its own; `"shared"`: a folder made for another conversation; `"own-pending"`: its own folder, not made yet; `"workspace"`: the workspace folder) and `folder` (the working folder's path relative to the workspace folder, only for `"own"` and `"shared"`). A `prepared` item is `{ prompt, syntax?, choice?, inputs? }`: picking it opens a new conversation with that setup (`choice` never sets `approvalMode`) and the prompt filled in. It may name `places`, one to 8, instead of `place`, among them `start` (the New-conversation form's wand) and `new-menu` (the split part of **+ New**, which takes `prepared` items only); their facts are only `workspace` and `plugin`. `syntax: "jinja"` writes the prompt in MiniJinja (`{{ fact.path }}`, `{{ papote.branch }}`, `{{ input.ticket }}`); absent, the older `{path}` form. `inputs` declares the fields of a Start dialog, each read as `input.<name>`: `{ name, type, label?, choices?, default?, required? }`, `type` one of `text` (one line), `multi` (several lines), `choice` (one of `choices`, the only type that takes them), `bool` (a boolean), `list` (a list of strings, one per line), `file` (a file of the workspace the person picks: its path relative to the workspace folder, `/`-separated, never its content; an absolute, drive, UNC or `..` path is refused, a default too) and `conversation` (a conversation of the same workspace: the line `"Title" (c_…)`, never its messages; it takes no `default`). An optional input left empty is `""`, an empty list or `false`. A plugin's prompt may not read `env.*`: the manifest is refused, since only the person's own prepared conversations read the machine's variables. |
+| `shell.viewer` | `id`, `title`, `match` (`{ "mime": [], "glob": [] }`, one not empty), `view` | `icon`, `priority`, `actsForPerson` | Shows files of a type, wherever a file is opened. Context: `{ name, path?, mime, size?, source }`; the viewer reads the file itself. |
 | `shell.search` | `id`, `title`, `handler` | `icon`, `when` | Results in the Ctrl K palette. The handler gets `{ workspace, query, seq, limit, context }` and answers `{ seq, results: [ { id, title, detail?, icon?, target or action, score? } ], more? }`. |
 | `shell.link` | `scheme`, `handler` | `preview` | Opens links `<scheme>:…` written in conversations. The handler gets `{ workspace, links }` and answers `{ results }`, one per link: `{ route, title, icon?, target? }` (the route under one of the plugin's tabs) or `{ error, message? }`. |
 | `shell.fence` | `id`, `langs`, `frame` | `title`, `priority` | Draws Markdown code blocks of those languages with a render frame module. Its contract is not covered here. |
 | `shell.widget` | `id`, `view`, `props` (`{ "<name>": "string" }`…) | `title`, `icon`, `when` | A view other plugins' worker views may place. Rarely needed. |
-| `conversation.workingFolder` | `handler` (a prefix) | `end` | At most one entry: gives each new conversation a folder of its own. Papote calls `<handler>.create { conversation, title, workspaceFolder }` → `{ path, label, details? }` (`path` relative to the workspace folder) and `<handler>.resolve { conversation }` → `{ path, label }` or `{ gone: true }`. `end`: at most 5 ways to end it (`{ id, title, icon?, danger?, safeTitle?, safeIcon? }`), each through `<handler>.endPlan` (→ `{ summary, warnings, blockers, options, loses? }`) and `<handler>.end` (→ `{ ok: true, removed, message?, warnings?, link? }` or `{ ok: false, reason, message }`); an action with a `safeTitle` shows it, not red, when its plan answers `loses: false`. `message` (≤ 500 characters) and `warnings` (≤ 5) make the end's toast; `link: { title, url }` adds one clickable link to what the action made (a pull request): `title` one line, cut to 120 characters, `url` an `https:` address with a host and no credentials, ≤ 2,000 characters. A link out of shape is dropped and the end still succeeds. |
+| `conversation.workingFolder` | `handler` (a prefix) | `end` | At most one entry: gives each new conversation a folder of its own. Papote calls `<handler>.create { conversation, title, workspaceFolder }` → `{ path, label, details? }` (`path` relative to the workspace folder) and `<handler>.resolve { conversation }` → `{ path, label }` or `{ gone: true }`. `end`: at most 5 ways to end it (`{ id, title, icon?, danger?, safeTitle?, safeIcon?, immediate? }`), each through `<handler>.endPlan` (→ `{ summary, warnings, blockers, options, loses? }`) and `<handler>.end` (→ `{ ok: true, removed, message?, warnings?, link? }` or `{ ok: false, reason, message }`); an action with a `safeTitle` shows it, not red, when its plan answers `loses: false`. `immediate: true` (default false) runs the action as soon as the person picks it, with no dialog: its `end` gets no options from the person, so it must need none, and its toast's `message` is the only place it says what it did. Picked under its `safeTitle` from a menu, an immediate action's `end` gets `options: { onlyIfNothingLost: true }`: it must then refuse, with `reason: "would-lose"` and a plain sentence, whenever the act would delete work, as the plan that showed the safe title may be up to 15 s old. `message` (≤ 500 characters) and `warnings` (≤ 5) make the end's toast; `link: { title, url }` adds one clickable link to what the action made (a pull request): `title` one line, cut to 120 characters, `url` an `https:` address with a host and no credentials, ≤ 2,000 characters. A link out of shape is dropped and the end still succeeds. |
 
-`actsForPerson` is for views that drive the person's browser page, terminals or runs, with matching `capability:` items (`permissions.host` `"browser.person"`, `"terminal.person"` or `"run.person"`, each beside its family's own); you will rarely need it. An entry lent to another plugin's view slot (a `dashboard.panel`) may set it too: it is the lending plugin's flag, judged against the lending plugin's grant exactly as for its own tab, and the slot's owner gains nothing from it.
+`actsForPerson` is for views that drive the person's browser page, terminals or runs, with matching `capability:` items (`permissions.host` `"browser.person"`, `"terminal.person"` or `"run.person"`, each beside its family's own); you will rarely need it. An entry lent to another plugin's view slot (a panel, say) may set it too: it is the lending plugin's flag, judged against the lending plugin's grant exactly as for its own tab, and the slot's owner gains nothing from it.
 
 ### Lending to another plugin's slot
 
 A plugin may offer a slot of its own; other plugins lend entries to it under the slot's full id, `<owner id>.<name>`. Such an entry is kept as written and read against the owner's offer when the owner asks for the list: fields the offer does not know are dropped, not refused, and a field of the wrong type leaves that entry out (the owner says why). `id` and `view` are required; `title`, `icon`, `when`, `priority`, `runtime`, `shadow` are always read. The entry is inactive, with no error, while the owner plugin is not added.
 
-**`dashboard.panel`** (the Dashboard plugin's) takes:
-
-| Field | Meaning |
-|---|---|
-| `id` | Required; outside the plugin the panel is `<plugin id>.<id>`. |
-| `view` | Required; a page view works (`"runtime": "page"`). |
-| `actsForPerson` | `true`: the panel's calls act for the person, as the plugin's own tab marked so does (a Runner Start button, a Terminal session list); needs the plugin's `*.person` grant. |
-| `title`, `icon` | The panel's name in the Dashboard's chooser and its frame. |
-| `description` | One sentence in the chooser. |
-| `width` | Columns when added: 1 to 4. |
-| `height` | Rows when added: 1 to 8, or `"fit"`. |
-
-The panel's context is `{ instance, dashboard, columns, rows, config }`: its own id on the dashboard, the dashboard's id, the size it was given, and `config`, its saved settings (a JSON object from a file that may come from git: treat it as untrusted). The Dashboard draws the frame and the title: draw only the content. A panel reaches its own backend with `ctx.call`, like any view. A worker-view panel can save its `config` with the toolkit's `saveConfig`; **a page-view panel cannot**: it has no `saveConfig` today, so keep a panel's settings in the backend's files instead. To place the panel, call `dashboard__add_panel { "dashboard": "<id>", "plugin": "<plugin id>", "panel": "<entry id>" }` (`dashboard__list_dashboards` gives the ids), or let the person add it from the Dashboard.
+The fields of an offered slot (its own entry fields, its context, and the tools that place an entry, when it has them) are that plugin's to declare: to lend to a plugin that offers panels, say, read its guide with `papote__guide { "plugin": "<owner id>" }` first, and `papote__search_plugins` to find which added plugin offers the slot.
 
 ## 7. Before you finish
 
@@ -216,9 +213,9 @@ The panel's context is `{ instance, dashboard, columns, rows, config }`: its own
 - `papote__reload_plugin_source` answered without `Refused:`, and you asked for every item it listed.
 - You called one of the plugin's tools, or the person opened the page, and it worked.
 
-## 8. A whole example: a JSON file edited in a form, and a Dashboard panel
+## 8. A whole example: a JSON file edited in a form
 
-The person asked: "give me a page that reads `data/items.json`, lets me edit it in a form and writes it back, plus a summary on the Dashboard." The file is a JSON array of flat objects (`[{ "name": "Milk", "done": false }]`). No build step: every file runs as written. Node must be on the person's `PATH`. In the workspace, keep your plugin's own `id` and `name` and merge these entries into its `plugin.json`. The tab's address is `/w/<workspace>/<tab id>`: if you rename the tab's `id` (`json-editor` here), change the panel's `navigate` too.
+The person asked: "give me a page that reads `data/items.json` and lets me edit it in a form and write it back." The file is a JSON array of flat objects (`[{ "name": "Milk", "done": false }]`). No build step: every file runs as written. Node must be on the person's `PATH`. In the workspace, keep your plugin's own `id` and `name` and merge these entries into its `plugin.json`. The tab's address is `/w/<workspace>/<tab id>`.
 
 `plugin.json`:
 
@@ -227,7 +224,7 @@ The person asked: "give me a page that reads `data/items.json`, lets me edit it 
   "$schema": "https://papote.dev/schema/plugin/1.json",
   "id": "json-editor",
   "name": "JSON editor",
-  "description": "Edits data/items.json in a form, and lends a summary panel to the Dashboard.",
+  "description": "Edits data/items.json in a form.",
   "version": "0.1.0",
   "api": 1,
   "power": true,
@@ -241,18 +238,6 @@ The person asked: "give me a page that reads `data/items.json`, lets me edit it 
   "contribute": {
     "shell.tab": [
       { "id": "json-editor", "title": "Items", "icon": "table", "view": "views/editor.js", "runtime": "page" }
-    ],
-    "dashboard.panel": [
-      {
-        "id": "items",
-        "title": "Items",
-        "icon": "table",
-        "description": "How many items data/items.json holds, and how many are done.",
-        "view": "views/summary.js",
-        "runtime": "page",
-        "width": 1,
-        "height": "fit"
-      }
     ]
   }
 }
@@ -635,70 +620,4 @@ export function mount(root, ctx) {
 }
 ```
 
-`views/summary.js`, the Dashboard panel:
-
-```js
-// The JSON editor's Dashboard panel: a page view lent to `dashboard.panel`. It draws only its
-// content (the Dashboard draws the frame and the title). ctx.context is the Dashboard's
-// `{ instance, dashboard, columns, rows, config }`; this panel needs none of it.
-
-const STYLE = `
-.panel { font-family: var(--font); color: var(--text); display: grid; gap: 6px; padding: 2px 0; }
-.count { font-size: 1.6rem; font-weight: 600; }
-.muted { color: var(--muted); }
-.error { color: var(--danger); }
-button { font: inherit; color: var(--accent); background: none; border: none; padding: 0; cursor: pointer; text-align: start; text-decoration: underline; }
-`;
-
-function errorText(error) {
-  const data = error && typeof error === "object" ? error.data : undefined;
-  if (data && typeof data.message === "string") return data.message;
-  return String(error && typeof error === "object" && "message" in error ? error.message : error);
-}
-
-export function mount(root, ctx) {
-  const panel = document.createElement("div");
-  panel.className = "panel";
-  const style = document.createElement("style");
-  style.textContent = STYLE;
-  root.append(style, panel);
-  const paint = (theme) => {
-    for (const [name, value] of Object.entries(theme.tokens)) panel.style.setProperty(`--${name}`, value);
-  };
-  paint(ctx.theme);
-
-  const line = (className, text) => {
-    const p = document.createElement("p");
-    p.className = className;
-    p.style.margin = "0";
-    p.textContent = text;
-    return p;
-  };
-  const open = document.createElement("button");
-  open.type = "button";
-  open.textContent = "Open the editor";
-  // The plugin's own tab: /w/<workspace>/<tab id>.
-  open.addEventListener("click", () => ctx.navigate(`/w/${ctx.workspace}/json-editor`));
-
-  async function refresh() {
-    try {
-      const s = await ctx.call("summary");
-      const count = line("count", String(s.count));
-      const what = s.done === null ? `items in ${s.file}` : `items in ${s.file}, ${s.done} done`;
-      panel.replaceChildren(count, line("muted", s.exists ? what : `${s.file} does not exist yet.`), open);
-    } catch (error) {
-      panel.replaceChildren(line("error", errorText(error)), open);
-    }
-  }
-
-  const offs = [
-    ctx.on("environment", (env) => paint(env.theme)),
-    ctx.on("event", ({ name }) => { if (name === "changed") void refresh(); }),
-    ctx.on("visible", () => { void refresh(); }),
-  ];
-  void refresh();
-  return () => { for (const off of offs) off(); };
-}
-```
-
-Then: `papote__reload_plugin_source {}` (or, the first time, add the source and propose the plugin), `papote__request_permission` for `program:node` and `files.write:${workspace}/data` if the reload lists them, call the tool `<plugin id>__summary` to check the backend, and place the panel with `dashboard__add_panel`.
+Then: `papote__reload_plugin_source {}` (or, the first time, add the source and propose the plugin), `papote__request_permission` for `program:node` and `files.write:${workspace}/data` if the reload lists them, and call the tool `<plugin id>__summary` to check the backend.

@@ -24,6 +24,10 @@ mod call_card;
 mod call_nested;
 mod call_new;
 mod call_start;
+mod child_deleted;
+mod child_gate;
+mod child_notes;
+mod child_notice;
 mod choose;
 mod command;
 mod command_grant;
@@ -46,6 +50,7 @@ mod end;
 mod error;
 mod explain;
 mod export;
+mod feed;
 mod feedback;
 mod file_attachments;
 mod find_place;
@@ -93,13 +98,20 @@ mod plugin_asks;
 mod plugin_call;
 mod plugin_confirm;
 mod plugin_list;
+mod plugin_meta;
 mod plugin_start;
 mod plugin_tags;
+mod prepared_delete;
+mod prepared_draft;
 mod prepared_review;
+mod prepared_titles;
+mod prepared_tools;
+mod preset_conversation;
 mod presets;
 mod prompt_texts;
 mod propose;
 mod queue;
+mod read_activity;
 mod recover;
 mod refused;
 mod rename_tools;
@@ -108,6 +120,7 @@ mod risk_sizes;
 mod run;
 mod run_gate;
 mod search_plugins;
+mod secret;
 mod secret_reveal;
 mod security_hold;
 mod security_settings_tool;
@@ -143,6 +156,7 @@ mod unasked;
 mod unattended;
 mod views;
 mod working_folder;
+mod working_folder_queue;
 mod workspace_hold;
 mod workspaces;
 
@@ -257,8 +271,13 @@ pub struct Engine {
     /// ([`crate::notify::take_slot_of`]).
     notified: Mutex<HashMap<ConversationId, Vec<Timestamp>>>,
     /// The conversations whose own working folder was made or found again in this run of the
-    /// server: `resolve` is asked once a session ([`working_folder`]). In memory.
-    folders_known: Mutex<std::collections::HashSet<ConversationId>>,
+    /// server, each with the turn that last did (`None`: to be asked again at the next drive).
+    /// `resolve` is asked once per turn; a conversation listed here goes on when it fails
+    /// ([`working_folder`]). In memory.
+    folders_known: Mutex<HashMap<ConversationId, Option<RunId>>>,
+    /// One `<handler>.create` or `.resolve` at a time per filler ([`working_folder_queue`]).
+    /// In memory.
+    folder_creates: working_folder_queue::FolderCreates,
     /// The instruction files of each workspace folder as last read, to tell the person of a
     /// change they did not make ([`instruction_watch`]). In memory.
     instruction_seen: Mutex<instruction_watch::SeenFiles>,
@@ -309,6 +328,8 @@ pub struct Engine {
     /// What the person's window reported to its console, for `papote.window_console`
     /// ([`Engine::with_window_console`]). In memory; empty by default.
     window_console: Arc<crate::window_console::WindowConsole>,
+    /// Where `papote.read_activity` reads the stored log ([`Engine::with_activity_reader`]).
+    activity_reader: Arc<dyn crate::read_activity::ActivityReader>,
     /// One change of a workspace's record or presets at a time ([`workspace_hold`]).
     workspace_locks: workspace_hold::WorkspaceLocks,
     /// One change of the approval levels or the Risk sizes at a time ([`security_hold`]).
@@ -347,12 +368,17 @@ pub struct Engine {
     waits: send_message_wait::Waits,
     /// Which conversations started another ([`start`]). In memory.
     started: start::StartedCache,
+    /// What the notices of started conversations remember ([`child_notice`]). In memory.
+    child_notes: child_notes::ChildNotes,
     accounts: Option<Arc<dyn crate::accounts::AccountStore>>, // [`Engine::with_accounts`]
     /// Where the engine's own long work shows, a compaction or an automation's run
     /// ([`Engine::with_background`]); records nothing by default.
     background: Arc<crate::background::BackgroundRegistry>,
     /// The conversations whose start waits for a process slot ([`place_wait`]). In memory.
     place_waits: place_wait::PlaceWaits,
+    /// The plugins' items on conversations: one change at a time, and the last written
+    /// ([`plugin_meta`]). In memory.
+    meta: plugin_meta::MetaDesk,
 }
 
 impl Engine {
@@ -385,6 +411,7 @@ impl Engine {
             secrets: Arc::new(NoSecretStore),
             notified: Mutex::default(),
             folders_known: Mutex::default(),
+            folder_creates: Mutex::default(),
             instruction_seen: Mutex::default(),
             commands: None,
             notifications: None,
@@ -404,6 +431,7 @@ impl Engine {
             offers: Arc::new(crate::plugin::offers::NoPluginOffers),
             folder_sources: Arc::new(crate::plugin::folder_sources::NoFolderSources),
             window_console,
+            activity_reader: Arc::new(crate::read_activity::NoActivityReader),
             workspace_locks: Mutex::default(),
             security_lock: Default::default(),
             links: Default::default(),
@@ -419,9 +447,11 @@ impl Engine {
             timer: None,
             waits: Default::default(),
             started: Default::default(),
+            child_notes: Default::default(),
             accounts: None,
             background: crate::background::BackgroundRegistry::detached(),
             place_waits: Default::default(),
+            meta: Default::default(),
         }
     }
 

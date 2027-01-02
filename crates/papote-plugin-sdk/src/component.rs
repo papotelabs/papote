@@ -1,7 +1,8 @@
 //! The component's side, compiled for `wasm32` only: the bindings of the `papote:plugin@0.1.0`
-//! world (crates/papote-plugin-runner/wit/plugin.wit) and the entry [`export_plugin!`] defines.
+//! world (crates/papote-plugin-sdk/wit/plugin.wit) and the entry [`export_plugin!`] defines.
 //! A plugin reaches the runner's imports here (`process`, `secrets`, `accounts`, `settings`, `slots`,
-//! `claude`, `anthropic`, `browser`, `terminal`, `run`, `trash`, `conversation`, `confirm`, `automation`;
+//! `claude`, `anthropic`, `browser`, `terminal`, `run`, `trash`, `conversation` (also what
+//! [`events`](crate::events) reports through), `confirm`, `automation`;
 //! `host.notify` and
 //! `timers`
 //! through its
@@ -17,7 +18,7 @@
 )]
 mod bindings {
     wit_bindgen::generate!({
-        path: "../papote-plugin-runner/wit",
+        path: "wit",
         world: "plugin",
         pub_export_macro: true,
         export_macro_name: "__export_component",

@@ -10,7 +10,7 @@ Design decided with the person on 2026-12-28. Not built. It builds on what [[Mar
 - **Shown as its author's, reviewed by Papote.** The card names the author as publisher and carries a "Reviewed by Papote" mark. Papote's own plugins name Papote.
 - **Static files only.** The catalogue stays a TUF repository of static files on GitHub Pages (`papotelabs.github.io/releases`). No server, no database, no download counts.
 - **The list lives in this repository**, beside `tools/release-plugins/plugins.json`. An outside plugin arrives as a pull request that adds its entry.
-- **No website for now.** The Marketplace in the app is the only place to browse.
+- **A listing on the website** (decided 2026-12-29, replacing "no website for now"). https://papotelabs.com/plugins/ shows the catalogue's plugins, read live from the signed `targets.json` ([plugins-page.html](file:tools/release/plugins-page.html)). It only displays them: installing stays in the app's Marketplace, which checks the signatures.
 
 ## What exists (checked 2026-12-28)
 

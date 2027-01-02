@@ -107,6 +107,9 @@ impl Host for Github {
     fn remove_links(&self, path: &str, names: &[String]) -> Result<(), crate::sweep::Stuck> {
         self.inner.remove_links(path, names)
     }
+    fn event(&mut self, event: &papote_plugin_sdk::events::Event) {
+        self.inner.event(event);
+    }
 }
 
 /// A workspace whose `origin` is [`GITHUB`], with an empty bare folder beside it standing in.

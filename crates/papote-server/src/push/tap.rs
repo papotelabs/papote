@@ -1,10 +1,12 @@
 //! The bell's sink: every event goes on to the hub as it is, and the bell's own also reach the
-//! push service: a new entry is offered to its sender (never waited on), an entry read or
-//! settled is not pushed if it was not yet. Every entry passes here, whichever kind raised it
+//! push service: a new entry is offered to its sender (never waited on), an entry read,
+//! settled or dismissed is not pushed if it was not yet. Every entry passes here, whichever kind raised it
 //! (a `notify`, a turn, a plugin's notice through [`crate::notifications::NoticeBell`]).
 
 use super::Push;
-use papote_core::notification::{Notification, NotificationsRead, NotificationsSettled};
+use papote_core::notification::{
+    Notification, NotificationsDismissed, NotificationsRead, NotificationsSettled,
+};
 use papote_core::plugin::activity::Activity;
 use papote_core::plugin::event::PluginEvent;
 use papote_core::plugin::links_changed::LinksChanged;
@@ -27,6 +29,10 @@ impl PushTap {
 impl EventSink for PushTap {
     fn publish(&self, topic: &Topic, ops: Vec<PatchOp>) {
         self.inner.publish(topic, ops);
+    }
+
+    fn gone(&self, topic: &Topic) {
+        self.inner.gone(topic);
     }
 
     fn plugin_event(&self, event: PluginEvent) {
@@ -63,5 +69,11 @@ impl EventSink for PushTap {
     fn notifications_settled(&self, settled: NotificationsSettled) {
         self.push.forget(&settled.ids);
         self.inner.notifications_settled(settled);
+    }
+
+    fn notifications_dismissed(&self, dismissed: NotificationsDismissed) {
+        // As a read: a push not sent yet for a removed entry is not sent.
+        self.push.forget(&dismissed.ids);
+        self.inner.notifications_dismissed(dismissed);
     }
 }

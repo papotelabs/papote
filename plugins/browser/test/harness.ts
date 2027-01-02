@@ -2,7 +2,9 @@
 // and helpers to start the view against a stand-in shell and read what it drew.
 
 import { afterEach, beforeEach, expect, vi } from "vitest";
+import type { Tab } from "../views/tabsModel.ts";
 import { FakeShell, type Handler, type Node } from "./fakeShell.ts";
+import "./loadTab.ts";
 
 export interface WireTab {
   id: string;
@@ -18,6 +20,8 @@ export interface WireTab {
   access: null;
   /** The engine's code while the tab shows the engine's error page. */
   loadError?: string;
+  /** While `loading`, where the main frame's navigation goes; absent from an older core. */
+  loadingUrl?: string;
 }
 
 /** A tab of the person's, `t<n>`. */
@@ -29,6 +33,9 @@ export function person(n: number, over: Partial<WireTab> = {}): WireTab {
 export function agentPage(conversation = "c_abc123def", over: Partial<WireTab> = {}): WireTab {
   return { ...person(0), id: conversation, page: { conversation }, owner: { conversation }, url: "https://docs.rs/serde", title: "serde", ...over };
 }
+
+/** A tab as the view reads it (tabsModel.ts `Tab`), the person's `t1` by default. */
+export const modelTab = (over: Partial<Tab> = {}): Tab => ({ id: "t1", page: { tab: 1 }, agent: null, url: "http://localhost:5173/", title: "", loading: false, closed: false, shares: [], loadError: null, loadingUrl: null, ...over });
 
 export const at = (url: string, over: Record<string, unknown> = {}) => ({ url, title: "", canGoBack: false, canGoForward: false, ...over });
 
@@ -80,9 +87,16 @@ export function backend(world: World, overrides: Record<string, Handler> = {}): 
       return list(world);
     },
     "page.conversations": () => ({ conversations: world.conversations ?? [] }),
-    "page.history": () => at(find(world.active)?.url ?? ""),
+    // The core's: the history of the tab asked for (the active one when none is named).
+    "page.history": (a) => at(find(a.tab ?? world.active)?.url ?? ""),
     "page.open": () => ({}),
-    "page.navigate": () => at("http://localhost:5171/next"),
+    "page.navigate": (a) => {
+      if (a.action !== "stop") return at("http://localhost:5171/next");
+      // The core's Stop answers where the page is: a load stopped before its page came is still at the old address (a new tab's about:blank).
+      const t = find(a.tab ?? world.active);
+      if (t) t.loading = false;
+      return at(t?.url ?? "");
+    },
     ...overrides,
   };
 }
@@ -97,13 +111,38 @@ export async function settled(): Promise<void> {
   for (let i = 0; i < 10; i += 1) await vi.advanceTimersByTimeAsync(1);
 }
 
-export async function start(handlers: Record<string, Handler>, query: Record<string, unknown> = {}): Promise<void> {
-  shell = new FakeShell(handlers);
+/**
+ * How a tab starts: `extra`, more of the context beside the route (the shell's `clickedLink`);
+ * `state`, the views' store a tab before it kept (Papote's page reloaded); `before`, what to set on
+ * the shell before the tab starts (a store that fails).
+ */
+export interface Launch {
+  extra?: Record<string, unknown>;
+  state?: Map<string, unknown>;
+  before?: (s: FakeShell) => void;
+}
+
+/** Starts the tab and sends `init`, without waiting for it: a test that holds a call of the start uses it. */
+export async function launch(handlers: Record<string, Handler>, query: Record<string, unknown> = {}, how: Launch = {}): Promise<void> {
+  shell = new FakeShell(handlers, undefined, how.state);
+  how.before?.(shell);
   started.push(shell);
   shell.install();
   vi.resetModules();
   await import("../views/tab.ts");
-  shell.init(query);
+  shell.init(query, how.extra);
+}
+
+/** {@link launch} with `extra` context fields. */
+export const boot = (handlers: Record<string, Handler>, query: Record<string, unknown> = {}, extra: Record<string, unknown> = {}): Promise<void> =>
+  launch(handlers, query, { extra });
+
+/**
+ * Starts the tab and waits for its start. The third argument is the views' store (a `Map`, with
+ * `before`) or `extra` context fields (a plain object), as both kinds of test call it.
+ */
+export async function start(handlers: Record<string, Handler>, query: Record<string, unknown> = {}, third?: Map<string, unknown> | Record<string, unknown>, before?: (s: FakeShell) => void): Promise<void> {
+  await launch(handlers, query, third instanceof Map ? { state: third, before } : { extra: third, before });
   await settled();
   expect(shell.refused).toEqual([]);
 }
@@ -131,6 +170,7 @@ export function lifecycle(): void {
   });
   afterEach(async () => {
     vi.useRealTimers();
+    releaseHeld();
     for (const each of started) each.dispose();
     await started[0]?.settle();
     started = [];
@@ -174,3 +214,44 @@ export const note = () => {
 export const noteNode = () => shell.one("ui-callout", { anchor: "note" });
 export const calls = (handler: string) => shell.calls.filter((c) => c.handler === handler).map((c) => c.args);
 export const opened = () => calls("page.open").map((a) => a.url);
+
+// Sharing: the tab menu, the share dialog, and a world with two conversations to share with.
+export const menu = () => shell.one("ui-menu");
+export const menuItem = (label: string): Node => shell.all("ui-menu-item").find((i) => i.props.label === label) ?? (() => { throw new Error(`no menu item ${label}`); })();
+export const dialog = () => shell.one("ui-form-dialog");
+export const rightClick = (key: string) => send(strip(), "contextmenu", { key, x: 40, y: 30, via: "mouse" });
+export const shareWorld = (over: Partial<World> = {}): World => ({
+  tabs: [person(1), person(2)],
+  active: "t1",
+  conversations: [{ id: "c_fixlayout", title: "Claude · Fix layout" }, { id: "c_other", title: "Codex · Tests" }],
+  ...over,
+});
+export const share = (level: "read" | "control", over: Partial<WireTab["shares"][number]> = {}): WireTab["shares"][number] =>
+  ({ conversation: "c_fixlayout", level, site: "localhost:5171", duration: "untilStopped", ...over });
+
+export const hasButton = (label: string): boolean => toolbarButton(label) !== undefined;
+
+export { turns } from "./fakeShell.ts";
+
+/** Every held call's release: `lifecycle` answers those a test left, so no handler stays pending. */
+let heldCalls: (() => void)[] = [];
+function releaseHeld(): void {
+  for (const release of heldCalls) release();
+  heldCalls = [];
+}
+
+/** A handler that answers when the test says so (`answer` by default), in the order it was called. */
+export function slowCalls(answer: unknown = {}) {
+  const pending: { resolve: (value?: unknown) => void; reject: (e: Error) => void }[] = [];
+  const handler = () => new Promise<unknown>((resolve, reject) => {
+    pending.push({ resolve: (value = answer) => resolve(value), reject });
+    heldCalls.push(() => resolve(answer));
+  });
+  return { pending, handler };
+}
+
+/** Submits `value` in the bar while `page.open` is held, and waits for Stop. */
+export async function submitSlow(value: string): Promise<void> {
+  shell.event(field(), "submit", { value });
+  await vi.waitFor(() => { expect(hasButton("Stop")).toBe(true); });
+}

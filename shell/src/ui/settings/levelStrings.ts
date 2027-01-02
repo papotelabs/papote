@@ -115,7 +115,7 @@ const EN = {
   "deny.state": "Deny",
   "deny.remove": "Remove {item} from Always deny",
   "deny.taken": "{item} is always denied already.",
-  "deny.retry": "Try again",
+  "deny.retry": "Retry",
 } as const;
 
 export type LevelKey = keyof typeof EN;

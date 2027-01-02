@@ -10,7 +10,7 @@
 
 use crate::confirm::{ConfirmSource, ConfirmWhy, ConfirmationData};
 use crate::conversation::{
-    ACTIVITY_KEEP_DAYS_RANGE, ACTIVITY_MAX_ENTRIES_RANGE, COST_CAP_INVALID,
+    ACTIVITY_KEEP_DAYS_RANGE, ACTIVITY_MAX_ENTRIES_RANGE, COST_CAP_INVALID, COST_CAP_MAX_USD,
     INSTRUCTIONS_MAX_BYTES_RANGE, PLUGIN_IDLE_MINUTES_RANGE, READ_PAGE_MAX_BYTES_RANGE,
     SettingsPatch, WorkspaceSettings, is_valid_cost_cap,
 };
@@ -24,7 +24,9 @@ pub const SET_SETTINGS: &str = "papote.set_settings";
 
 /// Description of `papote.get_settings`.
 pub const GET_SETTINGS_DESCRIPTION: &str = "This workspace's settings: the per-turn caps \
-(maxStepsPerTurn, maxCostPerTurn in USD; 0: no cap, the turn never pauses on it), the Activity log's retention (activityKeepDays, \
+(maxStepsPerTurn; maxCostPerTurn in US dollars on a pay-per-token provider, in percent of the \
+plan's 5-hour window on a subscription provider such as Claude Code signed in with a claude.ai \
+plan; 0: no cap, the turn never pauses on it), the Activity log's retention (activityKeepDays, \
 activityMaxEntries), pluginIdleMinutes (0: never stop), instructionsMaxBytes (the cap on \
 .papote/instructions.md and the workspace's agent files that lessons write) and \
 readPageMaxBytes (the most bytes one page of papote.read_conversation holds).";
@@ -33,7 +35,9 @@ readPageMaxBytes (the most bytes one page of papote.read_conversation holds).";
 pub const SET_SETTINGS_DESCRIPTION: &str = "Changes some of this workspace's settings; absent \
 fields keep their value. The person confirms the change on a card unless the conversation's \
 approval level lets it through; a decline is an error with their reason. The per-turn caps \
-apply from the next turn. Change a setting only when the person asked for it.";
+apply from the next turn. maxCostPerTurn is in the unit of the conversation's provider: US \
+dollars on a pay-per-token provider, percent of the plan's 5-hour window on a subscription \
+provider (5 is 5 %). Change a setting only when the person asked for it.";
 
 /// The `inputSchema` of `papote.get_settings`: no parameters.
 pub fn get_settings_schema() -> Value {
@@ -50,8 +54,10 @@ pub fn set_settings_schema() -> Value {
                 "description": "Model calls one turn may make before it pauses. 0: no cap."
             },
             "maxCostPerTurn": {
-                "type": "number", "minimum": 0,
-                "description": "US dollars one turn may spend before it pauses. 0: no cap."
+                "type": "number", "minimum": 0, "maximum": COST_CAP_MAX_USD,
+                "description": format!(
+                    "What one turn may spend before it pauses: US dollars on a pay-per-token provider, percent of the plan's 5-hour window on a subscription provider (5 is 5 %). At most {COST_CAP_MAX_USD}. 0: no cap."
+                )
             },
             "activityKeepDays": {
                 "type": "integer",
@@ -192,11 +198,12 @@ pub fn changes(
     now: &WorkspaceSettings,
     patch: &SettingsPatch,
 ) -> Vec<(&'static str, String, String)> {
-    let usd = |v: f64| {
+    // The cap's unit follows the conversation's provider: dollars, or percent of the plan.
+    let cost = |v: f64| {
         if v == 0.0 {
             NO_CAP.to_owned()
         } else {
-            format!("${v}")
+            format!("${v} or {v} % of the plan")
         }
     };
     let steps = |v: u32| {
@@ -211,7 +218,7 @@ pub fn changes(
         out.push(("maxStepsPerTurn", steps(now.max_steps_per_turn), steps(v)));
     }
     if let Some(v) = patch.max_cost_per_turn {
-        out.push(("maxCostPerTurn", usd(now.max_cost_per_turn), usd(v)));
+        out.push(("maxCostPerTurn", cost(now.max_cost_per_turn), cost(v)));
     }
     if let Some(v) = patch.activity_keep_days {
         out.push((
@@ -305,6 +312,9 @@ mod tests {
         assert!(parse_set(&json!({ "maxStepsPerTurn": -1 })).is_err());
         assert!(parse_set(&json!({ "maxCostPerTurn": -1 })).is_err());
         assert!(parse_set(&json!({ "maxCostPerTurn": 0.0000001 })).is_err());
+        assert!(parse_set(&json!({ "maxCostPerTurn": 1e20 })).is_err());
+        assert!(parse_set(&json!({ "maxCostPerTurn": 10000.0 })).is_ok());
+        assert!(parse_set(&json!({ "maxCostPerTurn": 10000.01 })).is_err());
         assert!(parse_set(&json!({ "activityKeepDays": 0 })).is_err());
         assert!(parse_set(&json!({ "pluginIdleMinutes": 0 })).is_ok());
         assert!(
@@ -315,6 +325,32 @@ mod tests {
             parse_set(&json!({ "avatar": null })).is_err(),
             "avatar is not offered"
         );
+    }
+
+    #[test]
+    fn cost_cap_validity_at_its_edges() {
+        for ok in [0.0, 0.000001, 1.0, 10000.0, COST_CAP_MAX_USD] {
+            assert!(is_valid_cost_cap(ok), "{ok}");
+        }
+        for bad in [
+            10000.0000001,
+            10000.01,
+            1e20,
+            -1.0,
+            0.0000001,
+            f64::NAN,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+        ] {
+            assert!(!is_valid_cost_cap(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn the_schema_maximum_is_the_cost_cap_maximum() {
+        let schema = set_settings_schema();
+        let max = &schema["properties"]["maxCostPerTurn"]["maximum"];
+        assert_eq!(max.as_f64(), Some(COST_CAP_MAX_USD));
     }
 
     #[test]
@@ -333,13 +369,14 @@ mod tests {
             data.details
         );
         assert!(
-            data.details.contains("| maxCostPerTurn | $5 | $20 |"),
+            data.details
+                .contains("| maxCostPerTurn | $5 or 5 % of the plan | $20 or 20 % of the plan |"),
             "{}",
             data.details
         );
         assert_eq!(
             changed_text(&now, &patch, true),
-            "Settings changed: maxStepsPerTurn 100 → 300, maxCostPerTurn $5 → $20. \
+            "Settings changed: maxStepsPerTurn 100 → 300, maxCostPerTurn $5 or 5 % of the plan → $20 or 20 % of the plan. \
              The per-turn caps apply from the next turn."
         );
     }

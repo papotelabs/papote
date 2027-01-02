@@ -29,6 +29,23 @@ export const PLUGIN_VIEW_ICONS: Record<string, () => JSX.Element> = {
       <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" /><path d="M14 2v4a2 2 0 0 0 2 2h4" /><path d="m9 15 2 2 4-4" />
     </>
   ),
+  // Git's top bar: Publish, drawn as an icon button beside the branch chip.
+  "cloud-upload": () => (
+    <>
+      <path d="M12 13v8" /><path d="M5 16.75A7 7 0 1 1 15.71 9h1.79a4.5 4.5 0 0 1 1.5 8.742" /><path d="m9 16 3-3 3 3" />
+    </>
+  ),
+  // Git's Review: back to the History, hide the whitespace changes.
+  history: () => (
+    <>
+      <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /><path d="M12 7v5l4 2" />
+    </>
+  ),
+  pilcrow: () => (
+    <>
+      <path d="M13 4v16" /><path d="M17 4v16" /><path d="M19 4H9.5a4.5 4.5 0 0 0 0 9H13" />
+    </>
+  ),
   // A PowerShell profile (Windows PowerShell, PowerShell 7, Developer PowerShell).
   "square-chevron-right": () => (
     <>
@@ -106,6 +123,13 @@ export const PLUGIN_VIEW_ICONS: Record<string, () => JSX.Element> = {
       <path d="m17 16.5-5-3" /><path d="m17 16.5 4.74-2.85" /><path d="M17 16.5v5.17" />
       <path d="M7.97 4.42A2 2 0 0 0 7 6.13v4.37l5 3 5-3V6.13a2 2 0 0 0-.97-1.71l-3-1.8a2 2 0 0 0-2.06 0l-3 1.8Z" />
       <path d="M12 8 7.26 5.15" /><path d="m12 8 4.74-2.85" /><path d="M12 13.5V8" />
+    </>
+  ),
+  // Dashboard: Add a panel (a grid with a "+" for its fourth cell), told apart from the strip's "+".
+  "grid-2x2-plus": () => (
+    <>
+      <path d="M12 3v17a1 1 0 0 1-1 1H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6a1 1 0 0 1-1 1H3" />
+      <path d="M16 19h6" /><path d="M19 22v-6" />
     </>
   ),
 };

@@ -2,8 +2,8 @@
 //! keeps the port's invariants the way the SQLite store does.
 
 use super::{
-    Notification, NotificationCounts, NotificationKind, NotificationRetention, NotificationSettled,
-    NotificationStore, ReadScope,
+    DismissScope, Notification, NotificationCounts, NotificationKind, NotificationRetention,
+    NotificationSettled, NotificationStore, ReadScope,
 };
 use crate::ids::{CardId, NotificationId};
 use crate::store::StoreError;
@@ -134,5 +134,22 @@ impl NotificationStore for MemoryNotificationStore {
         scope: &ReadScope,
     ) -> Result<Vec<NotificationId>, StoreError> {
         self.mark(|n| scope.takes(n))
+    }
+
+    async fn dismiss_notifications(
+        &self,
+        scope: &DismissScope,
+    ) -> Result<Vec<NotificationId>, StoreError> {
+        self.check()?;
+        let mut rows = self.lock();
+        let gone: Vec<NotificationId> = rows
+            .values()
+            .filter(|n| scope.takes(n))
+            .map(|n| n.id.clone())
+            .collect();
+        for id in &gone {
+            rows.remove(id);
+        }
+        Ok(gone)
     }
 }

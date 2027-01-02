@@ -24,6 +24,7 @@ pub mod compare;
 pub mod decorations;
 pub mod diff;
 pub mod edit;
+pub mod events;
 pub mod explore;
 pub mod fastforward;
 pub mod fetch;
@@ -33,7 +34,6 @@ pub mod finish_plan;
 pub mod finish_pr;
 pub mod finish_pr_plan;
 pub mod finish_read;
-pub mod finish_state;
 pub mod fold_glob;
 pub mod git;
 pub mod github;
@@ -48,17 +48,22 @@ pub mod linechanges;
 pub mod merge;
 pub mod nested;
 pub mod network;
+pub mod observe;
 pub mod owners;
 pub mod paths;
 pub mod plugin;
+pub mod pr_meta;
+pub mod pr_states;
 pub mod pull;
 pub mod pull_request;
 pub mod pulls;
 pub mod record;
 pub mod review;
+pub mod review_ahead;
 pub mod review_fold;
 pub mod review_folder;
 pub mod review_marks;
+pub mod review_started;
 pub mod show;
 pub mod show_pin;
 pub mod show_tool;
@@ -69,6 +74,7 @@ pub mod switch;
 pub mod tools;
 pub mod viewed;
 pub mod worktree;
+pub mod worktree_titles;
 
 #[cfg(test)]
 mod tests;
@@ -127,6 +133,21 @@ mod component {
 
         fn remove_links(&self, path: &str, names: &[String]) -> Result<(), crate::sweep::Stuck> {
             crate::sweep::remove_links(std::path::Path::new(path), names)
+        }
+
+        /// The core's `conversation.*` requests, which the runner answers for the tool call being
+        /// served.
+        fn conversation(&mut self, method: &str, params: &serde_json::Value) -> Result<serde_json::Value, String> {
+            let answer = papote_plugin_sdk::component::conversation::request(method, &params.to_string())?;
+            serde_json::from_str(&answer).map_err(|e| format!("{method} answered no JSON: {e}"))
+        }
+
+        /// The Activity feed's event, through the core; a refusal (a minute's cap, a bad kind) is
+        /// logged, never the action's failure.
+        fn event(&mut self, event: &papote_plugin_sdk::events::Event) {
+            if let Err(why) = event.report() {
+                eprintln!("git: an Activity event was not recorded: {why}");
+            }
         }
 
         /// The runner checks the host against the grant and puts the Git token in place of its

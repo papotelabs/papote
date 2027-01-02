@@ -82,6 +82,26 @@ async function contentOf(rows: Wire[], key: string) {
   return { option, content: option.firstElementChild };
 }
 
+describe("a ui-item-list among others in a pane", () => {
+  it("lets the wheel go on to the pane that scrolls around it", async () => {
+    const host = await draw(el("il", "ui-item-list", { label: "Worktrees" }, [el("a", "ui-list-item", { key: "a", label: "One" })]));
+    expect(host.querySelector(".ui-item-list .ui-select-list")).not.toBeNull();
+    expect(classOf(host.querySelector(".ui-item-list"))).toContain("[&_.ui-select-list]:overscroll-auto");
+  });
+});
+
+describe("a ui-tree's box in a column too short for it", () => {
+  it("keeps its list's least height in a side pane, so its rows are never drawn over the node after it", async () => {
+    const { PANE_VIEW } = await import("../src/ui/plugins/Panes");
+    const host = await draw(el("s", "ui-stack", {}, [el("t", "ui-tree", { count: 2, label: "Files" }), el("k", "ui-text", {}, [text("kt", "j k move")])]));
+    const box = host.querySelector(".ui-list");
+    expect(box?.querySelector(".ui-virtual-list")?.getAttribute("style")).toContain("min-block-size");
+    // Elsewhere (a panel, a dialog, a popover) the box may still shrink; a pane keeps its floor, 4.5rem at most.
+    expect(classOf(box)).toEqual(expect.arrayContaining(["flex", "min-block-0", "flex-1", "flex-col"]));
+    expect(PANE_VIEW.split(/\s+/)).toEqual(expect.arrayContaining(["[&_.ui-list]:min-block-[auto]", "[&_.ui-virtual-list]:[--list-min:4.5rem]"]));
+  });
+});
+
 describe("a ui-item-list row with no label", () => {
   it("draws the icon and the row's children on the first line, the detail under them", async () => {
     const { option, content } = await contentOf([row("wt", { icon: "folder", detail: "papote/fix-the-login-form" }, named("wt", "fix-the-login-form", "1 uncommitted"))], "wt");
@@ -137,6 +157,57 @@ describe("a ui-item-list row with a label", () => {
     expect(partsOf(content)).toEqual([LINE, EXTRAS]);
     expect(partsOf(content?.firstElementChild)).toEqual(["ui-icon", "text-sm"]);
     expect(content?.firstElementChild?.textContent).toBe("main");
+  });
+});
+
+describe("a ui-item-list whose rows hold a control", () => {
+  const linked = (id: string) => row(id, { label: id }, [el(`${id}-a`, "ui-link", { href: "https://example.com" }, [text(`${id}-t`, "Open")])]);
+
+  beforeAll(() => {
+    // jsdom draws no layout: the row the arrows reach scrolls nowhere.
+    if (typeof Element.prototype.scrollIntoView !== "function") Element.prototype.scrollIntoView = () => undefined;
+  });
+
+  it("is a treegrid of rows at one level, each one cell, the arrows moving between rows", async () => {
+    const host = await draw(el("il", "ui-item-list", { label: "Pull requests" }, [linked("one"), linked("two")]));
+    const grid = host.querySelector<HTMLElement>('[role="treegrid"][aria-label="Pull requests"]');
+    expect(grid).not.toBeNull();
+    expect(host.querySelector('[role="listbox"], [role="option"]')).toBeNull();
+    const rows = [...host.querySelectorAll<HTMLElement>('[role="row"][data-key]')];
+    expect(rows.map((r) => r.getAttribute("aria-level"))).toEqual(["1", "1"]);
+    expect(rows.every((r) => !r.hasAttribute("aria-expanded") && r.querySelector('[role="gridcell"] a') !== null)).toBe(true);
+    rows[0]?.focus();
+    rows[0]?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    await vi.waitFor(() => { expect(document.activeElement).toBe(rows[1]); });
+  });
+
+  // A row may hold only badges, statuses, times, texts, a text field, icon buttons and links
+  // (packages/plugin's componentSpecs.ts): each of the controls among them makes a treegrid.
+  it("is a treegrid for each control a row may hold: a link, an icon button, a text field", async () => {
+    const controls: [string, Record<string, unknown>][] = [["ui-icon-button", { icon: "play", label: "Start" }], ["ui-text-field", { label: "Note" }]];
+    for (const [tag, props] of controls) {
+      const host = await draw(el("il", "ui-item-list", { label: "Items" }, [row("a", { label: "a" }, [el("a-c", tag, props)])]));
+      expect(host.querySelector('[role="treegrid"]'), tag).not.toBeNull();
+      dispose?.();
+      dispose = undefined;
+      document.body.innerHTML = "";
+    }
+  });
+
+  it("places every tag the registry draws as a control or not, so a new one is not forgotten", async () => {
+    const { CONTROL_TAGS, PLAIN_TAGS } = await import("../src/ui/plugins/RemoteData");
+    const { drawnTags } = await import("../src/ui/plugins/RemoteNodes");
+    const unplaced = drawnTags().filter((t) => CONTROL_TAGS.has(t) === PLAIN_TAGS.has(t));
+    expect(unplaced).toEqual([]);
+    expect([...CONTROL_TAGS, ...PLAIN_TAGS].filter((t) => !drawnTags().includes(t))).toEqual([]);
+  });
+
+  it("stays a listbox while its rows hold text and badges only", async () => {
+    const host = await draw(el("il", "ui-item-list", { label: "Worktrees" }, [row("wt", { icon: "folder" }, [
+      ...named("wt", "main", "clean"), el("wt-s", "ui-status-dot", { label: "Clean", tone: "success" }), el("wt-t", "ui-time", { at: 0 }),
+    ])]));
+    expect(host.querySelector('[role="listbox"] [role="option"]')).not.toBeNull();
+    expect(host.querySelector('[role="treegrid"]')).toBeNull();
   });
 });
 

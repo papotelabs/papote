@@ -2,6 +2,17 @@
 // that knows the pull request, the two branches and the folder reviews.
 
 import { FakeBackend } from "./fakeBackend.ts";
+import type { FakeShell } from "./fakeShell.ts";
+
+/**
+ * Compare two branches…, in the list the pane shows while no review is open: the two-sided picker
+ * comes, and the pair it holds (kept, or the default base alone) is read.
+ */
+export async function compare(shell: FakeShell): Promise<void> {
+  const list = shell.find("ui-item-list", (n) => n.props.label === "Anything else");
+  shell.event(list, "activate", { key: "compare" });
+  await shell.settle();
+}
 
 export const PR_12 = { kind: "pr", number: 12 };
 export const BRANCHES = { kind: "branches", base: "main", head: "feature/x" };

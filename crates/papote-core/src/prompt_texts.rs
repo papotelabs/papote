@@ -9,6 +9,10 @@
 //! another record). A call recorded before texts were kept has a record and no text:
 //! [`PromptTextStore::prompt_text`] answers `None`.
 //!
+//! **A file is kept whole**, as its fingerprint is taken, even when only some of its blocks
+//! were written (the rules, the permissions text: [`crate::prompt_sources`]); what the model
+//! read of it is in the whole prompt, kept beside it.
+//!
 //! **Line ends:** a text is kept as sent or as read. [`fingerprint`] reads `\r\n` as `\n`, so
 //! two texts that differ only there share a fingerprint, and the first one kept stays.
 

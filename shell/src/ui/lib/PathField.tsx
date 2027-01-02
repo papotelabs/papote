@@ -4,7 +4,10 @@
 // the browser: it exists, is of the right `mode`, and is writable when asked). While it does not,
 // the reason shows under the field and nothing is committed. The library's extras, which the
 // contract does not have: `onInput` (each keystroke), `verify` (false commits typed text as it is),
-// `resolve` (typed text as a whole path, for a setting relative to a folder) and `accept`.
+// `resolve` (typed text as a whole path, for a setting relative to a folder), `accept`, and
+// `saveAtOnce` (a setting saved on commit: Enter commits unchecked text too, Escape puts `value` back),
+// `enterOnly` (typed text is committed by Enter or a pick only, never by leaving the field; while it
+// differs from `value`, a hint says it is not saved and the input is marked `data-draft`).
 
 import type { FsKind } from "@bindings/FsKind";
 import { Show, createEffect, createSignal, createUniqueId, on, splitProps, type JSX } from "solid-js";
@@ -16,7 +19,7 @@ import { ft, orList } from "./fileStrings";
 import { classes, type Native } from "./native";
 
 const FIELD = "ui-path-field flex min-inline-0 flex-col gap-1";
-const ROW = "flex min-inline-0 items-center gap-2 [&_.ui-text-field]:flex-1 [&_.ui-text-field]:min-inline-0 [&_.ui-text-field]:font-mono [&_.ui-text-field[aria-invalid=true]]:border-bad-text";
+const ROW = "flex min-inline-0 items-center gap-2 [&_.ui-text-field]:flex-1 [&_.ui-text-field]:min-inline-0 [&_.ui-text-field]:font-mono [&_.ui-text-field[aria-invalid=true]]:border-bad-text [&_.ui-text-field[data-draft]]:border-dashed";
 
 type InputNative = Native<HTMLInputElement, JSX.InputHTMLAttributes<HTMLInputElement>>;
 
@@ -55,6 +58,21 @@ export interface PathFieldProps extends Omit<InputNative, "onBlur" | "onKeyDown"
   /** A reason from elsewhere (the server refused the saved value), shown under the field. */
   error?: string | null;
   onChange?: ((pick: PathPick) => void);
+  /**
+   * A setting saved as soon as it is committed: Enter commits typed text even with `verify` false
+   * (the form around does not submit), and Escape calls `onRevert` and puts `value` back, while
+   * text is typed or `onRevert` says it put something back (a refused path the caller still holds);
+   * any other Escape is left to the panel or dialog around.
+   */
+  saveAtOnce?: boolean;
+  /**
+   * Typed text is committed only by Enter or a pick in the dialog, never by leaving the field (a
+   * half-typed path is not saved by a click on Browse). While it differs from `value`, a hint under
+   * the field says it is not saved; Escape (with `saveAtOnce`) puts `value` back. Off when absent.
+   */
+  enterOnly?: boolean;
+  /** Escape with `saveAtOnce`: true when the caller put a value back. */
+  onRevert?: () => boolean;
 }
 
 /** An error as words: its message, or the value as text. */
@@ -66,6 +84,7 @@ export function PathField(props: PathFieldProps) {
   const [own, rest] = splitProps(props, [
     "label", "labelHidden", "mode", "browser", "value", "placeholder", "disabled", "extensions", "writable", "start", "startPending",
     "dialogTitle", "onInput", "verify", "resolve", "accept", "error", "onChange", "class", "id", "aria-describedby", "aria-invalid",
+    "saveAtOnce", "onRevert", "enterOnly",
   ]);
   // Taken once, when the field is made: every id of this field (its error's too) carries it.
   const ownId = `ui-path-field-${createUniqueId()}`;
@@ -75,6 +94,8 @@ export function PathField(props: PathFieldProps) {
   const [checkError, setCheckError] = createSignal<string | null>(null);
   const [checking, setChecking] = createSignal(false);
   const [open, setOpen] = createSignal(false);
+  /** The typed text was committed (Enter): it is no draft, whatever the caller shows meanwhile. */
+  const [sent, setSent] = createSignal(false);
   /** The text last committed or checked, so Enter then leaving the field checks once. */
   let lastSent: string | null = null;
   let ticket = 0;
@@ -83,10 +104,13 @@ export function PathField(props: PathFieldProps) {
   createEffect(on(() => own.value, () => {
     setDraft(null);
     setCheckError(null);
+    setSent(false);
     lastSent = null;
   }, { defer: true }));
 
   const text = () => draft() ?? own.value ?? "";
+  /** `enterOnly`: text typed, not committed, that is not the value shown by the caller. */
+  const unsaved = () => own.enterOnly === true && draft() !== null && !sent() && draft() !== (own.value ?? "");
   const whole = (t: string) => (own.resolve ? own.resolve(t) : t);
   const shownError = () => checkError() ?? own.error ?? null;
 
@@ -105,6 +129,7 @@ export function PathField(props: PathFieldProps) {
     const t = typed.trim();
     if (draft() === null || t === lastSent) return;
     lastSent = t;
+    setSent(true);
     if (own.verify === false || t === "") {
       own.onChange?.({ path: t, kind: null });
       return;
@@ -147,18 +172,35 @@ export function PathField(props: PathFieldProps) {
           onInput={(v) => {
             setDraft(v);
             setCheckError(null);
+            setSent(false);
             lastSent = null;
             ticket += 1;
             setChecking(false);
             own.onInput?.(v);
           }}
           onKeyDown={(e) => {
-            if (e.key !== "Enter" || e.isComposing || own.verify === false) return;
+            if (e.isComposing) return;
+            // Typed here, or committed and refused (the caller holds that text): Escape puts the value back.
+            if (e.key === "Escape" && own.saveAtOnce === true) {
+              const typed = draft() !== null;
+              if (own.onRevert?.() !== true && !typed) return;
+              e.preventDefault();
+              e.stopPropagation();
+              setDraft(null);
+              setCheckError(null);
+              setSent(false);
+              lastSent = null;
+              ticket += 1;
+              setChecking(false);
+              return;
+            }
+            if (e.key !== "Enter" || (own.verify === false && own.saveAtOnce !== true)) return;
             // A checked field commits on Enter; the form around it does not submit.
             e.preventDefault();
             void commit(e.currentTarget.value);
           }}
-          onBlur={(e) => { void commit(e.currentTarget.value); }}
+          onBlur={(e) => { if (own.enterOnly !== true) void commit(e.currentTarget.value); }}
+          data-draft={unsaved() ? "" : undefined}
         />
         <Button
           size="large"
@@ -173,6 +215,9 @@ export function PathField(props: PathFieldProps) {
       </div>
       <Show when={shownError()}>
         {(m) => <p class="m-0 text-xs text-bad-text" role="alert" id={errorId()} data-part="path-error">{m()}</p>}
+      </Show>
+      <Show when={unsaved()}>
+        <p class="m-0 text-xs text-muted" data-part="path-draft">{ft("field.draft")}</p>
       </Show>
       <Show when={checking()}>
         <output class="m-0 block text-xs text-muted">{ft("field.checking")}</output>
@@ -191,6 +236,7 @@ export function PathField(props: PathFieldProps) {
         onChoose={(path, kind) => {
           setOpen(false);
           setCheckError(null);
+          setSent(true);
           lastSent = path;
           own.onChange?.({ path, kind });
         }}

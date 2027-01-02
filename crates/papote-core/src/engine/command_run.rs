@@ -5,7 +5,8 @@
 //! reads, with the real exit code and the core's own line counts; anything over the cap is cut
 //! to head and tail, and colour codes are removed from whatever is shown. A non-zero exit is
 //! not an error; what stopped the program running (it could not start, its path is gone, the
-//! timeout) is.
+//! timeout) is. A failed run whose output says a program it started by name was not found gets
+//! one hint line after its body ([`crate::command::missing`]), never saved with the output.
 //!
 //! Hosts the proxy refused the command: one the conversation's level would ask about raises
 //! `permission-refused` (network, plugin `papote`) after the run, whose **Always allow** and
@@ -27,6 +28,7 @@ use crate::command::compact::{
     Numbering, Shown, cut, first_line, guard, judge, line_count, rtk_filter, thousands,
 };
 use crate::command::input::RUN_TRIMMED;
+use crate::command::missing::{missing_program_hint, same_program};
 use crate::command::output::NewOutput;
 use crate::command::reach::HostVerdict;
 use crate::command::runner::CommandFinished;
@@ -37,7 +39,12 @@ use crate::message::CommandMeta;
 use crate::plugin::activity::{Activity, ActivityInterface, ActivityOutcome};
 use crate::plugin::loopback;
 use crate::plugin::names::GrantOwner;
+use crate::plugin::permissions::HostOs;
 use crate::plugin::refused::{Refusal, RefusedResource};
+
+/// What a secret conversation is told when it calls a command.
+pub(super) const SECRET_REFUSED: &str = "commands are not available in a secret conversation: \
+     their output would be saved on disk and their run recorded in Activity";
 
 /// A command's result, with what the message keeps of it.
 pub(super) struct Ran {
@@ -59,6 +66,11 @@ impl Engine {
         let Some(ports) = self.commands.clone() else {
             return Ok(error(format!("unknown tool: {RUN_TRIMMED}")));
         };
+        // A command's output is saved on disk and its run is an Activity entry: neither is
+        // allowed for a secret conversation, which keeps nothing but in memory.
+        if run.conv.secret {
+            return Ok(error(SECRET_REFUSED.to_owned()));
+        }
         let CommandPlan {
             request,
             argv,
@@ -131,11 +143,17 @@ impl Engine {
             let first = first_line(&shown, &text, finished.exit_code, output.as_str());
             let body = body.trim_end_matches(['\n', '\r']);
             let body = cut(body, output.as_str(), &limits, numbering);
-            if body.is_empty() {
+            let mut content = if body.is_empty() {
                 first
             } else {
                 format!("{first}\n{body}")
+            };
+            // Read from the whole output, so neither compaction nor the cut hides it.
+            if let Some(hint) = self.missing_hint(run, exit_code, &plain) {
+                content.push('\n');
+                content.push_str(&hint);
             }
+            content
         };
         // A host the level refuses gets a line; one it would ask about, a card after the run.
         // Hosts of the local machine fold per scheme and host into one `:*` item, so a test
@@ -188,6 +206,20 @@ impl Engine {
             }),
         })
     }
+    /// The hint for a run that ended with a non-zero `exit_code` and whose output `plain` says
+    /// a program it started by name was not found, unless that program is one this
+    /// conversation already ran (the hint would be wrong for it). Shown only, never saved.
+    fn missing_hint(&self, run: &Run, exit_code: Option<i32>, plain: &str) -> Option<String> {
+        if exit_code.is_none_or(|code| code == 0) {
+            return None;
+        }
+        let ran = self.permits().core_programs(&run.conv.id);
+        let os = HostOs::current();
+        missing_program_hint(plain, |name| {
+            ran.iter().any(|(done, _)| same_program(done, name, os))
+        })
+    }
+
     /// What the model reads of `text`: `rtk`'s compaction when it has a filter and the core
     /// judges the result a real one, and no pass when the program failed; the raw text, and
     /// why, otherwise.

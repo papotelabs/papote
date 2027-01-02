@@ -3,23 +3,11 @@
 
 import { describe, expect, it } from "vitest";
 import type { Node } from "./fakeShell.ts";
-import { agentPage, backend, calls, list, lifecycle, page, person, press, send, settled, shell, start, strip, tabByLabel, type World } from "./harness.ts";
+import { agentPage, backend, calls, dialog, list, lifecycle, menu, menuItem, page, person, press, rightClick, send, settled, share, shareWorld as world, shell, start, strip, tabByLabel } from "./harness.ts";
 
 lifecycle();
 
 const agent = agentPage("c_fixlayout");
-const world = (over: Partial<World> = {}): World => ({
-  tabs: [person(1), person(2)],
-  active: "t1",
-  conversations: [{ id: "c_fixlayout", title: "Claude · Fix layout" }, { id: "c_other", title: "Codex · Tests" }],
-  ...over,
-});
-const share = (level: "read" | "control", over: Record<string, unknown> = {}) => ({ conversation: "c_fixlayout", level, site: "localhost:5171", duration: "untilStopped" as const, ...over });
-
-const menu = () => shell.one("ui-menu");
-const menuItem = (label: string): Node => shell.all("ui-menu-item").find((i) => i.props.label === label) ?? (() => { throw new Error(`no menu item ${label}`); })();
-const dialog = () => shell.one("ui-form-dialog");
-const rightClick = (key: string) => send(strip(), "contextmenu", { key, x: 40, y: 30, via: "mouse" });
 
 describe("the window's layout", () => {
   it("adds no padding of its own, and no box around a part that may be empty: only the page takes the room left", async () => {
@@ -32,11 +20,11 @@ describe("the window's layout", () => {
 });
 
 describe("a tab's right-click menu", () => {
-  it("opens at the pointer with Reload, Duplicate, Share, Close and Close other tabs", async () => {
+  it("opens at the pointer with Reload, Duplicate, Share, Close and Close your other tabs", async () => {
     await start(backend(world()));
     await rightClick("t2");
     expect(menu().props).toMatchObject({ open: true, at: { x: 40, y: 30 }, label: "Tab actions" });
-    expect(shell.all("ui-menu-item").map((i) => i.props.label)).toEqual(["Reload", "Duplicate", "Share with an agent…", "Close", "Close other tabs"]);
+    expect(shell.all("ui-menu-item").map((i) => i.props.label)).toEqual(["Reload", "Duplicate", "Share with an agent…", "Close", "Close your other tabs"]);
   });
 
   it("opens nothing for a tab that is not listed, or with no tab named", async () => {
@@ -68,16 +56,16 @@ describe("a tab's right-click menu", () => {
     const w = world({ tabs: [person(1), person(2), person(3), agent] });
     await start(backend(w, { "page.tab_close": (a) => { w.tabs = w.tabs.filter((t) => t.id !== a.tab); return list(w); } }));
     await rightClick("t2");
-    await send(menuItem("Close other tabs"), "select");
+    await send(menuItem("Close your other tabs"), "select");
     expect(calls("page.tab_close")).toEqual([{ tab: "t1" }, { tab: "t3" }]);
     expect(calls("page.tab_activate")).toEqual([{ tab: "t2" }]);
     expect(tabByLabel("Page 2").props.current).toBe(true);
   });
 
-  it("disables Close other tabs for the only tab, and Share for a page that is not a web page", async () => {
+  it("disables Close your other tabs for the only tab, and Share for a page that is not a web page", async () => {
     await start(backend(world({ tabs: [person(1, { url: "about:blank", title: "Blank" })] })));
     await rightClick("t1");
-    expect(menuItem("Close other tabs").props.disabled).toBe(true);
+    expect(menuItem("Close your other tabs").props.disabled).toBe(true);
     expect(menuItem("Share with an agent…").props.disabled).toBe(true);
   });
 
@@ -138,11 +126,30 @@ describe("the share dialog", () => {
   });
 
   it("shows the refusal and stays open", async () => {
-    await start(backend(world(), { "page.share": () => { throw new Error("another conversation controls this tab"); } }));
+    await start(backend(world(), { "page.share": () => { throw new Error("browser.share: the tab is closed"); } }));
     await press("Share with an agent…");
     await send(dialog(), "submit");
-    expect(dialog().props.error).toBe("another conversation controls this tab");
+    expect(dialog().props.error).toBe("browser.share: the tab is closed");
     expect(dialog().props.busy).toBe(false);
+  });
+
+  // The core's words are the agents' (crates/papote-core/src/plugin/browser/access.rs): the dialog says them plainly, naming who.
+  const controlled = "browser.share: another conversation controls t1; ask again once it has released it";
+
+  it("names the conversation that controls the tab when control is refused, and what to do", async () => {
+    const w = world({ tabs: [person(1, { shares: [share("control")] }), person(2)] });
+    await start(backend(w, { "page.share": () => { throw new Error(controlled); } }));
+    await press("Share with an agent…");
+    await send(shell.one("ui-select"), "change", { value: "c_other" });
+    await send(dialog(), "submit");
+    expect(dialog().props.error).toBe("Claude · Fix layout controls this tab. Stop its share first, or share read only.");
+  });
+
+  it("says another conversation controls the tab when the list does not say which", async () => {
+    await start(backend(world(), { "page.share": () => { throw new Error(controlled); } }));
+    await press("Share with an agent…");
+    await send(dialog(), "submit");
+    expect(dialog().props.error).toBe("Another conversation controls this tab. Stop its share first, or share read only.");
   });
 
   it("closes on Cancel", async () => {
@@ -154,7 +161,8 @@ describe("the share dialog", () => {
   it("offers the conversations the tabs know when the backend lists none, and says why there are no titles", async () => {
     await start(backend(world({ tabs: [person(1), agent], conversations: [] }), { "page.conversations": () => { throw new Error("no method"); } }));
     await press("Share with an agent…");
-    expect(shell.one("ui-select").props.options).toEqual([{ value: "c_fixlayout", label: "Untitled conversation (…layout)" }]);
+    // Its title unknown (the list failed), not empty: review M3.
+    expect(shell.one("ui-select").props.options).toEqual([{ value: "c_fixlayout", label: "Conversation …layout" }]);
     expect(shell.text(dialog())).toContain("Conversation titles can't be read right now: no method");
     expect(shell.text(dialog())).not.toContain("capability:conversations.read");
   });
@@ -190,24 +198,25 @@ describe("a tab shared read only", () => {
 
   it("shows the eye badge, the chip and the banner with Allow control and Stop sharing", async () => {
     await start(backend(readTab()));
-    expect(tabByLabel("Page 1").props.mark).toMatchObject({ icon: "eye", text: "Claude · Fix layout", label: "Shared with Claude · Fix layout, read only" });
-    expect(shell.one("ui-chip").props).toMatchObject({ icon: "eye", label: "Shared · read only" });
+    // The strip's mark is the eye alone, so the title keeps its room; its name, the chip and the banner say who.
+    expect(tabByLabel("Page 1").props.mark).toEqual({ icon: "eye", label: "Shared with Claude · Fix layout, read only" });
+    expect(shell.one("ui-chip").props).toMatchObject({ icon: "eye", label: "Claude · Fix layout · read only" });
     expect(banner().props).toMatchObject({ tone: "primary", title: "Shared with Claude · Fix layout" });
     expect(shell.text(banner())).toContain("read only, until you stop sharing");
-    expect(shell.all("ui-button").map((b) => shell.text(b))).toEqual(["Allow control", "Stop sharing"]);
+    expect(shell.all("ui-button").map((b) => shell.text(b))).toEqual(["Allow Claude · Fix layout to control", "Stop sharing with Claude · Fix layout"]);
   });
 
   it("upgrades to control only when the person presses Allow control", async () => {
     await start(backend(readTab()));
-    await send(shell.byText("ui-button", "Allow control"), "press");
+    await send(shell.byText("ui-button", "Allow Claude · Fix layout to control"), "press");
     expect(calls("page.share")).toEqual([{ tab: "t1", conversation: "c_fixlayout", level: "control", duration: "untilStopped" }]);
     expect(shell.one("ui-callout").props.title).toBe("Claude · Fix layout can control this page");
-    expect(shell.all("ui-button").map((b) => shell.text(b))).toEqual(["Stop sharing"]);
+    expect(shell.all("ui-button").map((b) => shell.text(b))).toEqual(["Stop sharing with Claude · Fix layout"]);
   });
 
   it("ends the share with Stop sharing", async () => {
     await start(backend(readTab()));
-    await send(shell.byText("ui-button", "Stop sharing"), "press");
+    await send(shell.byText("ui-button", "Stop sharing with Claude · Fix layout"), "press");
     expect(calls("page.unshare")).toEqual([{ tab: "t1" }]);
     expect(shell.all("ui-callout")).toEqual([]);
     expect(shell.all("ui-chip")).toEqual([]);
@@ -239,9 +248,9 @@ describe("a tab under an agent's control", () => {
     expect(banner.props.title).toBe("Claude · Fix layout can control this page");
     expect(shell.text(banner)).toContain("On localhost:5171");
     expect(shell.text(banner)).toContain("never blocked");
-    expect(shell.all("ui-button").map((b) => shell.text(b))).toEqual(["Stop sharing"]);
+    expect(shell.all("ui-button").map((b) => shell.text(b))).toEqual(["Stop sharing with Claude · Fix layout"]);
     expect(shell.one("ui-chip").props).toMatchObject({ icon: "bot", label: "Claude · Fix layout · control" });
-    expect(tabByLabel("Page 1").props.mark).toMatchObject({ icon: "bot", label: "Claude · Fix layout can control this tab" });
+    expect(tabByLabel("Page 1").props.mark).toEqual({ icon: "bot", label: "Claude · Fix layout can control this tab" });
     // The person keeps the page: it is theirs, with the bar and the buttons on and no take-over.
     expect(page().props.page).toEqual({ tab: 1 });
     expect(page().props.takeOver).toBeUndefined();
@@ -251,7 +260,7 @@ describe("a tab under an agent's control", () => {
 
   it("stops sharing and the banner goes", async () => {
     await start(backend(controlled()));
-    await send(shell.byText("ui-button", "Stop sharing"), "press");
+    await send(shell.byText("ui-button", "Stop sharing with Claude · Fix layout"), "press");
     expect(calls("page.unshare")).toEqual([{ tab: "t1" }]);
     expect(shell.all("ui-callout")).toEqual([]);
   });

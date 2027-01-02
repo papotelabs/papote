@@ -10,7 +10,7 @@ import type { PageToolbarEvents } from "./pageHeader.js";
 import type { CaptureEvents } from "./capture.js";
 import type { CopyEvents } from "./copy.js";
 import type { FindingsEvents, ItemListEvents, TableEvents } from "./data.js";
-import type { CalloutEvents, ConfirmEvents, DisclosureEvents, ErrorStateEvents, FormDialogEvents } from "./feedback.js";
+import type { CalloutEvents, ConfirmEvents, DisclosureEvents, FormDialogEvents } from "./feedback.js";
 import type { GridEvents } from "./display.js";
 import type { GraphEvents } from "./graph.js";
 import type { ImageEvents } from "./image.js";
@@ -81,8 +81,11 @@ export interface ComponentEvents {
   /** `key`: the item pressed. */
   "ui-rail": { select: { key: string } };
   "ui-rail-item": Record<never, never>;
-  /** `value`: the first region's new share, in percent. */
-  "ui-splitter": { change: { value: number } };
+  /**
+   * `change`: `value`, the first region's new share, in percent. `narrow` (only with the `narrow`
+   * prop): whether the splitter is now under 40rem wide, its regions taking turns.
+   */
+  "ui-splitter": { change: { value: number }; narrow: { narrow: boolean } };
   "ui-tooltip": Record<never, never>;
   "ui-slot": SlotEvents;
   "ui-code-editor": CodeEditorEvents;
@@ -139,7 +142,6 @@ export interface ComponentEvents {
   "ui-empty": Record<never, never>;
   "ui-avatar": Record<never, never>;
   "ui-callout": CalloutEvents;
-  "ui-error-state": ErrorStateEvents;
   "ui-confirm": ConfirmEvents;
   "ui-form-dialog": FormDialogEvents;
   "ui-disclosure": DisclosureEvents;

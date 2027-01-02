@@ -3,7 +3,7 @@
 // on Git's notices.
 
 import { el, onViewEvent, workspaceLink, type ElementNode, type PageHeaderProps, type Tone, type ToolbarItem } from "@papote/plugin/view";
-import type { Changes, ChangesOk } from "../shared/types.ts";
+import type { ChangesOk } from "../shared/types.ts";
 import type { WorktreeRow } from "../shared/worktrees.ts";
 import { WORKTREE_ICON } from "./worktreeModel.ts";
 import { sameFolder } from "./folder.ts";
@@ -13,6 +13,13 @@ import type { Words } from "./strings.ts";
 export interface Page {
   head: ElementNode<"ui-page-header">;
   body: ElementNode[];
+  /**
+   * The body pads itself and its nodes stand straight in the page's root, after the header: they
+   * reach the page's edges (the Review screen's line, diff and bar), and a `ui-scroll` among them
+   * makes the page fill. `placed` is told that root and the index just past the body's last node.
+   */
+  flush?: boolean;
+  placed?: (parent: ElementNode, end: number) => void;
 }
 
 /** A header's toolbar: the view's controls, its actions, and what a press of one does. */
@@ -77,7 +84,7 @@ export function letterMeaning(w: Words, letter: string): string {
  * missing): what, what to do, and git's own sentence. A read git failed (`timeout`, `failed`) is not
  * drawn here: it is a toast, and its place says what is missing (failures.ts).
  */
-export function stateNotice(w: Words, changes: Exclude<Changes, ChangesOk>): ElementNode[] {
+export function stateNotice(w: Words, changes: { state: string; message: string }): ElementNode[] {
   const hint = w.maybe(`hint.${changes.state}`, "");
   const nodes: ElementNode[] = [el("ui-text", { emphasis: "high" }, [w.maybe(`state.${changes.state}`, changes.state)])];
   if (hint !== "") nodes.push(el("ui-text", { size: "small" }, [hint]));
@@ -112,24 +119,32 @@ export function worktreeBanner(w: Words, slug: string, row: WorktreeRow | null, 
 export interface ChangesReader {
   readonly reading: number;
   readonly fingerprint: string | null;
-  load(): Promise<void>;
+  /** `asked`: false for a read a notice started, whose failure is not told when something is already shown. */
+  load(asked?: boolean): Promise<void>;
 }
 
+/** How often a notice that came during a read looks whether that read ended. */
+export const NOTICE_WAIT_MS = 100;
+
 /**
- * Reads again on Git's notices, unless a read is out: `changes` of the folder it looks at with a
- * fingerprint the view has not seen (another of Git's views read something new), and `branch` (a branch switched, created or
- * fetched: the files may differ now).
+ * Reads again on Git's notices: `changes` of the folder it looks at with a fingerprint the view has
+ * not seen (another of Git's views read something new), and `branch` (a branch switched, created,
+ * fetched or ended with its worktree: the files and the History may differ now). A notice that comes
+ * while a read is out is looked at again once that read ends: the read may have started before the
+ * change it tells (an End and merge), and a fingerprint it brings back that the read got is dropped then.
  */
 export function readOnNotices(reader: () => ChangesReader | null): void {
-  onViewEvent("changes", (data) => {
+  const follow = (wanted: (view: ChangesReader) => boolean): void => {
     const view = reader();
+    if (view === null) return;
+    if (view.reading > 0) setTimeout(() => follow(wanted), NOTICE_WAIT_MS);
+    else if (wanted(view)) void view.load(false);
+  };
+  onViewEvent("changes", (data) => {
     // Another folder's changes (a worktree's, while this view looks at the main checkout).
     if (!sameFolder(data)) return;
     const fingerprint = typeof data === "object" && data !== null ? (data as Record<string, unknown>).fingerprint : null;
-    if (view?.reading === 0 && fingerprint !== view.fingerprint) void view.load();
+    follow((view) => fingerprint !== view.fingerprint);
   });
-  onViewEvent("branch", () => {
-    const view = reader();
-    if (view?.reading === 0) void view.load();
-  });
+  onViewEvent("branch", () => follow(() => true));
 }

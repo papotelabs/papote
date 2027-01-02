@@ -6,15 +6,32 @@
 
 import type { AddPlan } from "@bindings/AddPlan";
 import type { PluginPermissions } from "@bindings/PluginPermissions";
+import { isRecord } from "../api/patch";
 import { messageOf } from "./client";
 import { permissionKeys } from "./installStrings";
 import { declinedOfPlan, planDeclining } from "./requests";
 import { addPlugin, planAdd } from "./plugins";
 import { permissionRows } from "./storePage";
 
+/** The tool folders each program is given (`programs.homes`), as `homes\n<program>\n<home>` keys. */
+function homeKeys(p: PluginPermissions): string[] {
+  const homes: unknown = p.programs.homes;
+  if (!isRecord(homes)) return [];
+  return Object.entries(homes).flatMap(([program, list]) =>
+    Array.isArray(list) ? (list as unknown[]).flatMap((home) => (typeof home === "string" ? [`homes\n${program}\n${home}`] : [])) : [],
+  );
+}
+
 /** The permissions as a set of `<row>\n<value>` keys, for comparing what two plans ask. */
 function keysOf(p: PluginPermissions): Set<string> {
-  return permissionKeys(permissionRows(p));
+  return new Set([...permissionKeys(permissionRows(p)), ...homeKeys(p)]);
+}
+
+/** Whether `a` and `b` ask for the same permissions, the tool folders of each program included, whatever their order. */
+export function samePermissions(a: PluginPermissions, b: PluginPermissions): boolean {
+  const asked = keysOf(a);
+  const seen = keysOf(b);
+  return asked.size === seen.size && [...asked].every((k) => seen.has(k));
 }
 
 /**
@@ -27,9 +44,7 @@ export function addAsksNothingNew(plan: AddPlan, plugin: string, shown: PluginPe
   const only = plan.plugins[0];
   if (only?.id !== plugin) return false;
   if (only.unusableHere.length > 0 || only.programFlags.length > 0 || only.hostFlags.length > 0) return false;
-  const asked = keysOf(only.permissions);
-  const seen = keysOf(shown);
-  return asked.size === seen.size && [...asked].every((k) => seen.has(k));
+  return samePermissions(only.permissions, shown);
 }
 
 export type AddOutcome =
@@ -43,7 +58,7 @@ export type AddOutcome =
 /**
  * The plan for adding `plugin`, just installed, to `workspace`, when it asks nothing beyond
  * `shown`; `ask` when it asks more, or could not be read (the Add dialog reads it again and
- * says why, with Try again). Install and add, and an add-plugin card's Add, both start here.
+ * says why, with Retry). Install and add, and an add-plugin card's Add, both start here.
  */
 export async function planAfterInstall(
   workspace: string,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { samePage } from "../src/state/screencast";
-import { isAgentPage, pageOf, qualityOf } from "../src/ui/plugins/browserPage";
+import { fillOf, isAgentPage, pageOf, qualityOf } from "../src/ui/plugins/browserPage";
 
 describe("ui-browser's page prop", () => {
   it("takes the person's active tab, a numbered tab or a conversation", () => {
@@ -20,6 +20,12 @@ describe("ui-browser's page prop", () => {
     expect(isAgentPage("person")).toBe(false);
     expect(isAgentPage({ tab: 2 })).toBe(false);
     expect(isAgentPage({ conversation: "c_1" })).toBe(true);
+  });
+
+  it("draws an agent's page to the box's width, and the person's tabs whole as before", () => {
+    expect(fillOf({ conversation: "c_1" })).toBe("width");
+    expect(fillOf("person")).toBe("fit");
+    expect(fillOf({ tab: 2 })).toBe("fit");
   });
 
   it("reads the quality as 1 to 100 or leaves it to the server", () => {

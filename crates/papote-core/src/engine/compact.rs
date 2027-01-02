@@ -89,7 +89,9 @@ impl Engine {
                     "it has ended: reopen it to compact it".into(),
                 ));
             }
-            ConversationState::Working | ConversationState::NeedsYou => {
+            ConversationState::Working
+            | ConversationState::NeedsYou
+            | ConversationState::Interrupted => {
                 return Err(EngineError::Conflict(
                     "it can be compacted on your turn only: not while the Assistant works or a \
                      card waits"
@@ -153,7 +155,12 @@ impl Engine {
             }
         };
         // Still held: the record and the new title are saved and published together.
-        let (title, title_cost) = self.title_after_compaction(&conv, &record, &history).await;
+        // A secret conversation's summary is never sent to the title model.
+        let (title, title_cost) = if conv.secret {
+            (None, 0)
+        } else {
+            self.title_after_compaction(&conv, &record, &history).await
+        };
         if let Some(title) = title {
             conv.title = title;
             // A first message's title not asked for yet would be the older of the two. One
@@ -178,6 +185,10 @@ impl Engine {
     /// The outside agent's own compaction of the conversation's session, when it runs on one
     /// that has it; `None` to fall back on Papote's. A failure is logged, never raised.
     async fn compact_natively(&self, conv: &Conversation, up_to: &MessageId) -> Option<Compaction> {
+        // A secret conversation's agent keeps no session to compact: Papote summarises.
+        if conv.secret {
+            return None;
+        }
         let provider = self.ports.providers.get(&conv.provider)?;
         let agent = provider.outside()?;
         let session = conv
@@ -336,6 +347,7 @@ pub(super) fn compacted_view(history: &[Message], conv: &Conversation) -> Vec<Me
             text: format!("{SUMMARY_HEAD}\n\n{summary}"),
         }],
         prompt_sources: None,
+        agent: None,
     });
     view.extend(history[at + 1..].iter().cloned());
     view

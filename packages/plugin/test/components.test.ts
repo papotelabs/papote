@@ -10,7 +10,7 @@ describe("the component list", () => {
     type Events<T extends Tag> = (typeof COMPONENTS)[T]["events"][number];
     expectTypeOf<{ [T in Tag]: Listed<T> }>().toEqualTypeOf<{ [T in Tag]: keyof ComponentProps[T] }>();
     expectTypeOf<{ [T in Tag]: Events<T> }>().toEqualTypeOf<{ [T in Tag]: keyof ComponentEvents[T] }>();
-    expect(Object.keys(COMPONENTS)).toHaveLength(104);
+    expect(Object.keys(COMPONENTS)).toHaveLength(103);
   });
 
   it("has ui-browser: page, label and quality in; live and error out; no pixels either way", () => {
@@ -68,7 +68,8 @@ describe("the component list", () => {
     expect(COMPONENTS["ui-listbox"]).toMatchObject({ events: ["change", "toggle"], children: false });
     expect(COMPONENTS["ui-rail"]).toMatchObject({ events: ["select"], only: ["ui-rail-item", "ui-divider"] });
     expect(COMPONENTS["ui-rail-item"]).toMatchObject({ children: false, within: ["ui-rail"] });
-    expect(COMPONENTS["ui-splitter"]).toMatchObject({ events: ["change"], children: true });
+    expect(COMPONENTS["ui-splitter"]).toMatchObject({ events: ["change", "narrow"], children: true });
+    expect(COMPONENTS["ui-splitter"].props).toContain("narrow");
     expect(COMPONENTS["ui-chip"].props).toEqual(expect.arrayContaining(["caret", "size"]));
     expect(COMPONENTS["ui-checkbox"].props).toEqual(expect.arrayContaining(["detail", "badge"]));
   });
@@ -79,6 +80,14 @@ describe("the component list", () => {
     const v = createView(fakePort().port);
     const row = v.el("ui-row", { justify: "between", wrap: true }, [v.el("ui-text", {}, ["README.md"]), v.el("ui-button", {}, ["Save"])]);
     expect(row.props).toMatchObject({ justify: "between", wrap: true });
+  });
+
+  it("has a row that grows in its row, as a growing text field does", () => {
+    expect(COMPONENTS["ui-row"].props).toContain("grow");
+    expectTypeOf<ComponentProps["ui-row"]["grow"]>().toEqualTypeOf<boolean | undefined>();
+    const v = createView(fakePort().port);
+    const group = v.el("ui-row", { gap: 1, grow: true }, [v.el("ui-text-field", { label: "Address", grow: true }), v.el("ui-icon-button", { icon: "ellipsis-vertical", label: "More actions" })]);
+    expect(group.props).toMatchObject({ grow: true });
   });
 
   it("has an inset on a stack and a row: pad, padInline, padBlock on the gap scale", () => {
@@ -102,5 +111,15 @@ describe("the component list", () => {
     const split = v.el("ui-splitter", { label: "Resize", value: 30 }, [], { change: (p) => { expectTypeOf(p).toEqualTypeOf<{ value: number }>(); } });
     expect([pick.tag, rail.tag, split.tag]).toEqual(["ui-listbox", "ui-rail", "ui-splitter"]);
     expect(rail.events).toEqual(["select"]);
+  });
+
+  it("lets a splitter's regions take turns when narrow, and tells the view when it crosses 40rem", () => {
+    expectTypeOf<ComponentProps["ui-splitter"]["narrow"]>().toEqualTypeOf<"first" | "second" | undefined>();
+    const v = createView(fakePort().port);
+    const split = v.el("ui-splitter", { label: "Resize", narrow: "second" }, [v.el("ui-stack"), v.el("ui-stack")], {
+      narrow: (p) => { expectTypeOf(p).toEqualTypeOf<{ narrow: boolean }>(); },
+    });
+    expect(split.props).toMatchObject({ narrow: "second" });
+    expect(split.events).toEqual(["narrow"]);
   });
 });
