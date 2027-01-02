@@ -332,6 +332,13 @@ fn allowed_hosts_read_a_list_or_a_comma_string() {
 }
 
 #[test]
+fn a_host_always_allowed_on_a_card_opens_without_asking_too() {
+    // Always allow writes `host (from a card)`; the core opens it without asking.
+    let settings = json!({ "allowedHosts": ["docs.rs (from a card)", "a.dev:8080 (From a card)", "file: (from a card)", "(from a card)"] });
+    assert_eq!(allowed_hosts(&settings), ["docs.rs", "a.dev:8080"]);
+}
+
+#[test]
 fn the_sdk_serves_the_handshake_and_the_tools() {
     let (browser, seen) = browser();
     let mut server = Server::new(browser);

@@ -4,7 +4,7 @@
 use crate::input_scripts as js;
 use crate::page::{Page, lock};
 use crate::world::thrown;
-use papote_core::plugin::browser::{BrowserFailure, Locator, Point, Problems};
+use papote_core::plugin::browser::{BrowserFailure, Locator, Point, Problems, mark_untrusted};
 use serde_json::{Value, json};
 use std::time::Duration;
 use tokio::time::Instant;
@@ -45,6 +45,16 @@ impl Page {
     /// answered.
     pub(crate) async fn to_front(&self) -> Result<(), BrowserFailure> {
         self.call("Page.bringToFront", json!({})).await.map(|_| ())
+    }
+
+    /// The page's `words` (an element's description) as an error quotes them: between the
+    /// untrusted markers when the caller is an agent ([`Page::marks_content`]), so the agent
+    /// tells the page's words from the core's own; as they are for the person.
+    pub(crate) fn page_words(&self, words: &str) -> String {
+        match self.marks_content() {
+            true => mark_untrusted(words),
+            false => words.to_owned(),
+        }
     }
 
     /// What the page has logged since its last `open`: on a tab shared with an agent, what the
@@ -157,10 +167,11 @@ impl Page {
                 };
             }
             if Instant::now() >= deadline {
+                let what = self.page_words(&element.description);
                 return Err(BrowserFailure::Failed(if visible {
-                    format!("{} kept moving for 5 s", element.description)
+                    format!("{what} kept moving for 5 s")
                 } else {
-                    format!("{} is not visible", element.description)
+                    format!("{what} is not visible")
                 }));
             }
             previous = Some(rect);
@@ -175,8 +186,9 @@ impl Page {
             .await?;
         if let Some(covering) = covering.as_str() {
             return Err(BrowserFailure::Failed(format!(
-                "{} is covered by {covering}",
-                element.description
+                "{} is covered by {}",
+                self.page_words(&element.description),
+                self.page_words(covering)
             )));
         }
         Ok(point)

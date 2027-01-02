@@ -22,8 +22,8 @@ use crate::requests_browser_home::{is_home, listed_here};
 use crate::rpc_codes::{INVALID_PARAMS, REFUSED};
 use papote_core::ids::ConversationId;
 use papote_core::plugin::browser::{
-    AccessLevel, AccessRefusal, BrowserAnswer, BrowserRequest, PageAccess, PageOwner, Released,
-    TabId, TabInfo, TabList, TabRef, nothing_to_duplicate, site_of,
+    AccessLevel, BrowserAnswer, BrowserRequest, PageAccess, PageOwner, Released, TabId, TabInfo,
+    TabList, TabRef, nothing_to_duplicate, site_of,
 };
 use std::collections::HashSet;
 
@@ -82,9 +82,26 @@ fn person_tab(method: &str, text: &str) -> Result<TabId, (i64, String)> {
     }
 }
 
-/// The level `request` needs on a shared tab; `Err` for what a shared tab never allows.
+/// The level `request` needs on a shared tab; `Err` for what a shared tab never allows: an
+/// `open` keeps the person's size and storage, as `resize` is refused.
 fn needed(method: &str, request: &BrowserRequest) -> Result<AccessLevel, (i64, String)> {
     use BrowserRequest as R;
+    if let R::Open(params) = request {
+        let kept = [
+            ("width", params.width.is_some()),
+            ("height", params.height.is_some()),
+            ("localStorage", !params.local_storage.is_empty()),
+        ];
+        if let Some((field, _)) = kept.into_iter().find(|(_, given)| *given) {
+            return Err(refused(
+                method,
+                format!(
+                    "{field} is not available on the person's tab: it keeps the person's size \
+                     and storage; open it without {field}, or in your own page"
+                ),
+            ));
+        }
+    }
     match request {
         R::Status
         | R::Read(_)
@@ -237,12 +254,14 @@ fn decorate(
         let TabRef::Person(id) = TabRef::parse(&info.id).ok()? else {
             return None;
         };
-        let site = site_of(&info.url).unwrap_or_default();
-        // A share of another site ends here too, as at a call.
-        match tabs.check(conversation, id, AccessLevel::Read, &site) {
-            Ok(()) | Err(AccessRefusal::ReadOnly { .. }) => tabs.level_of(conversation, id),
-            Err(_) => None,
-        }
+        let site = site_of(&info.url)?;
+        // Only read, never ended here: the list gives a tab busy with a call at the address
+        // last read of it, which may be another site than the tab's now. A call's own check,
+        // which reads the tab, ends a share of another site.
+        tabs.shares_of(id)
+            .into_iter()
+            .find(|s| &s.conversation == conversation && s.site == site)
+            .map(|s| s.level)
     };
     match caller {
         Caller::Tool(conversation, _) => {

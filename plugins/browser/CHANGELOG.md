@@ -33,6 +33,15 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 - The **URL check** panel no longer says "Leads to http://localhost:60311/" for the address `http://localhost:60311`: the slash the browser adds to an empty path, a host's case or a default port is the same page. Another path, host, scheme, port or query still shows.
 - Sharing a tab with control while another conversation controls it says so in the share dialog, in a plain sentence naming that conversation and what to do ("QA one controls this tab. Stop its share first, or share read only."), rather than the core's words for agents.
 - The note under the toolbar has **Retry** only when the tab list could not be read, which Retry reads again; any other error ("… is not an address", a refused close) has **Dismiss**: its Retry only dismissed it.
+- **A shared tab gives the agent nothing of another site.** When the tab is on another site as the agent's call runs, or leaves the shared site during it, the agent's answer is dropped and its message names the shared site only; `wait_for` ends when the tab leaves the site.
+- **Always allow on a card writes `host (from a card)`** into **Other hosts agents may open**: such a host opens without asking but is still refused when it leads to a private network address; `status` lists it without the mark. Hosts typed there by hand are unchanged.
+- **The person wins on the whole tab**: while the person typed in it in the last 3 s, an agent's `click`, `type` and `press` are refused on any field, checked again right before each focus and key.
+- **`open` on a shared tab refuses `width`, `height` and `localStorage`** with a message saying the tab keeps the person's size and storage.
+- **A call dropped halfway releases its keys and mouse button**, and a page dropped while being made closes its window.
+- **An agent's `list_tabs` never ends its own share**; it only reads the share of the site the tab shows.
+- **The access card cuts a long site from the left**, keeping its registrable end.
+- **Page words quoted in an error are marked untrusted**: the core's marked spans are kept and the rest of the error is defused.
+- **A `browser:` link with `\` in its address is refused**, so its chip names the host it opens.
 
 ## [0.3.4] - 2026-12-30
 

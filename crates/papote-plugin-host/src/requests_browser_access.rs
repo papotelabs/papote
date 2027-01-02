@@ -17,16 +17,23 @@ use std::time::Duration;
 const CONTROL_WAIT: Duration = Duration::from_secs(30);
 const CONTROL_POLL: Duration = Duration::from_millis(250);
 
+/// `site` in at most `room` characters, cut from its left with "…": the end of a host is the
+/// part that says whose it is (`…login.bank.example`), which a cut from the right would hide.
+fn cut_left(site: &str, room: usize) -> String {
+    let count = site.chars().count();
+    if count <= room {
+        return site.to_owned();
+    }
+    let tail: String = site.chars().skip(count - room.saturating_sub(1)).collect();
+    format!("…{tail}")
+}
+
 /// The card's button for the site, cut to the 40 characters a button takes.
 fn site_title(site: &str) -> String {
     const HEAD: &str = "Allow on ";
     const TAIL: &str = " until restart";
     let room = 40 - HEAD.len() - TAIL.len();
-    let shown = match site.chars().count() > room {
-        true => format!("{}…", site.chars().take(room - 1).collect::<String>()),
-        false => site.to_owned(),
-    };
-    format!("{HEAD}{shown}{TAIL}")
+    format!("{HEAD}{}{TAIL}", cut_left(site, room))
 }
 
 /// The card of a `request_access`, as the `confirm.ask` params the host puts to the person.
@@ -35,7 +42,7 @@ fn card(site: &str, level: AccessLevel, tab: TabId, reason: &str) -> Value {
         AccessLevel::Read => "read",
         AccessLevel::Control => "control",
     };
-    let site_short: String = site.chars().take(60).collect();
+    let site_short = cut_left(site, 60);
     let reason = reason.replace('`', "'");
     json!({
         "action": format!("Let an agent {what} your tab on {site_short}"),
@@ -160,4 +167,31 @@ pub(crate) async fn request_access(
             format!("the call ended before the person answered: no access to {tab} was given"),
         ))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_long_site_keeps_its_registrable_end_on_the_card() {
+        let site = format!("{}.login.bank.example", "a".repeat(80));
+        let button = site_title(&site);
+        assert!(button.chars().count() <= 40, "{button}");
+        assert!(button.ends_with("bank.example until restart"), "{button}");
+        let shown = card(&site, AccessLevel::Read, TabId(1), "why");
+        for key in ["action", "target", "details"] {
+            let text = shown[key].as_str().unwrap_or_default();
+            assert!(
+                text.contains("…") && text.contains("login.bank.example"),
+                "{key}: {text}"
+            );
+        }
+        // A short one is whole.
+        assert_eq!(site_title("docs.rs"), "Allow on docs.rs until restart");
+        assert_eq!(
+            card("docs.rs", AccessLevel::Read, TabId(1), "")["target"],
+            "docs.rs"
+        );
+    }
 }
