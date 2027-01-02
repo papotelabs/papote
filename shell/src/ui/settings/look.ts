@@ -7,6 +7,7 @@
 //
 // The looks the screens share (a notice, a badge, a row's name and meta lines) are ../look.ts's.
 
+import { TEXT_LINK } from "../lib/linkLook";
 import { DISCLOSURE } from "../lib/look";
 import { cx } from "../lib/native";
 import { CHOICE } from "../look";
@@ -255,7 +256,7 @@ export const AG_DETAILS = "ms-auto min-block-0 px-2 py-0 text-xs";
 export const AG_SRC = "font-semibold text-plug [overflow-wrap:anywhere]";
 export const AG_SRC_PATH = "ag-fold inline-flex flex-wrap items-center gap-[0.3rem] font-mono text-muted [overflow-wrap:anywhere]";
 /** Show me, after the path: a link-looking low button. */
-export const AG_SHOW = "min-block-0 border-0 bg-transparent p-0 font-sans text-xs text-accent-text underline underline-offset-2 hover:bg-transparent";
+export const AG_SHOW = cx("min-block-0 border-0 bg-transparent p-0 font-sans text-xs hover:bg-transparent", TEXT_LINK);
 /** A value its file leaves out: inherited. */
 export const AG_INH = "text-muted italic";
 /** The ignored-things toggle beside the name, and the list it opens. */
@@ -385,7 +386,7 @@ export const AG_TIER = "ag-fold m-0 text-xs text-muted";
 export const AG_TIER_WARN = "ag-fold m-0 rounded-sm border border-pending-border bg-pending-bg px-2 py-1 text-xs text-pending-text";
 /** That warning in a few words beside the agent's name, which a closed row shows too. */
 export const AG_TIER_MARK = "rounded-sm border border-pending-border bg-pending-bg px-[0.4rem] text-xs font-semibold text-pending-text";
-export const AG_TIER_LINK = "text-accent-text underline underline-offset-2";
+export const AG_TIER_LINK = TEXT_LINK;
 
 /* ---------- A plugin's process state (ProcessLine, IdleStop's list) ---------- */
 
