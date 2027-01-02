@@ -31,7 +31,7 @@ fn settings_default_and_stay_in_range() {
     assert_eq!(of(json!({ "video": "odd" })).video, "failures");
     assert_eq!(of(json!({ "costCapUsd": 0 })).cost_cap_usd, 0.0);
     assert_eq!(of(json!({ "costCapUsd": 0.5 })).cost_cap_usd, 0.5);
-    assert_eq!(of(json!({ "costCapUsd": -1 })).cost_cap_usd, 2.0);
+    assert_eq!(of(json!({ "costCapUsd": -1 })).cost_cap_usd, 5.0);
     assert_eq!(of(json!({ "timeCapMinutes": 0 })).time_cap_minutes, 1);
     assert_eq!(of(json!({ "timeCapMinutes": 45 })).time_cap_minutes, 45);
     // The settings of the automation are gone: they change nothing.
@@ -61,7 +61,7 @@ fn the_task_holds_the_run_the_scenario_and_the_orders() {
         "runner.stop",
         "qa.end_run",
         "Never edit a file, commit or push",
-        "more than $2.00",
+        "more than $5.00",
         "more than 20 minutes",
         "only when something fails",
     ] {

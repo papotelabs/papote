@@ -54,7 +54,7 @@
     "costCapUsd": {
       "type": "number",
       "minimum": 0,
-      "default": 2,
+      "default": 5,
       "unit": "USD",
       "title": "Most a run may cost",
       "description": "The agent stops when a run has cost this much."
