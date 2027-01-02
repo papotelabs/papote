@@ -16,6 +16,7 @@ All notable changes to the QA plugin are listed here. The format follows [Keep a
 
 ### Changed
 
+- **Most a run may cost** is $5 by default instead of $2: a long scenario whose app had to be built first was stopped halfway. A value you set yourself is kept.
 - Tool `list_scenarios` is compact (id, name, dir, tags, script, proposed, last run; no goal, steps or expected), so hundreds of scenarios fit an answer; the tab's `scenarios` handler still answers everything.
 - `qa.tester` reads each scenario with `qa.read_scenario` before playing it, never with `files.read`, never improvises steps from the goal, and ends a run `failed` when it cannot read its scenario.
 
