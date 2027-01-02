@@ -6,61 +6,63 @@ Plugins keep their own release notes in their folders (for example `plugins/file
 
 ## [Unreleased]
 
+## [0.3.0] - 2027-01-02
+
 ### Added
 
-- **New workspace** offers Files, Git and Terminal to start with, ticked once the workspace has a folder. Before the workspace is created, it shows what each one asks for, and you can untick any of it; a plugin that could not be added is named with the reason, and **Retry** adds it without creating the workspace again.
-- In a narrow window, a plugin's pane and its page take turns filling the work area: opening a file from the pane shows the page alone, with a **Back to …** button to the list, and focus follows each turn. Widening keeps what was typed, the scroll and the pane's width. Plugins get the same turns for their own split views: `ui-splitter`'s new `narrow` prop (`"first"` or `"second"`) and `narrow` event.
-- A plugin's end action for a conversation's working folder may be marked `immediate` in its manifest: the shell then runs it at once, with no dialog. Git's **End and discard** uses it.
-- **End and discard** (or **End and clean up**) in the End menu, a conversation's ⋯ or right-click menu, or an agent's card ends the conversation in one click, without the dialog. Its menu item has no "…", End reads **Ending…** meanwhile, and a refusal is shown in a toast with the conversation left open. A link with `?end=discard` still opens the dialog, so a link alone never discards work. Clicked as **End and clean up**, it deletes nothing if the worktree gained unsaved work since that title was shown: the red title comes back and a toast says why.
-- In the end dialog, a press made while the plan is being refreshed runs only if the refreshed plan matches what was shown; otherwise the new plan is shown and a second press ends. A failed refresh turns the button off and says so above the fields, with Retry, and Cancel, Escape and ✕ work while the plan is being refreshed.
-- **New workspace** also offers the **Dashboard**, first and ticked like the others once the workspace has a folder, so a new workspace opens on its Dashboard. What it asks for (its folder in the workspace, running automated notes, seeing the workspace's conversations) is shown before anything is created, like the others'.
-- Plugins get a `grow` prop on `ui-row`: the row takes the free room of the row it is in, and in a row that wraps it goes to the next line as one block, as a growing text field does. The Browser toolbar uses it to keep its address bar and its menu together in a narrow window.
+- **Secret conversations** (▾ beside **New**): kept in memory only, never saved, recorded or indexed, and wiped when you close them or when Papote restarts. They do not work with the Gemini CLI or Codex. Your messages still go to the AI provider you chose.
+- **ComfyUI** plugin, experimental (the Marketplace lists it with **Experimental plugins** on in Settings › Experimental): ComfyUI's own interface in a tab, started and stopped from Papote, and images any model can ask for, shown in the conversation with their facts. It needs ComfyUI on your computer.
+- **Prepared conversations** can ask for values before they start (text, choices, files, conversations) in a Start dialog that shows the message they will send, and are started from the ▾ next to **＋ New**. Their text is a template; prepared conversations written with `{fact}` keep working. Agents can read and change them.
+- **New workspace** offers the Dashboard, Files, Git and Terminal to start with, ticked once the workspace has a folder, so a new workspace opens on its Dashboard. What each one asks for is shown before anything is created, and you can untick any of it; a plugin that could not be added is named with the reason, and **Retry** adds it without creating the workspace again.
+- **Activity** also lists agents' tool calls and requests, your own actions, and what plugins report (Git's commits, pushes, branches, worktrees and pull requests); agents read it with `papote.read_activity`.
+- A conversation that opened a pull request shows it as a pill in the conversation list, coloured by its state (open, draft, merged, closed), with **Show changes** in its menu.
+- **Images** in replies, Markdown, the Files preview and QA evidence can be zoomed, moved, fitted and shown full size.
+- **All tabs** has a filter that finds a tab by its title, hidden tabs included.
+- In a narrow window, a plugin's pane and its page take turns on the screen, with a **Back to …** button, instead of sharing it; widening keeps what was typed and scrolled.
+- **Notifications**: choose the corner toasts appear in; the bell has **Delete all**, an × removes one entry, and opening a conversation removes its own entries. Papote's own notices get their own bubble in the dock.
+- An interrupted conversation (a restart cut its turn off) says so, and offers **Resume** in its menus.
+- Search fields have a clear button that brings the full list back.
+- Agents: an agent's file may set its icon and colour (the icon is the role, the colour the field), picked from every Lucide icon in a searchable picker. An agent is told when a conversation it started changes state.
+- For plugins: `ui-splitter`'s `narrow`, `ui-row`'s `grow`, end actions marked `immediate`, a manifest `guide` read with `papote__guide`, conversation metadata pills, activity events, and permissions asked again when an updated plugin needs more.
 
 ### Changed
 
-- **Browser is no longer experimental**: the Marketplace lists it for everyone, and its tab stands after Terminal, among the stable plugins.
+- **The workspace's tabs are on the left**, in a rail you can collapse, instead of in the top bar, with a Marketplace link at its foot; they stay visible on Settings pages. Narrow windows keep the strip of tabs.
+- **Settings save at once**, with no Save button: switches and choices when you change them, typed fields when you press Enter or leave them, and "Saved." next to the setting changed. Forms confirmed as a whole, such as keys and MCP servers, keep their button.
+- **On a Claude plan, cost is a percent of the plan's 5-hour window**, no longer dollars. The cost cap per turn follows: 5 means 5 % of the window on a plan, and $5 with an API key. The cap is at most $10,000.
+- **End and discard acts at once.** In a conversation with its own worktree, it removes the worktree and its branch in one click, with no dialog, uncommitted work included, and says how to restore the branch when its commits are on no other branch. **End and clean up** deletes nothing if unsaved work appeared meanwhile. A link with `?end=discard` still opens the dialog.
+- **The End button** beside Send, in a conversation with its own worktree, offers the ways to end it (merge, push, discard…) instead of ending it at once.
+- **Deleting a workspace also deletes what its plugins saved for it** on this computer (Terminal's tabs and profiles, Runner's history and script approvals, each plugin's data and cache). Its conversations are kept, under No workspace.
+- **A web link you click opens in the Browser tab** when the workspace has the Browser plugin; Ctrl+click or a middle click still opens your own browser. The **Browser** is no longer experimental: the Marketplace lists it for everyone.
+- **The agent chip** opens a wide panel: agent, then provider, then model, with effort and approval always in view. **Tools** moved to **Tools…** in the conversation's ⋯ menu.
+- **Notifications appear at the bottom left** by default.
+- **Git's Review** starts on a list of conversations, pull requests and branches to review, and shows one file at a time, the list of files in its pane, with keys to mark a file viewed and go to the next.
+- Agents answer in a message before they show a question card. Their instructions are shorter, and with Claude Code the Assistant loads most of its tools only when it needs them.
+- The top bar's search is an icon that opens the search, and the conversation list's search opens from a magnifying glass. The conversation header and list show a two-row status line, state first.
+- A plugin's error notification shows up to 600 characters, offers **Investigate**, and stays long enough to be read.
+- Links are quieter: the colour of their text, over a thin underline. Sizes are written the same way everywhere, 1 KB being 1,024 bytes.
+- The Terminal's "N terminals running" item left the status bar.
+- The 26 bundled plugins are rebuilt for Papote 0.3.0: Anthropic API 0.1.10, Browser 0.3.7, Calendar 0.1.8, Claude 0.1.24, ComfyUI 0.1.2, Dashboard 0.2.8, Diagrams 0.1.23, Docker 0.0.25, Files 0.15.12, Gemini 0.1.10, Git 0.6.8, Mammouth 0.1.9, Map 0.1.8, Mistral 0.1.9, Mockups 0.1.23, Monitor 0.1.25, Ollama 0.1.11, OpenAI 0.1.7, Runner 0.2.8, Rust 0.1.11, Screenshot 1.0.23, Security 0.1.9, Terminal 0.2.8, TypeScript 0.1.9, Web search 0.1.7 and Wiki 0.3.23.
 
 ### Fixed
 
-- **An agent's tab shows its title again**: in the Browser strip, the conversation's name pushed the title out and ran under the ✕. Now the name is cut first, down to its icon, and tabs keep their full width while the strip has room.
-- **Stop sharing** in the Browser tab takes your tab back within about a second while an agent's call waits on it (a `wait_for`, a slow `open`, a `request_access` card), and the agent's call fails saying its access ended. It could wait for that call to end, or be lost after 15 s, and the tab list and the tab menu froze meanwhile. A plugin's runner now answers the calls a plugin only relays to Papote (the Browser tab's tab list and sharing, back, forward, reload) beside the call it is serving; Papote checks them exactly as before.
-- Lowering a shared tab from control to read now stops the agent's control call already under way.
-- An agent asking for access to your tab no longer fails after about two minutes while its card is still shown, and an **Allow** pressed after the agent's call ended grants nothing.
-- The Browser's `open` waits at most 90 s for a page, under the call's own 120 s, so a slow page no longer ends as a plugin timeout and a restart.
-- The Browser tab no longer shows a black block while a page loads when Papote is light and Windows is dark: the person's tabs now follow Papote's theme (`screencast.start` takes an optional `colorScheme`, and the shell sends it again when the theme changes). Agents' pages are unchanged.
-- A browser tab's record says where a navigation under way goes (`loadingUrl`, absent when nothing loads), so a view reloaded while a tab loads can still show the address. An agent sees it only on its own page, or on a tab shared with it when the address is on the share's site.
-- The top bar shows the workspace's name and branch whole (such as "QA look" and `feature/one` beside the folder chip in a 1280px window) before it cuts anything: the search field stays centred while there is room, then moves aside and narrows, down to its icon. In a narrow window the folder chip is cut with "…" instead of running past the edge. A detached HEAD's chip ends "detached" with "…" when cut, rather than clipping it mid-word.
-- A worktree conversation with nothing to lose no longer offers a red **End and discard** because an earlier safety check went unanswered. The pane's badge counts the worktree being viewed, and counts again when that worktree changes. In a conflict, the focus moves to **Undo** after a choice and back to the first choice after Undo. Git History rows are read out with everything they show, refs and time included. A changed file's name keeps at least 8 characters beside large line counts, which shorten instead. An end option of a kind the shell does not know draws nothing.
-- A plugin's error notification shows up to 600 characters instead of 200, ends with "…" when it is still too long, and offers **Investigate**, unless the plugin says there is nothing to look into. It also stays long enough to be read: 10 seconds, up to 30 for a long one.
-- A new workspace with no plugin says "Nobody lives here yet" again, instead of saying its plugins lend no tab.
-- A plugin whose new version asks for more permissions than you gave it no longer fails silently when the new version is read at start, without an update or a **Reload** (a plugin rebuilt while Papote was closed, or the dev loop's plugins). Papote now lists what is missing so you can be asked, and grants nothing until you confirm. What you left unticked, removed or dismissed is not asked again, unless a later version asks for something new. A permission already covered by a wider one you granted (a folder holding the one asked, a host matching a `*.` pattern) is no longer asked for after an update or a Reload either.
-- Granting the new permissions of an installed plugin whose files changed on disk outside an update no longer accepts those files.
-- In the top bar, the workspace's name and the Git branch after it no longer overlap in a narrow window, and the name is shown whole whenever there is room for it, instead of being cut beside empty space.
-- In a 1280px window, a tab's side pane (Git's Changes and Review) now stands beside the tab rather than above it, and once stacked in a narrow window, the line between the pane and the tab can be dragged to share the height.
-- In Git's Review pane, the line of keys is no longer drawn over the file list when the pane is short: the pane scrolls instead. In a narrow window, a diff keeps a readable height, and the page scrolls.
-- A diff of a new or deleted file no longer shows an empty removed or numbered line on the side with no text.
-- A diff too large to compare now says how large it is and where the limit lies.
-- The **End** button beside Send, in a conversation with its own worktree, now offers the ways to end it (merge, push, discard…) instead of ending it at once.
-- A setting saved at once now says "Saved." next to the setting changed, rather than at the bottom of a long form.
-- A growing text field with an error no longer shrinks.
-- In a picker's or a branch list's filter, ArrowDown moves to the list and Enter picks the first match. A branch's favourite star is pressed with Shift+Enter from the keyboard.
-- The top bar shows a branch name such as `feature/one` whole in a 1280px window, and `main` beside **Publish**.
-- Accessibility: the diff can be scrolled from the keyboard, Dashboard lists whose rows hold links are read as such, and "Grant again" buttons are named by their visible words.
-- A new workspace with the name of a deleted one no longer opens the deleted workspace's ended terminals, pointing at its old folder. Deleting a workspace now also removes what its plugins kept for it on this computer (Terminal's tabs and custom profiles, Runner's history and script approvals, each plugin's data and cache); what earlier deletions left is removed when a workspace of the same name is created. Its conversations are still kept, moved to No workspace.
-- **Browser: a tab you share with an agent answers for the shared site only, even when it moves during the agent's call.** If the tab is on another site when the call runs (you browsed on, the page moved itself, or the agent's own click left the site), the agent gets nothing of that site (no text, title, address or screenshot), only a message naming the shared site; `wait_for` stops as soon as the tab leaves the site.
-- **Browser: an agent's page no longer reaches this computer's services through `localhost.`** (with a trailing dot) from a public page: it counts as `localhost`, as the other checks already read it.
-- **Browser: a host added with Always allow is still refused when it leads to a private network address.** The card now writes it to **Other hosts agents may open** as `docs.rs (from a card)`; a host you type there yourself (and every entry saved before) keeps opening private addresses, as the setting says. Delete the mark to make a row your own.
-- **Browser: the person wins over an agent's input on every field of the tab.** While you typed in a tab in the last 3 seconds, an agent's click, type or press there is refused, on your field or any other one (moving the focus would take your next keys), and it is checked again right before each focus and key, not only when the agent's call began.
-- **Browser: an agent's `open` on a tab you share refuses a window size or `localStorage`** with a clear message, where it was accepted: your tab keeps its size and storage.
-- **Browser: an agent's call stopped halfway lets go of the keys and mouse button it held**, and a page stopped while it was being made no longer leaves a blank window behind.
-- **Browser: an agent listing the tabs no longer ends its own share** when it reads the tab on an old address while the tab is busy.
-- **Browser: the access card keeps the end of a long site name** (`…example.co.uk`), the part that says whose site it is, where it cut the end off.
-- **Browser: a page's words quoted in an error an agent gets are marked untrusted**, as the page's text already is.
-- **Browser: an agent's page no longer gets a site's pages from a service worker your own browsing installed.** Such a worker answered the agent's page itself, where Papote's checks never saw the request; the agent's page now always asks the network. Your own tabs keep using the worker.
-- **Browser: a `browser:` link with a `\` in its address is refused**: a browser reads `\` as `/`, so its chip could name another site than the one it opens.
-- With **Ollama**, the model no longer forgets the earlier turns of a conversation. Ollama ran every call with its small default context (4,096 tokens on a 16 GB GPU) and silently dropped the start of anything longer. Papote now gives each call a context large enough for the conversation and the answer, up to the model's own maximum, and keeps that size so the model is not reloaded between turns. A conversation too long for the model now stops with "context full", where you can compact it or switch model, instead of being cut without a word. A large context takes more memory: a model that no longer fits on the GPU runs partly on the processor, slower.
-- In the **Browser** tab, many open tabs no longer shrink until their icon and × pile onto the next tab, where a click on × closed the wrong one. Each tab keeps room for its icon, a few letters and its ×, then the strip scrolls sideways; the current tab stays in view, also after you close another, and **New tab** stays at hand.
-- Clicking a web link in a reply no longer logs a warning about computations that are never disposed, a small leak at each click.
+- With **Ollama**, the model no longer forgets the earlier turns of a conversation: each call gets a context large enough for the conversation and the answer, up to the model's maximum, and a conversation too long for the model stops with "context full" instead of being cut without a word. A larger context takes more memory, so a model that no longer fits on the GPU runs slower.
+- **A plugin whose new version needs more permissions** asks for them when the window connects, instead of failing silently; nothing is granted until you confirm, and a permission already covered by a wider one you granted is not asked again.
+- **Browser**: a slow page or an address that does not answer no longer blocks the tab, and **Stop** works at once; the address bar never says "Secure" for a page that did not load; recent sites survive a reload; with many tabs open each keeps a usable width and the strip scrolls, so × no longer closes the wrong tab; a tab whose page the browser closed opens again when chosen; no black block while a page loads in the light theme.
+- **Browser, sharing a tab with an agent**: **Stop sharing** takes your tab back at once, even while the agent's call runs; a shared tab answers the agent for the shared site only, even when it moves to another; while you type in the tab an agent cannot click or type in it; a host allowed from a card is still refused when it leads to a private network address; agents' pages no longer get answers from service workers your own browsing installed.
+- **Security**: a scan that was interrupted or is out of date no longer looks like "all clear", and Gitleaks, Trivy and Semgrep no longer run out of time in Docker on large folders.
+- **Files**: **Search in all files** finds text in large folders without `rg` and highlights the matches; a file deleted on disk while it has unsaved edits keeps your text and offers **Save again**.
+- **Git**: the tab and its panes follow changes made outside Papote; a conflict where one side deleted the file can be resolved; the commit box says why **Commit** is greyed and keeps your message when you leave the tab.
+- **Rust**: rust-analyzer works again on projects you have not trusted, and builds link on Linux and macOS.
+- **Monitor**, on Linux: a process's threads are no longer counted as processes of their own.
+- **Claude**: the plan quota no longer reads "not loaded" while Claude Code is slow to report it; the last one known stays shown meanwhile.
+- A key an AI provider refuses is reported without the provider's own words, which could quote part of the key.
+- A conversation whose folder was removed says so instead of failing to start, worktrees made at the same time wait their turn instead of timing out, and a deleted conversation is no longer opened from a cached view.
+- A diff of a new or deleted file no longer shows an empty line on the side with no text, and a diff too large to compare says how large it is and where the limit lies.
+- A new workspace with the name of a deleted one no longer opens the deleted workspace's ended terminals.
+- The top bar shows the workspace's name and branch whole when there is room, and they never overlap in a narrow window.
+- New conversation titles no longer show raw Markdown marks such as `**`.
+- Accessibility: the diff can be scrolled from the keyboard, every workspace page has a heading, and buttons are named by their visible words.
 
 ## [0.2.1] - 2026-12-30
 
