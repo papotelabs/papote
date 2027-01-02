@@ -1,13 +1,19 @@
-// The Ollama tab (`shell.tab` `ollama`): whether the Ollama server on this computer answers, its
-// version, the models loaded now and the local models. Read-only, no tool. One read of the
-// backend's `state.read` draws the whole page; the reads come again every 30 s while the tab is
-// shown, and at once on Refresh, the header's one action. Bundled into dist/views/ollama.js.
+// The Ollama tab (`shell.tab` `ollama`, mockups 1 to 5 in .papote/mockups/ollama): whether the
+// Ollama server on this computer runs and who started it, Start and Stop, the download under way,
+// the models with Load, Unload, Update and Delete, and Add model. One read of the backend's
+// `state.read` draws the page; it comes again every 30 s while the tab is shown, at once on
+// Refresh and after each action, and when the backend's timer says something changed (the
+// `changed`, `download` and `failed` events). Bundled into dist/views/ollama.js.
 
-import { askedAgain, refreshItems, section } from "@papote/plugin/provider";
-import { ROOT_ID, el, insert, onEnvironmentChange, onInit, remove, send, setProp, type ElementNode, type MutationRecord, type Poller } from "@papote/plugin/view";
-import type { LocalModel, OllamaState, RunningModel } from "../shared/types.ts";
-import { Region, failedPart, loading, partPlace, readPart, serverBadge, serverProblem, small, startReading, updatedLine, type Part, type Source } from "./draw.ts";
-import { detailOf, expiryOf, isoMs, processorText, sizeText, totalBytes } from "./model.ts";
+import { askedAgain, section, sentence } from "@papote/plugin/provider";
+import { LiveProp, ROOT_ID, el, fail, insert, onEnvironmentChange, onInit, onViewEvent, remove, send, type ElementNode, type MutationRecord, type Poller, type ToolbarItem } from "@papote/plugin/view";
+import { downloadOf, isFailedEvent, type Download, type LocalModel, type OllamaState } from "../shared/types.ts";
+import { Actions } from "./actions.ts";
+import { AddModel } from "./addModel.ts";
+import { Region, failedPart, loading, partPlace, readPart, serverProblem, small, startReading, type Part, type Source } from "./draw.ts";
+import { rowState, totalBytes } from "./model.ts";
+import { deleteConfirm, modelsTable, rowMenu } from "./models.ts";
+import { downloadPanel, notRunning, outsideNotice } from "./places.ts";
 import { strings, type Strings } from "./strings.ts";
 
 let s: Strings = strings("en");
@@ -15,123 +21,174 @@ let source: Source = { state: "loading" };
 let refreshing = false;
 let poll: Poller | null = null;
 let page: ReturnType<typeof build> | null = null;
+/** The download as the backend's events last told it, fresher than the last read. */
+let download: Download | null = null;
+/** The ended download the person dismissed. */
+let dismissed: string | null = null;
+/** Which overlay shows now: a close sent by an older one does not close a newer one. */
+let overlayTurn = 0;
 
-const now = () => Date.now();
+const acts = new Actions({
+  strings: () => s,
+  redraw: () => { send(...drawSource()); },
+  refresh: () => { void poll?.now(); },
+  downloaded: (d) => { told(d); },
+});
+
+const ok = (): OllamaState | null => (source.state === "ok" ? source.value : null);
 
 function build() {
-  const serverBody = new Region({ gap: 3 });
-  const runningBody = new Region({ gap: 3 });
-  const modelsBody = new Region({ gap: 3 });
-  const modelsCount = new Region({});
-  const readLine = new Region({});
-  const toolbar = el("ui-page-toolbar", { label: s.t("actions"), overflowLabel: s.t("moreActions"), items: refreshItems(s, false) }, [], { press: () => void refreshNow() });
-  const root = el("ui-stack", { gap: 0 }, [
-    el("ui-page-header", { title: s.t("title"), icon: "cpu", meta: s.t("intro") }, [el("ui-page-meta", {}, [readLine.node]), toolbar]),
-    el("ui-stack", { gap: 4, pad: 3 }, [
-      el("ui-grid", { columns: 2, gap: 4 }, [
-        section(s.t("serverHeading"), [], serverBody.node),
-        section(s.t("runningHeading"), [], runningBody.node),
-      ]),
-      section(s.t("modelsHeading"), [modelsCount.node], modelsBody.node),
-    ]),
-  ]);
-  return { root, serverBody, runningBody, modelsBody, modelsCount, readLine, toolbar };
+  const toolbar = el("ui-page-toolbar", { label: s.t("actions"), overflowLabel: s.t("moreActions"), items: [] }, [], { press: ({ key }) => { pressed(key); } });
+  const header = el("ui-page-header", { title: s.t("title"), icon: "cpu" }, [toolbar]);
+  const notice = new Region({});
+  const downloadBox = new Region({});
+  const body = new Region({ gap: 3 });
+  const overlay = new Region({});
+  const root = el("ui-stack", { gap: 0 }, [header, el("ui-stack", { gap: 3, pad: 3 }, [notice.node, downloadBox.node, body.node]), overlay.node]);
+  return { root, notice, downloadBox, body, overlay, badge: new LiveProp(header, "badge"), meta: new LiveProp(header, "meta"), items: new LiveProp(toolbar, "items") };
 }
 
-function drawServer(st: OllamaState): ElementNode {
-  // Nothing answers: not set up, with how to start it, in place of the badge and the facts.
-  if (st.server === "down") return el("ui-stack", { gap: 3 }, serverProblem(st, s, { short: false }));
-  const fact = (label: string, value: string, mono: boolean) => el("ui-kv-item", { label, ...(mono ? { mono } : {}) }, [value]);
-  const facts = el("ui-kv", { label: s.t("serverHeading") }, [
-    fact(s.t("factAddress"), st.url, true),
-    fact(s.t("factVersion"), st.version ?? s.t("unknown"), st.version !== null),
-  ]);
-  return el("ui-stack", { gap: 3 }, [el("ui-row", { gap: 2 }, [serverBadge(st, s)]), facts, ...serverProblem(st, s, { short: false })]);
+function pressed(key: string): void {
+  if (key === "refresh") void refreshNow();
+  else if (key === "stop") void acts.stop();
+  else if (key === "add") openAdd();
 }
 
-function runningRow(m: RunningModel, t: number): ElementNode {
-  const expiry = expiryOf(m.expiresAt, t);
-  let unloads: ElementNode;
-  if (expiry.kind === "at") unloads = el("ui-time", { at: expiry.ms, mode: "relative", precision: "minute" });
-  else if (expiry.kind === "never") unloads = el("ui-text", {}, [s.t("staysLoaded")]);
-  else if (expiry.kind === "past") unloads = el("ui-text", {}, [s.t("unloading")]);
-  else unloads = el("ui-text", {}, ["–"]);
-  return el("ui-table-row", { key: m.name }, [
-    el("ui-stack", { gap: 0 }, [el("ui-text", { emphasis: "high" }, [m.name]), ...(detailOf(m) ? [small(detailOf(m))] : [])]),
-    el("ui-text", {}, [sizeText(m.size, s)]),
-    el("ui-text", {}, [processorText(m, s)]),
-    unloads,
-  ]);
+/** The header's badge: Running, Starting, Not running, Blocked, Not Ollama. */
+function badgeOf(st: OllamaState) {
+  if (st.server === "up") return { label: s.t("up"), tone: "success" as const };
+  if (st.starting) return { label: s.t("starting"), tone: "primary" as const };
+  if (st.server === "down") return { label: s.t("down") };
+  if (st.server === "refused") return { label: s.t("refused"), tone: "danger" as const };
+  return { label: s.t("notOllama"), tone: "warning" as const };
+}
+
+/** `http://127.0.0.1:11434 · version 0.5.7 · started by Papote at 09:12 · updated 09:41`. */
+function metaOf(st: OllamaState): string {
+  const parts = [st.server === "up" ? s.t("metaUp", { url: st.url, version: st.version ?? s.t("unknown") }) : st.server === "down" ? s.t("metaDown", { url: st.url }) : s.t("metaOther", { url: st.url })];
+  if (st.origin === "papote" && st.startedAt !== null) parts.push(s.t("byPapote", { time: s.time(st.startedAt) }));
+  else if (st.origin === "outside" && st.server === "up") parts.push(s.t("outside"));
+  parts.push(s.t("updated", { time: s.time(st.readAt) }));
+  return parts.join(" · ");
+}
+
+function itemsOf(st: OllamaState | null): ToolbarItem[] {
+  const up = st?.server === "up";
+  const items: ToolbarItem[] = [{ key: "refresh", label: s.t("refresh"), icon: "refresh-cw", ...(refreshing ? { disabled: true } : {}) }];
+  // Stop only for the Ollama Papote started: one started outside is not Papote's to stop.
+  if (up && st.origin === "papote") items.push({ key: "stop", label: s.t(acts.isBusy("stop") ? "stopping" : "stop"), icon: "square", ...(acts.isBusy("stop") ? { disabled: true } : {}) });
+  items.push({ key: "add", label: s.t("addModel"), icon: "plus", tone: "primary", ...(up ? {} : { disabled: true }) });
+  return items;
 }
 
 /** Where the read of `part` is told; Retry reads Ollama again. */
 const place = (part: Part) => partPlace(s, part, () => { void poll?.now(); });
 
-function drawRunning(st: OllamaState): ElementNode {
-  if (st.running === null) return failedPart(place("running"), s.t("runningFailed", { reason: st.runningError ?? s.t("unknown") }));
-  readPart(place("running"));
-  if (st.running.length === 0) return el("ui-text", { size: "small", emphasis: "low" }, [s.t("noneRunning")]);
-  const t = now();
-  const columns = [
-    { label: s.t("colModel") },
-    { label: s.t("colMemory"), align: "end" as const },
-    { label: s.t("colProcessor") },
-    { label: s.t("colUnloads") },
-  ];
-  return el("ui-table", { label: s.t("runningTable"), columns }, st.running.map((m) => runningRow(m, t)));
+/** The download to show: under way, or done or cancelled and not dismissed. */
+function shownDownload(): Download | null {
+  const d = download ?? ok()?.download ?? null;
+  if (!d) return null;
+  if (d.state === "running") return d;
+  // A failure was told in the bell; one done or cancelled stays until dismissed.
+  return d.state !== "failed" && dismissed !== endKey(d) ? d : null;
 }
 
-function modelRow(m: LocalModel, t: number): ElementNode {
-  const modified = isoMs(m.modifiedAt);
-  return el("ui-table-row", { key: m.name }, [
-    el("ui-text", { emphasis: "high" }, [m.name]),
-    el("ui-text", {}, [m.parameterSize ?? "–"]),
-    el("ui-text", {}, [m.quantization ?? "–"]),
-    el("ui-text", {}, [sizeText(m.size, s)]),
-    el("ui-text", {}, [modified === null ? "–" : s.ago(modified, t)]),
-  ]);
+const endKey = (d: Download) => `${d.model}:${String(d.update)}:${d.state}`;
+
+function drawDownload(): MutationRecord[] {
+  if (!page) return [];
+  const d = shownDownload();
+  if (!d) return page.downloadBox.fill(null);
+  const dismiss = () => {
+    dismissed = endKey(d);
+    send(...drawDownload());
+  };
+  return page.downloadBox.showDrawn([d.model, d.state], downloadPanel(s, acts, dismiss), d);
 }
 
+const menus = {
+  open: (m: LocalModel, anchor: ElementNode) => {
+    const turn = ++overlayTurn;
+    const close = () => { if (turn === overlayTurn) closeOverlay(); };
+    const st = ok();
+    send(...(page?.overlay.fill(rowMenu(m, anchor, s, {
+      downloading: shownDownload()?.state === "running",
+      update: () => { closeOverlay(); void acts.download(m.name, true); },
+      remove: () => { if (st) confirmDelete(m, st); },
+      close,
+    })) ?? []));
+  },
+};
+
+function closeOverlay(): void {
+  overlayTurn += 1;
+  send(...(page?.overlay.fill(null) ?? []));
+}
+
+function confirmDelete(m: LocalModel, st: OllamaState): void {
+  const turn = ++overlayTurn;
+  const loaded = rowState(m.name, st).state === "loaded";
+  send(...(page?.overlay.fill(deleteConfirm(m, loaded, s, {
+    busy: false,
+    confirm: () => { closeOverlay(); void acts.remove(m.name); },
+    close: () => { if (turn === overlayTurn) closeOverlay(); },
+  })) ?? []));
+}
+
+function openAdd(): void {
+  const st = ok();
+  if (!page || st?.server !== "up") return;
+  const turn = ++overlayTurn;
+  const dialog = new AddModel({
+    s, local: st.models ?? [], acts,
+    downloading: () => shownDownload()?.state === "running",
+    close: () => { if (turn === overlayTurn) closeOverlay(); },
+  });
+  send(...page.overlay.fill(dialog.node), ...dialog.first());
+}
+
+/** The models, or what stands in their place. */
 function drawModels(st: OllamaState): ElementNode {
   if (st.models === null) return failedPart(place("models"), s.t("modelsFailed", { reason: st.modelsError ?? s.t("unknown") }));
   readPart(place("models"));
+  const parts: ElementNode[] = [];
+  if (st.running === null) parts.push(failedPart(place("running"), s.t("runningFailed", { reason: st.runningError ?? s.t("unknown") })));
+  else readPart(place("running"));
   if (st.models.length === 0) {
-    return el("ui-empty", { title: s.t("noModels"), icon: "package" }, [
-      el("ui-text", { size: "small" }, s.rich("noModelsText", { command: el("ui-code", {}, [s.t("pullCommand")]) })),
-    ]);
+    parts.push(el("ui-empty", { title: s.t("noModels"), text: s.t("noModelsText"), icon: "package", compact: true }, [
+      el("ui-button", { icon: "plus" }, [s.t("addModel")], { press: openAdd }),
+    ]));
+  } else {
+    parts.push(modelsTable(st, st.models, s, acts, menus, Date.now()), small(s.t("footNote")));
   }
-  const t = now();
-  const columns = [
-    { label: s.t("colModel") },
-    { label: s.t("colParameters"), hideBelow: "regular" as const },
-    { label: s.t("colQuantization"), hideBelow: "regular" as const },
-    { label: s.t("colSize"), align: "end" as const },
-    { label: s.t("colModified"), hideBelow: "regular" as const },
-  ];
-  return el("ui-table", { label: s.t("modelsTable"), columns }, st.models.map((m) => modelRow(m, t)));
+  const count = small(s.t("modelsTotal", { count: s.plural("modelCount", st.models.length), size: s.bytes(totalBytes(st.models)) }));
+  return section(s.t("modelsHeading"), [count], el("ui-stack", { gap: 3 }, parts));
 }
 
-/** The page's sections for the source: the lists only once the server is up. */
+function drawBody(st: OllamaState): ElementNode {
+  if (st.server === "up") return drawModels(st);
+  if (st.server === "down") return notRunning(st, s, acts);
+  return el("ui-stack", { gap: 3 }, serverProblem(st, s, { short: false }));
+}
+
+/** The page's places for the source. */
 function drawSource(): MutationRecord[] {
   if (!page) return [];
   const p = page;
-  if (source.state === "loading") {
-    return [...p.serverBody.fill(loading(s, "readingServer")), ...p.runningBody.fill(loading(s, "readingRunning")), ...p.modelsBody.fill(loading(s, "readingModels"))];
-  }
+  const out = [...p.items.set(itemsOf(ok()))];
+  if (source.state === "loading") return [...out, ...p.body.fill(loading(s, "readingServer"))];
   if (source.state === "failed") {
     const failed = failedPart(place("state"), s.t("failed", { reason: source.reason }), source.reason);
-    return [...p.serverBody.fill(failed), ...p.runningBody.fill(small("–")), ...p.modelsBody.fill(small("–")), ...p.modelsCount.fill(small(""))];
+    return [...out, ...p.body.fill(failed), ...p.notice.fill(null), ...p.downloadBox.fill(null)];
   }
   readPart(place("state"));
   const st = source.value;
-  // The header's one time: when Ollama was last read.
-  const out = [...p.serverBody.fill(drawServer(st)), ...p.readLine.fill(updatedLine(s.locale, st.readAt))];
-  if (st.server !== "up") {
-    out.push(...p.runningBody.fill(small("–")), ...p.modelsBody.fill(small("–")), ...p.modelsCount.fill(small("")));
-    return out;
-  }
-  const count = st.models === null ? "" : s.t("modelsTotal", { count: s.plural("modelCount", st.models.length), size: s.bytes(totalBytes(st.models)) });
-  out.push(...p.runningBody.fill(drawRunning(st)), ...p.modelsBody.fill(drawModels(st)), ...p.modelsCount.fill(small(count)));
+  out.push(...p.badge.set(badgeOf(st)), ...p.meta.set(metaOf(st)));
+  out.push(...p.notice.show([st.server === "up" && st.origin === "outside"], () => (st.server === "up" && st.origin === "outside" ? outsideNotice(s) : null)));
+  out.push(...drawDownload());
+  // Drawn again only when what it shows changed, so a button keeps the focus across reads.
+  const key = JSON.stringify([st.server, st.reason, st.models, st.running, st.modelsError, st.runningError, st.loading, st.removing, st.starting, st.programMissing, acts.busyKey()]);
+  out.push(...p.body.show([key], () => drawBody(st)));
   return out;
 }
 
@@ -142,9 +199,20 @@ function drawPage(): MutationRecord[] {
   return out;
 }
 
+/** A new read. */
 function take(next: Source): void {
   source = next;
+  // A read newer than the events: what it says of the download stands.
+  if (next.state === "ok") download = next.value.download;
   send(...drawSource());
+}
+
+/** A download's news, from an event or the answer that started it. */
+function told(d: Download): void {
+  download = d;
+  // A new download: its end is shown, whatever was dismissed before.
+  if (d.state === "running") dismissed = null;
+  send(...drawDownload());
 }
 
 /** Refresh: reads again now, the button disabled until the answer comes. */
@@ -153,18 +221,35 @@ async function refreshNow(): Promise<void> {
   refreshing = true;
   // Asked by the person: a failure that stays is told again.
   askedAgain();
-  send(setProp(page.toolbar, "items", refreshItems(s, true)));
+  send(...page.items.set(itemsOf(ok())));
   try {
     await poll.now();
   } finally {
     refreshing = false;
-    if (page) send(setProp(page.toolbar, "items", refreshItems(s, false)));
+    if (page) send(...page.items.set(itemsOf(ok())));
   }
 }
+
+onViewEvent("download", (data) => {
+  const d = downloadOf(data);
+  if (!d) return;
+  told(d);
+  if (d.state !== "running") void poll?.now();
+});
+
+onViewEvent("changed", () => { void poll?.now(); });
+
+onViewEvent("failed", (data) => {
+  if (!isFailedEvent(data)) return;
+  const retry = data.what === "start" ? { action: { label: s.t("retry"), run: () => void acts.start() } } : {};
+  const text = data.what === "start" ? s.t("startFailed", { reason: data.reason }) : data.reason;
+  fail(sentence(text), { id: `ollama:failed:${data.what}`, ...retry });
+});
 
 onEnvironmentChange(({ locale }, changed) => {
   if (!changed.includes("locale")) return;
   s = strings(locale);
+  overlayTurn += 1;
   send(...drawPage());
 });
 

@@ -2,7 +2,7 @@
   "$schema": "https://papote.dev/schema/plugin/1.json",
   "id": "ollama",
   "name": "Ollama",
-  "description": "Ollama on this computer: whether it runs, its version, the local models and the models loaded now, on a page and as a Dashboard panel.",
+  "description": "Ollama on this computer, run from Papote: start and stop it, find models in ollama.com's catalogue and download them, load, unload, update and delete them, on a tab and as a Dashboard panel.",
   "category": "Tools",
   "icon": "cpu",
   "version": "0.1.9",
@@ -18,22 +18,27 @@
     "ollama",
     "local models",
     "llm",
-    "status"
+    "download models",
+    "model catalogue"
   ],
-  "about": "The Ollama plugin shows what the Ollama server on this computer is doing.\n\n- **Server**: whether Ollama answers at http://127.0.0.1:11434, and its version. When it does not, the tab says Ollama is not running, how to start it, and where to get it ([ollama.com/download](https://ollama.com/download)).\n- **Local models**: each model pulled, with its size, its parameter count and quantization, and when it last changed.\n- **Loaded now**: the models in memory, their size, how much of each sits on the GPU, and when Ollama unloads it.\n\nThe tab is hidden until **Show the tab** is on in the plugin's settings. With the Dashboard plugin, an **Ollama** panel shows the same in small: up or down, the version, how many models, and those loaded now.\n\nIt reads Ollama's local API at http://127.0.0.1:11434, and nothing else on the network. It reads no file and runs no program. Papote does not run conversations on Ollama yet: this plugin only shows its state.",
+  "about": "The Ollama plugin runs the Ollama server on this computer from Papote and manages its models. Conversations run on Ollama's models: they are offered in the model picker, under Ollama, once Papote has detected the providers.\n\n- **Start and stop**: when Ollama is not running, **Start Ollama** runs `ollama serve`, the `ollama` program found on your PATH, as a run of Papote's (it shows in the Runner). An Ollama Papote started stops when Papote closes, and **Stop Ollama** stops it sooner. One started outside Papote (the Ollama app, a terminal) is shown as such and never stopped from here.\n- **Add model**: search ollama.com's catalogue, choose a model and its size, see the exact size of that tag on registry.ollama.ai, and download it; or type an exact name (`qwen3:8b`, `user/model:tag`). The download shows in the tab and in the status bar, with **Cancel**, and goes on when the tab is closed.\n- **Models**: each model on this computer, whether it is loaded (its memory, how much sits on the GPU, when Ollama unloads it), its size and age, with **Load** and **Unload**, and in its menu **Update (download again)** and **Delete…**, which asks first and says how much space is freed at most.\n\nWith the Dashboard plugin, an **Ollama** panel shows the essentials: up or down, the version, how many models, and those loaded now.\n\n**Permissions:** Ollama's API at http://127.0.0.1:11434; ollama.com, for the catalogue's search page; registry.ollama.ai, for a tag's size; and starting `ollama serve`, `ollama pull` and `ollama rm` as runs of Papote's, from the tab's buttons only. It reads no file and keeps only the download under way in its own data.",
   "backend": {
     "kind": "wasm",
     "component": "dist/backend/ollama.wasm"
   },
   "permissions": [
-    "network:http://127.0.0.1:11434"
+    { "item": "network:http://127.0.0.1:11434", "why": "Talks to Ollama's API on this computer: whether it runs, its models, the models loaded now, loading and unloading one" },
+    { "item": "network:https://ollama.com", "why": "Reads ollama.com's search page for Add model's catalogue" },
+    { "item": "network:https://registry.ollama.ai", "why": "Reads a model tag's manifest to say its exact size before it is downloaded" },
+    { "item": "capability:run", "why": "Starts ollama serve, ollama pull (a download) and ollama rm (a delete) as runs Papote keeps, and stops them" },
+    { "item": "capability:run.person", "why": "Start Ollama, Stop Ollama, Download, Cancel and Delete in the tab act as you" }
   ],
   "settings": {
     "showTab": {
       "type": "boolean",
-      "default": false,
+      "default": true,
       "title": "Show the tab",
-      "description": "Shows the Ollama tab in the header. Off by default: the Dashboard panel shows the essentials."
+      "description": "Shows the Ollama tab in the header, where Ollama is started and stopped and its models are added, loaded and deleted."
     }
   },
   "contribute": {
@@ -43,6 +48,8 @@
         "title": "Ollama",
         "icon": "cpu",
         "view": "dist/views/ollama.js",
+        "actsForPerson": true,
+        "after": "comfyui",
         "when": { "setting": { "showTab": true } }
       }
     ],

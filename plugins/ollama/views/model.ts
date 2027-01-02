@@ -3,7 +3,8 @@
 // badge. Plain functions, tested in test/model.test.ts.
 
 import type { StatusState } from "@papote/plugin";
-import type { LocalModel, RunningModel, ServerState } from "../shared/types.ts";
+import { sentence } from "@papote/plugin/provider";
+import type { CatalogueEntry, Download, LocalModel, OllamaState, RunningModel, ServerState } from "../shared/types.ts";
 import type { Key, Strings } from "./strings.ts";
 
 /** How often the views read Ollama again while shown, in ms. */
@@ -74,6 +75,78 @@ export function serverLook(server: ServerState): { state: StatusState; word: Key
     case "refused": return { state: "error", word: "refused" };
     default: return { state: "warning", word: "notOllama" };
   }
+}
+
+/** A model's row state: loaded now, on disk only, being loaded, being deleted. */
+export type RowState = "loaded" | "onDisk" | "loading" | "deleting";
+
+/** The state of the local model `name`, and what `/api/ps` says of it when loaded. */
+export function rowState(name: string, st: Pick<OllamaState, "running" | "loading" | "removing">): { state: RowState; running: RunningModel | null } {
+  const running = st.running?.find((m) => m.name === name) ?? null;
+  if (st.removing === name) return { state: "deleting", running };
+  if (running) return { state: "loaded", running };
+  if (st.loading.includes(name)) return { state: "loading", running: null };
+  return { state: "onDisk", running: null };
+}
+
+/** The download's share done, 0 to 100; null when its size is not known. */
+export function downloadPercent(d: Pick<Download, "completed" | "total">): number | null {
+  if (d.total === null || d.total <= 0) return null;
+  return Math.min(100, Math.max(0, Math.round((d.completed / d.total) * 100)));
+}
+
+/** `2.14 GB of 5.23 GB · 38 MB/s · about 1 min left`: what is known of it. */
+export function downloadLine(d: Download, s: Strings): string {
+  const parts = [d.total === null ? s.t("amountSoFar", { done: s.bytes(d.completed) }) : s.t("amount", { done: s.bytes(d.completed), total: s.bytes(d.total) })];
+  if (d.rate !== null && d.rate > 0) parts.push(s.t("rate", { rate: s.bytes(d.rate) }));
+  if (d.remainingMs !== null && d.remainingMs > 0) parts.push(s.t("left", { time: s.duration(Math.max(60_000, Math.ceil(d.remainingMs / 60_000) * 60_000)) }));
+  return parts.join(" · ");
+}
+
+/** `0.6b to 235b`, or the sizes one by one when there are three or fewer. */
+export function sizeRange(sizes: readonly string[], s: Strings): string {
+  if (sizes.length <= 3) return sizes.join(", ");
+  return s.t("sizeRange", { from: sizes[0] ?? "", to: sizes.at(-1) ?? "" });
+}
+
+/** A catalogue entry's second line: what it is, its sizes, how often downloaded, when updated. */
+export function entryDetail(e: CatalogueEntry, s: Strings, now: number): string {
+  const facts: string[] = [];
+  if (e.sizes.length > 0) facts.push(sizeRange(e.sizes, s));
+  if (e.downloads !== null) facts.push(s.t("downloadsCount", { count: s.compact(e.downloads) }));
+  const updated = isoMs(e.updated);
+  if (updated !== null) facts.push(s.t("updatedAgo", { time: s.ago(updated, now) }));
+  // A sentence whatever its punctuation, so the facts never run into it.
+  const about = e.description ? sentence(e.description) : s.t("noDescription");
+  return facts.length > 0 ? `${about} ${facts.join(" · ")}` : about;
+}
+
+/** A part of a name, as the registry takes it: letters, digits, `.`, `-`, `_`, starting with a letter or digit. */
+const PART = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
+const TAG = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,79}$/;
+
+/**
+ * `qwen3:8b`, `qwen3` (the tag `latest`) or `user/model:tag`, split: the model as ollama.com names
+ * it and its tag; null when it is no such name (the backend checks it again before any URL).
+ */
+export function parseName(text: string): { model: string; tag: string; full: string } | null {
+  const trimmed = text.trim();
+  const colon = trimmed.indexOf(":");
+  const model = colon === -1 ? trimmed : trimmed.slice(0, colon);
+  const tag = colon === -1 ? "latest" : trimmed.slice(colon + 1);
+  const parts = model.split("/");
+  if (parts.length > 2 || !parts.every((p) => PART.test(p) && !p.includes("..")) || !TAG.test(tag) || tag.includes("..")) return null;
+  return { model, tag, full: `${model}:${tag}` };
+}
+
+/** The tags of `model` on this computer, by Ollama's names (`qwen3:4b`). */
+export function localTags(model: string, local: readonly Pick<LocalModel, "name">[]): Set<string> {
+  const tags = new Set<string>();
+  for (const m of local) {
+    const p = parseName(m.name);
+    if (p?.model === model) tags.add(p.tag);
+  }
+  return tags;
 }
 
 /** `columns` of the Dashboard's context, 1 to 4; 1 when it says none. */

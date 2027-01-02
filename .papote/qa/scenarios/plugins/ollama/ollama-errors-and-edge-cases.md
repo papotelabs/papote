@@ -5,17 +5,17 @@ tags: [plugin, provider, ollama, unhappy]
 proposedBy: agent
 ---
 ## Goal
-Check the Ollama plugin when the server is not running, something else answers on its port, the sandbox refuses the address, the model lists fail, and no model is pulled or loaded.
+Check the Ollama plugin when the server is not running, the sandbox refuses an address, the catalogue cannot be read or finds nothing, and no model is there. Never stop the person's Ollama, and never press Download, Update, Load, Unload, Stop Ollama or the confirmation of Delete.
 ## Steps
 1. Start worktree-preview and open its URL; open a workspace and its Ollama tab.
-2. With the Ollama server stopped (if it runs on this machine, do not stop it; say the state cannot be reached and go on), check 'Server' reads 'Not running' with 'Ollama is not running.' and the 'ollama serve' hint; check 'Local models' and 'Loaded now' show a clear message or nothing, never a blank tab or an endless 'Reading…'.
-3. Press 'Refresh' several times quickly; check no duplicate rows or stuck 'Reading…' remain.
-4. In the Dashboard, add the 'Ollama' panel while Ollama is not running; check it shows the down state and no crash; remove it.
-5. If a different server answers at 127.0.0.1:11434 (unlikely; skip otherwise), check 'Not Ollama' with 'Something answered at http://127.0.0.1:11434, but not as Ollama does: …'.
-6. If the permission for http://127.0.0.1:11434 is revoked in Settings › Marketplace › Ollama, check 'Blocked' with 'Papote's sandbox refused to reach …: …'; grant it back as it was.
-7. If Ollama runs with no model, check 'No model yet' and 'No model is loaded.'; check a failed list shows 'Could not read the local models: …' or 'Could not read the models loaded now: …', not a blank section.
-8. Start a new conversation and look for Ollama in the model picker; if it is not offered (not a provider yet), check nothing suggests it works; if it is, pick it WITHOUT sending and check a clear 'not set up' message.
-9. Reload during 'Reading…'; check the tab comes back with no half-state.
-10. Read the browser logs for errors; stop the Runner run.
+2. If Ollama is not running (if it runs, do not stop it; say the state cannot be reached and go on), check the tab says so, offers 'Start Ollama', says an Ollama started from Papote stops when Papote closes, and holds 'Add model'. Do not press 'Start Ollama'.
+3. Press 'Refresh' several times quickly; check no duplicate row and no endless loading remain.
+4. In 'Add model', search a word with no match, such as 'zzqxnomodel'; check it says nothing was found, not that the catalogue failed.
+5. In the exact-name field, type '../x' then 'a b'; check each is refused as a name and 'Download' is disabled.
+6. Revoke the permission for https://ollama.com in Settings › Plugins › Ollama, search again, and check the catalogue says it could not be read, with 'Retry', while the exact-name field still works; grant it back as it was.
+7. Revoke the permission for http://127.0.0.1:11434; check the tab says 'Blocked' with the reason; grant it back as it was.
+8. If Ollama runs with no model, check 'No model yet' and a way to add one.
+9. In the Dashboard, add the 'Ollama' panel; check it shows the same state as the tab and no crash; remove it.
+10. Reload while the tab loads; check it comes back whole. Read the browser logs for errors; stop the Runner run.
 ## Expected
-A stopped server, a foreign server, a refused address and failing lists each show their clear message and a safe state; no crash, blank view or hang; no message is sent.
+Each state has its own clear message and a safe way on; no crash, blank view or hang; the permissions are as they were; no model is changed and Ollama is left as it was.
