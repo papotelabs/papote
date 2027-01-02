@@ -6,7 +6,7 @@ import { catalogue } from "../../state/catalog";
 
 const EN = {
   title: "Logs",
-  intro: "The output panes of Runner, Git, Tests and other plugins. Papote keeps the newest lines of each log in memory and drops the oldest past these limits; a plugin can keep the whole output on disk.",
+  intro: "The output panes of plugins. Papote keeps the newest lines of each log in memory and drops the oldest past these limits; a plugin can keep the whole output on disk.",
   "lines.label": "Lines kept per log",
   "lines.hint": "{min} to {max}. A plugin can ask for fewer, never more.",
   "lines.unit": "lines",

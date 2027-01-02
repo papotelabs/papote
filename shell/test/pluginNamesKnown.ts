@@ -65,7 +65,6 @@ export const KNOWN: Row[] = [
   row("packages/plugin/src/view/util.ts", ["files"], "`fileLink` builds a link to the Files tab"),
   row("shell/src/editor/askAboutStart.ts", ["git"], "GIT_PLUGIN: calls the Git plugin's `owners` handler to find who wrote the lines"),
   row("shell/src/plugins/slots.ts", ["claude", "dashboard", "diagrams", "files", "gemini", "git", "mammouth", "mistral", "mockups", "monitor", "openai", "runner", "security", "terminal", "wiki"], "PROVIDER_PLUGINS (the provider plugins) and CORE_TAB_PLUGINS (the plugins whose tabs come first, in that order)"),
-  row("shell/src/state/levelRules.ts", ["docker", "git"], "RULE_KINDS' example targets name the Git plugin's tool (`git.push`) and the Docker plugin (`plugin.add` → `docker`); the fix is neutral examples"),
   row("shell/src/state/newWorkspaceFlow.ts", ["dashboard", "files", "git", "terminal"], "ALL_TICKED: a `StarterId` record, the starters the New workspace dialog ticks at first"),
   row("shell/src/state/noProvider.ts", ["anthropic"], "NP_PROVIDERS: the no-provider guide names the Anthropic plugin's provider id"),
   row("shell/src/state/pame.ts", ["anthropic", "mammouth", "mistral", "ollama", "openai"], "PROVIDER_NAMES: the display name of each provider by its id, which is its plugin's id"),
