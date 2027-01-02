@@ -200,9 +200,11 @@ fn always_allow_adds_the_host_to_the_setting_kept_as_its_schema_says() {
     assert_eq!(w.turn(&run).status, TurnStatus::Completed);
     let file: Value =
         serde_json::from_str(&w.plugins.settings_file(&w.slug, "browser").unwrap()).unwrap();
+    // Marked as the card's, so it is still refused when it leads to a private address; the
+    // entry typed by hand is kept as it was.
     assert_eq!(
         file["allowedHosts"],
-        json!(["staging.example.com", "docs.stripe.com"])
+        json!(["staging.example.com", "docs.stripe.com (from a card)"])
     );
     // The person's approval of the written value is recorded, so the host applies it.
     let written = &file["allowedHosts"];
@@ -227,9 +229,12 @@ fn always_allow_adds_the_host_to_the_setting_kept_as_its_schema_says() {
     answer(&text, ConfirmChoice::AlwaysAllow, None).unwrap();
     let file: Value =
         serde_json::from_str(&text.plugins.settings_file(&text.slug, "browser").unwrap()).unwrap();
-    assert_eq!(file["allowedHosts"], "docs.stripe.com");
+    assert_eq!(file["allowedHosts"], "docs.stripe.com (from a card)");
     let applied = text.plugins.fake_settings(&text.slug, "browser").unwrap();
-    assert_eq!(applied.settings.values["allowedHosts"], "docs.stripe.com");
+    assert_eq!(
+        applied.settings.values["allowedHosts"],
+        "docs.stripe.com (from a card)"
+    );
 }
 
 /// A host a cloned repository's settings file lists, never approved, is not honoured: the

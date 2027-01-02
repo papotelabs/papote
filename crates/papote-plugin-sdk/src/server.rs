@@ -39,6 +39,13 @@ pub trait Plugin {
         Err(format!("Unknown tool {}.", call.name))
     }
 
+    /// The calls it answers only by relaying one `browser.*` request, which the runner may
+    /// answer beside the component ([`crate::relay`]); listed in the `initialize` answer. It
+    /// must still answer them in [`Plugin::handle`]: a runner that knows no relays hands them on.
+    fn relays(&self) -> Vec<crate::Relay> {
+        Vec::new()
+    }
+
     /// Answers any other request: a view's call, a status item's handler, a slot's contributor.
     /// A name it has none for answers [`RpcError::no_method`].
     fn handle(
@@ -137,11 +144,14 @@ impl<P: Plugin> Server<P> {
     fn request(&mut self, method: &str, params: &Value) -> Result<Value, RpcError> {
         let out = &mut self.out;
         match method {
-            "initialize" => Ok(json!({
-                "protocolVersion": MCP_PROTOCOL_VERSION,
-                "capabilities": { "tools": {} },
-                "serverInfo": { "name": P::NAME, "version": P::VERSION },
-            })),
+            "initialize" => Ok(crate::relay::listed(
+                json!({
+                    "protocolVersion": MCP_PROTOCOL_VERSION,
+                    "capabilities": { "tools": {} },
+                    "serverInfo": { "name": P::NAME, "version": P::VERSION },
+                }),
+                &self.plugin.relays(),
+            )),
             "ping" => Ok(json!({})),
             "tools/list" => Ok(json!({ "tools": self.plugin.tools() })),
             "tools/call" => {

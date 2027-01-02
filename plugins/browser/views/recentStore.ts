@@ -3,7 +3,8 @@
 // (`viewState`: Papote keeps it per plugin and workspace). Never an agent's page: only the person's
 // tabs are remembered (tabsModel.ts `remember`). An address is kept without its user name, query or
 // fragment, where a token would sit. A failed read is not "nothing kept": nothing is written over
-// what may be kept, and the next change reads again.
+// what may be kept, the new-tab page says the sites could not be read, and the next change reads
+// again, as does a timer whose wait doubles after each failure.
 
 import { viewState } from "@papote/plugin/view";
 import { hostOf } from "./model.ts";
@@ -15,6 +16,9 @@ export const RECENT_KEY = "browser.recent";
 export const MAX_SEEN = 30;
 export const MAX_REMOVED = 50;
 const MAX_URL = 1000;
+/** The wait before a failed read is tried again, doubled after each failure, and the longest. */
+export const RETRY_MS = 2000;
+export const RETRY_MAX_MS = 60_000;
 const MAX_HOST = 260;
 /** The value's size at most, in characters of JSON, well under the store's 16 KiB: past it the oldest addresses go. */
 const MAX_JSON = 12_000;
@@ -85,30 +89,57 @@ export class RecentStore {
   private tried = "";
   private queue: Promise<void> = Promise.resolve();
   private readonly changed: () => void;
+  /** Failed reads in a row, and the timer of the next read they wait for. */
+  private failures = 0;
+  private retry: ReturnType<typeof setTimeout> | null = null;
+  private stopped = false;
 
-  /** `changed` is told once a read brought what was kept. */
+  /** `changed` is told once a read brought what was kept, and when a read failed (the page says so). */
   constructor(changed: () => void) {
     this.changed = changed;
   }
 
-  /** Reads what is kept, merged with what this view saw meanwhile; a failure keeps the view's own, unwritten. */
+  /** Whether the last read failed: the sites listed are the view's own, and a list of none is not "none kept". */
+  get unread(): boolean {
+    return this.state === "unreadable";
+  }
+
+  /**
+   * Reads what is kept, merged with what this view saw meanwhile; a failure keeps the view's own,
+   * unwritten, and reads again after a wait that doubles ({@link RETRY_MS} to {@link RETRY_MAX_MS}).
+   */
   load(): Promise<void> {
+    if (this.retry !== null) clearTimeout(this.retry);
+    this.retry = null;
     this.reading ??= (async () => {
       try {
         const kept = readRecent(await viewState.get(RECENT_KEY));
         this.state = "ready";
+        this.failures = 0;
         this.seen = [...kept.seen.filter((u) => !this.seen.includes(u)), ...this.seen].slice(-MAX_SEEN);
         for (const host of kept.removed) if (!this.unremoved.has(host)) this.removed.add(host);
         this.changed();
         this.save();
       } catch (e) {
         this.state = "unreadable";
+        this.failures += 1;
+        // What the view holds now is not read for again at the next change: only a change is (`save`).
+        this.tried = JSON.stringify(recentValue({ seen: this.seen, removed: [...this.removed] }));
+        if (!this.stopped) this.retry = setTimeout(() => { void this.load(); }, Math.min(RETRY_MAX_MS, RETRY_MS * 2 ** (this.failures - 1)));
         console.warn("browser: the recent sites were not read", e);
+        this.changed();
       } finally {
         this.reading = null;
       }
     })();
     return this.reading;
+  }
+
+  /** The view goes: no read waits any more. */
+  stop(): void {
+    this.stopped = true;
+    if (this.retry !== null) clearTimeout(this.retry);
+    this.retry = null;
   }
 
   /** A fresh tab list: where the person's tabs are is remembered, and a tab that went to a removed host from another lists it again. */

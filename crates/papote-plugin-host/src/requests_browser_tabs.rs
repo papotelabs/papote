@@ -18,12 +18,12 @@ use crate::callers::Caller;
 use crate::requests::Answer;
 use crate::requests_browser::{BrowserAccess, code};
 use crate::requests_browser_access::request_access;
-use crate::requests_browser_home::{is_home, listed_here};
+use crate::requests_browser_home::{foreign_page, is_home, own_pages};
 use crate::rpc_codes::{INVALID_PARAMS, REFUSED};
 use papote_core::ids::ConversationId;
 use papote_core::plugin::browser::{
-    AccessLevel, AccessRefusal, BrowserAnswer, BrowserRequest, PageAccess, PageOwner, Released,
-    TabId, TabInfo, TabList, TabRef, nothing_to_duplicate, site_of,
+    AccessLevel, BrowserAnswer, BrowserRequest, PageAccess, PageOwner, Released, TabId, TabInfo,
+    TabList, TabRef, nothing_to_duplicate, site_of,
 };
 use std::collections::HashSet;
 
@@ -35,6 +35,9 @@ pub(crate) struct Shared {
     /// The site the share covers, which the tab was checked to be on for this call: what the
     /// tab logged is answered for it alone.
     pub site: String,
+    /// The level the call needs: a share lowered under it while the call runs drops the call
+    /// ([`revocable`]).
+    pub need: AccessLevel,
 }
 
 /// Where an ordinary request goes.
@@ -79,9 +82,26 @@ fn person_tab(method: &str, text: &str) -> Result<TabId, (i64, String)> {
     }
 }
 
-/// The level `request` needs on a shared tab; `Err` for what a shared tab never allows.
+/// The level `request` needs on a shared tab; `Err` for what a shared tab never allows: an
+/// `open` keeps the person's size and storage, as `resize` is refused.
 fn needed(method: &str, request: &BrowserRequest) -> Result<AccessLevel, (i64, String)> {
     use BrowserRequest as R;
+    if let R::Open(params) = request {
+        let kept = [
+            ("width", params.width.is_some()),
+            ("height", params.height.is_some()),
+            ("localStorage", !params.local_storage.is_empty()),
+        ];
+        if let Some((field, _)) = kept.into_iter().find(|(_, given)| *given) {
+            return Err(refused(
+                method,
+                format!(
+                    "{field} is not available on the person's tab: it keeps the person's size \
+                     and storage; open it without {field}, or in your own page"
+                ),
+            ));
+        }
+    }
     match request {
         R::Status
         | R::Read(_)
@@ -175,6 +195,7 @@ pub(crate) async fn route(
                     conversation: conversation.clone(),
                     tab: id,
                     site,
+                    need,
                 }),
             })
         }
@@ -189,7 +210,9 @@ pub(crate) async fn route(
     }
 }
 
-/// Runs `call` for a shared tab, dropping it the moment the share is revoked.
+/// Runs `call` for a shared tab, dropping it the moment the share no longer allows it: revoked
+/// (the person stopped sharing, the agent released it, its turn or the tab ended), or lowered
+/// under the level the call needs.
 pub(crate) async fn revocable<T>(
     access: &BrowserAccess,
     method: &str,
@@ -202,14 +225,19 @@ pub(crate) async fn revocable<T>(
     let tabs = &access.link.origins.tabs;
     tokio::select! {
         done = call => done,
-        () = tabs.revoked(&shared.conversation, shared.tab) => Err(refused(
-            method,
-            format!(
-                "access to {} was revoked while the call ran: the call was dropped; \
-                 call request_access to ask again",
-                shared.tab
-            ),
-        )),
+        () = tabs.below(&shared.conversation, shared.tab, shared.need) => {
+            let tab = shared.tab;
+            Err(refused(method, match tabs.level_of(&shared.conversation, tab) {
+                Some(_) => format!(
+                    "access to {tab} became read only while the call ran: the call was \
+                     dropped; call request_access with level control to ask again"
+                ),
+                None => format!(
+                    "access to {tab} was revoked while the call ran: the access ended and \
+                     the call was dropped; call request_access to ask again"
+                ),
+            }))
+        }
     }
 }
 
@@ -226,12 +254,14 @@ fn decorate(
         let TabRef::Person(id) = TabRef::parse(&info.id).ok()? else {
             return None;
         };
-        let site = site_of(&info.url).unwrap_or_default();
-        // A share of another site ends here too, as at a call.
-        match tabs.check(conversation, id, AccessLevel::Read, &site) {
-            Ok(()) | Err(AccessRefusal::ReadOnly { .. }) => tabs.level_of(conversation, id),
-            Err(_) => None,
-        }
+        let site = site_of(&info.url)?;
+        // Only read, never ended here: the list gives a tab busy with a call at the address
+        // last read of it, which may be another site than the tab's now. A call's own check,
+        // which reads the tab, ends a share of another site.
+        tabs.shares_of(id)
+            .into_iter()
+            .find(|s| &s.conversation == conversation && s.site == site)
+            .map(|s| s.level)
     };
     match caller {
         Caller::Tool(conversation, _) => {
@@ -245,6 +275,12 @@ fn decorate(
                     return true;
                 }
                 info.access = held(info, conversation);
+                // Where the tab loads is the agent's to see only on the share's site.
+                let on_share = |url: &String| match TabRef::parse(&info.id) {
+                    Ok(TabRef::Person(id)) => tabs.covers(conversation, id, url),
+                    _ => false,
+                };
+                info.loading_url = info.loading_url.take().filter(on_share);
                 info.access.is_some()
             });
             list.active = None;
@@ -268,42 +304,6 @@ fn decorate(
         }
     }
     list
-}
-
-/// The conversations of `list`'s agent pages that are the workspace's, for the person's view
-/// (an agent's list keeps its own page by its caller alone). A page whose conversation the store
-/// could not place is left out, the rest kept ([`listed_here`]).
-async fn own_pages(
-    access: &BrowserAccess,
-    method: &str,
-    caller: &Caller,
-    list: &TabList,
-) -> HashSet<ConversationId> {
-    let mut mine = HashSet::new();
-    if matches!(caller, Caller::Tool(..)) {
-        return mine;
-    }
-    for info in &list.tabs {
-        if let PageOwner::Conversation(id) = &info.page
-            && listed_here(access, method, id).await
-        {
-            mine.insert(id.clone());
-        }
-    }
-    mine
-}
-
-/// The agent page `text` names when it is another workspace's (or nobody's): a view's request
-/// on it is answered as on a page that does not exist, without reaching the engine.
-async fn foreign_page(
-    access: &BrowserAccess,
-    method: &str,
-    text: &str,
-) -> Result<Option<TabRef>, (i64, String)> {
-    Ok(match TabRef::parse(text) {
-        Ok(TabRef::Agent(id)) if !is_home(access, method, &id).await? => Some(TabRef::Agent(id)),
-        _ => None,
-    })
 }
 
 /// `answer`, a tab list decorated as `caller` may see it.

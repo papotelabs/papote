@@ -195,6 +195,40 @@ async fn a_declared_secret_is_resolved_and_its_value_is_in_no_report() {
     );
 }
 
+/// An agent's `request_access` waits on the person's card: the call's clocks stop meanwhile,
+/// as for a `confirm.ask`; any other browser request keeps them running.
+#[tokio::test]
+async fn a_request_for_access_stops_the_calls_clocks_while_the_card_shows() {
+    use tokio::io::{AsyncBufReadExt, BufReader};
+    let (b, captured) = broker(vec![]);
+    // Kept: the router would end, and every request with it, once its input closes.
+    let (_to_runner, from_core) = tokio::io::duplex(1 << 16);
+    let _passed_on = b.core.route(BufReader::new(from_core).lines(), |_| {});
+    let sent = |method: &'static str| {
+        let captured = captured.clone();
+        async move {
+            while !captured.lines().iter().any(|l| l.contains(method)) {
+                tokio::task::yield_now().await;
+            }
+        }
+    };
+    let asking = b.clone();
+    let access = tokio::spawn(async move { asking.browser("browser.request_access", "{}").await });
+    sent("browser.request_access").await;
+    assert!(
+        b.held.holding(),
+        "the clocks ran while the person reads the card"
+    );
+    access.abort();
+    let _ = access.await;
+    assert!(!b.held.holding(), "the hold outlived its request");
+    let reading = b.clone();
+    let read = tokio::spawn(async move { reading.browser("browser.read", "{}").await });
+    sent("browser.read").await;
+    assert!(!b.held.holding(), "a read stopped the clocks");
+    read.abort();
+}
+
 #[tokio::test]
 async fn a_grant_update_applies_at_once_and_reports_say_when_a_tool_call_ran() {
     let (b, captured) = broker(vec![]);

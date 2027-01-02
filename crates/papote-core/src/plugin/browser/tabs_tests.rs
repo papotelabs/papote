@@ -57,6 +57,18 @@ fn a_tab_says_its_load_error_only_when_it_has_one() {
 }
 
 #[test]
+fn a_tab_says_where_it_loads_only_while_it_does() {
+    let mut tab = TabInfo::new("t3", PageOwner::Tab(TabId(3)));
+    let wire = serde_json::to_value(&tab).unwrap();
+    assert_eq!(wire.get("loadingUrl"), None, "absent, not null: {wire}");
+    tab.loading = true;
+    tab.loading_url = Some("https://docs.rs/".into());
+    let wire = serde_json::to_value(&tab).unwrap();
+    assert_eq!(wire["loadingUrl"], "https://docs.rs/");
+    assert_eq!(serde_json::from_value::<TabInfo>(wire).unwrap(), tab);
+}
+
+#[test]
 fn a_site_is_the_lower_case_host_of_a_web_address() {
     assert_eq!(
         site_of("https://Docs.RS/tokio?x=1").as_deref(),

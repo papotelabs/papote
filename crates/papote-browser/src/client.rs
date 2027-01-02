@@ -179,6 +179,16 @@ impl CdpClient {
         rx
     }
 
+    /// Puts `event` in `session`'s stream behind every event the browser sent before it: the
+    /// reader hands events on in the channel's order, one message at a time, so an event sent
+    /// before the answer to a call already awaited is in the stream ahead of it. `false` when
+    /// the session is not attached.
+    pub(crate) fn inject(&self, session: &str, event: Event) -> bool {
+        lock(&self.shared.sessions)
+            .get(session)
+            .is_some_and(|tx| tx.send(event).is_ok())
+    }
+
     /// Whether `session` is still attached.
     pub(crate) fn attached(&self, session: &str) -> bool {
         !self.is_closed() && lock(&self.shared.sessions).contains_key(session)

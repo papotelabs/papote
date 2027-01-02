@@ -57,14 +57,28 @@ async fn the_persons_open_answers_once_a_slow_navigation_started() {
     person("browser.open", json!({ "url": format!("{site}/one") }))
         .await
         .expect("opened");
+    let loaded = common::wait_for_tabs(&browser, "/one loaded", |l| {
+        l.tabs.first().is_some_and(|t| !t.loading)
+    })
+    .await;
+    assert_eq!(loaded.tabs[0].loading_url, None, "nothing loads");
 
     // As the Browser tab opens: a 10 s timeout. Answered once the navigation started.
-    let open = json!({ "url": format!("{stalled}/slow"), "timeoutMs": 10_000 });
+    let slow = format!("{stalled}/slow");
+    let open = json!({ "url": slow, "timeoutMs": 10_000 });
     let (opened, took) = timed(person("browser.open", open)).await;
     assert!(took < PROMPT, "the open held the tab {took:?}: {opened:?}");
     assert!(matches!(opened, Ok(BrowserAnswer::Opened(_))), "{opened:?}");
     let first = tabs(&browser).await.tabs.remove(0);
     assert!(first.loading, "the tab says it still loads: {first:?}");
+    // What it loads, though its address is still the page it shows (a view reloaded now
+    // shows it in its bar).
+    assert_eq!(
+        first.loading_url.as_deref(),
+        Some(slow.as_str()),
+        "{first:?}"
+    );
+    assert_eq!(first.url, format!("{site}/one"));
 
     // A new tab and a duplicate on that address answer as promptly, under the view's deadline.
     let new = json!({ "url": format!("{stalled}/new") });

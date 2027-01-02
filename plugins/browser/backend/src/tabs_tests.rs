@@ -261,6 +261,74 @@ fn a_tab_new_url_without_a_scheme_gets_one_and_a_hostile_one_is_refused() {
     assert_eq!(asked.borrow().len(), 2);
 }
 
+/// What the runner sends for a relayed call, as papote-plugin-sdk's relay.rs says it does: the
+/// relay's `with`, then the listed keys the call gave.
+fn relayed(relay: &Value, params: &Value) -> (String, Value) {
+    let mut out = relay["with"].as_object().cloned().unwrap_or_default();
+    for key in relay["keys"].as_array().unwrap() {
+        let key = key.as_str().unwrap();
+        if let Some(value) = params.get(key).filter(|v| !v.is_null()) {
+            out.insert(key.to_owned(), value.clone());
+        }
+    }
+    (relay["request"].as_str().unwrap().to_owned(), Value::Object(out))
+}
+
+/// The runner answers these calls beside the component: each must send what the component's
+/// own answer would, so a runner that knows no relays and one that does act alike.
+#[test]
+fn a_relayed_call_sends_the_request_the_component_would() {
+    let relays: Vec<Value> = crate::tabs::relays().iter().map(papote_plugin_sdk::Relay::to_json).collect();
+    let methods: Vec<&str> = relays.iter().map(|r| r["method"].as_str().unwrap()).collect();
+    assert_eq!(
+        methods,
+        [
+            "page.tabs",
+            "page.tab_close",
+            "page.tab_activate",
+            "page.tab_duplicate",
+            "page.share",
+            "page.unshare",
+            "page.navigate",
+            "page.history",
+            "page.status",
+            "page.agents"
+        ]
+    );
+    let c = "c_01HZX3K9Q4M7T2B8C5D6E7F8G9";
+    let calls = [
+        ("page.tabs", json!({})),
+        ("page.tab_close", json!({ "tab": "t2" })),
+        ("page.tab_activate", json!({ "tab": "t2" })),
+        ("page.tab_duplicate", json!({ "tab": "t2" })),
+        ("page.share", json!({ "tab": "t2", "conversation": c, "level": "read", "duration": "turn" })),
+        ("page.share", json!({ "tab": "t2", "conversation": c, "level": "control" })),
+        ("page.unshare", json!({ "tab": "t2" })),
+        ("page.unshare", json!({ "tab": "t2", "conversation": c })),
+        ("page.navigate", json!({ "action": "reload" })),
+        ("page.navigate", json!({ "action": "back", "tab": "t2" })),
+        ("page.history", json!({})),
+        ("page.history", json!({ "tab": "t2" })),
+        ("page.status", json!({ "tab": "t2" })),
+        ("page.agents", json!({})),
+    ];
+    for (method, params) in calls {
+        let relay = relays.iter().find(|r| r["method"] == method).unwrap();
+        let (mut browser, asked) = fake(json!({ "ok": true }));
+        browser.view_call(method, &params).unwrap();
+        let component = asked.borrow()[0].clone();
+        assert_eq!(relayed(relay, &params), component, "{method} {params}");
+    }
+    // Each required key is one the component refuses the call without.
+    for relay in &relays {
+        let method = relay["method"].as_str().unwrap();
+        for key in relay["required"].as_array().unwrap() {
+            let (mut browser, _) = fake(json!({}));
+            assert!(browser.view_call(method, &json!({})).is_err(), "{method} without {key}");
+        }
+    }
+}
+
 #[test]
 fn the_meta_the_host_adds_to_every_view_call_is_not_a_stray_parameter() {
     let meta = json!({ "papote/settings": { "allowedHosts": [] } });

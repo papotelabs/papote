@@ -4,7 +4,9 @@
 //! runs: it holds up every other message meanwhile, as any call does. A handler call the core
 //! waits on longer than the handler limit carries its own limit ([`call_limit`]). A call that
 //! waited its turn for longer than the core waits for its answer is not run ([`expire`]): its
-//! caller is gone, and the calls behind it would wait on work nobody reads.
+//! caller is gone, and the calls behind it would wait on work nobody reads. The calls the
+//! component's `initialize` answer lists as relays never come here: the router answers them
+//! ([`crate::core::relays`]).
 
 use std::time::{Duration, Instant};
 
@@ -21,6 +23,9 @@ use crate::incoming::Incoming;
 use crate::plugin::{Outcome, Plugin};
 use crate::state::Lines;
 use crate::timers::{self, TIMER};
+
+/// The handshake, whose answer lists the component's relays ([`crate::core::relays`]).
+const INITIALIZE: &str = "initialize";
 
 /// The limits of one message from the core.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -97,7 +102,12 @@ pub async fn serve(
                 live.progress.close();
                 live.set_serving(None);
                 live.set_in_tool_call(false);
-                relay(lines, id, &method, outcome?)?;
+                let outcome = outcome?;
+                // The calls it answers only by relaying a request, answered beside it from now.
+                if let (INITIALIZE, Outcome::Answer(Some(answer))) = (method.as_str(), &outcome) {
+                    live.core.relays().learn(answer, handler_limit);
+                }
+                relay(lines, id, &method, outcome)?;
             }
             Work::Tick => {
                 let Some(timer) = plugin.timers().take_due(Instant::now()) else {

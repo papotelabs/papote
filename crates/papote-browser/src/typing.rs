@@ -1,7 +1,8 @@
 //! When the person last typed in a page (their keys relayed over the stream, [`crate::relay`]):
-//! what lets an agent's action on a field the person is typing in give way to them. **The person
-//! wins**: the agent's `type`, `press` or `click` on that field fails at once with a message that
-//! says why, and the agent may try again.
+//! what lets an agent's action give way to them. **The person wins**: while they typed in the
+//! page within [`PERSON_TYPING`], the agent's `type`, `press` or `click` fails, on their field or
+//! any other (its focus would take the person's next keys), with a message that says why, and
+//! the agent may try again. It is checked again right before each focus, key and text.
 
 use crate::page::lock;
 use std::sync::{Arc, Mutex};
@@ -26,11 +27,11 @@ impl PersonTyping {
     }
 }
 
-/// The failure an agent's action gets when the person is typing in its field.
-pub(crate) fn person_is_typing(field: &str) -> papote_core::plugin::browser::BrowserFailure {
+/// The failure an agent's action gets when the person is typing in `place`.
+pub(crate) fn person_is_typing(place: &str) -> papote_core::plugin::browser::BrowserFailure {
     papote_core::plugin::browser::BrowserFailure::Failed(format!(
-        "the person is typing in {field} right now: this action was paused so as not to overwrite \
-         what they type (the person wins); try again in a few seconds"
+        "the person is typing in {place} right now: this action was paused so as not to overwrite \
+         what they type nor take their keys (the person wins); try again in a few seconds"
     ))
 }
 

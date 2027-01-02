@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use papote_core::ids::WorkspaceSlug;
 use papote_core::plugin::activity::{Activity, ActivityInterface, ActivityOutcome};
+use papote_core::plugin::browser::BROWSER_REQUEST_ACCESS;
 use papote_core::plugin::grant_desk::GrantAskAnswer;
 use papote_core::plugin::live_grant::LiveGrant;
 use papote_core::plugin::names::PluginId;
@@ -324,6 +325,16 @@ impl Broker {
     pub async fn confirm(&self, method: &str, params: &str) -> Result<String, String> {
         let _paused = self.held.hold();
         let answer = self.core.confirm(method, self.serving(), params).await?;
+        Ok(answer.to_string())
+    }
+
+    /// The plugin's `browser.*` request `method` with `params` (JSON object text), for the
+    /// caller of the message served ([`Core::browser`]), its answer as JSON text. An agent's
+    /// `request_access` may put a card to the person: the call's clocks stop meanwhile, as for
+    /// `confirm.ask` (the host pauses its own while the card shows).
+    pub async fn browser(&self, method: &str, params: &str) -> Result<String, String> {
+        let _paused = (method == BROWSER_REQUEST_ACCESS).then(|| self.held.hold());
+        let answer = self.core.browser(method, self.serving(), params).await?;
         Ok(answer.to_string())
     }
 

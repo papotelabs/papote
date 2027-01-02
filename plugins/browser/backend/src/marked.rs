@@ -52,6 +52,32 @@ pub(crate) fn marked_once(text: &str) -> String {
     }
 }
 
+/// A core's error as an agent gets it: the page's words the core marked in it (an element's
+/// description: `[untrusted…]\nbutton "Go"\n[end…] is covered by …`) kept between their markers,
+/// and a marker spelt anywhere else (a page's exception the core quotes unmarked) defused. A
+/// span the core would not make (empty, not on lines of its own, a marker inside it) is not
+/// the core's: the rest is defused whole. A span a page forged whole still marks its own words.
+pub fn defused_error(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(open) = rest.find(UNTRUSTED_OPEN) {
+        let after = &rest[open + UNTRUSTED_OPEN.len()..];
+        let Some(close) = after.find(UNTRUSTED_CLOSE) else { break };
+        let inside = &after[..close];
+        let lines = inside.len() > 2 && inside.starts_with('\n') && inside.ends_with('\n');
+        if !lines || defuse(inside) != inside {
+            break;
+        }
+        out.push_str(&defuse(&rest[..open]));
+        out.push_str(UNTRUSTED_OPEN);
+        out.push_str(inside);
+        out.push_str(UNTRUSTED_CLOSE);
+        rest = &after[close + UNTRUSTED_CLOSE.len()..];
+    }
+    out.push_str(&defuse(rest));
+    out
+}
+
 /// The page's title, or any of its words, quoted on one line (`"Shop"`), its markers defused.
 pub fn quoted(text: &str) -> String {
     format!("{:?}", defuse(text))

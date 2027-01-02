@@ -46,6 +46,22 @@ fn a_share_covers_its_level_and_its_site_only() {
 }
 
 #[test]
+fn whether_a_share_covers_an_address_is_asked_without_ending_it() {
+    let access = TabAccess::default();
+    let (a, b) = (conv("V"), conv("W"));
+    forever(&access, &a, AccessLevel::Read);
+    assert!(access.covers(&a, TAB, "https://Docs.rs/tokio"));
+    assert!(!access.covers(&b, TAB, "https://docs.rs/"), "not b's share");
+    assert!(
+        !access.covers(&a, TabId(4), "https://docs.rs/"),
+        "not that tab"
+    );
+    assert!(!access.covers(&a, TAB, "https://evil.example/"));
+    assert!(!access.covers(&a, TAB, "about:blank"));
+    assert_eq!(access.level_of(&a, TAB), Some(AccessLevel::Read), "kept");
+}
+
+#[test]
 fn several_conversations_read_but_one_controls() {
     let access = TabAccess::default();
     let (a, b) = (conv("V"), conv("W"));
@@ -182,4 +198,29 @@ fn a_revoked_share_wakes_the_call_that_waits_on_it() {
     let none = conv("X");
     let mut idle = std::pin::pin!(access.revoked(&none, TAB));
     assert_eq!(idle.as_mut().poll(&mut cx), Poll::Ready(()));
+}
+
+#[test]
+fn a_share_lowered_to_read_wakes_the_control_call_but_not_a_read_one() {
+    let access = TabAccess::default();
+    let a = conv("V");
+    forever(&access, &a, AccessLevel::Control);
+    let woken = Arc::new(Woken::default());
+    let waker = futures_util::task::waker(woken.clone());
+    let mut cx = Context::from_waker(&waker);
+    let mut clicking = std::pin::pin!(access.below(&a, TAB, AccessLevel::Control));
+    let mut reading = std::pin::pin!(access.below(&a, TAB, AccessLevel::Read));
+    assert_eq!(clicking.as_mut().poll(&mut cx), Poll::Pending);
+    assert_eq!(reading.as_mut().poll(&mut cx), Poll::Pending);
+    // The person lowers it: both wake, the click ends, the read goes on.
+    forever(&access, &a, AccessLevel::Read);
+    assert_eq!(woken.0.load(Ordering::SeqCst), 2);
+    assert_eq!(clicking.as_mut().poll(&mut cx), Poll::Ready(()));
+    assert_eq!(reading.as_mut().poll(&mut cx), Poll::Pending);
+    // A first share replaces nothing, so it wakes nobody.
+    forever(&access, &conv("W"), AccessLevel::Read);
+    assert_eq!(woken.0.load(Ordering::SeqCst), 2);
+    // Read only now: a control call resolves at once.
+    let mut late = std::pin::pin!(access.below(&a, TAB, AccessLevel::Control));
+    assert_eq!(late.as_mut().poll(&mut cx), Poll::Ready(()));
 }

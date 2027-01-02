@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import { initial, started } from "../views/model.ts";
-import { loadEnded, restored, tabStates } from "../views/tabStates.ts";
+import { listedAtRest, loadEnded, restored, tabStates } from "../views/tabStates.ts";
 import { modelTab } from "./harness.ts";
 
 describe("a tab shown again", () => {
@@ -35,18 +35,34 @@ describe("the end of a load", () => {
   it("holds the address while the list still shows the page the open began at, until the tab is seen loading or moves on", () => {
     const from = "https://old.test/";
     const opened = { ...started(initial(), "slow.test", from), busy: false };
-    expect(opened.opened).toEqual({ from, loading: false });
+    expect(opened.opened).toEqual({ from, loading: false, quiet: 0 });
     // A list answered from the core's last saved state: the old page, loaded.
     expect(loadEnded(opened, modelTab({ url: from }))).toBe(opened);
     // Seen loading, then loaded at the same address: the load ended.
     const seen = loadEnded(opened, modelTab({ url: from, loading: true }));
-    expect(seen.opened).toEqual({ from, loading: true });
+    expect(seen.opened).toEqual({ from, loading: true, quiet: 0 });
     expect(seen.opening).toBe("slow.test");
     expect(loadEnded(seen, modelTab({ url: from }))).toMatchObject({ opening: null, address: from });
     // Moved on without a list showing the load: the load ended.
     expect(loadEnded(opened, modelTab({ url: "https://slow.test/" }))).toMatchObject({ opening: null, address: "https://slow.test/" });
     // Another call than an open knows no start.
     expect(started(initial(), null, from).opened).toBeNull();
+  });
+
+  // QA f_01MB9R4CX1P4H8NFDD179PS5GJ: http://example.com typed on https://example.com/ lands where it began.
+  it("ends a load that landed on the page it began at, once the open answered and lists at rest followed", () => {
+    const from = "https://example.com/";
+    const opened = { ...started(initial(), "http://example.com", from), busy: false };
+    const tab = modelTab({ url: from });
+    const once = listedAtRest(opened, tab);
+    expect(loadEnded(once, tab)).toMatchObject({ opening: "http://example.com" });
+    const twice = listedAtRest(once, tab);
+    expect(loadEnded(twice, tab)).toMatchObject({ opening: null, address: from });
+    // Not counted while the open's call runs, nor while the tab loads or has moved on.
+    expect(listedAtRest({ ...opened, busy: true }, tab)).toEqual({ ...opened, busy: true });
+    expect(listedAtRest(opened, modelTab({ url: from, loading: true }))).toBe(opened);
+    expect(listedAtRest(opened, modelTab({ url: "https://elsewhere.test/" }))).toBe(opened);
+    expect(listedAtRest(initial(), tab)).toEqual(initial());
   });
 
   it("gives the bar back to the page once it loaded, unless the person types", () => {

@@ -237,7 +237,8 @@ impl App {
         let p: ScreencastStartParams = parse_params(params)?;
         let settings = CastSettings::new(p.max_width, p.max_height, p.quality)
             .map_err(browser_error)?
-            .following(p.device_pixel_ratio.unwrap_or(1.0));
+            .following(p.device_pixel_ratio.unwrap_or(1.0))
+            .themed(p.color_scheme);
         self.plugins
             .may_watch_page(&p.workspace, &p.plugin, &p.view, &p.page)
             .await??;

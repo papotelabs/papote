@@ -138,6 +138,7 @@ const Row: Part = (props) => (
     align={alignOf(props.node.props.align)}
     justify={justifyOf(props.node.props.justify)}
     wrap={flag(props.node.props.wrap)}
+    grow={flag(props.node.props.grow)}
     pad={padStepOf(props.node.props.pad)}
     padInline={padStepOf(props.node.props.padInline)}
     padBlock={padStepOf(props.node.props.padBlock)}

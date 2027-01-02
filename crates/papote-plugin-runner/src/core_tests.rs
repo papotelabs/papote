@@ -168,6 +168,36 @@ async fn the_cores_answer_is_read_and_anything_else_is_unavailable() {
     assert_eq!(asked("7").await, GrantAskAnswer::Unavailable);
 }
 
+/// A `browser.request_access` waits on the person's card, as a `confirm.ask` does: past the
+/// tool call's limit it still waits, where any other browser request has given up.
+#[tokio::test(start_paused = true)]
+async fn a_request_for_access_waits_as_long_as_the_person_takes() {
+    use papote_core::plugin::browser::BROWSER_REQUEST_ACCESS;
+    let (core, _to_runner, _rx, _) = routed();
+    let asking = core.clone();
+    let access = tokio::spawn(async move {
+        let params = r#"{"tab":"t1","level":"read","reason":"check"}"#;
+        asking
+            .browser(BROWSER_REQUEST_ACCESS, Some(4), params)
+            .await
+    });
+    until_waiting(&core, 1).await;
+    let waiting = core.clone();
+    let wait =
+        tokio::spawn(async move { waiting.browser("browser.wait_for", Some(5), "{}").await });
+    until_waiting(&core, 2).await;
+    tokio::time::advance(Duration::from_millis(TOOL_CALL_MS + 60_000)).await;
+    let gave_up = wait.await.unwrap_or(Ok(Value::Null));
+    assert_eq!(gave_up, Err("the core did not answer in time".to_owned()));
+    assert_eq!(
+        core.waiting(),
+        1,
+        "the request for access gave up with the card up"
+    );
+    assert!(!access.is_finished());
+    access.abort();
+}
+
 #[tokio::test]
 async fn a_closed_channel_is_unavailable() {
     let (core, to_runner, _rx, _) = routed();
