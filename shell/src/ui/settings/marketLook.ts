@@ -4,6 +4,7 @@
 // its note, and the Add and Remove confirmation. Narrow layouts follow the page's width (container
 // `page`): 35rem is the mockup's, where a card's row and the source row stop fitting.
 
+import { TEXT_LINK } from "../lib/linkLook";
 import { cx } from "../lib/native";
 
 /* ---------- Search and filters ---------- */
@@ -45,7 +46,8 @@ export const MK_EMPTY_ACTS = "flex flex-wrap items-center justify-center gap-2";
 /** A button drawn as a link inside a sentence: no box, so the words after it follow it closely. */
 export const MK_INLINE_LINK = cx(
   "min-block-0! border-0! bg-transparent! px-0! py-0! align-baseline text-[length:inherit]! font-semibold",
-  "text-accent-text underline underline-offset-2 hover:bg-transparent!",
+  TEXT_LINK,
+  "hover:bg-transparent!",
 );
 
 /* ---------- A plugin's card: its name is the link; its top and description click through too ---------- */
@@ -214,4 +216,4 @@ export const ADD_CONFIRM = "flex flex-col gap-2 rounded-sm border border-pending
 /** The form's foot: Other kinds on the start side, Cancel and Add on the end side. */
 export const ADD_FOOT = "flex flex-wrap items-center gap-2";
 /** "‹ Other kinds": a link-styled button. */
-export const ADD_LINK = "min-block-0 border-0 bg-transparent p-0 text-xs text-accent-text underline underline-offset-2 hover:bg-transparent";
+export const ADD_LINK = cx("min-block-0 border-0 bg-transparent p-0 text-xs hover:bg-transparent", TEXT_LINK);

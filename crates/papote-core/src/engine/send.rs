@@ -288,7 +288,7 @@ impl Engine {
             conv.title = match text {
                 Some(text) => title_from(text),
                 None => {
-                    first_file(&changes.messages).map_or_else(|| IMAGE_TITLE.to_owned(), title_from)
+                    first_file(&changes.messages).map_or_else(|| IMAGE_TITLE.to_owned(), cut_title)
                 }
             };
             titled_from = text.map(str::to_owned);
@@ -398,9 +398,18 @@ impl Engine {
     }
 }
 
-/// A title from the first message: its first line, at most 60 characters, no final full stop.
+/// A title from the first message: its first line without its Markdown marks
+/// ([`crate::title_marks`]; a line of marks alone keeps them), at most 60 characters, no final
+/// full stop.
 pub(super) fn title_from(text: &str) -> String {
     let line = text.lines().next().unwrap_or_default().trim();
+    let plain = crate::title_marks::without_marks(line);
+    cut_title(if plain.is_empty() { line } else { &plain })
+}
+
+/// `line` as a title: at most 60 characters, no final full stop. A file's name is one as is,
+/// with no marks taken off.
+fn cut_title(line: &str) -> String {
     let mut title: String = line.chars().take(60).collect();
     while title.ends_with('.') {
         title.pop();

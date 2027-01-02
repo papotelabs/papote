@@ -6,7 +6,7 @@
 //! its own. Schema, checks and result text here; the engine applies them
 //! (`engine/edit_conversation.rs`).
 
-use crate::housekeeping::{TAG_MAX, TITLE_MAX, parse_title};
+use crate::housekeeping::{TAG_MAX, TITLE_MAX};
 use crate::ids::ConversationId;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -78,8 +78,9 @@ pub fn parse_edit(input: &Value) -> Result<Edit, String> {
     let conversation = ConversationId::parse(conversation.trim()).map_err(|_| {
         format!("invalid params: conversation must be a conversation id (c_...): {conversation:?}")
     })?;
+    // An agent's title is shown as plain text: its Markdown marks go.
     let title = title
-        .map(|t| parse_title(&json!({ "title": t })))
+        .map(|t| crate::title_marks::plain_title(&t))
         .transpose()?;
     let tags =
         (!add.is_empty() || !remove.is_empty()).then(|| json!({ "add": add, "remove": remove }));

@@ -130,6 +130,17 @@ fn a_long_summary_is_cut_for_the_title() {
 }
 
 #[test]
+fn a_compactions_title_loses_its_markdown_marks() {
+    let w = talked();
+    w.provider.push(answer("S"));
+    w.provider
+        .push(answer("**Git PRs, cleanup & status report**"));
+    let title = "Git PRs, cleanup & status report";
+    assert_eq!(compact(&w).unwrap().title, title);
+    assert_eq!(w.conversation().title, title);
+}
+
+#[test]
 fn a_title_call_that_fails_keeps_the_title_and_never_fails_the_compaction() {
     let refused = ProviderError::new(ProviderErrorKind::RateLimit, "slow down");
     let cut = vec![
@@ -158,7 +169,7 @@ fn a_title_call_that_fails_keeps_the_title_and_never_fails_the_compaction() {
 #[test]
 fn an_answer_that_is_no_title_keeps_the_title_and_counts_its_cost() {
     let too_long = "x".repeat(61);
-    for bad in ["", "Two\nlines", too_long.as_str()] {
+    for bad in ["", "Two\nlines", too_long.as_str(), "****"] {
         let w = talked();
         let before = w.conversation();
         w.provider.push(answer("S"));
