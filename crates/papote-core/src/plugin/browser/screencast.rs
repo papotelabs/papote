@@ -58,6 +58,29 @@ impl std::fmt::Display for StreamId {
     }
 }
 
+/// The colour scheme a viewer shows Papote in: the person's tabs it streams take it as their
+/// `prefers-color-scheme`, so a page that has not drawn yet (the engine paints it after the
+/// system's scheme, dark on a dark Windows) and a page that follows the scheme match Papote.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename = "BrowserColorScheme")]
+pub enum ColorScheme {
+    /// Papote's light theme.
+    Light,
+    /// Papote's dark theme.
+    Dark,
+}
+
+impl ColorScheme {
+    /// The value of the `prefers-color-scheme` media feature.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Light => "light",
+            Self::Dark => "dark",
+        }
+    }
+}
+
 /// What a viewer asks of the frames: at most `max_width` × `max_height` pixels (the browser
 /// scales the page down to fit, keeping its shape, never up), JPEG of `quality`. Several viewers
 /// of one page share one cast, made to the largest of their asks.
@@ -72,6 +95,9 @@ pub struct CastSettings {
     /// The size the viewer's page should have, in CSS pixels, when the viewer asked the person's
     /// own page to follow its box ([`CastSettings::following`]). An agent's page ignores it.
     pub viewport: Option<Size>,
+    /// The scheme the person's own page (and its tabs) should prefer, when the viewer gave one
+    /// ([`CastSettings::themed`]); `None` leaves the page's as it is. An agent's page ignores it.
+    pub color_scheme: Option<ColorScheme>,
 }
 
 impl CastSettings {
@@ -103,7 +129,17 @@ impl CastSettings {
             max_height: side("maxHeight", max_height, MAX_FRAME_HEIGHT)?,
             quality,
             viewport: None,
+            color_scheme: None,
         })
+    }
+
+    /// The same settings, asking the person's own page (and its tabs) to prefer `scheme`;
+    /// `None` asks nothing.
+    pub fn themed(self, scheme: Option<ColorScheme>) -> Self {
+        Self {
+            color_scheme: scheme,
+            ..self
+        }
     }
 
     /// The same settings, asking the person's own page (and its tabs) to take the frame's size in
@@ -133,6 +169,8 @@ impl CastSettings {
             max_height: self.max_height.max(other.max_height),
             quality: self.quality.max(other.quality),
             viewport,
+            // The latest viewer's: the person sees Papote in one theme at a time.
+            color_scheme: other.color_scheme.or(self.color_scheme),
         }
     }
 }

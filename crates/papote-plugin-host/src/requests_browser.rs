@@ -412,6 +412,10 @@ mod tabs_card_tests;
 mod tabs_shared_tests;
 
 #[cfg(test)]
+#[path = "requests_browser_tabs_loading_tests.rs"]
+mod tabs_loading_tests;
+
+#[cfg(test)]
 #[path = "requests_browser_workspace_tests.rs"]
 mod workspace_tests;
 

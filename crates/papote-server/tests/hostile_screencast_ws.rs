@@ -11,7 +11,8 @@ use crate::screencast_ws::plugin;
 use common::{Client, start_stores_bare};
 use papote_core::ids::WorkspaceSlug;
 use papote_core::plugin::browser::screencast::{
-    CastSettings, Frame, FrameMeta, FrameSink, RelayInput, Screencasts, StreamId, Watching,
+    CastSettings, ColorScheme, Frame, FrameMeta, FrameSink, RelayInput, Screencasts, StreamId,
+    Watching,
 };
 use papote_core::plugin::browser::{BrowserFailure, PageOwner};
 use papote_core::plugin::names::PluginId;
@@ -30,6 +31,8 @@ struct Seen {
     held: Vec<u64>,
     inputs: Vec<u64>,
     stopped: Vec<u64>,
+    /// The colour scheme each start asked for, in order.
+    schemes: Vec<Option<ColorScheme>>,
 }
 
 /// A browser whose every page is open: a stream sends one frame at once, takes input while
@@ -47,11 +50,12 @@ impl Screencasts for FakeBrowser {
     fn watch(
         &self,
         page: PageOwner,
-        _settings: CastSettings,
+        settings: CastSettings,
         sink: Arc<dyn FrameSink>,
     ) -> Result<Watching, BrowserFailure> {
         let stream = {
             let mut seen = self.seen();
+            seen.schemes.push(settings.color_scheme);
             seen.next += 1;
             let n = seen.next;
             seen.running.insert(n, (page, sink.clone()));
@@ -194,6 +198,11 @@ async fn screencast_params_of_the_wrong_shape_or_out_of_range_are_invalid() {
             p["quality"] = json!(1000);
             p
         }),
+        ("screencast.start", {
+            let mut p = start(json!("person"));
+            p["colorScheme"] = json!("sepia");
+            p
+        }),
         (
             "screencast.start",
             start(json!({ "conversation": "../../etc" })),
@@ -243,6 +252,24 @@ async fn screencast_params_of_the_wrong_shape_or_out_of_range_are_invalid() {
     let ok = c.call("screencast.mouse", mouse(stream, 10.0, 10.0)).await;
     assert_eq!(ok["result"], json!({}), "{ok}");
     assert_eq!(s.browser.seen().inputs, [stream]);
+}
+
+#[tokio::test]
+async fn a_start_passes_on_the_theme_it_names_and_nothing_when_it_names_none() {
+    let s = setup().await;
+    let mut c = client(s.server.port).await;
+    watch(&mut c, json!("person")).await;
+    for scheme in ["light", "dark"] {
+        let mut p = start(json!("person"));
+        p["colorScheme"] = json!(scheme);
+        let r = c.call("screencast.start", p).await;
+        assert!(r.get("error").is_none(), "{r}");
+    }
+    let schemes = s.browser.seen().schemes.clone();
+    assert_eq!(
+        schemes,
+        [None, Some(ColorScheme::Light), Some(ColorScheme::Dark)]
+    );
 }
 
 #[tokio::test]

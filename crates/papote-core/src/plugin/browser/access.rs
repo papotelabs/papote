@@ -199,6 +199,18 @@ impl TabAccess {
             .collect()
     }
 
+    /// Whether `conversation`'s share of `tab` covers `url`'s site. Changes nothing: a share
+    /// ends when the tab commits another site ([`TabAccess::check`]), not when it asks for one.
+    pub fn covers(&self, conversation: &ConversationId, tab: TabId, url: &str) -> bool {
+        let Some(site) = super::site_of(url) else {
+            return false;
+        };
+        self.lock()
+            .shares
+            .iter()
+            .any(|s| s.tab == tab && &s.share.conversation == conversation && s.share.site == site)
+    }
+
     /// The tabs `conversation` holds, with its level on each.
     pub fn held_by(&self, conversation: &ConversationId) -> Vec<(TabId, AccessLevel)> {
         self.lock()

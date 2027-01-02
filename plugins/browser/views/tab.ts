@@ -32,7 +32,7 @@ import { addressRefusal } from "./typedAddress.ts";
 import { chooseAction, tabMenu } from "./tabMenu.ts";
 import { RecentStore } from "./recentStore.ts";
 import { isNewTab, readTabs, recentSites, sameTabs, type Tab, type Tabs } from "./tabsModel.ts";
-import { listedAtRest, loadEnded, restored, tabStates } from "./tabStates.ts";
+import { followLoad, listedAtRest, loadEnded, mayFollow, restored, startLoads, tabStates, unloaded } from "./tabStates.ts";
 import { whoParts } from "./who.ts";
 
 /** How often the tab list and the active page's history are read, while the tab is shown. */
@@ -41,6 +41,8 @@ const FOLLOW_MS = 1000;
 let w: Words = words("en");
 let s: TabState = initial();
 let tabs: Tabs | null = null;
+/** The loads under way when the view started, the only ones the bar may follow on a tab with a page (tabStates.ts `startLoads`); `null` before the first list. */
+let starts: Map<string, string> | null = null;
 /** An agent's tab the person looks at (`null`: their own active tab). */
 let viewing: string | null = null;
 /** The addresses the tabs went to and the hosts the person removed: the new-tab page's recent sites, kept per workspace. */
@@ -183,7 +185,7 @@ function draw(): void {
       era += 1;
       adopted = { id: shownId, era };
     }
-    s = restored(carried ?? (shownId === null ? undefined : others.take(shownId)), t);
+    s = restored(carried ?? (shownId === null ? undefined : others.take(shownId)), t, mayFollow(starts, t));
     // A new tab is shown: its address bar takes the focus. Never on a poll of the same tab, nor on a tab loading what was typed.
     if (own(t) && isNewTab(t) && s.opening === null) {
       const fresh = focusField(w);
@@ -194,7 +196,7 @@ function draw(): void {
   // The engine's error page took over (or a page replaced the one the refusal stood over): the refusal is stale.
   // The bar keeps the address asked for, which names the error page when it has no address of its own.
   if (refusalStale(t, s)) s = { ...s, refused: null, address: s.editing || t?.loadError == null ? s.address : (s.refused?.url ?? s.address) };
-  s = loadEnded(s, t);
+  s = followLoad(loadEnded(s, t), t, mayFollow(starts, t)); // the load under way at start, or on a blank tab, shows where it goes (tabStates.ts)
   const person = t !== undefined && t.agent === null;
   const theirs = t !== undefined && t.agent !== null;
   // The plugin's error page has no stream to say `live`: the tab is still driven (Back, Reload, a new address).
@@ -216,7 +218,7 @@ function draw(): void {
   if (theirs) out.push(setProp(field, "value", barOf(t.url)));
   else if (switched || !s.editing || s.asked !== null) out.push(setProp(field, "value", s.address));
   const problem = loadProblem(t, s);
-  who.draw(out, { w, tab: t, problem, compact: environment()?.size === "compact", nameOf });
+  who.draw(out, { w, tab: t, problem, unloaded: unloaded(s, t), compact: environment()?.size === "compact", nameOf });
   out.push(...body.draw({ w, tab: t, problem, opening: s.opening !== null, sites: recentSites(tabs?.tabs ?? [], recent.seen, recent.removed), sitesUnread: recent.unread }));
   send(...out);
 }
@@ -225,6 +227,7 @@ function draw(): void {
 function setTabs(next: Tabs): void {
   if (viewing !== null && !next.tabs.some((t) => t.id === viewing)) viewing = null;
   const changed = !sameTabs(tabs, next);
+  starts = startLoads(starts, next.tabs);
   tabs = next;
   // The window always shows one tab: a person with none gets a new one (once, so a refusal does not loop).
   if (!next.tabs.some((t) => t.agent === null)) {
@@ -379,7 +382,8 @@ function go(action: "back" | "forward" | "reload" | "stop", args: Record<string,
     // The running call may queue behind another (a shared tab's open waits for its load): Stop ends the loading state now, and asks the engine in the background (its failure is ignored).
     // Its answer is not the bar's: a load stopped before its page came is still at the old page, or about:blank (stopped holds what was asked for).
     others.nextRun(t.id); pollSeq += 1;
-    s = stopped(s, t.url);
+    starts?.delete(t.id); // a load stopped is not followed again, its redirects neither
+    s = stopped(s, t.url, t.loadingUrl);
     draw();
     void call("page.navigate", { action, ...args }).then(() => refresh(), () => undefined);
     return Promise.resolve();

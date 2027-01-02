@@ -7,6 +7,9 @@
 //! all read alike, and a navigation that never commits (cancelled, or refused before it
 //! starts) leaves the page as it was. The code is the `errorText` of the main document's
 //! `Network.loadingFailed`, which comes before the commit.
+//!
+//! The same main-document requests tell where a navigation under way goes (a tab's
+//! `loadingUrl`): the last one's address, a redirect's included, until the frame stops loading.
 
 use crate::client::Event;
 use serde_json::Value;
@@ -25,9 +28,18 @@ pub(crate) struct LoadError {
     failed: Option<String>,
     /// The code of the error page the main frame shows.
     shown: Option<String>,
+    /// The address of the main frame's last document request, until its loading stops.
+    loading: Option<String>,
 }
 
 impl LoadError {
+    /// The address the main frame's navigation under way goes to; `None` once it stopped
+    /// loading, or before the engine asked for its document (a page from the back-forward cache
+    /// asks for none).
+    pub(crate) fn loading_url(&self) -> Option<String> {
+        self.loading.clone()
+    }
+
     /// The engine's code (`net::ERR_CONNECTION_REFUSED`) while the main frame shows the engine's
     /// error page; `None` for any other document.
     pub(crate) fn shown(&self) -> Option<String> {
@@ -45,6 +57,10 @@ impl LoadError {
             {
                 self.request = text("/requestId").map(str::to_owned);
                 self.failed = None;
+                self.loading = text("/request/url").map(str::to_owned);
+            }
+            "Page.frameStoppedLoading" if text("/frameId") == Some(main_frame) => {
+                self.loading = None;
             }
             "Network.loadingFailed"
                 if self.request.is_some() && text("/requestId") == self.request.as_deref() =>
@@ -151,5 +167,54 @@ mod tests {
             error_page(),
         ];
         assert_eq!(after(&mixed).as_deref(), Some(UNKNOWN));
+    }
+
+    fn loading_after(events: &[(&str, Value)]) -> Option<String> {
+        let mut error = LoadError::default();
+        for (method, params) in events {
+            let event = Event {
+                method: (*method).into(),
+                params: params.clone(),
+            };
+            error.record(&event, "F");
+        }
+        error.loading_url()
+    }
+
+    fn asked(request: &str, frame: &str, kind: &str, url: &str) -> (&'static str, Value) {
+        let params = json!({ "requestId": request, "frameId": frame, "type": kind,
+            "request": { "url": url } });
+        ("Network.requestWillBeSent", params)
+    }
+
+    fn stopped(frame: &str) -> (&'static str, Value) {
+        ("Page.frameStoppedLoading", json!({ "frameId": frame }))
+    }
+
+    #[test]
+    fn the_loading_address_is_the_main_documents_last_redirect_until_it_stops() {
+        let first = asked("1", "F", "Document", "http://a.test/");
+        assert_eq!(
+            loading_after(std::slice::from_ref(&first)).as_deref(),
+            Some("http://a.test/")
+        );
+        // A redirect is sent again under the same request, to its new address.
+        let redirected = [
+            first.clone(),
+            asked("1", "F", "Document", "https://b.test/"),
+        ];
+        assert_eq!(
+            loading_after(&redirected).as_deref(),
+            Some("https://b.test/")
+        );
+        // A sub-resource, a sub-frame's document and another frame's stop change nothing.
+        let others = [
+            first.clone(),
+            asked("2", "F", "Image", "http://a.test/i.png"),
+            asked("3", "CHILD", "Document", "http://ads.test/"),
+            stopped("CHILD"),
+        ];
+        assert_eq!(loading_after(&others).as_deref(), Some("http://a.test/"));
+        assert_eq!(loading_after(&[first, stopped("F")]), None);
     }
 }

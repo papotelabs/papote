@@ -57,4 +57,11 @@ access: BrowserAccessLevel | null,
  * main frame shows the engine's own error page, so the view draws its own error; absent
  * for any other document, and in an agent's list.
  */
-loadError?: string, };
+loadError?: string, 
+/**
+ * While `loading`, the address the main frame's navigation under way goes to (the last
+ * redirect's), so a view opened or reloaded meanwhile can show it; absent when nothing
+ * loads or the engine has not asked for the document yet. Told as `url` is: an agent sees
+ * it only on its own page, or on a tab shared with it when it is on the share's site.
+ */
+loadingUrl?: string, };

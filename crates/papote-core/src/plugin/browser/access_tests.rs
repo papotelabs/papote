@@ -46,6 +46,22 @@ fn a_share_covers_its_level_and_its_site_only() {
 }
 
 #[test]
+fn whether_a_share_covers_an_address_is_asked_without_ending_it() {
+    let access = TabAccess::default();
+    let (a, b) = (conv("V"), conv("W"));
+    forever(&access, &a, AccessLevel::Read);
+    assert!(access.covers(&a, TAB, "https://Docs.rs/tokio"));
+    assert!(!access.covers(&b, TAB, "https://docs.rs/"), "not b's share");
+    assert!(
+        !access.covers(&a, TabId(4), "https://docs.rs/"),
+        "not that tab"
+    );
+    assert!(!access.covers(&a, TAB, "https://evil.example/"));
+    assert!(!access.covers(&a, TAB, "about:blank"));
+    assert_eq!(access.level_of(&a, TAB), Some(AccessLevel::Read), "kept");
+}
+
+#[test]
 fn several_conversations_read_but_one_controls() {
     let access = TabAccess::default();
     let (a, b) = (conv("V"), conv("W"));
