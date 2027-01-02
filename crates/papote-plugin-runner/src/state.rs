@@ -194,12 +194,10 @@ impl crate::plugin::bindings::papote::plugin::anthropic::Host for State {
 }
 
 /// The `papote:plugin/browser` import: the core's browser, for the caller of the message being
-/// served ([`crate::core::Core::browser`]); the core checks the grant.
+/// served ([`crate::broker::Broker::browser`]); the core checks the grant.
 impl crate::plugin::bindings::papote::plugin::browser::Host for State {
     async fn request(&mut self, method: String, params: String) -> Result<String, String> {
-        let serving = self.broker.serving();
-        let answer = self.broker.core.browser(&method, serving, &params).await?;
-        Ok(answer.to_string())
+        self.broker.browser(&method, &params).await
     }
 }
 

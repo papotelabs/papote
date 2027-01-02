@@ -43,6 +43,19 @@ describe("the tab the dialog shares", () => {
     expect(shell.all("ui-form-dialog")).toEqual([]);
   });
 
+  it("does not take a press sent twice as the answer to the warning", async () => {
+    const w = shareWorld();
+    await start(backend(w));
+    await rightClick("t2");
+    await send(menuItem("Share with an agent…"), "select");
+    const t2 = w.tabs[1];
+    if (t2) t2.url = "https://evil.test/login";
+    shell.event(dialog(), "submit");
+    await send(dialog(), "submit");
+    expect(calls("page.share")).toEqual([]);
+    expect(dialog().props.error).toContain("This tab is now at evil.test");
+  });
+
   it("shares at once when the tab moved within its host", async () => {
     const w = shareWorld();
     await start(backend(w));

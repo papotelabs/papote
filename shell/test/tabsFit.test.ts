@@ -37,6 +37,17 @@ describe("a tab's label", () => {
   });
 });
 
+// QA f_01MB9SWZMPNHA24DRSQQK2DDEE: 20 browser tabs at 400 px shrank each to 17 px, their icon and ✕
+// spilling under the next tab, whose button then took the click on ✕.
+describe("a tab of the browser look", () => {
+  it("keeps room for its icon, a few letters and its ✕, so a full strip scrolls instead", () => {
+    const tab = mount({ closable: true, icon: "globe" }, "browser").querySelector<HTMLElement>("[data-key]");
+    expect(tab?.classList.contains("min-inline-0")).toBe(false);
+    expect(tab?.classList.contains("min-inline-[7.5rem]")).toBe(true);
+    expect(tab?.querySelector(".ui-tab-x")?.classList.contains("flex-none")).toBe(true);
+  });
+});
+
 describe("a tab's mark", () => {
   it("with an icon alone is a compact pill, as wide on both sides", () => {
     const pill = mount({ mark: { icon: "bot", label: "opened by an agent" } }).querySelector(".ui-tab-mark");

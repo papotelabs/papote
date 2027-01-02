@@ -57,6 +57,7 @@ export function shareDialog(o: ShareDialogOptions): ElementNode<"ui-form-dialog"
     el("ui-callout", { tone: "warning", icon: "shield-alert" }, [text(w.t("shProfile"))]),
   );
 
+  let submitting = false;
   const dialog: ElementNode<"ui-form-dialog"> = el("ui-form-dialog", {
     open: true,
     title: w.t("shTitle"),
@@ -74,10 +75,13 @@ export function shareDialog(o: ShareDialogOptions): ElementNode<"ui-form-dialog"
   }
 
   async function submit(): Promise<void> {
-    if (draft.conversation === "") return;
+    // A second press sent before `busy` reached the screen must not share past a warning not read yet.
+    if (submitting || draft.conversation === "") return;
+    submitting = true;
     send(setProp(dialog, "busy", true), setProp(dialog, "error", null));
     const failure = await o.submit({ ...draft });
     if (failure === null) return;
+    submitting = false;
     send(setProp(dialog, "busy", false), setProp(dialog, "error", failure));
   }
 
