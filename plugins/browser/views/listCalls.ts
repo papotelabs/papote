@@ -14,7 +14,7 @@ export interface ListCallDeps {
   show(next: Tabs): void;
   /** Applies a list a call answered (tab.ts `applyTabs`). */
   apply(answer: unknown, what: string): void;
-  refresh(): Promise<void>;
+  refresh(): Promise<unknown>;
   /** Shows a call's refusal in the note. */
   failed(message: string): void;
 }

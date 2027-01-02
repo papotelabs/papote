@@ -21,7 +21,7 @@ import { navButtons, stripTabs } from "./chromeModel.ts";
 import { drivable, errorPageOf, loadProblem, openFailed, refusalStale } from "./loadError.ts";
 import { clickedLinks } from "./clicks.ts";
 import { listCalls } from "./listCalls.ts";
-import { listOrder } from "./listOrder.ts";
+import { freshRead, listOrder } from "./listOrder.ts";
 import { barOf, clickedOpen, failed, finished, initial, linkAsk, messageOf, moved, offered, refusedTyped, started, stopped, typed, type History, type TabState } from "./model.ts";
 import type { slot } from "./slot.ts";
 import { noteOf, stripOf, type Note } from "./tabDraws.ts";
@@ -75,6 +75,7 @@ let emptyHandled = false;
 let firstTab: Promise<void> | null = null;
 /** Which answers about the list apply, the backend answering out of order (listOrder.ts), and the actions on it (listCalls.ts). */
 const order = listOrder(() => { void refresh(); });
+const freshList = () => freshRead(order, refresh);
 const { act, activate } = listCalls({
   order,
   tabs: () => tabs,
@@ -102,7 +103,7 @@ const setState = (id: string | null, next: TabState): void => {
   else if (id !== null) others.keep(id, { ...next, unread: next.error }); // a hidden tab's error is a call's: it waits for the tab's return
 };
 /** The conversations the tabs are shared with: their titles, the share dialog, the upgrade to control (tabShares.ts). */
-const { nameOf, want, openShare, allowControl } = tabShares({ words: () => w, tabs: () => tabs, shownId: () => shownId, refresh, dialogSlot: () => dialogSlot, applyTabs, act, changed: () => { draw(); } });
+const { nameOf, want, openShare, allowControl } = tabShares({ words: () => w, tabs: () => tabs, shownId: () => shownId, freshList, dialogSlot: () => dialogSlot, applyTabs, act, changed: () => { draw(); } });
 
 function build(): void {
   const made = buildWindow(
@@ -265,13 +266,13 @@ function applyTabs(answer: unknown, what: string): void {
 /**
  * Reads the tab list; a failure is shown, and the next good read clears it. A read that overlapped an
  * action on the list (a click on a tab, a close) may have been served before it: it is dropped, and
- * the list read again once the actions end (listOrder.ts).
+ * the list read again once the actions end (listOrder.ts). Answers whether the list was applied.
  */
-async function refresh(): Promise<void> {
+async function refresh(): Promise<"applied" | "failed" | "dropped"> {
   const read = order.read();
   try {
     const next = readTabs(await call("page.tabs"));
-    if (!order.fresh(read)) return;
+    if (!order.fresh(read)) return "dropped";
     if (next === null) throw new Error("not a tab list");
     setTabs(next);
     if (listError !== null) {
@@ -280,13 +281,16 @@ async function refresh(): Promise<void> {
       draw();
     }
     showAskedAgent();
+    return "applied";
   } catch (error) {
-    if (!order.fresh(read)) return;
+    if (!order.fresh(read)) return "dropped";
     const message = w.t("tabsFailed", { reason: messageOf(error) });
-    if (s.error === message) return;
-    listError = message;
-    s = failed(s, message);
-    draw();
+    if (s.error !== message) {
+      listError = message;
+      s = failed(s, message);
+      draw();
+    }
+    return "failed";
   }
 }
 
@@ -294,6 +298,7 @@ async function refresh(): Promise<void> {
 async function select(key: string): Promise<void> {
   const t = tabs?.tabs.find((x) => x.id === key);
   if (t === undefined) return;
+  askedAgent = null; // the person's choice wins over an agent's page a link asked for before
   if (t.agent !== null) {
     viewing = key;
     draw();
@@ -430,7 +435,7 @@ onDispose(() => { watcher.stop(); recent.stop(); });
 
 /** Web links the person clicked in Papote (clicks.ts): each loads at once, in the new-tab page shown or a new tab. */
 const openClicked = clickedLinks({
-  tabs: () => tabs, refresh, firstTab: () => firstTab, newTab: () => call("page.tab_new", {}),
+  tabs: () => tabs, refresh: freshList, firstTab: () => firstTab, newTab: () => call("page.tab_new", {}),
   busy: (id) => { const st = stateOf(id); return st.busy || st.opening !== null; },
   show: async (id) => { if (viewing === null && tabs?.active === id) draw(); else await select(id); },
   load: (url, id) => load(url, id, { tab: id }),
@@ -450,6 +455,7 @@ async function arrive(context: Record<string, unknown>): Promise<void> {
   navigate({ query: {}, replace: true });
   if (ask.kind === "open") {
     viewing = null;
+    askedAgent = null; // the newer link wins over an agent's page asked for before
     if (clickedOpen(context, query)) return openClicked(ask.url);
     draw();
     s = offered(s, ask.url);

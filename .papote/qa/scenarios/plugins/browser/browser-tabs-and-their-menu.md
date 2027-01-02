@@ -14,7 +14,7 @@ Check the Browser tab's strip: opening, switching, duplicating and closing tabs,
 5. Switch to the first tab and back; check the page, the address bar and the current tab always match.
 6. Open 'More actions' (or right-click a tab) and choose 'Duplicate'; check a new tab with the same address opens and becomes the current one.
 7. Right-click a tab that is not the current one and choose 'Reload'; check the current tab does not change.
-8. On one tab, choose 'Close other tabs'; check only that tab is left and it is current.
+8. On one tab, choose 'Close your other tabs'; check only that tab is left and it is current.
 9. Press 'New tab', then 'Remove example.com' beside the recent site; check it goes and does not come back after a few seconds.
 10. Reload Papote's page; check the same tabs come back with their addresses.
 11. Close every tab with its close button; check the window is never blank: a fresh 'New tab' takes the last one's place.

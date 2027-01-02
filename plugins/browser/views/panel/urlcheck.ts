@@ -18,6 +18,8 @@
 // - **A failed check** is Down and one message in plain words (checkFailure.ts), never the address
 //   again; the core's words, without its method's name (urlModel.ts `failureOf`), behind Details:
 //   the callout's own from two columns, a fold under it in one, so the message has the full width.
+// - **Its last result** is kept in the views' store (lastChecks.ts): mounted again, the panel shows
+//   its address's last answer or failure, with when it came, while it checks again.
 // Bundled into dist/views/panel/urlcheck.js by `pnpm build`.
 
 import {
@@ -27,6 +29,7 @@ import {
 import { allowedHostsHref } from "../netError.ts";
 import { slotsOf, type Slot } from "../slot.ts";
 import { said } from "./checkFailure.ts";
+import { keep, readKept } from "./lastChecks.ts";
 import {
   DEFAULT_MINUTES, MAX_MINUTES, MIN_MINUTES, MAX_URL, Schedule, addressOf, asChecked, failureOf, healthOf, minutesOf, openHref, problemTotal, readConfig, samePage,
   type Checked, type Failure, type Health, type Outcome, type Problems, type UrlConfig,
@@ -282,17 +285,22 @@ async function check(): Promise<Outcome> {
   try {
     const got = asChecked(await call<unknown>("url.check", { url }));
     if (url !== config.url) return "done";
+    const at = Date.now();
     if (got) {
-      last = { checked: got, at: Date.now() };
+      last = { checked: got, at };
       failure = null;
     } else {
-      failure = { why: { kind: "unreadable", message: "" }, at: Date.now() };
+      failure = { why: { kind: "unreadable", message: "" }, at };
     }
+    void keep({ url, at, checked: got, failure: got ? null : failure?.why ?? null });
     return "done";
   } catch (e) {
     const why = failureOf(e);
     if (why.kind === "busy") return "busy";
-    if (url === config.url) failure = { why, at: Date.now() };
+    if (url === config.url) {
+      failure = { why, at: Date.now() };
+      void keep({ url, at: failure.at, checked: null, failure: why });
+    }
     return "done";
   } finally {
     checking = false;
@@ -308,8 +316,21 @@ function useConfig(next: UrlConfig): void {
   if (addressChanged) {
     last = null;
     failure = null;
+    if (next.url !== "") void restore(next.url);
   }
   if (changed) schedule.reset(addressChanged);
+}
+
+/**
+ * Shows `url`'s last result kept in the store (lastChecks.ts), with when it was checked, while the
+ * panel checks it again: only while `url` is still the address and no check of it answered since.
+ */
+async function restore(url: string): Promise<void> {
+  const kept = await readKept(url);
+  if (kept === null || url !== config.url || last !== null || failure !== null) return;
+  if (kept.checked !== null) last = { checked: kept.checked, at: kept.at };
+  else if (kept.failure !== null) failure = { why: kept.failure, at: kept.at };
+  draw();
 }
 
 function openForm(): void {

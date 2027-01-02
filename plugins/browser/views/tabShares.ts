@@ -24,8 +24,8 @@ export interface SharesDeps {
   tabs(): Tabs | null;
   /** The tab the window shows now, if any. */
   shownId(): string | null;
-  /** Reads the tab list again (tab.ts `refresh`). */
-  refresh(): Promise<void>;
+  /** Reads the tab list again until a fresh one is applied (tab.ts `freshList`): `false` when none could be. */
+  freshList(): Promise<boolean>;
   dialogSlot(): ReturnType<typeof slot>;
   applyTabs(answer: unknown, what: string): void;
   /** A call that answers the tab list (tab.ts `act`). */
@@ -94,7 +94,7 @@ export function tabShares(d: SharesDeps) {
       readKnown: async () => { const problem = await readNames(); return { conversations: known, problem }; },
       tabs: d.tabs,
       shown: d.shownId() === t.id,
-      current: async (id) => { await d.refresh(); return d.tabs()?.tabs.find((x) => x.id === id); },
+      current: async (id) => ((await d.freshList()) ? { fresh: true, tab: d.tabs()?.tabs.find((x) => x.id === id) } : { fresh: false }),
       nameOf,
       applyTabs: d.applyTabs,
       share: (params) => call("page.share", params),

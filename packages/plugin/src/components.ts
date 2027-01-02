@@ -129,7 +129,7 @@ export interface ComponentProps {
     keyHint?: string;
     autoFocus?: boolean;
     maxLength?: number;
-    /** Grows to fill the free width of the row it is in (an address bar). */
+    /** Grows to fill the free width of the row it is in (an address bar); in a row that wraps, it takes the next line when less than 14rem is left. */
     grow?: boolean;
   };
   "ui-spinner": { label?: string };

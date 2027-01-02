@@ -68,8 +68,11 @@ export function buildWindow(w: Words, h: WindowHandlers, reloadAction: () => "re
   const field = addressField(w, false);
   const siteBox = el("ui-row", { gap: 0 });
   const chipBox = el("ui-row", { gap: 0 });
-  // Back, Forward and Reload at the start, the address taking the room left, then the menu.
-  const toolbar = el("ui-row", { gap: 1, align: "center", padInline: 2, padBlock: 1 }, [backBtn, forwardBtn, reloadBtn, siteBox, field, chipBox, moreBtn]);
+  // Back, Forward and Reload at the start, the address taking the room left, then the menu. The row
+  // wraps: where the bar would be too narrow to read its host (QA f_01MB9T0Z01MAY520BZBM5Y0RTW), the
+  // shell puts it on a second line, the whole width, the menu after it. The same node all along: no
+  // size change moves the focus or what is typed.
+  const toolbar = el("ui-row", { gap: 1, align: "center", wrap: true, padInline: 2, padBlock: 1 }, [backBtn, forwardBtn, reloadBtn, siteBox, field, chipBox, moreBtn]);
   // The changing parts sit in the root itself, in this order, with no box around them: in a view
   // that fills, the shell grows every stack, and an empty one would take room from the page.
   const root = el("ui-stack", { gap: 0 }, [strip, toolbar]);
@@ -99,8 +102,8 @@ export interface ShareDeps {
   tabs(): Tabs | null;
   /** Whether the tab shared is the one the window shows. */
   shown: boolean;
-  /** Tab `id` as a fresh read of the list has it (`undefined`: no longer listed). */
-  current(id: string): Promise<Tab | undefined>;
+  /** Tab `id` as a fresh read of the list has it (`tab` `undefined`: no longer listed); `fresh: false` when no fresh list could be read. */
+  current(id: string): Promise<{ fresh: true; tab: Tab | undefined } | { fresh: false }>;
   nameOf(conversation: string): string;
   applyTabs(answer: unknown, what: string): void;
   share(params: Record<string, unknown>): Promise<unknown>;
@@ -136,7 +139,11 @@ export async function openShareDialog(t: Tab, d: ShareDeps): Promise<void> {
     submit: async (draft) => {
       const params = shareParams(t, draft);
       if (params === null) return null;
-      const now = await d.current(t.id);
+      const read = await d.current(t.id);
+      // No fresh list: where the tab is now is unknown, so nothing is shared until the person presses again.
+      if (!read.fresh) return w.t("shStale");
+      // A tab no longer listed is shared still: the core refuses it in its own words.
+      const now = read.tab;
       if (now !== undefined && hostOf(now.url) !== seen) {
         const was = seen;
         seen = hostOf(now.url);

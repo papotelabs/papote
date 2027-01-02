@@ -20,6 +20,8 @@ export interface ListOrder {
   read(): ReadToken;
   /** Whether a read's answer may be applied; if not, the list is read again once no action is pending. */
   fresh(token: ReadToken): boolean;
+  /** Resolves once no action on the list is pending (at once when none is). */
+  idle(): Promise<void>;
 }
 
 export interface ReadToken {
@@ -27,13 +29,34 @@ export interface ReadToken {
   overlapped: boolean;
 }
 
+/** How many reads `freshRead` tries, each once the actions pending end, before it gives up. */
+export const FRESH_TRIES = 5;
+
+/**
+ * Reads the list with `read` (tab.ts `refresh`) until one is applied, a read dropped for an action
+ * pending tried again once it ends: `false` when the read failed, or every try was dropped.
+ */
+export async function freshRead(order: ListOrder, read: () => Promise<"applied" | "failed" | "dropped">): Promise<boolean> {
+  for (let i = 0; i < FRESH_TRIES; i += 1) {
+    await order.idle();
+    const got = await read();
+    if (got !== "dropped") return got === "applied";
+  }
+  return false;
+}
+
 /** `reread` reads the list again (tab.ts `refresh`). */
 export function listOrder(reread: () => void): ListOrder {
   let started = 0;
   let pending = 0;
   let stale = false;
+  let waiting: (() => void)[] = [];
   const settle = () => {
-    if (pending > 0 || !stale) return;
+    if (pending > 0) return;
+    const woken = waiting;
+    waiting = [];
+    for (const wake of woken) wake();
+    if (!stale) return;
     stale = false;
     reread();
   };
@@ -57,5 +80,6 @@ export function listOrder(reread: () => void): ListOrder {
       settle();
       return false;
     },
+    idle: () => (pending === 0 ? Promise.resolve() : new Promise((resolve) => { waiting.push(resolve); })),
   };
 }

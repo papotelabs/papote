@@ -1,13 +1,33 @@
 // Which tab-list answers apply when the backend answers out of order (views/listOrder.ts).
 
 import { describe, expect, it } from "vitest";
-import { listOrder } from "../views/listOrder.ts";
+import { FRESH_TRIES, freshRead, listOrder } from "../views/listOrder.ts";
 
 const made = () => {
   let rereads = 0;
   const order = listOrder(() => { rereads += 1; });
   return { order, rereads: () => rereads };
 };
+
+describe("a read that must be fresh", () => {
+  it("waits for the action pending, reads again when dropped, and gives up after a few tries", async () => {
+    const { order } = made();
+    const a = order.begin();
+    const answers: ("applied" | "failed" | "dropped")[] = ["dropped", "applied"];
+    let reads = 0;
+    const read = () => { reads += 1; return Promise.resolve(answers.shift() ?? "dropped"); };
+    const got = freshRead(order, read);
+    await Promise.resolve();
+    expect(reads).toBe(0); // not before the action ends
+    order.end(a, true);
+    expect(await got).toBe(true);
+    expect(reads).toBe(2);
+    expect(await freshRead(order, () => Promise.resolve("failed"))).toBe(false);
+    reads = 0;
+    expect(await freshRead(order, read)).toBe(false);
+    expect(reads).toBe(FRESH_TRIES);
+  });
+});
 
 describe("a read of the list", () => {
   it("applies when no action was pending nor started since", () => {

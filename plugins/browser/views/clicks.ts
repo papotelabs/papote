@@ -10,8 +10,8 @@ import { blankActive, type Tabs } from "./tabsModel.ts";
 export interface ClickDeps {
   /** The tab list the window last read (`null` before the first read). */
   tabs: () => Tabs | null;
-  /** Reads the tab list again. */
-  refresh: () => Promise<void>;
+  /** Reads the tab list again until a fresh one is applied (tab.ts `freshList`): `false` when none could be. */
+  refresh: () => Promise<boolean>;
   /** The person's first tab, while it is being made for them (they had none): a click waits for it rather than make a second. */
   firstTab: () => Promise<void> | null;
   /** Whether a call runs in tab `id`, or an address is opening in it. */
@@ -48,9 +48,10 @@ export function clickedLinks(deps: ClickDeps): (url: string) => Promise<void> {
       deps.failed(url, messageOf(error));
       return null;
     }
-    await deps.refresh();
+    // A read dropped for an action pending is read again once it ends: the new tab is looked for in a fresh list.
+    const fresh = await deps.refresh();
     // A list that does not hold the new tab is a failed read, which the window shows already.
-    if (id === null || !(deps.tabs()?.tabs.some((t) => t.id === id) ?? false)) {
+    if (id === null || !fresh || !(deps.tabs()?.tabs.some((t) => t.id === id) ?? false)) {
       deps.failed(url, null);
       return null;
     }

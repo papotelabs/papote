@@ -7,7 +7,7 @@
 import { createComponent, createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it } from "vitest";
-import { Noted } from "../src/ui/lib/FieldNote";
+import { GROW, Noted } from "../src/ui/lib/FieldNote";
 
 let dispose: (() => void) | undefined;
 afterEach(() => { dispose?.(); dispose = undefined; document.body.innerHTML = ""; });
@@ -36,6 +36,13 @@ describe("a field with a note under it", () => {
     expect(classes(wrapper)).toEqual(expect.arrayContaining(["flex", "flex-col", "flex-1", "min-inline-0"]));
     setError(undefined);
     expect(classes(wrapper)).toContain("contents");
+  });
+
+  it("asks for room of its own in a row that wraps, with a note and without", () => {
+    const { wrapper, setError } = mount(true);
+    expect(GROW.split(" ")).toContain("[[data-wrap]>.contents>&]:basis-[14rem]");
+    setError("Not a valid regular expression");
+    expect(classes(wrapper)).toContain("[[data-wrap]>&]:basis-[14rem]");
   });
 
   it("keeps its content's width when the field does not grow", () => {

@@ -101,6 +101,7 @@ const EN = {
   shSubOther: "The agent works in this same tab, not a copy. It is one of your tabs, not the one shown now.",
   // The tab went to another host while the dialog was open: nothing was shared.
   shMoved: "This tab is now at {host}, no longer {was}. Check it, then press Share again to share it at {host}.",
+  shStale: "The tab could not be checked just now. Press Share again.",
   shConversation: "Agent and conversation",
   shChoose: "Choose a conversation",
   shNone: "No conversation to share with yet. Start a conversation in this workspace, then share the tab with it.",
