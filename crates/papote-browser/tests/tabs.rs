@@ -335,13 +335,22 @@ async fn the_person_wins_when_both_act_on_one_field() {
         matches!(&key, Err(BrowserFailure::Failed(m)) if m.contains("typing")),
         "{key:?}"
     );
-    // Another field is nobody's but the agent's.
-    lent(
-        "browser.type",
-        json!({ "selector": "#other", "text": "free" }),
-    )
-    .await
-    .expect("a field the person does not type in");
+    // Another field is refused too while the person types: the focus moved there would take
+    // the person's next keys.
+    for (method, params) in [
+        (
+            "browser.type",
+            json!({ "selector": "#other", "text": "free" }),
+        ),
+        ("browser.click", json!({ "selector": "#other" })),
+        ("browser.press", json!({ "selector": "#other", "key": "a" })),
+    ] {
+        let other = lent(method, params).await;
+        assert!(
+            matches!(&other, Err(BrowserFailure::Failed(m)) if m.contains("person wins")),
+            "{method}: {other:?}"
+        );
+    }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

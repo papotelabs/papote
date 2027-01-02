@@ -7,11 +7,13 @@
 //! a runner restarted after an idle stop, a crash or a reload still knows every live page of
 //! its workspace. A conversation of another workspace, or of none, is one that does not exist.
 
+use crate::callers::Caller;
 use crate::host::Inner;
 use crate::requests_browser::BrowserAccess;
 use crate::rpc_codes::REFUSED;
 use papote_core::ids::{ConversationId, WorkspaceSlug};
-use papote_core::plugin::browser::of_workspace;
+use papote_core::plugin::browser::{PageOwner, TabList, TabRef, of_workspace};
+use std::collections::HashSet;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Weak};
@@ -77,5 +79,41 @@ pub(crate) async fn is_home(
             REFUSED,
             format!("{method}: cannot read whose conversation {conversation} is: {why}"),
         )
+    })
+}
+
+/// The conversations of `list`'s agent pages that are the workspace's, for the person's view
+/// (an agent's list keeps its own page by its caller alone). A page whose conversation the store
+/// could not place is left out, the rest kept ([`listed_here`]).
+pub(crate) async fn own_pages(
+    access: &BrowserAccess,
+    method: &str,
+    caller: &Caller,
+    list: &TabList,
+) -> HashSet<ConversationId> {
+    let mut mine = HashSet::new();
+    if matches!(caller, Caller::Tool(..)) {
+        return mine;
+    }
+    for info in &list.tabs {
+        if let PageOwner::Conversation(id) = &info.page
+            && listed_here(access, method, id).await
+        {
+            mine.insert(id.clone());
+        }
+    }
+    mine
+}
+
+/// The agent page `text` names when it is another workspace's (or nobody's): a view's request
+/// on it is answered as on a page that does not exist, without reaching the engine.
+pub(crate) async fn foreign_page(
+    access: &BrowserAccess,
+    method: &str,
+    text: &str,
+) -> Result<Option<TabRef>, (i64, String)> {
+    Ok(match TabRef::parse(text) {
+        Ok(TabRef::Agent(id)) if !is_home(access, method, &id).await? => Some(TabRef::Agent(id)),
+        _ => None,
     })
 }

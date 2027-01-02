@@ -14,10 +14,16 @@
 //   is kept as the recent sites keep it (recentStore.ts `keptUrl`): no user name, query or
 //   fragment, where a token would sit. Never a share, never an agent's page, never the history.
 //   Bounded well under the store's 16 KiB (a write over it is refused, leaving an older session),
-//   and never written over while a restore runs, nor after one that made no tab.
+//   and never written over while a restore runs, nor after one that made no tab. A tab whose page
+//   the engine closed while Papote runs is pageClosed.ts's (a tab with an address, never pending).
+//
+// Kept elsewhere in the same store: the recent sites (recentStore.ts), the person's last open for a
+// few seconds across a reload (openRecord.ts `browser.open`), the URL check panel's form, fold and
+// last result (panel/). The agent's page shown is in the address (`?agent=`, arrive.ts).
 
 import { keptState } from "@papote/plugin/view";
 import { hostOf, initial, typed, type TabState } from "./model.ts";
+import type { ListOrder } from "./listOrder.ts";
 import { keptUrl } from "./recentStore.ts";
 import { addressRefusal, holdsCredential } from "./typedAddress.ts";
 import { isNewTab, readTab, type Tab, type Tabs } from "./tabsModel.ts";
@@ -91,6 +97,15 @@ export function keptBarState(id: string | null): TabState | undefined {
   return bar === undefined ? undefined : typed(initial(), bar.text);
 }
 
+/**
+ * `s`, what was done while no tab was shown, when it holds anything for the first tab shown to take
+ * over (typed text, a call, a link's ask, a refusal, an open); else undefined, so that tab's own bar
+ * kept from before is shown.
+ */
+export function holding(s: TabState | undefined): TabState | undefined {
+  return s !== undefined && (s.editing || s.busy || s.asked !== null || s.refused !== null || s.opening !== null || s.opened !== null || s.taken !== null) ? s : undefined;
+}
+
 /** What the bar holds that may be kept: typed text, never an offer nor an address that may carry a credential; else nothing. */
 export function barOfState(s: TabState): BarKept | null {
   if (s.asked !== null || !s.editing || s.opening !== null) return null;
@@ -147,10 +162,22 @@ export const noOwnTab = (tabs: Tabs): boolean => !tabs.tabs.some((t) => t.agent 
  * selected. Answers whether a tab was made; a failed call is skipped, never retried. The kept
  * session is held from its call (synchronous) until it ends.
  */
-export async function restoreSession(call: (handler: string, args: Record<string, unknown>) => Promise<unknown>): Promise<boolean> {
+export async function restoreSession(raw: (handler: string, args: Record<string, unknown>) => Promise<unknown>, order: Pick<ListOrder, "begin" | "end">): Promise<boolean> {
   const kept = session.get();
   if (kept === null) return false;
   restoring = "running";
+  // Each call is an action on the list (listOrder.ts): a read it overlaps is dropped, and read again after.
+  const call = async (handler: string, args: Record<string, unknown>): Promise<unknown> => {
+    const n = order.begin();
+    try {
+      const answer = await raw(handler, args);
+      order.end(n, true);
+      return answer;
+    } catch (e) {
+      order.end(n, false);
+      throw e;
+    }
+  };
   for (const id of pending.ids()) pending.delete(id); // the ids of an engine that is gone
   let frontId: string | null = null;
   let made = false;
@@ -169,6 +196,22 @@ export async function restoreSession(call: (handler: string, args: Record<string
   if (frontId !== null && kept.urls.length > 1) await call("page.tab_activate", { tab: frontId }).catch(() => undefined);
   restoring = made ? null : "failed";
   return made;
+}
+
+/** What the first tab of a view that found the engine with none of the person's needs (tab.ts). */
+export interface FirstTabDeps {
+  call(handler: string, args: Record<string, unknown>): Promise<unknown>;
+  order: Pick<ListOrder, "begin" | "end">;
+  /** Reads the list until a read applies (listOrder.ts `freshRead`). */
+  freshList(): Promise<unknown>;
+  /** Makes one new tab (tab.ts `act`). */
+  newTab(): Promise<void>;
+}
+
+/** At the view's first list: puts the kept page tabs back, then reads the list; with none kept, or none made, one new tab. */
+export async function restoreOrNew(d: FirstTabDeps): Promise<void> {
+  if (await restoreSession(d.call, d.order)) await d.freshList();
+  else await d.newTab();
 }
 
 /** The strip's tabs: a pending one is titled by the host it will open, not "New tab". */

@@ -12,6 +12,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { Button, IconButton } from "../src/ui/lib/Button";
 import { Menu, MenuItem } from "../src/ui/lib/Menu";
 import { VirtualList, type RowInfo } from "../src/ui/lib/VirtualList";
+import { MessageMarkdown } from "../src/ui/dock/MessageMarkdown";
+import { routeWebLinks } from "../src/state/external";
 
 beforeAll(() => {
   vi.stubGlobal("ResizeObserver", class { observe(): void { /* none */ } disconnect(): void { /* none */ } });
@@ -80,6 +82,30 @@ describe("a menu item whose submenu is a condition", () => {
     expect(ownerless(() => { click(item); })).toEqual([]);
     expect(chosen).toHaveBeenCalledTimes(1);
     expect(closed).toHaveBeenCalledWith("select");
+  });
+});
+
+// QA f_01MB9T6QFFZ1046Y0RJVJCCAHS: each click on a reply's web link warned once. The link's click
+// reads the tree's `draw`, which MessageMarkdown chose by its `streaming` prop, and MessageView
+// writes that one as a condition (`last={…}`, through Blocks): a memo with no owner at each click.
+describe("a web link in a reply whose streaming is a condition", () => {
+  afterEach(() => { routeWebLinks(null); });
+
+  it("makes no memo without an owner when clicked", async () => {
+    const opened: string[] = [];
+    const [live] = createSignal(false);
+    routeWebLinks({ now: () => (href) => { opened.push(href); return Promise.resolve(true); } });
+    const host = mount(() => createComponent(MessageMarkdown, {
+      text: "see [the page](https://example.com/) please",
+      get streaming() { return compiledCondition(() => live()) && true; },
+    }));
+    const link = await vi.waitFor(() => {
+      const a = host.querySelector<HTMLAnchorElement>('a[href="https://example.com/"]');
+      if (!a) throw new Error("no link yet");
+      return a;
+    });
+    expect(ownerless(() => { click(link); })).toEqual([]);
+    expect(opened).toEqual(["https://example.com/"]);
   });
 });
 

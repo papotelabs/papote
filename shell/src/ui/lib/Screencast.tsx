@@ -11,6 +11,7 @@ import { Match, Show, Switch, createEffect, createMemo, createSignal, createUniq
 import { ScreencastReader, sameTarget, type ScreencastPort, type ScreencastTarget } from "../../state/screencast";
 import { HeldInput, buttonOf, composedText, isLeaveKey, keyInput, mouseInput, pagePoint, textInput, wheelInput } from "../../state/screencastInput";
 import { pageSizeOf, planBox, sameArea, sameSize, wheelScrollsBox, type Area, type PictureFill } from "../../state/screencastLayout";
+import { themeMode } from "../../state/theme";
 import { observeShown } from "../plugins/viewShown";
 import { Button } from "./Button";
 import { leaveFocus } from "./focusLeave";
@@ -104,6 +105,7 @@ export function Screencast(props: ScreencastProps) {
     if (scroller) scroller.scrollTop = 0;
   }, { defer: true }));
   createEffect(() => { reader.setReady(props.port.isReady()); });
+  createEffect(() => { reader.setColorScheme(themeMode()); });
 
   const measure = () => {
     const el = box;

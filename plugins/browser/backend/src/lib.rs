@@ -25,7 +25,7 @@ pub mod tools;
 #[cfg(test)]
 mod tests;
 
-use papote_plugin_sdk::{Outbox, Plugin, RpcError, ToolCall, ToolResult};
+use papote_plugin_sdk::{Outbox, Plugin, Relay, RpcError, ToolCall, ToolResult};
 use plugin::Browser;
 use serde_json::Value;
 
@@ -44,6 +44,11 @@ impl Plugin for Browser {
 
     fn settings(&mut self, values: &Value, _out: &mut Outbox) {
         self.take_settings(values);
+    }
+
+    /// The Browser tab's calls the runner answers beside the component (tabs.rs).
+    fn relays(&self) -> Vec<Relay> {
+        tabs::relays()
     }
 
     /// The Browser tab's calls (piece 12), made by a view marked `actsForPerson`: Papote acts on

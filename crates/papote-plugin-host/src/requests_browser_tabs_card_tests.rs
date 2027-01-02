@@ -2,6 +2,7 @@
 
 use super::tabs_tests::*;
 use super::tests::A;
+use crate::callers::Caller;
 use papote_core::plugin::browser::{AccessLevel, ShareDuration, TabId};
 use papote_core::plugin::call_desk::CallPump;
 use papote_core::plugin::confirm_ask::{ConfirmAskAnswer, ConfirmAskDecision, PluginConfirmAsk};
@@ -133,6 +134,86 @@ async fn a_tab_that_moved_while_the_card_was_open_is_not_granted() -> Result<(),
     );
     assert_eq!(s.tabs().level_of(&conv(A), TabId(1)), None);
     assert_eq!(s.tabs().site_level(&conv(A), "a.test"), None);
+    Ok(())
+}
+
+/// The call that asked is gone (timed out, or its turn stopped) when the person presses Allow:
+/// nobody waits for the answer, so nothing is granted behind the agent's back.
+#[tokio::test]
+async fn an_allow_given_after_the_call_ended_grants_nothing() -> Result<(), String> {
+    let s = setup();
+    let _callers = s.callers()?;
+    let pump = s.desk.pump(&conv(A), &plugin());
+    const GONE: u64 = 9;
+    let asking = s.access.callers.enter(GONE, Caller::Tool(conv(A), None));
+    let deciding = async {
+        let taken = pump.next().await;
+        // The call ends while the card shows, then the person presses the site's button.
+        drop(asking);
+        taken.answer(ConfirmAskAnswer {
+            decision: ConfirmAskDecision::Confirmed,
+            choice: Some("site".into()),
+            options: None,
+            reason: None,
+            unattended: false,
+        });
+    };
+    let (granted, ()) = tokio::join!(
+        s.call(GONE, "browser.request_access", ask("t1", "control")),
+        deciding
+    );
+    assert!(
+        message(&granted).contains("ended before the person answered"),
+        "{}",
+        message(&granted)
+    );
+    assert_eq!(s.tabs().level_of(&conv(A), TabId(1)), None);
+    assert_eq!(s.tabs().site_level(&conv(A), "a.test"), None);
+    Ok(())
+}
+
+/// The person lowers a control share to read while the agent clicks: the click, which needs
+/// control, is dropped as a revoked one is; a read call goes on.
+#[tokio::test]
+async fn lowering_a_share_to_read_drops_the_control_call_in_flight() -> Result<(), String> {
+    let s = setup();
+    let _callers = s.callers()?;
+    *s.fake.hang_clicks.lock().unwrap_or_else(|p| p.into_inner()) = true;
+    let share = |level| {
+        s.tabs().share(
+            TabId(1),
+            &conv(A),
+            level,
+            "a.test",
+            ShareDuration::UntilStopped,
+        )
+    };
+    share(AccessLevel::Control).map_err(|e| e.to_string())?;
+    let click = s.call(
+        AGENT_A,
+        "browser.click",
+        json!({ "tab": "t1", "selector": "#go" }),
+    );
+    let lower = async {
+        while s.fake.reached().is_empty() {
+            tokio::task::yield_now().await;
+        }
+        share(AccessLevel::Read)
+    };
+    let guard = std::time::Duration::from_secs(20);
+    let (clicked, lowered) = tokio::time::timeout(guard, async { tokio::join!(click, lower) })
+        .await
+        .map_err(|_| "the click went on after the share was lowered to read".to_owned())?;
+    lowered.map_err(|e| e.to_string())?;
+    assert!(
+        message(&clicked).contains("became read only while the call ran"),
+        "{}",
+        message(&clicked)
+    );
+    assert_eq!(
+        s.tabs().level_of(&conv(A), TabId(1)),
+        Some(AccessLevel::Read)
+    );
     Ok(())
 }
 

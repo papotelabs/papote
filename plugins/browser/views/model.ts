@@ -38,18 +38,29 @@ export interface TabState {
   /**
    * Where an open began (the tab's address then, `from`) and whether the tab was seen loading since: a
    * tab list that still shows that page, not loading, may be the core's last saved state, not the
-   * load's end (tabStates.ts `loadEnded`). `null`: no open, or its start unknown.
+   * load's end (tabStates.ts `loadEnded`). `quiet` counts the lists read after the open answered that
+   * showed it so: a load that redirects to the page already shown ends there (tabStates.ts
+   * `listedAtRest`). `null`: no open, or its start unknown.
    */
-  opened: { from: string; loading: boolean } | null;
+  opened: { from: string; loading: boolean; quiet: number } | null;
   /** A call's failure that happened while the tab was hidden, not yet shown: it comes back with the tab (tabStates.ts `restored`). */
   unread: string | null;
+  /**
+   * The tab's own load under way (its `loadingUrl`) the bar took up as `opening`, though the view
+   * did not start it, or let go by Stop: it is not taken up again (tabStates.ts `followLoad`).
+   * `null` once the tab is listed at rest, and for the view's own open.
+   */
+  taken: string | null;
 }
 
-export const initial = (): TabState => ({ address: "", editing: false, history: null, live: false, busy: false, error: null, asked: null, refused: null, opening: null, opened: null, unread: null });
+export const initial = (): TabState => ({ address: "", editing: false, history: null, live: false, busy: false, error: null, asked: null, refused: null, opening: null, opened: null, unread: null, taken: null });
 
-/** The bar's text changed by the person. */
+/** Whether the bar still holds the address a link asked for, unconfirmed: its warning stays while it does. */
+const stillAsked = (s: TabState): string | null => (s.asked !== null && s.editing && s.address === s.asked ? s.asked : null);
+
+/** The bar's text changed by the person: a link's warning goes once the text is no longer the link's. */
 export function typed(s: TabState, address: string): TabState {
-  return { ...s, address, editing: true };
+  return { ...s, address, editing: true, asked: stillAsked({ ...s, address, editing: true }) };
 }
 
 /** What the bar shows for a page at `url`: never about:blank, which is the new-tab page (an empty bar with its placeholder). */
@@ -64,10 +75,11 @@ export function moved(s: TabState, history: History): TabState {
 
 /**
  * A call started; `opening` the address it opens, when it was the bar's own (Enter): the bar stops
- * being edited and holds that address while it loads. Any other call (Back, Reload…) drops it.
+ * being edited and holds that address while it loads. Any other call (Back, Reload…) drops it. A
+ * link's warning goes with the person's Enter; another call keeps it while the bar holds the link.
  */
 export function started(s: TabState, opening: string | null = null, from: string | null = null): TabState {
-  return { ...s, busy: true, error: null, unread: null, refused: null, asked: null, editing: opening !== null ? false : s.editing, opening, opened: opening !== null && from !== null ? { from, loading: false } : null, address: opening ?? s.address };
+  return { ...s, busy: true, error: null, unread: null, refused: null, asked: opening !== null ? null : stillAsked(s), editing: opening !== null ? false : s.editing, opening, opened: opening !== null && from !== null ? { from, loading: false, quiet: 0 } : null, address: opening ?? s.address, taken: null };
 }
 
 /** The tab's own call ended, with its failure if any: Reload shows again. */
@@ -76,13 +88,17 @@ export function finished(s: TabState, error: string | null = null): TabState {
 }
 
 /**
- * Stop pressed while a call runs or the tab loads: the loading state ends now. An address the
- * person opened stays in the bar, held as if typed (the page stopped before it came is still the
- * old one, or about:blank); else the bar shows the page's address unless it is being edited.
+ * Stop pressed while a call runs or the tab loads: the loading state ends now, and the bar shows the
+ * page on screen, as Reload does (QA f_01MB9QXARKWNVRD91C5SH7AVZ9). Two exceptions: what the person
+ * is typing stays, and when no page was loaded in the tab yet (about:blank), the address stopped
+ * stays, held as if typed, to edit or open again rather than an empty bar. `loading`: the tab's
+ * load under way (`loadingUrl`), which a list read before the engine stopped still shows: not taken up again.
  */
-export function stopped(s: TabState, pageUrl: string): TabState {
-  const address = s.editing ? s.address : (s.opening ?? barOf(s.history?.url ?? pageUrl));
-  return { ...s, busy: false, opening: null, editing: s.editing || s.opening !== null, address };
+export function stopped(s: TabState, pageUrl: string, loading: string | null = null): TabState {
+  const page = barOf(s.history?.url ?? pageUrl);
+  const keep = s.editing || (page === "" && s.opening !== null);
+  const address = s.editing ? s.address : keep ? (s.opening ?? "") : page;
+  return { ...s, busy: false, opening: null, editing: keep, address, taken: loading ?? s.taken };
 }
 
 /** An address refused in the view, with no call: the note says why, the bar keeps the typed text. */

@@ -286,14 +286,14 @@ describe("the buttons", () => {
   it("keep the tab's actions in the overflow menu", async () => {
     await start(backend(world()));
     // Back, Forward and Reload first, the address taking the room, the menu last; no dropdown of tabs.
-    const row = shell.nodes.get(shell.one("ui-text-field", { label: "Address" }).id);
-    const parent = [...shell.nodes.values()].find((n) => n.children.includes(row?.id ?? ""));
-    const labels = (parent?.children ?? []).map((id) => shell.nodes.get(id)).map((n) => (n?.tag === "ui-icon-button" ? String(n.props.label) : n?.tag === "ui-text-field" ? "address" : "-"));
-    expect(labels).toEqual(["Back", "Forward", "Reload", "-", "address", "-", "More actions"]);
+    const parentOf = (id: string) => [...shell.nodes.values()].find((n) => n.children.includes(id));
+    const group = parentOf(shell.one("ui-text-field", { label: "Address" }).id);
+    const flat = (ids: readonly string[]): string[] => ids.map((id) => shell.nodes.get(id)).flatMap((n) => (n?.tag === "ui-icon-button" ? [String(n.props.label)] : n?.tag === "ui-text-field" ? ["address"] : n?.id === group?.id ? flat(n?.children ?? []) : ["-"]));
+    expect(flat(parentOf(group?.id ?? "")?.children ?? [])).toEqual(["Back", "Forward", "Reload", "-", "address", "-", "More actions"]);
     expect(shell.all("ui-page-toolbar")).toEqual([]);
     expect(shell.all("ui-badge").map((b) => shell.text(b))).toEqual(["Local"]);
     await send(shell.one("ui-icon-button", { label: "More actions" }), "press");
-    expect(shell.all("ui-menu-item").map((i) => i.props.label)).toEqual(["Reload", "Duplicate", "Share with an agent…", "Close", "Close other tabs"]);
+    expect(shell.all("ui-menu-item").map((i) => i.props.label)).toEqual(["Reload", "Duplicate", "Share with an agent…", "Close", "Close your other tabs"]);
     expect(shell.one("ui-menu").props.anchor).toBe(shell.one("ui-icon-button", { label: "More actions" }).id);
     await send(shell.one("ui-menu"), "close", { reason: "escape" });
     await press("Duplicate");
@@ -379,9 +379,9 @@ describe("an agent's tab", () => {
     expect(calls("page.navigate")).toEqual([]);
   });
 
-  it("is named as an untitled conversation with its short id when no title is known", async () => {
+  it("is named as a conversation with its short id when no title is known", async () => {
     await start(backend(world({ tabs: [person(1), agent] }), { "page.conversations": () => { throw new Error("no method"); } }));
-    expect(tabByLabel("serde").props.mark).toMatchObject({ text: "Untitled conversation (…123def)" });
+    expect(tabByLabel("serde").props.mark).toMatchObject({ text: "Conversation …123def" });
   });
 
   it("goes back to the person's tab on a select, and when the agent's page closes", async () => {
@@ -442,7 +442,13 @@ describe("a browser: link's arrival", () => {
     expect(tabByLabel("serde").props.current).toBe(true);
   });
 
-  it("says so when the agent a later link names has no open page", async () => {
+  it("says so when the agent a link names has no open page", async () => {
+    await start(backend(world()), { agent: "c_gone" });
+    expect(note()).toContain("That agent has no open page now.");
+    expect(shell.navigations()).toHaveLength(1);
+  });
+
+  it("says so too when that link comes later, and clears the address", async () => {
     await start(backend(world()));
     shell.context({ agent: "c_gone" });
     await settled();
@@ -450,8 +456,8 @@ describe("a browser: link's arrival", () => {
     expect(shell.navigations()).toMatchObject([{ query: {}, replace: true }]);
   });
 
-  it("falls back silently to the person's tab when the address kept from before names an agent's page gone since", async () => {
-    await start(backend(world()), { agent: "c_gone" });
+  it("falls back silently to the person's tab when the address the view kept names an agent's page gone since", async () => {
+    await start(backend(world()), { agent: "c_gone", kept: "1" });
     expect(note()).toBe("");
     expect(page().props.page).toEqual({ tab: 1 });
     expect(shell.navigations()).toMatchObject([{ query: {}, replace: true }]);

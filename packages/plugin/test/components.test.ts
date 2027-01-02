@@ -82,6 +82,14 @@ describe("the component list", () => {
     expect(row.props).toMatchObject({ justify: "between", wrap: true });
   });
 
+  it("has a row that grows in its row, as a growing text field does", () => {
+    expect(COMPONENTS["ui-row"].props).toContain("grow");
+    expectTypeOf<ComponentProps["ui-row"]["grow"]>().toEqualTypeOf<boolean | undefined>();
+    const v = createView(fakePort().port);
+    const group = v.el("ui-row", { gap: 1, grow: true }, [v.el("ui-text-field", { label: "Address", grow: true }), v.el("ui-icon-button", { icon: "ellipsis-vertical", label: "More actions" })]);
+    expect(group.props).toMatchObject({ grow: true });
+  });
+
   it("has an inset on a stack and a row: pad, padInline, padBlock on the gap scale", () => {
     for (const tag of ["ui-stack", "ui-row"] as const) expect(COMPONENTS[tag].props).toEqual(expect.arrayContaining(["pad", "padInline", "padBlock"]));
     expectTypeOf<ComponentProps["ui-row"]["pad"]>().toEqualTypeOf<0 | 1 | 2 | 3 | 4 | 5 | 6 | undefined>();

@@ -7,7 +7,7 @@ import { initial, moved, started } from "../views/model.ts";
 import { words } from "../views/strings.ts";
 import type { Tab } from "../views/tabsModel.ts";
 
-const tab = (over: Partial<Tab> = {}): Tab => ({ id: "t1", page: { tab: 1 }, agent: null, url: "http://127.0.0.1:59999/", title: "", loading: false, closed: false, shares: [], loadError: null, ...over });
+const tab = (over: Partial<Tab> = {}): Tab => ({ id: "t1", page: { tab: 1 }, agent: null, url: "http://127.0.0.1:59999/", title: "", loading: false, closed: false, shares: [], loadError: null, loadingUrl: null, ...over });
 const REFUSED = "net::ERR_CONNECTION_REFUSED";
 
 describe("the engine's code", () => {

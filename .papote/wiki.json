@@ -3761,7 +3761,7 @@
     {
       "id": "ebab5d5a-2738-4946-bab7-02ae2c3b7eae",
       "name": "Browser plugin redesign",
-      "description": "Proposed redesign of the Browser plugin's tab: a Chrome-like window with its own tabs inside Papote's Browser tab, sharing the same tab with an agent, and agents asking for control. Mockups and proposed behaviour; not built. Revised 2026-12-24 with the person's decisions.",
+      "description": "Redesign of the Browser plugin's tab proposed 2026-12-24: a Chrome-like window with its own tabs inside Papote's Browser tab, sharing the same tab with an agent, and agents asking for control. Mockups and proposed behaviour; the tab strip, sharing and the control card are built since, and the rules built differently are dated (2027-01-02).",
       "dir": "design",
       "sources": [
         {

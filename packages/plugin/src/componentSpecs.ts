@@ -40,7 +40,7 @@ const LIST_EVENTS = ["range", "select", "activate", "toggle", "typeahead", ...KE
 /** The component list as data, the same as the types above (a test holds them equal). */
 export const COMPONENTS = {
   "ui-stack": { props: ["gap", "align", "pad", "padInline", "padBlock", "keys", "menu", "menuContext", "wandSlot", "scope"], events: [...KEY_EVENTS], children: true },
-  "ui-row": { props: ["gap", "align", "justify", "wrap", "pad", "padInline", "padBlock", "keys", "menu", "menuContext", "wandSlot", "scope"], events: [...KEY_EVENTS], children: true },
+  "ui-row": { props: ["gap", "align", "justify", "wrap", "grow", "pad", "padInline", "padBlock", "keys", "menu", "menuContext", "wandSlot", "scope"], events: [...KEY_EVENTS], children: true },
   "ui-divider": { props: [], events: [], children: false },
   "ui-text": { props: ["tone", "size", "emphasis", "truncate"], events: [], children: true },
   "ui-heading": { props: ["level", "tone", "size", "emphasis"], events: [], children: true },

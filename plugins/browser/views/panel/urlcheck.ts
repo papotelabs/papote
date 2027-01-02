@@ -12,23 +12,29 @@
 //   the setting. "Another check runs now" (a second URL check panel) is tried again quietly.
 // - **Shows** up or down, the HTTP status, the response time, the page's title, the problems the
 //   page logged, when it was checked, and its thumbnail (`ui-image` fed by `url.thumbnail`), which
-//   opens the address in the Browser tab's bar (`?open=`, the address `browser:` links use). In one
+//   puts the address in the Browser tab's bar (`?open=`, the address `browser:` links use), where it
+//   opens on the person's Enter: the shell marks no click of a view's link. In one
 //   column the facts stack above the thumbnail; from two they sit beside it (`narrow`).
 // - **A failed check** is Down and one message in plain words (checkFailure.ts), never the address
 //   again; the core's words, without its method's name (urlModel.ts `failureOf`), behind Details:
 //   the callout's own from two columns, a fold under it in one, so the message has the full width.
-// - **Kept** (`keptState`, per panel instance, as every URL check panel of the workspace shares the
-//   plugin's store): the settings form open with what was typed in it, until Save or Cancel, and
-//   whether the one-column Details fold is open.
+// - **Its last result** is kept in the views' store (lastChecks.ts): mounted again, the panel shows
+//   its address's last answer or failure, with when it came, while it checks again.
+// - **Kept** too (`keptState`, per panel instance, as every URL check panel of the workspace shares
+//   the plugin's store): the settings form open with what was typed in it, until Save or Cancel (an
+//   address holding `@`, `?` or `#` is not kept: typedAddress.ts `holdsCredential`), and whether the
+//   one-column Details fold is open.
 // Bundled into dist/views/panel/urlcheck.js by `pnpm build`.
 
 import {
-  ROOT_ID, call, el, insert, keptState, onContext, onDispose, onEnvironmentChange, onInit, onVisibilityChange, remove, saveConfig, send,
-  visible, type ElementNode, type StatusState,
+  ROOT_ID, call, el, insert, keptState, onContext, onDispose, onEnvironmentChange, onInit, onVisibilityChange, remove, saveConfig, send, setProp, setText, text,
+  visible, type ElementNode, type MutationRecord, type StatusState, type WireText,
 } from "@papote/plugin/view";
 import { allowedHostsHref } from "../netError.ts";
+import { slotsOf, type Slot } from "../slot.ts";
 import { holdsCredential } from "../typedAddress.ts";
 import { said } from "./checkFailure.ts";
+import { keep, readKept } from "./lastChecks.ts";
 import {
   DEFAULT_MINUTES, MAX_MINUTES, MIN_MINUTES, MAX_URL, Schedule, addressOf, asChecked, failureOf, healthOf, minutesOf, openHref, problemTotal, readConfig, samePage,
   type Checked, type Failure, type Health, type Outcome, type Problems, type UrlConfig,
@@ -51,13 +57,21 @@ let shown = true;
 let draft: { url: string; minutes: number; error: string | null } | null = null;
 let saving = false;
 let saveError: string | null = null;
+/** What the panel's frame was built for (locale, layout, what it shows), and what its content below the head was drawn for. */
 let drawn: string | null = null;
+let drawnContent: string | null = null;
+/** The place of the content below the head, in the frame (while an address is set and the form is closed). */
+let content: Slot | null = null;
+/** The settings form's nodes, made once as it opens: its fields own what is typed until Save, and keep the focus. */
+let formParts: { url: ElementNode<"ui-text-field">; cancel: ElementNode<"ui-button">; save: ElementNode<"ui-button">; saveText: WireText; note: Slot; drawn: string } | null = null;
+/** Check now, kept across its checks (only its words and state change), and its text in the wide layout. */
+let nowParts: { small: ElementNode<"ui-icon-button"> | null; button: ElementNode<"ui-button"> | null; text: WireText | null; drawn: string } | null = null;
 /** This panel's id on its dashboard (the context's `instance`): what is kept is kept under it; none, nothing is kept. */
 let instance = "";
 
 /**
- * The settings form as kept: what was typed, checked as it is read. An address that may carry a
- * credential (a user part, a query, a fragment) is not kept (`url` absent: the config's comes back).
+ * The settings form as kept: what was typed, checked as it is read. An address holding `@`, `?` or
+ * `#`, where a credential may sit, is not kept (`url` absent: the config's comes back).
  */
 const readForm = (v: unknown): { url?: string; minutes: number } | undefined => {
   const f = typeof v === "object" && v !== null ? (v as { url?: unknown; minutes?: unknown }) : {};
@@ -65,11 +79,11 @@ const readForm = (v: unknown): { url?: string; minutes: number } | undefined => 
   const url = typeof f.url === "string" && f.url.length <= MAX_URL && !holdsCredential(f.url) ? { url: f.url } : {};
   return { ...url, minutes: minutesOf(f.minutes) };
 };
-const kept = keptState();
+const store = keptState();
 /** Each panel's open form and what was typed in it: cleared on Save and Cancel. */
-const forms = kept.map("urlcheck.form", readForm, { max: 20, typed: true });
+const forms = store.map("urlcheck.form", readForm, { max: 20, typed: true });
 /** The panels whose one-column Details fold is open. */
-const folds = kept.map("urlcheck.details", (v) => (v === true ? true : undefined), { max: 20 });
+const folds = store.map("urlcheck.details", (v) => (v === true ? true : undefined), { max: 20 });
 const keepForm = (): void => {
   if (instance === "" || draft === null) return;
   forms.set(instance, { ...(holdsCredential(draft.url) ? {} : { url: draft.url }), minutes: draft.minutes });
@@ -82,6 +96,8 @@ const dropForm = (): void => { if (instance !== "") forms.delete(instance); };
  * box too (under 768 px), with room for the facts beside the thumbnail.
  */
 const narrow = () => columns <= 1;
+/** Two columns: beside the thumbnail, the facts have too little width for a label and its value on one line (QA f_01MB9SGJ7V1RY8435J6YZPE5Z9). */
+const besideSqueezed = () => columns <= 2;
 
 const schedule = new Schedule(() => check(), () => config.minutes * 60_000);
 
@@ -94,33 +110,66 @@ function healthBadge(health: Health): ElementNode {
   return el("ui-status", { state: STATE[health] }, [w.t(health)]);
 }
 
-/** The settings form: the address and the interval, then Cancel and the primary Save at its end. */
+/** The settings form: the address and the interval, then Cancel and the primary Save at its end. Made once as it opens (`formUpdate` follows the save). */
 function form(d: NonNullable<typeof draft>): ElementNode {
-  const url = el("ui-text-field", { label: w.t("url"), value: d.url, placeholder: "http://localhost:5173", maxLength: MAX_URL, hint: w.t("urlHint"), ...(d.error ? { error: d.error } : {}), autoFocus: true }, [], {
+  const url = el("ui-text-field", { label: w.t("url"), value: d.url, placeholder: "http://localhost:5173", maxLength: MAX_URL, hint: w.t("urlHint"), autoFocus: true }, [], {
     input: ({ value }) => { d.url = value; keepForm(); },
     submit: ({ value }) => { d.url = value; void save(); },
   });
   const minutes = el("ui-number-field", { label: w.t("minutes"), value: d.minutes, min: MIN_MINUTES, max: MAX_MINUTES, step: 1, unit: w.t("minutesUnit") }, [], {
     change: ({ value }) => { d.minutes = minutesOf(value); keepForm(); },
   });
-  return el("ui-stack", { gap: 2 }, [
-    url,
-    minutes,
-    ...(saveError ? [el("ui-callout", { tone: "danger" }, [saveError])] : []),
-    el("ui-row", { gap: 2, justify: "end" }, [
-      el("ui-button", { size: "small", emphasis: "low", disabled: saving }, [w.t("cancel")], { press: () => closeForm() }),
-      el("ui-button", { tone: "primary", size: "small", disabled: saving }, [w.t(saving ? "saving" : "save")], { press: () => void save() }),
-    ]),
-  ]);
+  const saveText = text(w.t("save"));
+  const cancel = el("ui-button", { size: "small", emphasis: "low" }, [w.t("cancel")], { press: () => closeForm() });
+  const saveButton = el("ui-button", { tone: "primary", size: "small" }, [saveText], { press: () => void save() });
+  const stack = el("ui-stack", { gap: 2 }, [url, minutes, el("ui-row", { gap: 2, justify: "end" }, [cancel, saveButton])]);
+  // A failed save's words sit between the interval and the buttons.
+  formParts = { url, cancel, save: saveButton, saveText, note: slotsOf(stack, 2)(), drawn: JSON.stringify([null, false, null]) };
+  return stack;
 }
 
-/** Check now, and the settings button. */
+/** The records that bring the open form to the save's state: the address's error, the buttons, a failed save's words. */
+function formUpdate(d: NonNullable<typeof draft>): MutationRecord[] {
+  const f = formParts;
+  const sig = JSON.stringify([d.error, saving, saveError]);
+  if (f === null || sig === f.drawn) return [];
+  f.drawn = sig;
+  return [
+    setProp(f.url, "error", d.error),
+    setProp(f.cancel, "disabled", saving),
+    setProp(f.save, "disabled", saving),
+    setText(f.saveText, w.t(saving ? "saving" : "save")),
+    ...f.note.set(saveError === null ? null : el("ui-callout", { tone: "danger" }, [saveError])),
+  ];
+}
+
+/** Check now, and the settings button. Check now is kept: `nowUpdate` changes its words and state. */
 function tools(): ElementNode {
   const label = w.t(checking ? "checking" : "checkNow");
-  const now = narrow()
-    ? el("ui-icon-button", { icon: "refresh-cw", size: "small", label, disabled: checking }, [], { press: () => void schedule.now() })
-    : el("ui-button", { icon: "refresh-cw", size: "small", emphasis: "low", label, disabled: checking }, [label], { press: () => void schedule.now() });
+  const press = () => void schedule.now();
+  let now: ElementNode;
+  if (narrow()) {
+    const small = el("ui-icon-button", { icon: "refresh-cw", size: "small", label, disabled: checking }, [], { press });
+    nowParts = { small, button: null, text: null, drawn: label };
+    now = small;
+  } else {
+    const words = text(label);
+    const button = el("ui-button", { icon: "refresh-cw", size: "small", emphasis: "low", label, disabled: checking }, [words], { press });
+    nowParts = { small: null, button, text: words, drawn: label };
+    now = button;
+  }
   return el("ui-row", { gap: 1, align: "center" }, [now, el("ui-icon-button", { icon: "settings", size: "small", label: w.t("settings") }, [], { press: () => openForm() })]);
+}
+
+/** The records that bring Check now to the check's state. */
+function nowUpdate(): MutationRecord[] {
+  const n = nowParts;
+  const label = w.t(checking ? "checking" : "checkNow");
+  if (n === null || n.drawn === label) return [];
+  n.drawn = label;
+  if (n.small !== null) return [setProp(n.small, "label", label), setProp(n.small, "disabled", checking)];
+  if (n.button === null || n.text === null) return [];
+  return [setProp(n.button, "label", label), setProp(n.button, "disabled", checking), setText(n.text, label)];
 }
 
 function problemsText(p: Problems): string {
@@ -133,8 +182,8 @@ function problemsText(p: Problems): string {
   return parts.join(", ");
 }
 
-/** The facts of an answer, and when it came. */
-function facts(c: Checked, at: number): ElementNode {
+/** The facts of an answer, and when it came: each value under its label when `stacked`, else beside it. */
+function facts(c: Checked, at: number, stacked: boolean): ElementNode {
   const items = [
     ...(c.status === null ? [] : [el("ui-kv-item", { label: w.t("status") }, [String(c.status)])]),
     el("ui-kv-item", { label: w.t("time") }, [w.t("ms", { ms: c.elapsedMs })]),
@@ -143,7 +192,7 @@ function facts(c: Checked, at: number): ElementNode {
     el("ui-kv-item", { label: w.t("problems") }, [el("ui-text", problemTotal(c.problems) > 0 ? { tone: "warning" } : {}, [problemsText(c.problems)])]),
     el("ui-kv-item", { label: w.t("checked") }, [el("ui-time", { at })]),
   ];
-  return el("ui-kv", { label: config.url, layout: narrow() ? "stacked" : "inline" }, items);
+  return el("ui-kv", { label: config.url, layout: stacked ? "stacked" : "inline" }, items);
 }
 
 /** The thumbnail, a link that puts the address in the Browser tab's bar. */
@@ -191,22 +240,13 @@ function detailsFold(text: string): ElementNode {
   });
 }
 
-function body(): ElementNode[] {
-  if (draft !== null) return [form(draft)];
-  if (config.url === "") {
-    return [el("ui-empty", { title: w.t("emptyTitle"), text: w.t("emptyText"), icon: "globe" }, [
-      el("ui-button", { tone: "primary", icon: "settings" }, [w.t("setUrl")], { press: () => openForm() }),
-    ])];
-  }
-  const head = el("ui-row", { gap: 2, align: "center", justify: "between", wrap: true }, [
-    el("ui-text", { size: "small", truncate: true }, [config.url]),
-    tools(),
-  ]);
-  if (failure) return [head, ...failed(failure)];
+/** What shows below the head: why the last check failed, the first check's wait, or the last answer. */
+function below(): ElementNode[] {
+  if (failure) return failed(failure);
   if (!last) {
     const waiting = checking || shown ? el("ui-spinner", { label: w.t("first") }) : el("ui-text", { emphasis: "low" }, [w.t("hidden")]);
     // The spinner's label is its visible text: "Checking for the first time…" once.
-    return [head, el("ui-row", { gap: 2, align: "center" }, [waiting])];
+    return [el("ui-row", { gap: 2, align: "center" }, [waiting])];
   }
   const { checked, at } = last;
   const badge = el("ui-row", { gap: 2, align: "center" }, [
@@ -214,19 +254,57 @@ function body(): ElementNode[] {
     el("ui-text", { size: "small", emphasis: "low" }, [w.t("every", { minutes: config.minutes })]),
   ]);
   const thumb = picture(checked);
-  if (narrow() || thumb.length === 0) return [head, badge, facts(checked, at), ...thumb];
-  return [head, badge, el("ui-row", { gap: 3, align: "start" }, [el("ui-stack", { gap: 2 }, [facts(checked, at)]), ...thumb])];
+  if (narrow() || thumb.length === 0) return [badge, facts(checked, at, narrow()), ...thumb];
+  // Beside the thumbnail at two columns, an inline list squeezes its values ("19s ago" wrapping): they go under their labels.
+  return [badge, el("ui-row", { gap: 3, align: "start" }, [el("ui-stack", { gap: 2 }, [facts(checked, at, besideSqueezed())]), ...thumb])];
 }
 
-/** Draws the panel again when what it shows changed. */
+/** The panel's frame for what it shows: the form, the empty state, or the head (the address, Check now, settings) and the place of what is below it. */
+function frame(mode: "form" | "empty" | "main"): ElementNode {
+  content = null;
+  formParts = null;
+  nowParts = null;
+  if (mode === "form" && draft !== null) return el("ui-stack", { gap: 2 }, [form(draft)]);
+  if (mode !== "main") {
+    return el("ui-stack", { gap: 2 }, [el("ui-empty", { title: w.t("emptyTitle"), text: w.t("emptyText"), icon: "globe" }, [
+      el("ui-button", { tone: "primary", icon: "settings" }, [w.t("setUrl")], { press: () => openForm() }),
+    ])]);
+  }
+  const head = el("ui-row", { gap: 2, align: "center", justify: "between", wrap: true }, [
+    el("ui-text", { size: "small", truncate: true }, [config.url]),
+    tools(),
+  ]);
+  const stack = el("ui-stack", { gap: 2 }, [head]);
+  content = slotsOf(stack, 1)();
+  return stack;
+}
+
+/**
+ * Draws the panel again where what it shows changed. The frame is rebuilt only for another locale,
+ * layout or mode (the form, the empty state, an address); in it the form's fields and Check now are
+ * kept (a check that starts or ends never takes the focus or the typing), and only what is below the
+ * head is rebuilt, when the check it shows changed.
+ */
 function draw(): void {
-  // The form's typing is not in it: the fields own their values until Save.
-  const sig = JSON.stringify([w.locale, narrow(), config, last, failure, checking, shown, draft === null ? null : ["form", draft.error], saving, saveError]);
-  if (sig === drawn) return;
-  const records = drawn === null ? [] : [remove(ROOT_ID, 0)];
-  drawn = sig;
-  records.push(insert(ROOT_ID, 0, el("ui-stack", { gap: 2 }, body())));
-  send(...records);
+  const mode = draft !== null ? "form" : config.url === "" ? "empty" : "main";
+  const sig = JSON.stringify([w.locale, narrow(), mode, mode === "main" ? config.url : ""]);
+  const records: MutationRecord[] = [];
+  if (sig !== drawn) {
+    if (drawn !== null) records.push(remove(ROOT_ID, 0));
+    drawn = sig;
+    drawnContent = null;
+    records.push(insert(ROOT_ID, 0, frame(mode)));
+  }
+  if (draft !== null) records.push(...formUpdate(draft));
+  if (mode === "main" && content !== null) {
+    records.push(...nowUpdate());
+    const next = JSON.stringify([config.minutes, last, failure, last === null && (checking || shown), besideSqueezed()]);
+    if (next !== drawnContent) {
+      drawnContent = next;
+      records.push(...content.set(el("ui-stack", { gap: 2 }, below())));
+    }
+  }
+  if (records.length > 0) send(...records);
 }
 
 // ---- checking and settings -------------------------------------------------------------------
@@ -240,17 +318,22 @@ async function check(): Promise<Outcome> {
   try {
     const got = asChecked(await call<unknown>("url.check", { url }));
     if (url !== config.url) return "done";
+    const at = Date.now();
     if (got) {
-      last = { checked: got, at: Date.now() };
+      last = { checked: got, at };
       failure = null;
     } else {
-      failure = { why: { kind: "unreadable", message: "" }, at: Date.now() };
+      failure = { why: { kind: "unreadable", message: "" }, at };
     }
+    void keep({ url, at, checked: got, failure: got ? null : failure?.why ?? null });
     return "done";
   } catch (e) {
     const why = failureOf(e);
     if (why.kind === "busy") return "busy";
-    if (url === config.url) failure = { why, at: Date.now() };
+    if (url === config.url) {
+      failure = { why, at: Date.now() };
+      void keep({ url, at: failure.at, checked: null, failure: why });
+    }
     return "done";
   } finally {
     checking = false;
@@ -266,8 +349,21 @@ function useConfig(next: UrlConfig): void {
   if (addressChanged) {
     last = null;
     failure = null;
+    if (next.url !== "") void restore(next.url);
   }
   if (changed) schedule.reset(addressChanged);
+}
+
+/**
+ * Shows `url`'s last result kept in the store (lastChecks.ts), with when it was checked, while the
+ * panel checks it again: only while `url` is still the address and no check of it answered since.
+ */
+async function restore(url: string): Promise<void> {
+  const kept = await readKept(url);
+  if (kept === null || url !== config.url || last !== null || failure !== null) return;
+  if (kept.checked !== null) last = { checked: kept.checked, at: kept.at };
+  else if (kept.failure !== null) failure = { why: kept.failure, at: kept.at };
+  draw();
 }
 
 function openForm(): void {
@@ -321,9 +417,10 @@ function useContext(context: Record<string, unknown>): void {
 
 onInit(async (context, init) => {
   w = words(init.locale);
+  // What this panel kept, before anything is drawn (the last result restored draws too, and would
+  // draw the fold closed): its form open with what was typed, its fold.
+  await store.load();
   useContext(context);
-  // What this panel kept, before the first draw: its form open with what was typed, its fold.
-  await kept.load();
   const form = instance === "" ? undefined : forms.get(instance);
   if (form !== undefined) draft = { url: form.url ?? config.url, minutes: form.minutes, error: null };
   detailsOpen = instance !== "" && folds.get(instance) === true;

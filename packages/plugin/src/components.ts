@@ -66,7 +66,19 @@ export interface ComponentProps {
    * no `contextmenu` from it (wiki: Plugin manifest, "shell.menu").
    */
   "ui-stack": Keyed & MenuProps & Scoped & Inset & { gap?: Gap; align?: Align };
-  "ui-row": Keyed & MenuProps & Scoped & Inset & { gap?: Gap; align?: Align; justify?: Justify; wrap?: boolean };
+  "ui-row": Keyed & MenuProps & Scoped & Inset & {
+    gap?: Gap;
+    align?: Align;
+    justify?: Justify;
+    wrap?: boolean;
+    /**
+     * Grows to fill the free width of the row it is in, as a growing `ui-text-field` does; in a row
+     * that wraps, it takes the next line, as one block, when less than 14rem is left (an address
+     * field with the menu after it). A shell older than this prop refuses it: set it with its own
+     * `setProp` after the insert, and that shell draws the row at its content's width.
+     */
+    grow?: boolean;
+  };
   "ui-divider": Record<never, never>;
   /** `truncate`: one line, cut with an ellipsis where the box ends (a path, a command line); the text stays whole for assistive software. */
   "ui-text": Look & { truncate?: boolean };
@@ -129,7 +141,7 @@ export interface ComponentProps {
     keyHint?: string;
     autoFocus?: boolean;
     maxLength?: number;
-    /** Grows to fill the free width of the row it is in (an address bar). */
+    /** Grows to fill the free width of the row it is in (an address bar); in a row that wraps, it takes the next line when less than 14rem is left. */
     grow?: boolean;
   };
   "ui-spinner": { label?: string };

@@ -15,7 +15,7 @@
 //! else the committed document. So an `open` of a local page reaches it, and a public page (or
 //! the redirect of a public `open`) moving the main frame to a local host is refused.
 
-use papote_core::plugin::browser::origin::LOCAL_HOSTS;
+use papote_core::plugin::browser::origin::{LOCAL_HOSTS, url_host};
 use std::sync::{Arc, Mutex};
 
 /// Where an agent's page is, as its local requests are judged.
@@ -31,10 +31,10 @@ pub(crate) struct TopLevel {
 /// One page's [`TopLevel`], shared by the page (its `open`) and its guards.
 pub(crate) type SharedTop = Arc<Mutex<TopLevel>>;
 
-/// The lower-case host of `url`; `None` when it has none.
+/// The host of `url` as the origin rules compare it ([`url_host`]: lower-case, a trailing dot
+/// trimmed, so `localhost.` is local here as it is to the rules); `None` when it has none.
 pub(crate) fn host_of(url: &str) -> Option<String> {
-    let parsed = url::Url::parse(url).ok()?;
-    parsed.host_str().map(str::to_ascii_lowercase)
+    url_host(url)
 }
 
 /// Whether `host` is one of the machine's own names the rules open ([`LOCAL_HOSTS`]).
@@ -129,6 +129,24 @@ mod tests {
                 .check("http://localhost:8080/system/llm", true)
                 .is_err()
         );
+    }
+
+    #[test]
+    fn a_trailing_dot_names_the_same_machine() {
+        // `localhost.` is `localhost` to the origin rules and to the browser: the same here.
+        let page = at(Some("evil.example"), None);
+        for url in [
+            "http://localhost.:8080/system/llm",
+            "http://LocalHost.:1420/",
+            "http://127.0.0.1.:8080/",
+        ] {
+            assert!(page.check(url, false).is_err(), "{url}");
+            assert!(page.check(url, true).is_err(), "navigating to {url}");
+        }
+        let mut top = TopLevel::default();
+        top.committed("http://localhost.:1420/");
+        assert_eq!(top.committed.as_deref(), Some("localhost"));
+        assert_eq!(top.check("http://127.0.0.1:8080/api", false), Ok(()));
     }
 
     #[test]

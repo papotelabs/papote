@@ -38,7 +38,8 @@ describe("a clicked link and the kept state", () => {
     await vi.waitFor(() => { expect((shell.state.get("browser.session") as { urls: string[] } | undefined)?.urls.includes(url)).toBe(true); });
     await settled();
     expect(shell.state.has("browser.bar")).toBe(false);
-    expect(JSON.stringify([...shell.state]).includes("q=1")).toBe(false);
+    // openRecord.ts's `browser.open` (the person's last open, for a few seconds across a reload) is not this file's.
+    expect(JSON.stringify([...shell.state].filter(([key]) => key !== "browser.open")).includes("q=1")).toBe(false);
   });
 
   it("is not replayed by a restart whose address still reads ?open= with no click: the page comes back once", async () => {

@@ -256,15 +256,29 @@ pub async fn launch(
     profile: &Path,
     timeout: Duration,
 ) -> Result<Engine, BrowserError> {
+    launch_with(choice, profile, timeout, &[]).await
+}
+
+/// As [`launch`], with `switches` ([`crate::EngineConfig::switches`]) added to the command line
+/// before the first page.
+pub(crate) async fn launch_with(
+    choice: Choice,
+    profile: &Path,
+    timeout: Duration,
+    switches: &[OsString],
+) -> Result<Engine, BrowserError> {
     tokio::fs::create_dir_all(profile)
         .await
         .map_err(|source| BrowserError::Profile {
             path: profile.to_owned(),
             source,
         })?;
+    // No proxy yet: the server does not hand the engine one (see `args`).
+    let mut line = args(profile, None);
+    let first_page = line.len().saturating_sub(1);
+    line.splice(first_page..first_page, switches.iter().cloned());
     let spec = Spec::new(&choice.program)
-        // No proxy yet: the server does not hand the engine one (see `args`).
-        .args(args(profile, None))
+        .args(line)
         .stderr(Io::Piped)
         .pipe(BROWSER_READS, Flow::ToChild)
         .pipe(BROWSER_WRITES, Flow::FromChild);

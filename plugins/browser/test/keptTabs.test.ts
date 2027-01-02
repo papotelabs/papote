@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from "vitest";
 // The harness first: it installs a shell, which keptTabs.ts's `keptState()` needs as it loads.
-import { agentPage, backend, calls, field, lifecycle, note, opened, person, send, settled, shell, start, strip, tabByLabel, type World } from "./harness.ts";
+import { agentPage, backend, calls, field, lifecycle, note, opened, page, person, send, settled, shell, start, strip, tabByLabel, type World } from "./harness.ts";
 import { barOfState, readBar, readSession } from "../views/keptTabs.ts";
 import { initial } from "../views/model.ts";
 
@@ -88,13 +88,41 @@ describe("the address bar", () => {
 });
 
 describe("the agent's page shown", () => {
-  it("is in the address, and leaves it for the person's tab", async () => {
-    const agent = agentPage("c_fixlayout");
+  const agent = agentPage("c_fixlayout");
+
+  it("is in the address, marked as the view's own, and leaves it for the person's tab", async () => {
     await start(backend(world({ tabs: [person(1), agent] })));
     await send(strip(), "select", { key: agent.id });
-    expect(shell.navigations().at(-1)).toMatchObject({ query: { agent: agent.id }, replace: true });
+    expect(shell.navigations().at(-1)).toMatchObject({ query: { agent: agent.id, kept: "1" }, replace: true });
     await send(strip(), "select", { key: "t1" });
     expect(shell.navigations().at(-1)).toMatchObject({ query: {}, replace: true });
+  });
+
+  it("comes back from the address the view kept, with nothing written again", async () => {
+    await start(backend(world({ tabs: [person(1), agent] })), { agent: agent.id, kept: "1" });
+    expect(page().props.page).toEqual({ conversation: agent.id });
+    expect(shell.navigations()).toEqual([]);
+  });
+
+  it("is kept the same way once a link's ask is shown, so a return shows it again", async () => {
+    await start(backend(world({ tabs: [person(1), agent] })), { agent: agent.id });
+    expect(page().props.page).toEqual({ conversation: agent.id });
+    expect(shell.navigations()).toMatchObject([{ query: { agent: agent.id, kept: "1" }, replace: true }]);
+  });
+
+  it("waits for a good read of the list, then falls back unsaid when the kept page is gone", async () => {
+    let fail = true;
+    const handlers = backend(world({ tabs: [person(1)] }));
+    const read = handlers["page.tabs"] as () => unknown;
+    await start({ ...handlers, "page.tabs": () => { if (fail) throw new Error("no core"); return read(); } }, { agent: agent.id, kept: "1" });
+    expect(shell.navigations()).toEqual([]);
+    fail = false;
+    shell.shown(false);
+    shell.shown(true);
+    await settled();
+    expect(note()).toBe("");
+    expect(page().props.page).toEqual({ tab: 1 });
+    expect(shell.navigations()).toMatchObject([{ query: {}, replace: true }]);
   });
 });
 

@@ -188,6 +188,33 @@ async fn an_approved_public_page_does_not_reach_the_machines_services() {
     assert_eq!(decision(&mut reads).await.0, "Fetch.continueRequest");
 }
 
+#[tokio::test]
+async fn a_trailing_dot_does_not_open_the_machine_to_a_public_page() {
+    let (client, mut reads, _writes, _pumps) = client();
+    let (mut guard, log) = agent_guard(&client, &[]);
+    guard.on_event(&committed("https://evil.example/"));
+    let post = event(
+        "Fetch.requestPaused",
+        json!({ "requestId": "2", "frameId": "MAIN", "resourceType": "XHR",
+                "request": { "url": "http://localhost.:8080/system/llm", "method": "POST" } }),
+    );
+    guard.on_event(&paused("1", "http://localhost.:8080/system/llm", "Fetch"));
+    guard.on_event(&post);
+    guard.on_event(&paused("3", "http://localhost.:1420/", "Document"));
+    let mut refused = Vec::new();
+    for _ in 0..3 {
+        refused.push(decision(&mut reads).await);
+    }
+    refused.sort();
+    let failed = |id: &str| ("Fetch.failRequest".to_owned(), id.to_owned());
+    assert_eq!(refused, vec![failed("1"), failed("2"), failed("3")]);
+    assert!(
+        reasons(&log).iter().all(|r| r.contains("is this machine")),
+        "{:?}",
+        reasons(&log)
+    );
+}
+
 /// The target `session` of type `kind` attached to the page, paused.
 fn attached(session: &str, kind: &str, url: &str) -> Event {
     event(
@@ -244,9 +271,19 @@ async fn a_frame_gets_fetch_and_the_auto_attach_before_it_runs() {
     let (client, mut reads, mut writes, _pumps) = client();
     let (mut guard, log) = agent_guard(&client, &[]);
     guard.on_event(&attached("FRAME", "iframe", "http://localhost:1420/f"));
-    for wanted in ["Fetch.enable", "Target.setAutoAttach", "Page.enable"] {
+    // Its requests bypass service workers (a worker of the person's would answer them unseen).
+    for wanted in [
+        "Fetch.enable",
+        "Target.setAutoAttach",
+        "Page.enable",
+        "Network.enable",
+        "Network.setBypassServiceWorker",
+    ] {
         let (command, method, session) = next(&mut reads).await;
         assert_eq!((method.as_str(), session.as_str()), (wanted, "FRAME"));
+        if method == "Network.setBypassServiceWorker" {
+            assert_eq!(command["params"]["bypass"], true);
+        }
         answer(&mut writes, &command).await;
     }
     // WebRTC is taken out of its documents (`crate::webrtc`) before it runs.

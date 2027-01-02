@@ -102,6 +102,31 @@ fn answers_the_mcp_handshake_and_lists_the_tools() {
     assert_eq!(s.plugin.heard, ["notifications/initialized"]);
 }
 
+/// Relays only `echo`.
+struct Relaying;
+
+impl Plugin for Relaying {
+    const NAME: &'static str = "relaying";
+    const VERSION: &'static str = "1.0.0";
+
+    fn relays(&self) -> Vec<crate::Relay> {
+        vec![crate::Relay::new("echo", "browser.status").with("v", json!(1))]
+    }
+}
+
+#[test]
+fn the_handshake_lists_the_relays_the_plugin_has() {
+    let message = json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {} });
+    let answer = Server::new(Relaying).handle(&message.to_string()).unwrap();
+    let answer: Value = serde_json::from_str(&answer).unwrap();
+    assert_eq!(
+        answer["result"]["_meta"][crate::relay::RELAYS_META],
+        json!([{ "method": "echo", "request": "browser.status", "keys": [], "required": [],
+            "with": { "v": 1 } }])
+    );
+    assert_eq!(answer["result"]["serverInfo"]["name"], "relaying");
+}
+
 #[test]
 fn a_tool_answers_a_result_and_its_failure_is_an_error_result() {
     let mut s = Server::new(Echo::default());

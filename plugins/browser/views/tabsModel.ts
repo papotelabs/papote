@@ -34,6 +34,8 @@ export interface Tab {
   shares: Share[];
   /** The engine's code (`net::ERR_CONNECTION_REFUSED`) while the tab shows the engine's own error page; `null` otherwise. */
   loadError: string | null;
+  /** While `loading`, where the main frame's navigation under way goes; `null` when nothing loads, the engine has not asked yet, or from an older core that never says. */
+  loadingUrl: string | null;
 }
 
 /** `page.tabs`' answer: the tabs and the id of the active one. */
@@ -73,6 +75,7 @@ export function readTab(v: unknown): Tab | null {
     closed: v.closed === true,
     shares,
     loadError: typeof v.loadError === "string" && v.loadError !== "" ? v.loadError : null,
+    loadingUrl: typeof v.loadingUrl === "string" && v.loadingUrl !== "" ? v.loadingUrl : null,
   };
 }
 
@@ -113,18 +116,46 @@ export function pageProp(tab: Tab | undefined): "person" | PageRef {
   return tab === undefined ? "person" : tab.page;
 }
 
+/** A conversation's short id, its last characters: what tells two apart when their titles do not. */
+export const shortId = (conversation: string): string => conversation.slice(-6);
+
+/**
+ * The listed conversations' titles, by id, trimmed: a title two or more share carries the short id
+ * (`same`), and an empty one stays empty (the caller says Untitled).
+ */
+export function distinctTitles(listed: readonly Candidate[], same: (title: string, id: string) => string): Map<string, string> {
+  const byId = new Map(listed.map((c) => [c.id, c.title.trim()]));
+  const count = new Map<string, number>();
+  for (const title of byId.values()) if (title !== "") count.set(title, (count.get(title) ?? 0) + 1);
+  return new Map([...byId].map(([id, title]) => [id, (count.get(title) ?? 0) > 1 ? same(title, shortId(id)) : title]));
+}
+
+/** The conversations a tab list names: the agents' pages and the shares, each once. */
+export function namedConversations(tabs: readonly Tab[]): string[] {
+  return [...new Set(tabs.flatMap((t) => [...(t.agent === null ? [] : [t.agent]), ...t.shares.map((s) => s.conversation)]))];
+}
+
 /** An agent's name for the strip: the conversation's title when known, else a short id. */
 export function agentName(conversation: string, names: ReadonlyMap<string, string>, fallback: (id: string) => string): string {
   const known = names.get(conversation)?.trim();
   return known !== undefined && known !== "" ? known : fallback(conversation.slice(-6));
 }
 
-/** The tab's title in the strip: its title (page content), else its host, else "New tab" (or the agent's page). */
+/**
+ * The tab's title in the strip: its title (page content), else its host, else "New tab" (or the
+ * agent's page). A failed load is named by its host: the title is then the engine's error page's
+ * ("Privacy error"), not the site's (QA f_01MB9RATX3DWFBJF6KTR6R0WK6).
+ */
 export function tabTitle(tab: Tab, labels: { newTab: string; agentPage: string }): string {
-  const title = tab.title.trim();
+  const title = ownTitle(tab);
   if (title !== "") return title;
   if (tab.url === "" || tab.url === "about:blank") return tab.agent === null ? labels.newTab : labels.agentPage;
   return hostOf(tab.url);
+}
+
+/** The page's own title, trimmed; empty when there is none, or when the load failed (the title is the error page's). */
+export function ownTitle(tab: Tab): string {
+  return tab.loadError === null ? tab.title.trim() : "";
 }
 
 /** The share that controls the tab, when one does (at most one at a time). */

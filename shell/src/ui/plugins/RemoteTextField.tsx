@@ -10,7 +10,7 @@
 import { createEffect, createSignal, on } from "solid-js";
 import { keyHintOf, maxLengthOf, textOf } from "../../plugins/components";
 import { TextField as LibTextField } from "../lib/fields";
-import { Noted, noteAttrs } from "../lib/FieldNote";
+import { GROW, Noted, noteAttrs } from "../lib/FieldNote";
 import { notesOf } from "../lib/formModel";
 import { Suggestions } from "../lib/Suggestions";
 import { listAfter } from "../lib/filterList";
@@ -68,7 +68,7 @@ export const TextField: Part = (props) => {
       <LibTextField
         {...noteAttrs(noteId(), notes())}
         ref={(el) => { setInput(el); bind(el, id(), props.ctx); }}
-        class={flag(props.node.props.grow) ? "flex-1 min-inline-0" : undefined}
+        class={flag(props.node.props.grow) ? GROW : undefined}
         label={label()}
         labelHidden={flag(props.node.props.labelHidden)}
         placeholder={textOf(props.node.props.placeholder)}

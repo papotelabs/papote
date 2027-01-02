@@ -77,6 +77,10 @@ export function MessageMarkdown(props: { text: string; streaming?: boolean; conv
       return at === undefined || keep === undefined || scope() === null ? undefined : { keep, at };
     },
   };
+  // Chosen here, in the message's owner: a link's click reads `draw`, and `streaming` may be a
+  // condition its writer's getter makes a memo for at each read (MessageView's `last`), which in a
+  // click handler has no owner (Solid: "computations created outside a `createRoot`").
+  const draw = createMemo(() => (props.streaming === true ? STREAMING : settled));
   // The text parsed: the latest when settled, else the latest at most PARSE_MS old.
   const [shown, setShown] = createSignal(untrack(() => props.text));
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -106,7 +110,7 @@ export function MessageMarkdown(props: { text: string; streaming?: boolean; conv
     >
       <Show when={parsed().plain} fallback={
         <KeptScopeContext.Provider value={scope}>
-          <MdBlocks blocks={parsed().blocks} draw={props.streaming === true ? STREAMING : settled} />
+          <MdBlocks blocks={parsed().blocks} draw={draw()} />
         </KeptScopeContext.Provider>
       }>
         {(plain) => <MarkdownPlain reason={plain().reason} text={plain().text} />}
