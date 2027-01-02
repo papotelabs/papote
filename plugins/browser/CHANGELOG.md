@@ -12,15 +12,9 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ### Fixed
 
-- **A shared tab gives the agent nothing of another site.** When the tab is on another site as the agent's call runs, or leaves the shared site during it, the agent's answer is dropped and its message names the shared site only; `wait_for` ends when the tab leaves the site.
-- **Always allow on a card writes `host (from a card)`** into **Other hosts agents may open**: such a host opens without asking but is still refused when it leads to a private network address; `status` lists it without the mark. Hosts typed there by hand are unchanged.
-- **The person wins on the whole tab**: while the person typed in it in the last 3 s, an agent's `click`, `type` and `press` are refused on any field, checked again right before each focus and key.
-- **`open` on a shared tab refuses `width`, `height` and `localStorage`** with a message saying the tab keeps the person's size and storage.
-- **A call dropped halfway releases its keys and mouse button**, and a page dropped while being made closes its window.
-- **An agent's `list_tabs` never ends its own share**; it only reads the share of the site the tab shows.
-- **The access card cuts a long site from the left**, keeping its registrable end.
-- **Page words quoted in an error are marked untrusted**: the core's marked spans are kept and the rest of the error is defused.
-- **A `browser:` link with `\` in its address is refused**, so its chip names the host it opens.
+- **Stop sharing acts at once while an agent works in the tab.** An agent's `wait_for` (up to 60 s), `open` (up to 90 s) or `request_access` waiting on its card held every call of the Browser tab: Stop sharing waited behind it and could be dropped after 15 s, the tab list and the tab menu froze. The tab list, closing, activating and duplicating a tab, sharing, Stop sharing, back, forward, reload and the bar's address now answer within about a second whatever an agent does; the access ends there, and the agent's call in flight fails saying its access ended. Typing a new address and **New tab** still wait for the agent's call to end. Needs a Papote whose runner knows view relays; an older one serves these calls as before.
+- Lowering a share from control to read now stops the agent's click, typing or open already under way on that tab, with words saying the access became read only.
+- `open`'s `timeoutMs` is at most 90 000 (was 120 000, the whole call's own limit): a slow page now fails with the open's own words instead of ending the call and restarting the plugin. The tool's description says so.
 - The Browser tab no longer stays stuck on "The tabs could not be read: plugin timed out" after an address that does not answer (e.g. `192.168.0.1`): the open gives up after 10 s, under the 15 s the tab waits for, so the tab's next calls (tab list, Stop, new tab) go through.
 - The Browser tab refuses at once an address that can never open (text with spaces, `file:`, `ftp://`, `javascript:`…), and Stop ends the loading state at once, even while a slow open runs; a late answer of an older call no longer overwrites a newer one.
 - **Every page's words an agent gets are marked untrusted.** `open`, `status`, `click`, `audit` and `layout` answered the page's title as it was, and `click`, `type`, `press`, `wheel` and `screenshot` an element's description quoting the page: they now come between the "[untrusted page content…]" markers, and a marker spelt in any of the page's words (a title, an address, a selector, a core error quoting the page; with other spaces, hidden characters, fullwidth letters or look-alike brackets too) is defused, as the core does for `read`. The tools' descriptions say so. The Browser tab's own calls are unchanged.
@@ -39,6 +33,15 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 - The **URL check** panel no longer says "Leads to http://localhost:60311/" for the address `http://localhost:60311`: the slash the browser adds to an empty path, a host's case or a default port is the same page. Another path, host, scheme, port or query still shows.
 - Sharing a tab with control while another conversation controls it says so in the share dialog, in a plain sentence naming that conversation and what to do ("QA one controls this tab. Stop its share first, or share read only."), rather than the core's words for agents.
 - The note under the toolbar has **Retry** only when the tab list could not be read, which Retry reads again; any other error ("… is not an address", a refused close) has **Dismiss**: its Retry only dismissed it.
+- **A shared tab gives the agent nothing of another site.** When the tab is on another site as the agent's call runs, or leaves the shared site during it, the agent's answer is dropped and its message names the shared site only; `wait_for` ends when the tab leaves the site.
+- **Always allow on a card writes `host (from a card)`** into **Other hosts agents may open**: such a host opens without asking but is still refused when it leads to a private network address; `status` lists it without the mark. Hosts typed there by hand are unchanged.
+- **The person wins on the whole tab**: while the person typed in it in the last 3 s, an agent's `click`, `type` and `press` are refused on any field, checked again right before each focus and key.
+- **`open` on a shared tab refuses `width`, `height` and `localStorage`** with a message saying the tab keeps the person's size and storage.
+- **A call dropped halfway releases its keys and mouse button**, and a page dropped while being made closes its window.
+- **An agent's `list_tabs` never ends its own share**; it only reads the share of the site the tab shows.
+- **The access card cuts a long site from the left**, keeping its registrable end.
+- **Page words quoted in an error are marked untrusted**: the core's marked spans are kept and the rest of the error is defused.
+- **A `browser:` link with `\` in its address is refused**, so its chip names the host it opens.
 
 ## [0.3.4] - 2026-12-30
 

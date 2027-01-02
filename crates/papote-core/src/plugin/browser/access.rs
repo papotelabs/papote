@@ -9,8 +9,9 @@
 //!   registry lives in memory only).
 //! - The host calls [`TabAccess::check`] at **each call** of an agent that names a tab; a tab that
 //!   moved to another site ends the share there ([`AccessRefusal::SiteChanged`]).
-//! - **Revoking** stops access at once: [`TabAccess::revoked`] resolves when a share is gone, so
-//!   a call under way can be dropped.
+//! - **Revoking** stops access at once: [`TabAccess::revoked`] resolves when a share is gone,
+//!   and [`TabAccess::below`] when it no longer allows what a call needs (lowered from control
+//!   to read), so a call under way can be dropped.
 //! - A conversation's end revokes everything it held ([`TabAccess::end_conversation`]).
 
 use super::tabs::{AccessLevel, ShareDuration, TabId, TabShare};
@@ -86,7 +87,8 @@ impl TabAccess {
         self.state.lock().unwrap_or_else(|p| p.into_inner())
     }
 
-    /// A share went: the calls waiting on one re-read whether theirs is still there.
+    /// A share went or changed: the calls waiting on one re-read whether theirs still allows
+    /// them.
     fn removed(&self) {
         let wakers = std::mem::take(&mut *self.waiting.lock().unwrap_or_else(|p| p.into_inner()));
         for waker in wakers {
@@ -94,7 +96,9 @@ impl TabAccess {
         }
     }
 
-    /// Gives `conversation` `level` on `tab` for `site`, replacing the share it had there.
+    /// Gives `conversation` `level` on `tab` for `site`, replacing the share it had there. A
+    /// share it replaces wakes the calls waiting on it ([`TabAccess::below`]): one lowered to
+    /// read stops the control call under way.
     ///
     /// # Errors
     /// [`AccessRefusal::ControllerBusy`] when `level` is control and another conversation
@@ -115,9 +119,11 @@ impl TabAccess {
         {
             return Err(AccessRefusal::ControllerBusy { tab });
         }
+        let before = state.shares.len();
         state
             .shares
             .retain(|s| !(s.tab == tab && &s.share.conversation == conversation));
+        let replaced = state.shares.len() != before;
         state.shares.push(Share {
             tab,
             share: TabShare {
@@ -127,6 +133,10 @@ impl TabAccess {
                 duration,
             },
         });
+        drop(state);
+        if replaced {
+            self.removed();
+        }
         Ok(())
     }
 
@@ -301,19 +311,33 @@ impl TabAccess {
     /// Resolves once `conversation` no longer holds `tab` (at once when it does not). Drop it
     /// to stop waiting.
     pub fn revoked<'a>(&'a self, conversation: &'a ConversationId, tab: TabId) -> Revoked<'a> {
+        self.below(conversation, tab, AccessLevel::Read)
+    }
+
+    /// Resolves once what `conversation` holds on `tab` no longer allows `need`: the share
+    /// gone, or lowered under it (control to read). At once when it does not allow it now.
+    /// Drop it to stop waiting.
+    pub fn below<'a>(
+        &'a self,
+        conversation: &'a ConversationId,
+        tab: TabId,
+        need: AccessLevel,
+    ) -> Revoked<'a> {
         Revoked {
             access: self,
             conversation,
             tab,
+            need,
         }
     }
 }
 
-/// The future of [`TabAccess::revoked`].
+/// The future of [`TabAccess::revoked`] and [`TabAccess::below`].
 pub struct Revoked<'a> {
     access: &'a TabAccess,
     conversation: &'a ConversationId,
     tab: TabId,
+    need: AccessLevel,
 }
 
 impl Future for Revoked<'_> {
@@ -326,7 +350,8 @@ impl Future for Revoked<'_> {
             .waiting
             .lock()
             .unwrap_or_else(|p| p.into_inner());
-        if self.access.level_of(self.conversation, self.tab).is_none() {
+        let held = self.access.level_of(self.conversation, self.tab);
+        if held.is_none_or(|level| level < self.need) {
             return Poll::Ready(());
         }
         waiting.push(cx.waker().clone());

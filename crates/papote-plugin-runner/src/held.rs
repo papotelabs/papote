@@ -47,6 +47,12 @@ impl Held {
         inner.open += 1;
         Holding(self)
     }
+
+    /// Whether a hold is open now.
+    #[cfg(test)]
+    pub fn holding(&self) -> bool {
+        self.inner().open > 0
+    }
 }
 
 /// An open hold of [`Held`].

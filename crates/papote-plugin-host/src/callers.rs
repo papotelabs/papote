@@ -120,6 +120,14 @@ impl Callers {
         self.lock().get(&id).cloned()
     }
 
+    /// Runs `act` while message `id` is still waited for, holding the table so the wait cannot
+    /// end meanwhile; `None`, `act` not run, once it ended (answered, timed out, or its turn
+    /// stopped). For what the person granted a call: an answer nobody reads grants nothing.
+    pub(crate) fn while_waited<T>(&self, id: u64, act: impl FnOnce() -> T) -> Option<T> {
+        let callers = self.lock();
+        callers.contains_key(&id).then(act)
+    }
+
     /// Records `caller` for message `id` until the returned guard is dropped.
     pub(crate) fn enter(&self, id: u64, caller: Caller) -> Entered<'_> {
         self.lock().insert(id, caller);

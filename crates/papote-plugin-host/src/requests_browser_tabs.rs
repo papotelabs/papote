@@ -35,6 +35,9 @@ pub(crate) struct Shared {
     /// The site the share covers, which the tab was checked to be on for this call: what the
     /// tab logged is answered for it alone.
     pub site: String,
+    /// The level the call needs: a share lowered under it while the call runs drops the call
+    /// ([`revocable`]).
+    pub need: AccessLevel,
 }
 
 /// Where an ordinary request goes.
@@ -192,6 +195,7 @@ pub(crate) async fn route(
                     conversation: conversation.clone(),
                     tab: id,
                     site,
+                    need,
                 }),
             })
         }
@@ -206,7 +210,9 @@ pub(crate) async fn route(
     }
 }
 
-/// Runs `call` for a shared tab, dropping it the moment the share is revoked.
+/// Runs `call` for a shared tab, dropping it the moment the share no longer allows it: revoked
+/// (the person stopped sharing, the agent released it, its turn or the tab ended), or lowered
+/// under the level the call needs.
 pub(crate) async fn revocable<T>(
     access: &BrowserAccess,
     method: &str,
@@ -219,14 +225,19 @@ pub(crate) async fn revocable<T>(
     let tabs = &access.link.origins.tabs;
     tokio::select! {
         done = call => done,
-        () = tabs.revoked(&shared.conversation, shared.tab) => Err(refused(
-            method,
-            format!(
-                "access to {} was revoked while the call ran: the call was dropped; \
-                 call request_access to ask again",
-                shared.tab
-            ),
-        )),
+        () = tabs.below(&shared.conversation, shared.tab, shared.need) => {
+            let tab = shared.tab;
+            Err(refused(method, match tabs.level_of(&shared.conversation, tab) {
+                Some(_) => format!(
+                    "access to {tab} became read only while the call ran: the call was \
+                     dropped; call request_access with level control to ask again"
+                ),
+                None => format!(
+                    "access to {tab} was revoked while the call ran: the access ended and \
+                     the call was dropped; call request_access to ask again"
+                ),
+            }))
+        }
     }
 }
 

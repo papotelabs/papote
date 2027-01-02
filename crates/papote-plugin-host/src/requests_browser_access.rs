@@ -113,49 +113,60 @@ pub(crate) async fn request_access(
     if level == AccessLevel::Control {
         free_for(access, method, conversation, tab).await?;
     }
-    let (scope, duration) = if tabs
+    let share = |scope, duration| {
+        tabs.share(tab, conversation, level, &site, duration)
+            .map(|()| done(scope))
+            .map_err(|why| refused(method, why))
+    };
+    if tabs
         .site_level(conversation, &site)
         .is_some_and(|l| l >= level)
     {
-        (GrantScope::Remembered, ShareDuration::UntilStopped)
-    } else {
-        let confirm = access
-            .confirm
-            .clone()
-            .ok_or_else(|| refused(method, "the person cannot be asked here"))?;
-        let answer =
-            crate::requests_confirm::ask(confirm, serving, card(&site, level, tab, reason)).await?;
-        let (scope, duration) = match (answer.decision, answer.choice.as_deref()) {
-            (ConfirmAskDecision::Confirmed, Some("once")) => {
-                (GrantScope::Once, ShareDuration::Turn)
-            }
-            (ConfirmAskDecision::Confirmed, Some("site")) => {
-                (GrantScope::Site, ShareDuration::UntilStopped)
-            }
-            _ => {
-                return Err(refused(
-                    method,
-                    format!(
-                        "the person denied access to {tab}; do not ask again unless they ask you to"
-                    ),
-                ));
-            }
-        };
-        // What the person confirmed is this tab on this site: the tab may have moved meanwhile.
-        if shareable_site(access, method, tab).await.ok().as_deref() != Some(site.as_str()) {
+        return share(GrantScope::Remembered, ShareDuration::UntilStopped);
+    }
+    let confirm = access
+        .confirm
+        .clone()
+        .ok_or_else(|| refused(method, "the person cannot be asked here"))?;
+    let answer =
+        crate::requests_confirm::ask(confirm, serving, card(&site, level, tab, reason)).await?;
+    let (scope, duration) = match (answer.decision, answer.choice.as_deref()) {
+        (ConfirmAskDecision::Confirmed, Some("once")) => (GrantScope::Once, ShareDuration::Turn),
+        (ConfirmAskDecision::Confirmed, Some("site")) => {
+            (GrantScope::Site, ShareDuration::UntilStopped)
+        }
+        _ => {
             return Err(refused(
                 method,
-                format!("{tab} left {site} while the person decided: call request_access again"),
+                format!(
+                    "the person denied access to {tab}; do not ask again unless they ask you to"
+                ),
             ));
         }
-        if scope == GrantScope::Site {
-            tabs.allow_site(conversation, &site, level);
-        }
-        (scope, duration)
     };
-    tabs.share(tab, conversation, level, &site, duration)
-        .map_err(|why| refused(method, why))?;
-    Ok(done(scope))
+    // What the person confirmed is this tab on this site: the tab may have moved meanwhile.
+    if shareable_site(access, method, tab).await.ok().as_deref() != Some(site.as_str()) {
+        return Err(refused(
+            method,
+            format!("{tab} left {site} while the person decided: call request_access again"),
+        ));
+    }
+    // Granted only to a call still waited for: once it ended (timed out, its turn stopped),
+    // nobody would learn of the access, so none is given.
+    let granted = serving.and_then(|id| {
+        access.callers.while_waited(id, || {
+            if scope == GrantScope::Site {
+                tabs.allow_site(conversation, &site, level);
+            }
+            share(scope, duration)
+        })
+    });
+    granted.unwrap_or_else(|| {
+        Err(refused(
+            method,
+            format!("the call ended before the person answered: no access to {tab} was given"),
+        ))
+    })
 }
 
 #[cfg(test)]

@@ -5,6 +5,12 @@
 
 #[path = "guards/orphans.rs"]
 mod orphans;
+#[path = "guards/plugin_names.rs"]
+mod plugin_names;
+#[path = "guards/plugin_names_known.rs"]
+mod plugin_names_known;
+#[path = "guards/plugin_names_scan.rs"]
+mod plugin_names_scan;
 #[path = "guards/support.rs"]
 mod support;
 

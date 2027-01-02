@@ -126,7 +126,7 @@ fn open_properties() -> Value {
         "height": int(240, 2160, "The window's height in CSS pixels, kept for the rest of the conversation; 800 at first."),
         "localStorage": { "type": "object", "additionalProperties": { "type": "string" },
             "description": "Keys and string values written into the page's localStorage before its scripts run (at most 100 entries, 1 MiB)." },
-        "timeoutMs": int(1, 120_000, "How long to wait for the page to load; 30000 if left out."),
+        "timeoutMs": int(1, 90_000, "How long to wait for the page to load, at most 90000 (the call itself ends at 120 s); 30000 if left out."),
     })
 }
 

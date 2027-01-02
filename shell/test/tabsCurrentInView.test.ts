@@ -140,6 +140,30 @@ describe("a strip fuller than its width", () => {
     expect(strip.scrollLeft).toBe(400 + MARK_PX - STRIP_PX + FADE_PX);
   });
 
+  // QA f_01MB9SWZMPNHA24DRSQQK2DDEE: the Browser view draws every tab anew at each change; closing
+  // another tab left the strip at its start, the current tab out of view. Here the strip loses its
+  // scroll once none of the tabs it was scrolled over is drawn any more, as the browser showed.
+  it("keeps the current tab in view when the tabs are drawn anew, unless the person had scrolled it away", () => {
+    const { strip, setTabs } = mount(tabsOf("e"), "browser");
+    let value = strip.scrollLeft;
+    let over = new Set(strip.querySelectorAll("[data-key]"));
+    Object.defineProperty(strip, "scrollLeft", {
+      configurable: true,
+      get: () => {
+        if (![...strip.querySelectorAll("[data-key]")].some((t) => over.has(t))) value = 0;
+        return value;
+      },
+      set: (v: number) => { value = v; over = new Set(strip.querySelectorAll("[data-key]")); },
+    });
+    // b closes: every tab is new, e now ends at 400.
+    setTabs(tabsOf("e").filter((t) => t.key !== "b").map((t) => ({ ...t })));
+    expect(strip.scrollLeft).toBe(400 - STRIP_PX + FADE_PX);
+    // The person scrolls e away; a redraw leaves it where it was put.
+    strip.scrollLeft = 0;
+    setTabs(tabsOf("e").filter((t) => t.key !== "b").map((t) => ({ ...t, label: `${t.key}.txt` })));
+    expect(strip.scrollLeft).toBe(0);
+  });
+
   it("does not move when the current tab grows and still fits, nor when the person had scrolled it away", () => {
     // b (100 to 200) grows to 211, still whole in view and clear of the fade.
     const first = mount(tabsOf("b"));
