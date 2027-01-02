@@ -8,12 +8,13 @@
 // agent's session: `bot`) is a pill after the label: an icon alone is a compact pill, a text is cut
 // at 10rem; its `label` joins the tab's name and tooltip, the pill itself is not read out.
 // When the tabs at their own width do not fit, they share it: each shrinks, its label cut with an
-// ellipsis, down to its icon, about 8 letters of its label, its marks and its buttons; the current
-// tab gives up less. Fuller still, the strip scrolls sideways (a vertical wheel too), the edge(s) with more tabs
+// ellipsis, down to its icon, about 8 letters of its label, its marks and its buttons (the browser
+// look: 7.5rem, its icon, about 7 letters and its ✕); the current tab gives up less. Fuller still, the strip scrolls sideways (a vertical wheel too), the edge(s) with more tabs
 // faded (stripScroll.ts, as the top bar's strip): the current tab, and a tab the arrows focus, is
 // brought clear of the fade when the strip is first drawn and when another tab becomes the current
 // one, by the strip's own scroll; a current tab whole in view that grows (its unsaved dot, say) is
-// kept whole in view, and so is one whole in view when the strip's own width changes (its layout
+// kept whole in view, as is one whole in view when the tabs are drawn anew (a view that rebuilds
+// them, whose strip loses its scroll), and one whole in view when the strip's own width changes (its layout
 // settling, a narrower pane: stripKeep.ts), unless the person scrolled it out of view. The box (`.ui-tabs`) holds the line and the background, whole while the list
 // in it (`role="tablist"`, tabs only) fades; with `onAdd`, on any look, a "+" button stands in the
 // box after the list, so a full strip never scrolls it away.
@@ -44,8 +45,13 @@ const STRIP = cx("ui-tabs-list relative flex min-inline-0 flex-[0_1_auto] items-
 /** The browser look: rounded tabs on a darker strip, the current one joined to the surface below it. */
 const BOX_BROWSER = "ui-tabs flex min-inline-0 items-end bg-surface-2 px-2 pt-1.5";
 const STRIP_BROWSER = cx("ui-tabs-list relative flex min-inline-0 flex-[0_1_auto] items-end gap-px overflow-x-auto [scrollbar-width:none]", STRIP_FADE);
+/**
+ * A tab of the browser look: 15rem, shrinking with the others down to 7.5rem, room for its icon,
+ * about 7 letters and its ✕; fuller still, the strip scrolls. Below that, the icon and the ✕
+ * spilled under the next tab, whose button took the click on ✕.
+ */
 const TAB_BROWSER = cx(
-  "ui-tab group inline-flex min-inline-0 flex-[0_1_15rem] items-center whitespace-nowrap rounded-t-md text-xs text-muted hover:bg-surface",
+  "ui-tab group inline-flex min-inline-[7.5rem] flex-[0_1_15rem] items-center whitespace-nowrap rounded-t-md text-xs text-muted hover:bg-surface",
   "data-current:bg-surface data-current:text-text",
 );
 /** The "+" after the last tab of the browser look. */
@@ -76,7 +82,7 @@ const TAB_BUTTON = cx(
 );
 /** The ✕ and the ⋯ at a tab's end. */
 const TAB_END_BUTTON = cx(
-  "inline-grid place-items-center inline-[1.2rem] block-[1.2rem] me-[0.35rem] rounded-sm border-0 bg-transparent p-0 text-muted hover:bg-surface-2 hover:text-text",
+  "inline-grid flex-none place-items-center inline-[1.2rem] block-[1.2rem] me-[0.35rem] rounded-sm border-0 bg-transparent p-0 text-muted hover:bg-surface-2 hover:text-text",
   "[&_.ui-icon]:inline-[0.85rem] [&_.ui-icon]:block-[0.85rem]",
 );
 const TAB_CLOSE = cx("ui-tab-x", TAB_END_BUTTON);
@@ -255,9 +261,13 @@ export function Tabs(props: TabsProps) {
   };
   /** The current tab before this change, measured then: other tabs and the window change its width too. */
   let before: ReturnType<typeof boxes> = null;
+  // The tabs as given: a view that draws them all anew at each change (the Browser's) makes the
+  // strip lose its scroll, so a current tab whole in view before is brought back (QA: closing
+  // another tab left the strip at its start).
+  const drawn = () => own.tabs;
   // A computed runs before the strip is drawn anew, the effect after.
-  createComputed(on([currentKey, currentLook], ([key]) => { before = boxes(key); }));
-  createEffect(on([currentKey, currentLook], ([key]) => {
+  createComputed(on([currentKey, currentLook, drawn], ([key]) => { before = boxes(key); }));
+  createEffect(on([currentKey, currentLook, drawn], ([key]) => {
     const now = boxes(key);
     if (!strip || !now) return;
     if (before) {
