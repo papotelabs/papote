@@ -24,6 +24,7 @@ mod screencast;
 mod screencast_cost;
 mod shared_logs;
 mod shared_site;
+mod tab_theme;
 mod tabs;
 mod tabs_slow;
 mod temp_profile;

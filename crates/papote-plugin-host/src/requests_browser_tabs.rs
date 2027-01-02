@@ -275,6 +275,12 @@ fn decorate(
                     return true;
                 }
                 info.access = held(info, conversation);
+                // Where the tab loads is the agent's to see only on the share's site.
+                let on_share = |url: &String| match TabRef::parse(&info.id) {
+                    Ok(TabRef::Person(id)) => tabs.covers(conversation, id, url),
+                    _ => false,
+                };
+                info.loading_url = info.loading_url.take().filter(on_share);
                 info.access.is_some()
             });
             list.active = None;
