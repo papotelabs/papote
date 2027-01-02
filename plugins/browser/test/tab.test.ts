@@ -286,10 +286,10 @@ describe("the buttons", () => {
   it("keep the tab's actions in the overflow menu", async () => {
     await start(backend(world()));
     // Back, Forward and Reload first, the address taking the room, the menu last; no dropdown of tabs.
-    const row = shell.nodes.get(shell.one("ui-text-field", { label: "Address" }).id);
-    const parent = [...shell.nodes.values()].find((n) => n.children.includes(row?.id ?? ""));
-    const labels = (parent?.children ?? []).map((id) => shell.nodes.get(id)).map((n) => (n?.tag === "ui-icon-button" ? String(n.props.label) : n?.tag === "ui-text-field" ? "address" : "-"));
-    expect(labels).toEqual(["Back", "Forward", "Reload", "-", "address", "-", "More actions"]);
+    const parentOf = (id: string) => [...shell.nodes.values()].find((n) => n.children.includes(id));
+    const group = parentOf(shell.one("ui-text-field", { label: "Address" }).id);
+    const flat = (ids: readonly string[]): string[] => ids.map((id) => shell.nodes.get(id)).flatMap((n) => (n?.tag === "ui-icon-button" ? [String(n.props.label)] : n?.tag === "ui-text-field" ? ["address"] : n?.id === group?.id ? flat(n?.children ?? []) : ["-"]));
+    expect(flat(parentOf(group?.id ?? "")?.children ?? [])).toEqual(["Back", "Forward", "Reload", "-", "address", "-", "More actions"]);
     expect(shell.all("ui-page-toolbar")).toEqual([]);
     expect(shell.all("ui-badge").map((b) => shell.text(b))).toEqual(["Local"]);
     await send(shell.one("ui-icon-button", { label: "More actions" }), "press");

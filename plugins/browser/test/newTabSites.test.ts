@@ -39,7 +39,8 @@ describe("recent sites that cannot be read", () => {
   it("wait longer after each failure, and stop when the tab goes", async () => {
     vi.useFakeTimers();
     await start(backend({ tabs: [blank()], active: "t1" }), {}, new Map(), (s) => { s.stateReadFails = true; });
-    const reads = () => shell.sent("state-get").length;
+    // The recent sites' reads only (the view also reads the person's last open once, at start).
+    const reads = () => shell.sent("state-get").filter((m) => (m.keys as unknown[] | undefined)?.includes(RECENT_KEY) === true).length;
     expect(reads()).toBe(1);
     await vi.advanceTimersByTimeAsync(2500);
     expect(reads()).toBe(2);
