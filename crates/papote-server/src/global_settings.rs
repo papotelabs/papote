@@ -5,9 +5,10 @@
 //! [`crate::provider_admin::ProviderAdmin`]) and `general.set` ([`App::patch_general`]). So a
 //! change an agent makes is saved where Settings saves it, starts and stops what a flag
 //! governs, and is told to every window by the same `experimental.changed` and
-//! `general.changed`. The providers have no notification, for an agent as for Settings: the
-//! engine's set is replaced at once, and a window sees it when it next reads `providers.list`,
-//! `providers.tiers` or `conversation.choices`.
+//! `general.changed`. A change of the default provider replaces the engine's set at once and is
+//! told to every window by `providers.changed` ([`crate::provider_admin::ProviderAdmin::on_change`]),
+//! for an agent as for Settings; a tier change is seen at the next `providers.tiers` or
+//! `conversation.choices`.
 //!
 //! The engine is built before the [`App`] that holds it, so the app is bound once it exists
 //! ([`LateGlobalSettings::bind`]); a call before that, or after the app is gone, is refused.

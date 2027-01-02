@@ -17,6 +17,7 @@ import { startExperimental, updatesOn } from "./state/experimental";
 import { startNotifications } from "./state/notifications";
 import { listenForPushClicks, startPush } from "./state/pushLive";
 import { startPanelMotion } from "./state/motion";
+import { startProvidersFollow } from "./state/providersFollow";
 import { startTheme } from "./state/theme";
 import { startWebLinks } from "./state/webLinks";
 import { updates } from "./state/updateClient";
@@ -75,6 +76,8 @@ function startShell(host: HTMLElement) {
   });
   // The background tray's own entries (the app's update downloading), declared again on each connection.
   startOwnBackground();
+  // Each change of the provider list: the chip's rows and options follow (state/providersFollow.ts).
+  startProvidersFollow();
   startClient();
   // Web links the person clicks open in the Browser tab when the workspace on screen has it (state/webLinks.ts).
   startWebLinks();

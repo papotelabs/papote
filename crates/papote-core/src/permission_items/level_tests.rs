@@ -10,7 +10,7 @@ fn size(sizes: &RiskSizes, text: &str) -> Size {
 #[test]
 fn shipped_rows_and_kind_defaults() {
     let s = RiskSizes::shipped_for(UNIX);
-    assert_eq!(s.rows().len(), 28 + 17 + 3 + 3 + 3 + 25 + 24 + 5);
+    assert_eq!(s.rows().len(), 28 + 17 + 3 + 3 + 4 + 25 + 24 + 5);
     assert_eq!(size(&s, "tool.add:papote.set_prepared"), Size::Medium);
     assert_eq!(size(&s, "tool.add:papote.delete_prepared"), Size::Large);
     assert_eq!(size(&s, "tool:papote.read_activity"), Size::Medium);
@@ -19,6 +19,7 @@ fn shipped_rows_and_kind_defaults() {
     assert_eq!(size(&s, "tool:papote.delete_conversation"), Size::Large);
     assert_eq!(size(&s, "tool.add:papote.delete_conversation"), Size::Large);
     assert_eq!(size(&s, "capability:conversations.read"), Size::Small);
+    assert_eq!(size(&s, "capability:provider.detect"), Size::Small);
     assert_eq!(size(&s, "tool:papote.wait_conversation"), Size::Small);
     assert_eq!(size(&s, "tool:papote.stop_conversation"), Size::Medium);
     assert_eq!(size(&s, "tool:papote.close_conversation"), Size::Medium);

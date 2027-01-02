@@ -11,6 +11,7 @@ use crate::provider_admin::Detector;
 use crate::provider_keyed::{self, KeyedApi};
 use papote_core::provider::ProviderErrorKind;
 use papote_core::provider_list::{ApiKeyCheck, ApiKeyFound, Detection};
+use papote_core::provider_pick::Picked;
 use papote_core::secret_store::{NoStore, SecretStore};
 use papote_provider_anthropic::{AnthropicNetwork, KeySource, NetworkConfig, key};
 use papote_provider_claude_code::detect;
@@ -154,6 +155,46 @@ impl Detector for EnvDetector {
                 .found()
                 .await,
         )
+    }
+
+    /// The one check of [`EnvDetector::detect`] that is `provider`'s, run alone: no other
+    /// program runs, no other key is looked for or sent.
+    async fn detect_one(&self, provider: Picked) -> Option<Detection> {
+        let mut out = Detection::default();
+        let no_store = NoStore;
+        let store: &dyn SecretStore = self.secrets.as_deref().unwrap_or(&no_store);
+        let env = provider_keyed::process_env;
+        match provider {
+            Picked::Anthropic => {
+                let keys = KeySource::new(self.secrets.clone(), key::env_key());
+                (out.anthropic_key, out.anthropic_check) =
+                    anthropic_found_and_checked(keys, &self.anthropic_base_url).await;
+            }
+            Picked::ClaudeCode => {
+                out.claude =
+                    detect::detect(self.claude_path.as_deref(), detect::CHECK_TIMEOUT).await;
+            }
+            Picked::Codex => {
+                let timeout = papote_provider_codex::detect::CHECK_TIMEOUT;
+                out.codex = papote_provider_codex::detect::detect(timeout).await;
+            }
+            Picked::GeminiCli => {
+                let found = tokio::task::spawn_blocking(|| {
+                    papote_provider_gemini_cli::detect::detect(|k| std::env::var_os(k))
+                });
+                out.gemini = found.await.unwrap_or_default();
+            }
+            Picked::OpenAi => out.openai = provider_keyed::check(&self.openai, &env, store).await,
+            Picked::Mistral => {
+                out.mistral = provider_keyed::check(&self.mistral, &env, store).await
+            }
+            Picked::Mammouth => {
+                out.mammouth = provider_keyed::check(&self.mammouth, &env, store).await;
+            }
+            Picked::Ollama => out.ollama = ollama_models(OLLAMA_TAGS).await,
+            Picked::Demo => {}
+        }
+        Some(out)
     }
 }
 

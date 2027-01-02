@@ -1469,6 +1469,14 @@
         {
           "kind": "file",
           "path": "crates/papote-core/src/plugin_authoring.md"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/provider_detect.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-host/src/requests_provider.rs"
         }
       ],
       "page": "wiki/plugin-system/plugin-system-runtime.md"
@@ -1644,6 +1652,10 @@
         {
           "kind": "file",
           "path": "plugins/typescript/backend/Cargo.toml"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-sdk/src/provider.rs"
         }
       ],
       "page": "wiki/plugin-system/plugin-system-sdk.md"
@@ -2153,6 +2165,22 @@
         {
           "kind": "file",
           "path": "shell/src/state/agentPanel.ts"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/provider_refresh.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/provider_admin/narrowed.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/providersFollow.ts"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/provider_list/mod.rs"
         }
       ],
       "page": "wiki/features/providers-and-models.md"

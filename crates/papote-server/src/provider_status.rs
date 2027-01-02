@@ -4,22 +4,26 @@
 //! the engine's provider ([`KeyedApi::offered`]), so the answer is the same whether or not the
 //! engine offers the provider now. No key is read here: the detection holds where it was found,
 //! never the key. The host asks it for a wasm plugin's runner
-//! ([`papote_plugin_host::ProviderSource`]).
+//! ([`papote_plugin_host::ProviderSource`]), and for `provider.detect` too: a `refresh` and a
+//! `provider.detect` both check the plugin's own provider alone, merged and spaced by one
+//! [`ProviderRefresh`].
 
-use crate::claude_status::{REFRESH_EVERY, ServerClaudeStatus};
+use crate::claude_status::{STATUS_BUDGET, ServerClaudeStatus};
 use crate::provider_admin::ProviderAdmin;
 use crate::provider_keyed::KeyedApi;
+use crate::provider_refresh::{ProviderRefresh, Refreshed};
 use async_trait::async_trait;
 use papote_core::choice::{ProviderKind, ProviderOption};
+use papote_core::plugin::provider_detect::ProviderDetected;
 use papote_core::plugin::provider_status::{
     ProviderPluginStatus, ProviderStatusSource, ProviderStatusUnavailable, StatusParts,
     provider_status,
 };
+use papote_core::provider_pick::Picked;
 use papote_core::store::Store;
 use papote_plugin_host::{ClaudeSource, ProviderSource, Sandbox};
 use std::sync::Arc;
-use std::time::Instant;
-use tokio::sync::Mutex;
+use tokio::time::Instant;
 
 /// Points a runner's `claude.status` (the admin's detection, `store`'s plan reports) and its
 /// own `provider.status` at the server.
@@ -28,43 +32,35 @@ pub(crate) fn link(sandbox: &mut Sandbox, store: Arc<dyn Store>, providers: &Arc
     sandbox.providers = ProviderSource(Arc::new(ServerProviderStatus::new(providers.clone())));
 }
 
-/// Reads `provider.status` from the provider admin.
+/// Reads `provider.status` from the provider admin, and answers `provider.detect`.
 pub struct ServerProviderStatus {
     providers: Arc<ProviderAdmin>,
     /// The key-based providers, for their key's names, built-in models, prices and tiers.
     apis: Vec<KeyedApi>,
-    /// When a refresh last ran. Held while it runs, so refreshes asked meanwhile wait for it
-    /// and then answer what it found rather than run again.
-    refreshed: Mutex<Option<Instant>>,
+    /// The checks plugins ask for, a `refresh` of `provider.status` and `provider.detect` alike.
+    refresh: ProviderRefresh,
 }
 
 impl ServerProviderStatus {
     /// Over `providers`' detection, for OpenAI, Mistral and Mammouth.
     pub fn new(providers: Arc<ProviderAdmin>) -> Self {
         Self {
+            refresh: ProviderRefresh::new(providers.clone()),
             providers,
             apis: vec![
                 KeyedApi::openai(papote_provider_openai::DEFAULT_BASE_URL),
                 KeyedApi::mistral(papote_provider_mistral::DEFAULT_BASE_URL),
                 KeyedApi::mammouth(papote_provider_mammouth::DEFAULT_BASE_URL),
             ],
-            refreshed: Mutex::default(),
         }
     }
 
-    /// Runs the whole provider Detect for a `refresh`, as `claude.status` does, unless one of
-    /// these ran less than [`REFRESH_EVERY`] ago (or while this one waited its turn): a plugin
-    /// could otherwise have the server send its key to its API in a loop.
-    async fn refresh(&self) -> Result<(), ProviderStatusUnavailable> {
-        let mut refreshed = self.refreshed.lock().await;
-        if refreshed.is_some_and(|t| t.elapsed() < REFRESH_EVERY) {
-            return Ok(());
-        }
-        *refreshed = Some(Instant::now());
-        self.providers.detect().await.map_err(|e| {
-            ProviderStatusUnavailable(format!("the detection could not be applied: {e}"))
-        })?;
-        Ok(())
+    /// Checks `provider` again, alone ([`ProviderRefresh`]): a plugin could otherwise have the
+    /// server send its key to its API in a loop, or send the other providers' keys at all.
+    async fn refresh(&self, provider: Picked) -> Result<Refreshed, ProviderStatusUnavailable> {
+        let deadline = Instant::now() + STATUS_BUDGET;
+        let refreshed = self.refresh.refresh(provider, deadline).await;
+        refreshed.map_err(ProviderStatusUnavailable)
     }
 }
 
@@ -85,7 +81,7 @@ impl ProviderStatusSource for ServerProviderStatus {
                 ))
             })?;
         if refresh {
-            self.refresh().await?;
+            self.refresh(api.picked).await?;
         }
         let state = self.providers.keyed(api.picked).await.ok_or_else(|| {
             ProviderStatusUnavailable(format!("no detection of {provider:?} is held"))
@@ -110,6 +106,17 @@ impl ProviderStatusSource for ServerProviderStatus {
             secret: api.secret,
             detected_at: state.detected_at,
         }))
+    }
+
+    async fn detect(
+        &self,
+        provider: Picked,
+    ) -> Result<ProviderDetected, ProviderStatusUnavailable> {
+        let refreshed = self.refresh(provider).await?;
+        Ok(ProviderDetected {
+            provider: provider.id().to_owned(),
+            pending: refreshed == Refreshed::Pending,
+        })
     }
 }
 

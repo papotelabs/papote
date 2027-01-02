@@ -23,6 +23,7 @@ import { isRecord, membersOf } from "./json";
 import { linkChangedOf, missingProgramOf, notificationOf, notificationsDismissedOf, notificationsReadOf, notificationsSettledOf, refusalOf } from "./notificationWire";
 import { turnEndedOf, type PluginAsksIncoming } from "./pluginAsksWire";
 import { isPatchNotice } from "./patch";
+import { providersChangedOf, type ProvidersIncoming } from "./providersWire";
 import { ptyIncomingOf, type PtyIncoming } from "./ptyWire";
 import { codes } from "./rpc";
 import { screencastIncomingOf, type ScreencastIncoming } from "./screencastWire";
@@ -59,6 +60,7 @@ export type Incoming =
   /** A progress report of a `plugin.call` this connection made with `progress: true` (`plugin.callProgress`), before its answer. */
   | { kind: "call-progress"; report: PluginCallProgressParams }
   | GeneralIncoming
+  | ProvidersIncoming
   | PluginAsksIncoming
   | ScreencastIncoming
   /** A terminal stream's message (`pty.*`), to this connection only: no patch `seq`. */
@@ -166,6 +168,7 @@ const NOTIFICATIONS: ReadonlyMap<string, (params: unknown) => Incoming | null> =
   ["plugin.updatesChanged", updatesChangedOf],
   ["experimental.changed", reading(experimentalFlagsOf, (flags) => ({ kind: "experimental-changed", flags }))],
   ["general.changed", reading(generalChangedOf, (view) => ({ kind: "general-changed", view }))],
+  ["providers.changed", reading(providersChangedOf, (view) => ({ kind: "providers-changed", view }))],
   ["notice", reading(noticeOf, (notice) => ({ kind: "notice", notice }))],
   ["notification", reading(notificationOf, (notification) => ({ kind: "notification", notification }))],
   ["notifications.read", reading(notificationsReadOf, (read) => ({ kind: "notifications-read", read }))],

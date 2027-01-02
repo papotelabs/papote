@@ -24,10 +24,12 @@ An item is `kind:target`: a value (`network:https://ghcr.io`) or a glob (`networ
 | `files.write` | A folder to write | Medium in the workspace, `${data}` and `${cache}`; large elsewhere |
 | `network`, `page`, `embed` | Connecting to an origin; opening its pages; showing it in a frame | Small for one origin; large for a glob |
 | `secret` | One of the plugin's own secrets ([[Secrets]]) | Medium |
-| `capability` | A host capability (`terminal`, `run`, `browser`…) | Large; small for `clipboard.write`, `capture.window` and `conversations.read` |
+| `capability` | A host capability (`terminal`, `run`, `browser`…) | Large; small for `clipboard.write`, `capture.window`, `conversations.read` and `provider.detect` |
 | `tool` | A call of a plugin's tool | Small unless the plugin declares more; judged by the agent's approval level, never granted to a plugin |
 
 `capability:conversations.read` lets a plugin ask the core for the workspace's conversation list (titles, states, tags, agents, dates and costs, never what is said) and hear when it changes ([[Plugin system › Runtime#Protocol]]). The host reads the grant at each request, so removing the item stops the answers at once.
+
+`capability:provider.detect` lets a plugin have Papote check again the provider whose id is its own, as **Detect** does for it ([[Plugin system › Runtime#Its provider checked again]]). The add card says it "Can have Papote check its own provider again, as the Detect button does, so the model lists show the models it added or removed" ([host.rs](file:crates/papote-core/src/plugin/host.rs), `label`). It is small because the plugin learns nothing from it (the answer holds no key, path or list), reaches nothing it names, and the check is Papote's own: no other provider's key is sent, and a check starts at most once every 10 seconds per provider. Read at each request, as above.
 
 Sizes come from the Risk sizes table, which Papote ships and the person may edit ([size.rs](file:crates/papote-core/src/permission_items/size.rs)).
 

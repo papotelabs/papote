@@ -94,11 +94,18 @@ pub enum HostCapability {
     /// The host answers only when the recorded grant holds it, read at each request.
     #[serde(rename = "conversations.read")]
     ConversationsRead,
+    /// The backend may send the core's `provider.detect` ([`super::provider_detect`]): Papote
+    /// checks again the provider whose id is the plugin's own, as **Detect** does for it, and
+    /// every window's model lists follow. Not large: the plugin learns nothing from it, reaches
+    /// nothing it names, and the check is Papote's own (a key goes only to its own provider),
+    /// at most once per [`super::provider_detect::DETECT_GAP_MS`].
+    #[serde(rename = "provider.detect")]
+    ProviderDetect,
 }
 
 impl HostCapability {
     /// Every capability, in the order the add card lists them.
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::CaptureWindow,
         Self::CaptureScreen,
         Self::ClipboardWrite,
@@ -112,6 +119,7 @@ impl HostCapability {
         Self::Automation,
         Self::Reveal,
         Self::ConversationsRead,
+        Self::ProviderDetect,
     ];
 
     /// The value as the manifest writes it.
@@ -130,6 +138,7 @@ impl HostCapability {
             Self::Automation => "automation",
             Self::Reveal => "reveal",
             Self::ConversationsRead => "conversations.read",
+            Self::ProviderDetect => "provider.detect",
         }
     }
 
@@ -192,6 +201,10 @@ impl HostCapability {
             Self::ConversationsRead => {
                 "Sees this workspace's conversations: their titles, states, tags, agents and \
                  costs, never what is said in them"
+            }
+            Self::ProviderDetect => {
+                "Can have Papote check its own provider again, as the Detect button does, so \
+                 the model lists show the models it added or removed"
             }
         }
     }
@@ -274,7 +287,8 @@ mod tests {
         assert_eq!(
             large,
             [
-                false, true, false, true, true, true, true, true, true, true, true, false, false
+                false, true, false, true, true, true, true, true, true, true, true, false, false,
+                false
             ]
         );
         assert_eq!(
@@ -363,6 +377,15 @@ mod tests {
         assert_eq!(serde_json::to_value(c).unwrap(), "conversations.read");
         assert!(!c.large());
         assert!(c.label().ends_with("never what is said in them"));
+        assert!(!c.label().contains("  "));
+    }
+
+    #[test]
+    fn detecting_its_provider_again_is_not_large_and_says_what_it_is_for() {
+        let c = HostCapability::ProviderDetect;
+        assert_eq!(serde_json::to_value(c).unwrap(), "provider.detect");
+        assert!(!c.large());
+        assert!(c.label().contains("its own provider"), "{}", c.label());
         assert!(!c.label().contains("  "));
     }
 

@@ -19,6 +19,19 @@ The chip's panel and how the other pickers of these choices are to change are sp
 - Its model and effort come from the most specific choice: the conversation's own, then the agent's default in the workspace (Settings › Agents & models › Agent defaults), then the agent file, then the workspace's general default. A choice that names something not available is skipped.
 - Its approval level follows the same order, ending at Only most important ([[Approval levels]]).
 
+## Following a change
+
+**Built 2027-01-02.** Every change of the provider list (a Detect, one provider checked again, a default set, the Anthropic key moved) is pushed to every connection as the notification `providers.changed` with the whole `ProvidersView` ([mod.rs](file:crates/papote-core/src/provider_list/mod.rs) `PROVIDERS_CHANGED`, [hub_broadcast.rs](file:crates/papote-server/src/hub_broadcast.rs) `providers_changed`, sent from `put` in [provider_admin.rs](file:crates/papote-server/src/provider_admin.rs)). The model pickers, Settings › Agents & models › Providers and the no-provider dialog follow with no reload ([providersFollow.ts](file:shell/src/state/providersFollow.ts), [Providers.tsx](file:shell/src/ui/settings/Providers.tsx), [NoProviderDialog.tsx](file:shell/src/ui/frame/NoProviderDialog.tsx)). A running turn keeps the providers it started with; a conversation's chosen model and the saved default are left as they are.
+
+A plugin whose id is a provider's asks for its own provider to be checked again after it changed what it offers, with `provider.detect` ([[Plugin system › Runtime#Its provider checked again]]); the `refresh` of a key-based provider's `provider.status` goes the same way ([provider_status.rs](file:crates/papote-server/src/provider_status.rs)). The server ([provider_refresh.rs](file:crates/papote-server/src/provider_refresh.rs)):
+
+- checks that provider alone, as Detect does for it, then chooses again with every other provider keeping its last check and the saved default read, never written (`detect_one` in [narrowed.rs](file:crates/papote-server/src/provider_admin/narrowed.rs) and [provider_detect.rs](file:crates/papote-server/src/provider_detect.rs));
+- starts at most one check per provider every 10 s (`DETECT_GAP_MS`), across plugins and workspaces;
+- has a request made while a check runs join it, and sets one follow-up check for the end of the gap, since the running check may have read the provider before the change;
+- runs nothing now for a request within the gap after the last start, and merges every such request into one check at the gap's end.
+
+The answer's `pending` is `false` only when the request's own check ran and was applied; `true` in both merged cases, or when the check outlasted the wait. `claude.status` with `refresh: true` still runs the whole Detect, ungated.
+
 ## Ollama
 
 **Built 2027-01-01.** Turns go through Ollama's native `POST /api/chat`, not its OpenAI-compatible `/v1`, which takes no context size and silently cut the start of a long prompt ([lib.rs](file:crates/papote-provider-ollama/src/lib.rs)).

@@ -19,6 +19,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use tokio::sync::Mutex;
 
 mod anthropic;
+mod narrowed;
 
 /// Runs the checks of one Detect, in parallel, each with its own timeout. A check that fails
 /// is part of the [`Detection`], never an error.
@@ -33,7 +34,17 @@ pub trait Detector: Send + Sync {
     async fn anthropic_key(&self) -> Option<ApiKeyFound> {
         None
     }
+
+    /// What is found now of `provider` alone: a detection whose fields for it are meaningful
+    /// ([`Detection::with_one`] reads only those), no other check run. `None`: this detector
+    /// cannot check it apart, and the whole Detect runs instead.
+    async fn detect_one(&self, _provider: Picked) -> Option<Detection> {
+        None
+    }
 }
+
+/// Told the whole view after each change of the provider list ([`ProviderAdmin::on_change`]).
+pub type OnChange = Arc<dyn Fn(&ProvidersView) + Send + Sync>;
 
 /// Makes the engine's providers for a decision: the default first, on its model, then the
 /// others offered. May reuse a provider it made before (Claude Code keeps its tool endpoint).
@@ -140,6 +151,8 @@ pub struct ProviderAdmin {
     detecting: Mutex<()>,
     /// Detections finished so far.
     finished: AtomicU64,
+    /// Told each change, once the server has bound it.
+    on_change: std::sync::OnceLock<OnChange>,
 }
 
 impl ProviderAdmin {
@@ -187,6 +200,7 @@ impl ProviderAdmin {
             state: Mutex::new(state),
             detecting: Mutex::new(()),
             finished: AtomicU64::new(1),
+            on_change: std::sync::OnceLock::new(),
         };
         Ok((admin, said))
     }
@@ -363,6 +377,10 @@ impl ProviderAdmin {
             detected_at,
             saved,
         };
+        // Under the state lock, so two changes are told in the order they were applied.
+        if let Some(tell) = self.on_change.get() {
+            tell(&self.view(state));
+        }
     }
 
     fn view(&self, state: &State) -> ProvidersView {

@@ -13,6 +13,7 @@ import type { PatchNotice } from "@bindings/PatchNotice";
 import type { PluginEventParams } from "@bindings/PluginEventParams";
 import type { PluginInstalledChangedParams } from "@bindings/PluginInstalledChangedParams";
 import type { PluginReloadedParams } from "@bindings/PluginReloadedParams";
+import type { ProvidersView } from "@bindings/ProvidersView";
 import type { ScreencastFrameParams } from "@bindings/ScreencastFrameParams";
 import type { ScreencastLiveParams } from "@bindings/ScreencastLiveParams";
 import type { TurnEndedParams } from "@bindings/TurnEndedParams";
@@ -36,6 +37,7 @@ export class PushedEvents {
     "plugin-updates-changed": new Set(),
     "experimental-changed": new Set(),
     "general-changed": new Set(),
+    "providers-changed": new Set(),
     "turn-ended": new Set(),
     notification: new Set(),
     "notifications-read": new Set(),
@@ -143,6 +145,16 @@ export class PushedEvents {
   /** Settings › General changed (`general.changed`): the view as stored now. */
   onGeneralChanged(handler: (view: GeneralSettingsView) => void): () => void {
     return this.listen("general-changed", (message) => {
+      handler(message.view);
+    });
+  }
+
+  /**
+   * The provider list changed (`providers.changed`), in this window or another: the whole view
+   * after the change, in the order applied. No `seq`, not replayed: each reconnection lists again.
+   */
+  onProvidersChanged(handler: (view: ProvidersView) => void): () => void {
+    return this.listen("providers-changed", (message) => {
       handler(message.view);
     });
   }

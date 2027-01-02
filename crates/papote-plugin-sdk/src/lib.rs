@@ -68,6 +68,7 @@ pub mod ids;
 pub mod outbox;
 pub mod programs;
 pub mod progress;
+pub mod provider;
 pub mod relay;
 pub mod rpc;
 pub mod server;

@@ -9,7 +9,6 @@
 import type { ProviderStatus } from "@bindings/ProviderStatus";
 import type { ProvidersView } from "@bindings/ProvidersView";
 import { For, Match, Show, Switch, createEffect, on, onCleanup, type JSX } from "solid-js";
-import { loadChoices } from "../../state/choices";
 import { connection, messageOf } from "../../state/client";
 import { onExternalClick } from "../../state/external";
 import { launchHost, launchSaysRemote } from "../../api/launch";
@@ -33,9 +32,10 @@ export function NoProviderDialog() {
     list: () => connection.request("providers.list", {}),
     detect: () => connection.request("providers.detect", {}),
     setDefault: (provider) => connection.request("providers.setDefault", { provider }),
-    changed: loadChoices,
     messageOf,
   });
+  // A change of the list made elsewhere (Settings, another window, a plugin's check): shown here too.
+  onCleanup(connection.onProvidersChanged(np.take));
   np.start();
   // Where the server runs follows the launch's address (loopback: this machine); its host name comes with `hello`.
   const place = (): ServerPlace => {

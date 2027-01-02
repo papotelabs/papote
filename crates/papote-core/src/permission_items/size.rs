@@ -171,9 +171,16 @@ impl RiskSizes {
             .chain(["network:*", "page:*", "embed:*"].map(|i| (i.to_owned(), Size::Large)))
             .chain(
                 // Reading the conversations' titles, states and costs is small, as
-                // `papote.list_conversations` is: no message is read.
-                ["clipboard.write", "capture.window", "conversations.read"]
-                    .map(|c| (format!("capability:{c}"), Size::Small)),
+                // `papote.list_conversations` is: no message is read. Detecting its own
+                // provider again is small: the plugin learns nothing and names nothing, the
+                // check is Papote's own, and it runs at most once per gap.
+                [
+                    "clipboard.write",
+                    "capture.window",
+                    "conversations.read",
+                    "provider.detect",
+                ]
+                .map(|c| (format!("capability:{c}"), Size::Small)),
             )
             .chain(
                 CORE_TOOL_SIZES

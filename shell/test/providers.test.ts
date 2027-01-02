@@ -1,5 +1,5 @@
-// Settings › Providers & models: the page's state through its three calls (stale answers, busy,
-// failures, the chip's options listed again) and the readings of a `ProvidersView`.
+// Settings › Providers & models: the page's state through its three calls and the pushed list
+// (stale answers, busy, failures) and the readings of a `ProvidersView`.
 
 import type { ProviderStatus } from "@bindings/ProviderStatus";
 import type { ProvidersView } from "@bindings/ProvidersView";
@@ -53,15 +53,13 @@ function fakeDeps() {
     list: [], detect: [], setDefault: [],
   };
   const answers: ReturnType<typeof deferred<ProvidersView>>[] = [];
-  let changed = 0;
   const deps: ProvidersDeps = {
     list: () => { const d = deferred<ProvidersView>(); calls.list.push(d); return d.promise; },
     detect: () => { const d = deferred<ProvidersView>(); calls.detect.push(d); return d.promise; },
     setDefault: (provider) => { calls.setDefault.push(provider); const d = deferred<ProvidersView>(); answers.push(d); return d.promise; },
-    changed: () => { changed += 1; },
     messageOf: (e) => (e instanceof Error ? e.message : String(e)),
   };
-  return { deps, calls, answers, changed: () => changed };
+  return { deps, calls, answers };
 }
 
 describe("the page's state", () => {
@@ -78,10 +76,9 @@ describe("the page's state", () => {
     await settle();
     expect(page.state.status).toBe("ready");
     expect(page.state.view?.providers[0]?.id).toBe("claude-code");
-    expect(f.changed()).toBe(0);
   });
 
-  it("is busy while Detect runs, refuses a second action meanwhile, then lists the chip's options again", async () => {
+  it("is busy while Detect runs, refuses a second action meanwhile, then shows its answer", async () => {
     const f = fakeDeps();
     const page = createProvidersPage(f.deps);
     page.detect();
@@ -94,7 +91,6 @@ describe("the page's state", () => {
     await settle();
     expect(page.state.busy).toBeNull();
     expect(page.state.view?.detectedAt).toBe(5);
-    expect(f.changed()).toBe(1);
   });
 
   it("sends the provider, or null for Automatic, and keeps the list when the change is refused", async () => {
@@ -110,13 +106,12 @@ describe("the page's state", () => {
     expect(page.state.busy).toBeNull();
     expect(page.state.actionError).toEqual({ kind: "default", message: "forced by PAPOTE_PROVIDER" });
     expect(page.state.view?.savedDefault).toBeNull();
-    expect(f.changed()).toBe(0);
     page.setDefault(null);
     expect(page.state.actionError).toBeNull();
-    f.answers[1]?.resolve(view());
+    f.answers[1]?.resolve(view({ detectedAt: 9 }));
     await settle();
     expect(f.calls.setDefault).toEqual(["demo", null]);
-    expect(f.changed()).toBe(1);
+    expect(page.state.view?.detectedAt).toBe(9);
   });
 
   it("never lets an older answer overwrite a newer one", async () => {
