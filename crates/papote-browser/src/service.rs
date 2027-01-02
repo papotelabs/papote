@@ -3,11 +3,12 @@
 
 use crate::BrowserError;
 use crate::choose::Choice;
-use crate::launch::{Engine, EngineInfo, launch};
+use crate::launch::{Engine, EngineInfo, launch_with};
 use crate::lookup::find;
 use crate::profile::{self, temp_profiles_dir};
 use papote_core::background::{BackgroundBegin, BackgroundRegistry, PapotePart};
 use papote_core::process_owners::{ProcessOwner, ProcessOwners};
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
@@ -73,6 +74,10 @@ pub struct EngineConfig {
     pub start_timeout: Duration,
     /// Where screenshots are saved, normally [`screenshots_dir`].
     pub screenshots: PathBuf,
+    /// Switches added to the engine's command line; none for Papote itself. The real-engine
+    /// tests pass the engine's testing switches here (`--ip-address-space-overrides`, so a page
+    /// on `127.0.0.1` counts as public; `--host-resolver-rules`), never a shipped setting.
+    pub switches: Vec<OsString>,
 }
 
 impl EngineConfig {
@@ -87,6 +92,7 @@ impl EngineConfig {
             page_idle: PAGE_IDLE,
             start_timeout: DEFAULT_START_TIMEOUT,
             screenshots: screenshots_dir(data_dir),
+            switches: Vec::new(),
         }
     }
 }
@@ -270,9 +276,10 @@ async fn launch_on_a_profile(
         .await
         .unwrap_or(false);
     let timeout = config.start_timeout;
+    let switches = &config.switches;
     let start = |folder: PathBuf| {
         let choice = choice.clone();
-        async move { launch(choice, &folder, timeout).await }
+        async move { launch_with(choice, &folder, timeout, switches).await }
     };
     let (mut engine, temp) =
         profile::launch_on(&config.profile, &config.temp_profiles, held, start).await?;

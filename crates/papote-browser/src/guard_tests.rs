@@ -271,9 +271,19 @@ async fn a_frame_gets_fetch_and_the_auto_attach_before_it_runs() {
     let (client, mut reads, mut writes, _pumps) = client();
     let (mut guard, log) = agent_guard(&client, &[]);
     guard.on_event(&attached("FRAME", "iframe", "http://localhost:1420/f"));
-    for wanted in ["Fetch.enable", "Target.setAutoAttach", "Page.enable"] {
+    // Its requests bypass service workers (a worker of the person's would answer them unseen).
+    for wanted in [
+        "Fetch.enable",
+        "Target.setAutoAttach",
+        "Page.enable",
+        "Network.enable",
+        "Network.setBypassServiceWorker",
+    ] {
         let (command, method, session) = next(&mut reads).await;
         assert_eq!((method.as_str(), session.as_str()), (wanted, "FRAME"));
+        if method == "Network.setBypassServiceWorker" {
+            assert_eq!(command["params"]["bypass"], true);
+        }
         answer(&mut writes, &command).await;
     }
     // WebRTC is taken out of its documents (`crate::webrtc`) before it runs.

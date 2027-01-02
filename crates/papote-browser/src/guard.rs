@@ -29,6 +29,23 @@
 //! WebRTC is no request: the page's session and each frame's get the script that takes it out
 //! of their documents before they run ([`crate::webrtc`]).
 //!
+//! A WebSocket is no request `Fetch` pauses either, and Chromium resolves a name again after
+//! the guard did. Both are held by the engine itself: its Local Network Access refuses a page
+//! from a public address any connection to a loopback or private address, `fetch` and
+//! WebSocket alike, from every frame (sandboxed `srcdoc` included) and worker, judged by the
+//! address it connects to, so a name rebound to the machine is refused too. Measured on Chrome
+//! 159 and Edge 159, headless as Papote runs them: refused at once, no prompt
+//! (`tests/local_network.rs`, which fails on an engine without it). An older engine was not
+//! measured: on one without these checks, a public page's sockets reach the machine. It holds
+//! the same for the person's tabs: it is the engine's default, not something Papote sets. It
+//! does not cover a page itself on a private or loopback address (a dev server, a host the
+//! person listed), which keeps its sockets, nor a top-level load ([`crate::popups`],
+//! [`crate::resolve`]).
+//!
+//! An agent's page bypasses service workers (`Network.setBypassServiceWorker`, its page and
+//! its frames): one the person's browsing registered for the site in the shared profile would
+//! answer the page's requests, its documents included, where the guard never sees them.
+//!
 //! The person's page has no guard: it is not limited.
 
 use crate::client::{CALL_TIMEOUT, CdpClient, CdpError, Event};
@@ -128,9 +145,20 @@ impl Guard {
         self.call("Fetch.enable", every_request()).await?;
         self.call("Target.setAutoAttach", auto_attach()).await?;
         if self.main_frame.is_some() {
+            self.bypass_service_workers().await?;
             self.close_webrtc().await?;
         }
         Ok(())
+    }
+
+    /// The session's requests go to the network, never to a service worker: one the person's
+    /// own browsing registered for the site (the profile is shared) would answer them itself,
+    /// documents included, where the guard never sees them. Only this page's requests: the
+    /// worker goes on serving the person's tabs.
+    async fn bypass_service_workers(&self) -> Result<(), CdpError> {
+        self.call("Network.enable", json!({})).await?;
+        self.call("Network.setBypassServiceWorker", json!({ "bypass": true }))
+            .await
     }
 
     /// Takes WebRTC out of the documents the session loads from now on.
@@ -151,6 +179,7 @@ impl Guard {
         if DOCUMENTS.contains(&kind) {
             // Without it the frame's script never runs (checked on Chrome and Edge 159).
             self.call("Page.enable", json!({})).await?;
+            self.bypass_service_workers().await?;
             self.close_webrtc().await?;
         }
         Ok(())
