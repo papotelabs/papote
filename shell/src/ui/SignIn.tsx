@@ -30,9 +30,10 @@ export function SignInRefused() {
 /** The id of the error text, which the key field is described by. */
 const ERROR_ID = "sign-in-error";
 
-export function SignIn(props: { onDone: () => void; notice?: string }) {
-  // Read once, at the screen's start: neither changes while it shows.
-  const form = untrack(() => createSignIn({ signIn: (key) => signIn(key), onDone: props.onDone, ...(props.notice === undefined ? {} : { notice: props.notice }) }));
+/** `autoKey`: the access key the page's address brought (api/hashKey.ts), signed in with at once and never shown. */
+export function SignIn(props: { onDone: () => void; notice?: string; autoKey?: string }) {
+  // Read once, at the screen's start: none changes while it shows.
+  const form = untrack(() => createSignIn({ signIn: (key) => signIn(key), onDone: props.onDone, ...(props.notice === undefined ? {} : { notice: props.notice }), ...(props.autoKey === undefined ? {} : { autoKey: props.autoKey }) }));
   onCleanup(form.dispose);
   return (
     <main class={SIGNIN_SCREEN} data-screen="sign-in">

@@ -6,10 +6,11 @@
 //   papote:unwatch { id }         stop that watch (`fs.unwatch`)
 //   papote:reveal  { path }       show this folder in the file manager (`plugin.reveal`)
 //   papote:background.begin, .update, .end   the view's activities in the status bar's tray (viewBackground.ts)
+//   papote:phone.pairing, .enable, .disable  the server's phone pairing; needs `permissions.host: ["pairing"]`
 //
 // The server is the authority on each: `fs.watch` places every path in the plugin's granted
-// folders (the file roots of its grant, links refused) and `plugin.reveal` needs
-// `permissions.host: ["reveal"]` in the recorded grant. This module only shapes the arguments and
+// folders (the file roots of its grant, links refused), `plugin.reveal` needs
+// `permissions.host: ["reveal"]` in the recorded grant and `phone.*` needs `["pairing"]`. This module only shapes the arguments and
 // keeps one view's watches apart from another's, ending them with the view.
 //
 // A change arrives as the view event `fs.changed` `{ id, paths }`, with the `id` the answer of
@@ -18,10 +19,14 @@
 
 import type { FsUnwatchParams } from "@bindings/FsUnwatchParams";
 import type { FsWatchParams } from "@bindings/FsWatchParams";
+import type { PhoneParams } from "@bindings/PhoneParams";
 import type { PluginRevealParams } from "@bindings/PluginRevealParams";
 import type { PluginRevealResult } from "@bindings/PluginRevealResult";
 import type { BackgroundTracker } from "../api/backgroundTracker";
 import { ViewBackground } from "./viewBackground";
+
+/** The server methods `papote:phone.*` reaches (the pairing QR that signs a phone in). */
+export type PhoneMethod = "phone.pairing" | "phone.enable" | "phone.disable";
 
 /** The prefix of a handler name that is for Papote, not for the plugin's backend. */
 export const HOST_PREFIX = "papote:";
@@ -31,6 +36,8 @@ export interface HostPorts {
   watch(params: FsWatchParams): Promise<unknown>;
   unwatch(params: FsUnwatchParams): Promise<unknown>;
   reveal(params: PluginRevealParams): Promise<PluginRevealResult>;
+  /** The server's phone pairing (`phone.pairing`, `phone.enable`, `phone.disable`) for a workspace's plugin; the server refuses one without the `pairing` grant. */
+  phone?(method: PhoneMethod, params: PhoneParams): Promise<unknown>;
   /**
    * Whether the server is on another machine than the person's screen. `papote:reveal` then
    * refuses: the server would open its own file manager, on a machine the person is not at.
@@ -78,9 +85,21 @@ export class HostCalls {
         return this.unwatch(args);
       case `${HOST_PREFIX}reveal`:
         return this.reveal(args);
+      case `${HOST_PREFIX}phone.pairing`:
+        return this.phone("phone.pairing");
+      case `${HOST_PREFIX}phone.enable`:
+        return this.phone("phone.enable");
+      case `${HOST_PREFIX}phone.disable`:
+        return this.phone("phone.disable");
       default:
         throw new Error(`unknown host call ${handler}`);
     }
+  }
+
+  /** The phone pairing's state, as the server answers it (it refuses a plugin without the `pairing` grant). */
+  private async phone(method: PhoneMethod): Promise<unknown> {
+    if (this.ports.phone === undefined) throw new Error(`papote:${method}: not available here`);
+    return this.ports.phone(method, { workspace: this.workspace, plugin: this.plugin });
   }
 
   /** The view ended: its watches and its background activities end. */

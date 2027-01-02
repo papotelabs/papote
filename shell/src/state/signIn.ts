@@ -50,7 +50,7 @@ export interface SignInController {
 }
 
 /** The controller; `signIn` is api/session.ts's, `onDone` starts the shell. `notice` is shown first (a session that ended). */
-export function createSignIn(deps: { signIn: (key: string) => Promise<SignInResult>; onDone: () => void; notice?: string }): SignInController {
+export function createSignIn(deps: { signIn: (key: string) => Promise<SignInResult>; onDone: () => void; notice?: string; autoKey?: string }): SignInController {
   const [key, setKey] = createSignal("");
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<string | null>(deps.notice ?? null);
@@ -112,5 +112,12 @@ export function createSignIn(deps: { signIn: (key: string) => Promise<SignInResu
     }
   };
   const words = (): string | null => (wait() > 0 ? sit("error.tooMany.wait", { seconds: wait() }) : error());
+  // A key the page's address brought (a phone that scanned a pairing QR): used once, at
+  // once, and dropped whatever the answer, so a refused one is not left in the field.
+  if (deps.autoKey !== undefined) {
+    setKey(deps.autoKey);
+    // eslint-disable-next-line solid/reactivity -- a one-time start, not a reaction.
+    void submit().finally(() => { setKey(""); });
+  }
   return { key, setKey, busy, error: words, invalid, wait, submit, dispose };
 }

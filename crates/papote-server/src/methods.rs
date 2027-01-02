@@ -98,6 +98,9 @@ pub struct App {
     /// What decides when those automations run and gives each run a place; bound to
     /// [`App::automations`] as what starts a run. [`App::start_automations`] starts its timer.
     pub automation_scheduler: Arc<crate::automation_scheduler::Scheduler>,
+    /// Phone pairing, for the `phone.*` methods: the LAN listener of a local sidecar, or the
+    /// pairing of a remote backend. Set up by the binary ([`crate::phone::Phone::configure`]).
+    pub phone: crate::phone::Phone,
 }
 
 impl From<EngineError> for RpcError {
@@ -227,6 +230,7 @@ impl App {
             "mcp" => self.call_mcp_method(method, p).await,
             "accounts" => self.call_account_method(method, p).await,
             "experimental" => self.call_experimental_method(method, p).await,
+            "phone" => self.call_phone_method(method, p).await,
             "general" => self.call_general_method(method, p).await,
             "plugin" if method.starts_with("plugin.settings") => {
                 self.call_settings_method(method, p).await

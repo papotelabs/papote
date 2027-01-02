@@ -204,6 +204,11 @@ fn capability(t: &str) -> Phrase {
             "see",
             "this workspace's conversations, never what is said in them",
         ),
+        "pairing" => phrase(
+            "Shows",
+            "show",
+            "the key a phone signs in with, and opens your computer to your network for it",
+        ),
         other => phrase("Uses", "use", format!("the capability `{other}`")),
     }
 }

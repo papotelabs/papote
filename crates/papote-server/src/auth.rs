@@ -67,6 +67,12 @@ impl Token {
         distinct < MIN_DISTINCT_DIGITS || repeated
     }
 
+    /// The key's text, for what must hand it to the person (the phone pairing's address). Never
+    /// logged, never put in an error.
+    pub(crate) fn expose(&self) -> &str {
+        &self.0
+    }
+
     /// Compares in time independent of where the first difference is.
     pub(crate) fn matches(&self, other: &str) -> bool {
         constant_time_eq(&self.0, other)

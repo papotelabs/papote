@@ -1,0 +1,25 @@
+{
+  "name": "papote-plugin-phone-connect",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Papote's Phone connect plugin: a tab and a Dashboard panel that show a QR code opening Papote on a phone, signed in. Its views run in Web Workers; it has no backend.",
+  "license": "BUSL-1.1",
+  "type": "module",
+  "scripts": {
+    "build": "esbuild views/tab.ts views/panel.ts --bundle --format=esm --platform=browser --target=es2022 --outbase=. --outdir=dist --log-level=warning",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "coverage": "vitest run --coverage --coverage.reportOnFailure --coverage.reporter=lcov --coverage.reporter=text-summary"
+  },
+  "dependencies": {
+    "@papote/plugin": "workspace:*"
+  },
+  "devDependencies": {
+    "@papote/plugin-common": "workspace:*",
+    "@types/node": "22.20.8",
+    "@vitest/coverage-v8": "5.1.2",
+    "esbuild": "0.28.2",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}

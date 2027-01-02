@@ -151,14 +151,36 @@ pub fn serve_front(
     app: Arc<App>,
     front: Arc<Front>,
 ) -> std::io::Result<JoinHandle<()>> {
-    let next = AtomicU64::new(1);
-    let seats = Seats::new(front.limits.seats, front.limits.per_ip_seats);
     // A remote backend's browsers may ask for Web Push; the local sidecar's never do.
     if let Some(public) = &front.public_origin {
         let fingerprint = front.gate.token.fingerprint(crate::push::KEY_LABEL);
         app.push
             .activate(public, fingerprint, front.gate.sessions.as_ref());
     }
+    accept_loop(listener, app, front)
+}
+
+/// Like [`serve_front`] for a listener beyond the server's main one (the phone's, on the LAN):
+/// same front door, seats and limits, but it never takes over Web Push, which belongs to the
+/// main listener's origin and sessions.
+pub fn serve_secondary(
+    listener: TcpListener,
+    app: Arc<App>,
+    front: Arc<Front>,
+) -> std::io::Result<JoinHandle<()>> {
+    accept_loop(listener, app, front)
+}
+
+/// The next connection's number, one sequence for every listener of the process: the hub and the
+/// streams tell connections apart by it.
+static NEXT_CONN: AtomicU64 = AtomicU64::new(1);
+
+fn accept_loop(
+    listener: TcpListener,
+    app: Arc<App>,
+    front: Arc<Front>,
+) -> std::io::Result<JoinHandle<()>> {
+    let seats = Seats::new(front.limits.seats, front.limits.per_ip_seats);
     // A renewed certificate is picked up without a restart; the look ends with the accept loop.
     let reload = front
         .tls
@@ -213,7 +235,7 @@ pub fn serve_front(
                             continue;
                         }
                     };
-                    let conn = next.fetch_add(1, Ordering::Relaxed);
+                    let conn = NEXT_CONN.fetch_add(1, Ordering::Relaxed);
                     let serving = front.clone().serve(app.clone(), stream, peer, conn, seat);
                     tokio::spawn(serving);
                 }
