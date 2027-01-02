@@ -211,3 +211,8 @@ means the pubkey did not reach the build.
 
 `release.mjs` shares its key checks, papote-publish runner and Tauri build with the production
 release (`tools/release/`, its README) through `tools/release-common/`.
+
+**Crates.** The production `publish` also publishes the plugin crates to crates.io. This test's own
+`release.mjs publish` never does, and never reaches crates.io. Should the production `publish` be
+run against a scratch setup, leave the crates out with `--skip-crates` or `PAPOTE_SKIP_CRATES=1`
+(`tools/release/README.md`, The crates step).

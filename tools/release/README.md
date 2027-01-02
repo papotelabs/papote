@@ -395,18 +395,59 @@ on crates.io, so their dry run (`cargo publish --dry-run -p <crate>` in `plugins
 once `papote-plugin-sdk` (and, for the language-server crate, `papote-plugin-common`) is
 published. Before that, `cargo package --list --no-verify -p <crate>` in `plugins/` shows what
 each one ships. Publish with your own token (`cargo login`, or `CARGO_REGISTRY_TOKEN`), one crate
-at a time, waiting until the index shows each before the next:
+at a time, waiting until the index shows each before the next.
 
-    cargo publish -p papote-plugin-sdk
-    cargo publish -p papote-plugin-common
-    cd plugins
-    cargo publish -p papote-plugin-support
-    cargo publish -p papote-keyed-provider-plugin
-    cargo publish -p papote-cli-provider-plugin
-    cargo publish -p papote-language-server-plugin
+### The crates step (`crates.mjs`)
 
-There is no script for it: the token stays with the person who publishes. `plugin.wit` is read from
-`crates/papote-plugin-sdk/wit/`, by the SDK and by the runner's `bindgen!`.
+    node tools/release/release.mjs crates [--dry-run]
+
+The crate list, in the order above, is `CRATES` in `tools/release/crates.mjs` (with each crate's
+folder, the Cargo workspace it publishes from, and the crates of the list it needs). For each crate,
+in order:
+
+1. It reads the crate's `version` from its Cargo.toml.
+2. It asks the crates.io sparse index (`https://index.crates.io/pa/po/<name>`, lower case) whether
+   that version is listed (a yanked one counts: crates.io never takes a version twice). If so, it is
+   **skipped**: a re-run after a failure resumes at the crate that failed, and a release that did not
+   bump a crate does nothing for it. An index that cannot be read stops the step; it is never taken
+   as "not published".
+3. Otherwise `cargo publish --locked -p <name>` runs from the workspace's folder (the repository's
+   root for the first two crates, `plugins/` for the others), then the step polls the index every 5 s
+   until it lists the version, for at most 5 minutes (a clear error after that, and the next crates
+   are not tried: run the step again).
+
+`--dry-run` needs no token: it runs `cargo publish --dry-run --locked -p <name>` for each crate whose
+needed crates are on the index, and lists the others as "not checked" (they cannot pass before the
+crates they need are published; the README's two-crate dry run above covers the SDK and common).
+
+**The token.** cargo reads `CARGO_REGISTRY_TOKEN` from the environment: the person's crates.io API
+token, made at crates.io › Account Settings › API Tokens with the scopes **publish-new** and
+**publish-update** (restricted to these crate names once they exist). Set it in the shell that runs
+the release (Git Bash: `read -rsp 'crates.io token: ' CARGO_REGISTRY_TOKEN; echo; export
+CARGO_REGISTRY_TOKEN`). The scripts only test that it is set (a real run stops at once, before any
+cargo call, when it is not); they never read it into a value, print or log it, or pass it as an
+argument. cargo is started directly, with no shell.
+
+**In the release.** `release.mjs publish` runs the crates step last, after it signed the installer
+and the plugin packages and wrote the feed. Nothing is public yet at that point (`github` and
+`pages` make it so), so a missing token stops `publish` before anything is signed, and the crates
+are the only irreversible thing `publish` does, done once the local release is complete. A failure
+in the step is reported in one message saying that the local release stands and nothing was
+undone, and how to resume (`release.mjs crates`); `release.sh --from publish` also resumes, as
+`publish` skips what it already signed. `release.mjs crates` runs the step alone.
+
+**Skipping it.** `publish --skip-crates`, or `PAPOTE_SKIP_CRATES=1` in the environment, leaves the
+crates out (and the token is then not needed). The release test (`tools/release-test/`) has its own
+`release.mjs`, which never starts this step and never reaches crates.io; the variable is for a run of
+the production `publish` against a scratch setup.
+
+**Versions.** `prepare.mjs` does not bump the crates: their versions follow `plugin.wit`, not the
+app. Bump them by hand by the rule above (a new minor for an incompatible WIT change, else a patch,
+and only for a crate whose packaged files changed); the step then publishes exactly those, and skips
+the rest. A check that `plugin.wit` changed without a bump is not automated: the last published
+SDK's commit is not recorded anywhere cheap to read.
+
+`plugin.wit` is read from `crates/papote-plugin-sdk/wit/`, by the SDK and by the runner's `bindgen!`.
 
 ## The release on GitHub
 

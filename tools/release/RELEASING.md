@@ -127,6 +127,15 @@ with `0.2.0`).
 papotelabs/releases must exist, serve Pages from Actions and hold the secret `TUF_TIMESTAMP_KEY`
 (README.md, The Pages repository): all done on 2026-12-13, so 0.1.13 is the first release to fill it.
 
+**The crates.io token.** `publish` also publishes the plugin crates, with cargo, which reads
+`CARGO_REGISTRY_TOKEN` from the environment: your crates.io API token (crates.io › Account Settings
+› API Tokens, scopes **publish-new** and **publish-update**). Set it in the shell that runs the
+release (`read -rsp 'crates.io token: ' CARGO_REGISTRY_TOKEN; echo; export CARGO_REGISTRY_TOKEN`);
+`publish` stops before signing anything when it is not set. Crates are not bumped by `prepare.mjs`:
+raise a crate's version by hand only when it changed (README.md, Publishing the plugin crates);
+versions already on crates.io are skipped. `PAPOTE_SKIP_CRATES=1` (or `publish --skip-crates`) leaves
+the step out. If it fails, the local release stands: `node tools/release/release.mjs crates` resumes it.
+
 It asks two secrets, hidden, each when its step comes: the update key's password (build, at the
 start) and the GitHub token (github, about 30 minutes later). Make the token beforehand:
 github.com › Settings › Developer settings › Fine-grained tokens, resource owner **papotelabs**,
@@ -138,7 +147,7 @@ Neither secret is written or printed; each is cleared after its step and never l
 | Step | Does | Public after it |
 |---|---|---|
 | `build` | 15 to 30 min: the signed installer and the 16 plugin packages, in `%LOCALAPPDATA%\papote-release\installers` and `plugins\0.1.13`; `installers\build-0.1.13.json` records the commit and sha256s | nothing |
-| `publish` | pulls the Pages clone and takes the workflow's timestamp, then signs the release and the packages into the local TUF repository, with the notes, and writes the feed naming the GitHub asset | nothing |
+| `publish` | pulls the Pages clone and takes the workflow's timestamp, then signs the release and the packages into the local TUF repository, with the notes, and writes the feed naming the GitHub asset; last, publishes the plugin crates to crates.io that are not there yet (README.md, The crates step) | the plugin crates whose version changed (nothing when none was bumped); the release itself is not |
 | `github` | `github --draft`: a draft with the notes and three assets (installer, `.sig`, `SHA256SUMS`); it waits for you to check it on https://github.com/papotelabs/papote/releases and say yes; then `github` publishes it, which makes the tag `v0.1.13` | the GitHub release and its installer, and the download page https://papotelabs.com/download/ (it takes GitHub's latest). No installed Papote is offered it yet |
 | `pages` | checks the installer downloads from GitHub, copies the repository (installers left out) into the clone of papotelabs/releases, commits "Papote 0.1.13", pushes, waits for the Deploy workflow and reads it back; then `status --remote` | **every installed Papote is offered 0.1.13** (https://papotelabs.github.io/releases) |
 | `verify` | `release.mjs verify`: the Pages feed names 0.1.13, is the local one, and its installer is the GitHub release's asset; GitHub's latest release is v0.1.13, public, with three assets of the build record's sizes and sha256; the installer's GitHub download answers 200 with the full size | |
