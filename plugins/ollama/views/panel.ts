@@ -1,8 +1,8 @@
 // The Ollama plugin's panel for the Dashboard (`dashboard.panel` `status`, titled Ollama): up or
 // down, the version, how many models and how much disk they take, and the models loaded now, in a
 // view the Dashboard hosts in a `ui-slot`. It draws only its content (the Dashboard draws the frame
-// and the title), never sees the layout, and links to no tab: the tab is hidden until the person
-// turns it on.
+// and the title), never sees the layout, and only reads: a Dashboard panel does not act for the
+// person, so Start, the downloads and the models' actions are the tab's.
 //
 // One column (`context.columns` 1): all in one stack. Two or more: the server and the counts on
 // the left, the models loaded now on the right, in a two-column `ui-grid` that keeps both columns

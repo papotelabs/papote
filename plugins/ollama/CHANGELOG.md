@@ -6,6 +6,19 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Added
+
+- **Start Ollama** on the tab when Ollama is not running: Papote runs `ollama serve`, the `ollama` program found on your PATH, as one of its runs, and waits up to 30 seconds for it to answer; with no `ollama` found, the tab says where to get it and keeps **Start Ollama** for once it is installed. An Ollama started from the tab listens on this computer only, whatever `OLLAMA_HOST` says, and stops when Papote closes. **Stop Ollama** stops an Ollama started from this workspace; one that was not (the Ollama app, a terminal, another workspace) is shown as such, with how to stop it, and no Stop.
+- **Add model**, in two steps that fit the dialog: first a search of ollama.com's catalogue (what each model is, its sizes, downloads and age; community models marked; none chosen in advance), with a field for an exact name, its size and **Download** right under the search, which works when the catalogue cannot be read; then, once a model is chosen, its description and page, its sizes, the exact size of the chosen tag from registry.ollama.ai and **Download**, with **Back to results**, which keeps the search. A name the registry does not know holds **Download**, and so does a download under way, until it ends. A description stands apart from the facts after it, whatever its last punctuation.
+- Downloads run as `ollama pull`, shown on the tab with how much, how fast (measured over several changes, and left out while it stalls) and how long is left, and in the status bar; **Cancel** stops one, and one that finished first stays done. A download goes on when the tab is closed and is found again when it opens; the bell says once when it is done or why it failed, in Ollama's words. After **Cancel**, the tab says what Ollama keeps of it (the files downloaded so far, which a new download resumes from and Ollama deletes when it next starts, unless `OLLAMA_NOPRUNE` is set), with **Download again** and **Dismiss**.
+- Each model's row says whether it is loaded (its memory, its share on the GPU, when Ollama unloads it), with **Load** or **Unload**, and a menu with **Update (download again)** and **Delete…**, which asks first (**Unload and delete** when it is loaded) and says how much space is freed at most. A load that takes longer than a few seconds goes on as `ollama run` and is followed until the model is loaded, or says why it did not; **Unload** and **Delete** stop it. An embedding model that loads too slowly is said as a failure.
+
+### Changed
+
+- The Ollama tab is shown by default, after ComfyUI's, and now acts for you (`capability:run`, `capability:run.person`); new permissions `network:https://ollama.com` and `network:https://registry.ollama.ai`.
+- The tab's sections are one: the models, each with its state, in place of Server, Loaded now and Local models; the server's state, address, version and who started it are in the header.
+- The plugin's description and store page say what it does now, and that conversations run on Ollama's models once the providers are detected.
+
 ## [0.1.8] - 2026-12-30
 
 ### Changed

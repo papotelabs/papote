@@ -62,6 +62,7 @@ A plugin reaches only the hosts in its grant. The plugins in this repository ask
 | Claude | `status.claude.com` | Shows the service status. |
 | Git | `github.com` | Pushes and fetches to GitHub remotes. |
 | Monitor | `api.ipify.org` | Looks up your public IP, one request at start and then on its refresh interval. Turn it off with the setting **Show the public IP**. |
+| Ollama | `ollama.com`, `registry.ollama.ai` | In **Add model**, sends what you search for to ollama.com, and the name of the model you choose to registry.ollama.ai to read its size. Downloads are made by Ollama itself. |
 | Rust | `index.crates.io`, `static.crates.io` | The crates index and downloads. |
 
 The other plugins in the repository declare no network grant. A program a plugin runs (such as `git`, `cargo` or `docker`) is not held to that list and can reach the network on its own.
