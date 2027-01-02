@@ -46,6 +46,10 @@ export interface SaveHost {
   /** Whether the body is the editor, not read-only, with no clash with the disk to settle. */
   canAutoSave(): boolean;
   dirty(path: string): boolean;
+  /** What a save of `path` the person asked for needs done first (the file written back): true once done; null when nothing. */
+  before?(path: string): Promise<boolean> | null;
+  /** The file shown is drawn as last saved (Rendered, an SVG's Preview): what shows it so again; null in the editor. */
+  asSaved?(): (() => void) | null;
 }
 
 export class SaveRun {
@@ -76,7 +80,13 @@ export class SaveRun {
     this.path = path;
     this.auto = auto;
     this.arm(path);
-    command(editor, "save.run");
+    const first = auto ? null : (this.host.before?.(path) ?? null);
+    if (first === null) return void command(editor, "save.run");
+    void first.then((ok) => {
+      // Only the editor still shown takes it: a removed node takes no command.
+      if (ok && this.host.editor() === editor) command(editor, "save.run");
+      else if (this.path === path) this.done(false);
+    });
   }
 
   /** The save of `path` is given up when no end of it is told in time: on disk if nothing is unsaved then. */
@@ -100,10 +110,16 @@ export class SaveRun {
     this.arm(path);
   }
 
-  /** Save: the file shown, when it has unsaved edits. */
+  /**
+   * Save and Ctrl S: the file shown, when it has unsaved edits. Shown as last saved (Rendered), it
+   * is saved in Text, then shown again as it was, with the text now saved; a save refused stays in
+   * Text, where the clash or the error is.
+   */
   save(): void {
-    const [editor, path] = [this.host.editor(), this.host.path()];
-    if (editor && path !== null && this.host.dirty(path)) this.start(editor, path);
+    const [editor, path, back] = [this.host.editor(), this.host.path(), this.host.asSaved?.() ?? null];
+    if (path === null || !this.host.dirty(path)) return;
+    if (back !== null) void this.saveNow(path).then((ok) => { if (ok && this.host.path() === path) back(); });
+    else if (editor) this.start(editor, path);
   }
 
   /**

@@ -5,7 +5,7 @@
 
 use crate::marked::{self, UNTRUSTED_CLOSE, UNTRUSTED_OPEN};
 use crate::plugin::BROWSER_API;
-use papote_plugin_sdk::{RpcError, ToolResult};
+use papote_plugin_sdk::{Relay, RpcError, ToolResult};
 use serde_json::{Value, json};
 
 /// One call of the Browser tab that manages tabs: the core's method, and the params it takes
@@ -26,6 +26,32 @@ const VIEW_CALLS: [ViewCall; 7] = [
     ViewCall { method: "page.share", core: "browser.share", keys: &["tab", "conversation", "level", "duration"], required: &["tab", "conversation", "level"] },
     ViewCall { method: "page.unshare", core: "browser.unshare", keys: &["tab", "conversation"], required: &["tab"] },
 ];
+
+/// The Browser tab's calls that are one `browser.*` request with the call's own params, which the
+/// runner answers beside the component ([`papote_plugin_sdk::relay`]): so the tab list, the tab
+/// menu, **Stop sharing** and back, forward, reload and the bar's address never wait behind an
+/// agent's long call (a `wait_for`, an `open`, a `request_access` on its card). Papote checks
+/// them as when the component sends them. Not `page.tab_new` nor `page.open`, which turn a typed
+/// address into a URL first. [`view_request`] and [`crate::plugin::Browser::view_call`] still
+/// answer them all, for a runner that knows no relays.
+pub fn relays() -> Vec<Relay> {
+    let v = json!(BROWSER_API);
+    let mut relays: Vec<Relay> = VIEW_CALLS
+        .iter()
+        .filter(|call| call.method != "page.tab_new")
+        .map(|call| Relay::new(call.method, call.core).keys(call.keys).required(call.required).with("v", v.clone()))
+        .collect();
+    relays.extend(
+        [
+            Relay::new("page.navigate", "browser.navigate").keys(&["action", "tab"]).required(&["action"]),
+            Relay::new("page.history", "browser.history").keys(&["tab"]),
+            Relay::new("page.status", "browser.status").keys(&["tab"]),
+            Relay::new("page.agents", "browser.pages"),
+        ]
+        .map(|relay| relay.with("v", v.clone())),
+    );
+    relays
+}
 
 /// The core request of the tab-managing call `method` of the Browser tab, with its params; `None`
 /// when `method` is not one of them. Only the keys the call takes go to the core; the core

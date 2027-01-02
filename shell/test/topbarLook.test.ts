@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { AGENTS_DOT, AGENTS_NEED } from "../src/ui/frame/agentsLook";
 import { BELL_BADGE, BELL_BUTTON } from "../src/ui/frame/bellLook";
-import { BAR, BAR_END, HEADER_ITEMS, SWITCHER_BOX, TB_ICON, WORKSPACE_ITEMS } from "../src/ui/frame/topbarLook";
+import { BAR, BAR_END, BAR_ROOM, HEADER_ITEMS, SWITCHER_BOX, TB_ICON, WORKSPACE_ITEMS } from "../src/ui/frame/topbarLook";
 import { CHIP } from "../src/ui/lib/chipLook";
 
 const classes = (s: string) => s.split(/\s+/);
@@ -34,18 +34,28 @@ describe("the top bar at compact width", () => {
     ]));
   });
 
-  it("from regular width, cuts the checkout before the branch and keeps Pull and Push whole", () => {
+  // QA at 400px: "Main checkout" ran past the bar's second row, clipped, as the view's boxes and the
+  // chip's own reserved width gave way from regular width only.
+  it("cuts a chip's label with its ellipsis at every width, its row clipping what is left, Pull and Push whole", () => {
     const c = classes(WORKSPACE_ITEMS);
     expect(c).toEqual(expect.arrayContaining([
-      "regular:[&_.remote-root_*]:min-inline-0",
-      "regular:[&_.remote-root_.ui-row:not(:has(.ui-chip))]:flex-none",
+      "[&_.remote-root_*]:min-inline-0",
+      "[&_.remote-root_.ui-row:not(:has(.ui-chip))]:flex-none",
+      "[&_.ui-chip]:min-inline-[3rem]!",
+      "[&_.remote-root_.ui-row:has(>.ui-chip)]:overflow-clip",
+    ]));
+    expect(c.filter((x) => x.startsWith("regular:") && /remote-root_\*|ui-chip\]:min-inline-\[3rem\]|:has\(>\.ui-chip\)\]:overflow-clip/.test(x))).toEqual([]);
+  });
+
+  it("from regular width, cuts the checkout before the branch", () => {
+    const c = classes(WORKSPACE_ITEMS);
+    expect(c).toEqual(expect.arrayContaining([
       "regular:[&_.ui-chip[data-join=end]]:shrink-[100000]",
       // From 110rem only a branch joined to a checkout keeps its width; one alone still gives way.
       "min-[110rem]:[&_.ui-chip[data-join=start]]:shrink-0",
     ]));
     expect(c).not.toContain("min-[110rem]:[&_.ui-chip:not([data-join=end])]:shrink-0");
-    // Each chip keeps room for its icon and caret (the checkout's slash too).
-    expect(c).toContain("regular:[&_.ui-chip]:min-inline-[3rem]!");
+    // The checkout keeps room for its slash, icon and caret.
     expect(c).toContain("regular:[&_.ui-chip[data-join=end]]:min-inline-[4rem]!");
   });
 
@@ -108,19 +118,23 @@ describe("the top bar at compact width", () => {
 // room after "/ master" and cut the workspace's name. jsdom lays nothing out: the classes' contract
 // is checked here, the boxes were looked at in a browser.
 describe("the top bar's breadcrumb from regular width", () => {
-  const floorsOf = (list: string) => classes(list).filter((x) => x.includes("has-[") && /min-inline-\[|--(checkout|quick)-floor/.test(x));
+  const floorsOf = (list: string) => classes(list).filter((x) => x.includes("has-[") && /min-inline-\[|--(checkout-floor|quick-floor|items-)/.test(x));
 
   it("gives the items a floor of what they hold, never a fixed width wider than \"/ master\"", () => {
     const c = classes(WORKSPACE_ITEMS);
     expect(c.some((x) => x.includes("min-inline-[10.5rem]"))).toBe(false);
     expect(floorsOf(WORKSPACE_ITEMS)).toEqual([
-      // The slash and the branch chip at its narrowest, plus each part there is.
-      "regular:has-[.ui-chip]:min-inline-[calc(4rem+var(--checkout-floor,0rem)+var(--quick-floor,0rem))]",
-      // From wide width, what they hold up to 7rem for the branch, where the engine can say it.
-      "wide:has-[.ui-chip]:supports-[min-inline-size:calc-size(max-content,size)]:min-inline-[calc-size(max-content,min(size,calc(7rem+var(--checkout-floor,0rem)+var(--quick-floor,0rem))))]",
-      "regular:has-[.ui-chip[data-join=end]]:[--checkout-floor:3.25rem]",
-      "regular:has-[.ui-row:not(:has(.ui-chip))_.ui-button]:[--quick-floor:2.25rem]",
+      // The slash and the branch chip at its narrowest, plus each part there is (the bar's BAR_ROOM says them).
+      "regular:has-[.ui-chip]:min-inline-[var(--items-floor)]",
+      // From wide width, what they hold up to the bar's cap, where the engine can say it.
+      "wide:has-[.ui-chip]:supports-[min-inline-size:calc-size(max-content,size)]:min-inline-[calc-size(max-content,min(size,var(--items-cap)))]",
     ]);
+    // The parts are counted on the bar, where the search reads them too (topbarRoom.test.ts works them out).
+    expect(floorsOf(BAR_ROOM)).toEqual(expect.arrayContaining([
+      "has-[[data-area=workspace]_.ui-chip[data-join=end]]:[--checkout-floor:3.25rem]",
+      "has-[[data-area=workspace]_.ui-row+.ui-row>.ui-button]:[--quick-floor:2.625rem]",
+      "has-[[data-area=workspace]_.ui-row+.ui-row>.ui-button~.ui-button]:[--quick-floor:5.25rem]",
+    ]));
   });
 
   it("makes the items give way before the switcher, whose name stays whole while they can", () => {

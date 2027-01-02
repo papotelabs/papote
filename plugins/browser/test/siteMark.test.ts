@@ -4,7 +4,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { siteKind, siteMark } from "../views/chromeModel.ts";
 import { words } from "../views/strings.ts";
-import { backend, field, lifecycle, person, send, shell, start, strip, type World } from "./harness.ts";
+import { backend, field, lifecycle, person, send, settled, shell, start, strip, type World } from "./harness.ts";
 
 lifecycle();
 
@@ -57,5 +57,30 @@ describe("the address bar's site mark", () => {
     expect(badges()).toEqual([]);
     await send(strip(), "select", { key: "t1" });
     expect(badges().map((b) => b.text)).toEqual(["Local"]);
+  });
+});
+
+describe("the site mark beside a link's address waiting in the bar", () => {
+  const onDocs = () => world({ tabs: [person(1, { url: "https://docs.rs/" })] });
+  const marks = () => badges().map((b) => b.text);
+
+  it("is none while the bar holds another address than the page's, and comes back once the person types", async () => {
+    await start(backend(onDocs()), { open: "http://localhost:1234" });
+    expect(field().props.value).toBe("http://localhost:1234");
+    expect(marks()).toEqual([]);
+    await send(field(), "input", { value: "https://docs.rs/" });
+    expect(marks()).toEqual(["Secure"]);
+  });
+
+  it("arrives over a page already shown, and stays when the link's address is the page's own", async () => {
+    await start(backend(onDocs()));
+    expect(marks()).toEqual(["Secure"]);
+    shell.context({ open: "http://localhost:1234/" });
+    await settled();
+    expect(marks()).toEqual([]);
+    shell.context({ open: "https://docs.rs" });
+    await settled();
+    expect(field().props.value).toBe("https://docs.rs");
+    expect(marks()).toEqual(["Secure"]);
   });
 });

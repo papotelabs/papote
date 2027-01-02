@@ -4,10 +4,10 @@
 //! One [`Cast`] per owner, made when its first page opens or its first viewer comes. A stream
 //! follows its **owner**, not one page: when the owner's page is replaced or closed (the idle
 //! stop, a crash) and opened again, the new page is cast to the same viewers. The browser's
-//! commands for a cast (start, stop, acknowledge) go through one task per cast, in order, so a
-//! stop never overtakes its start.
+//! commands for a cast (start, stop, acknowledge, the colour scheme a person's tab prefers) go
+//! through one task per cast, in order ([`run_task`]), so a stop never overtakes its start.
 
-use crate::client::{CALL_TIMEOUT, CdpClient, Event};
+use crate::client::{CdpClient, Event};
 use crate::page::lock;
 use crate::page_idle::{Slots, Watched};
 use crate::relay::Relay;
@@ -15,27 +15,20 @@ use crate::service::{BrowserService, InUse};
 use crate::tabs::Tabs;
 use crate::typing::PersonTyping;
 use papote_core::plugin::browser::screencast::{
-    CastAction, CastSettings, FrameMeta, FrameSink, Pacer, RelayInput, Screencasts, StreamId,
-    Watching,
+    CastAction, CastSettings, ColorScheme, FrameMeta, FrameSink, Pacer, RelayInput, Screencasts,
+    StreamId, Watching,
 };
 use papote_core::plugin::browser::{BrowserFailure, PageOwner, Size};
-use serde_json::{Value, json};
+use run_task::{Command, run};
+use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 
-/// What a cast's task sends the browser, in order.
-#[derive(Debug)]
-enum Command {
-    /// The owner's page is now this session's.
-    Attach(CdpClient, String),
-    /// That session's page is gone.
-    Detach(String),
-    /// Start, stop or acknowledge, on the current page.
-    Act(CastAction),
-}
+#[path = "screencast_run.rs"]
+mod run_task;
 
 #[derive(Default)]
 struct State {
@@ -105,6 +98,11 @@ impl Cast {
             state.pacer.detached()
         };
         self.run(actions);
+    }
+
+    /// The owner's pages prefer `scheme` from now on, the one open and those made later.
+    fn prefer(&self, scheme: ColorScheme) {
+        let _ = self.commands.send(Command::Prefer(scheme));
     }
 
     /// A `Page.screencastFrame` event of `session`'s page.
@@ -204,46 +202,6 @@ impl Cast {
         }
         for stream in gone {
             self.leave(stream);
-        }
-    }
-}
-
-/// Sends a cast's commands to the browser, one after another, until the cast is dropped. A
-/// command the browser refuses (its page just closed) is dropped: the page's end detaches it.
-async fn run(mut queue: mpsc::UnboundedReceiver<Command>) {
-    let mut page: Option<(CdpClient, String)> = None;
-    while let Some(command) = queue.recv().await {
-        let (method, params) = match command {
-            Command::Attach(client, session) => {
-                page = Some((client, session));
-                continue;
-            }
-            Command::Detach(session) => {
-                if page.as_ref().is_some_and(|(_, s)| *s == session) {
-                    page = None;
-                }
-                continue;
-            }
-            Command::Act(CastAction::Start(s)) => (
-                "Page.startScreencast",
-                json!({
-                    "format": "jpeg",
-                    "quality": s.quality,
-                    "maxWidth": s.max_width,
-                    "maxHeight": s.max_height,
-                    "everyNthFrame": 1,
-                }),
-            ),
-            Command::Act(CastAction::Stop) => ("Page.stopScreencast", json!({})),
-            Command::Act(CastAction::AckBrowser(id)) => {
-                ("Page.screencastFrameAck", json!({ "sessionId": id }))
-            }
-            Command::Act(_) => continue,
-        };
-        if let Some((client, session)) = page.as_ref() {
-            let _ = client
-                .call(Some(session), method, params, CALL_TIMEOUT)
-                .await;
         }
     }
 }
@@ -412,7 +370,12 @@ impl Screencasts for Casts {
         if let Some(size) = settings.viewport {
             self.follow(&page, size);
         }
-        let live = self.of(&page).join(stream, settings, sink);
+        let cast = self.of(&page);
+        // The person's tabs only, before the frames: an agent's page keeps its own scheme.
+        if let (PageOwner::Tab(_), Some(scheme)) = (&page, settings.color_scheme) {
+            cast.prefer(scheme);
+        }
+        let live = cast.join(stream, settings, sink);
         Ok(Watching { stream, live })
     }
 

@@ -10,6 +10,11 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 - Sizes are written as the rest of Papote writes them, 1 KB being 1,024 bytes: the **Replay buffer** setting is in KB (its key, `replayKiB`, and its values are unchanged), **Scrollback lines** says about 30 MB a session, and a custom profile's argument or variable that is too long says its limit in KB, in the editor and in the backend's refusal.
 
+### Fixed
+
+- In a workspace with no folder, a new terminal says plainly that the workspace has no folder to start it in, with a **Set the folder** link to Settings › This workspace, instead of Papote's words for agents ("terminal.create: … give an absolute cwd"). A custom profile with a folder of its own still starts there.
+- When a tab's folder is no longer there (deleted or moved), **Restart** says so in plain words, naming the folder and saying to close the tab and open a new terminal, instead of "terminal.create: no folder …". A new terminal whose folder is gone says so too.
+
 ## [0.2.5] - 2026-12-30
 
 ### Changed

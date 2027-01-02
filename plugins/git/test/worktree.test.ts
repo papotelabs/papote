@@ -166,6 +166,15 @@ describe("the selectors' calls in a worktree", () => {
     expect(shell.text()).toContain("The worktree old is gone: Git shows the main checkout.");
     expect(navigations()).toHaveLength(1);
   });
+
+  it("say in the dropdown a worktree ended while it was looked at", async () => {
+    let ended = false;
+    await startChip({ branches: () => (ended ? branches() : worktreeBranches()), worktrees: () => (ended ? trees({ worktrees: [row({ gone: true })], total: 1 }) : trees()) }, "fix-runner");
+    ended = true;
+    await lookAt(CHIP_SLOT, CHIP_CONTEXT, null);
+    await act(shell.find("ui-chip"), "press");
+    expect(shell.text()).toContain("The worktree fix-runner is gone: Git shows the main checkout.");
+  });
 });
 
 describe("the Git tab on a worktree", () => {
@@ -203,6 +212,37 @@ describe("the Git tab on a worktree", () => {
     gone = false;
     await lookAt("shell.tab", tabContext, null);
     expect(shell.text()).toContain("The worktree old is gone: Git shows the main checkout.");
+  });
+
+  it("says a worktree ended while it was looked at, once the shell moved back to the main checkout", async () => {
+    let ended = false;
+    await startTab({ ...handlers(() => ok()), worktrees: () => (ended ? trees({ worktrees: [], total: 0 }) : trees()) }, "fix-runner");
+    ended = true;
+    await lookAt("shell.tab", tabContext, null);
+    expect(calls("worktrees").at(-1)).toEqual({ only: "fix-runner" });
+    expect(shell.text()).toContain("The worktree fix-runner is gone: Git shows the main checkout.");
+  });
+
+  it("still says the worktree ended when a notice comes while it is checked", async () => {
+    let ended = false;
+    let release: () => void = () => undefined;
+    let gate: Promise<void> = Promise.resolve();
+    await startTab({ ...handlers(() => ok()), worktrees: async () => { await gate; return ended ? trees({ worktrees: [], total: 0 }) : trees(); } }, "fix-runner");
+    ended = true;
+    gate = new Promise<void>((resolve) => { release = resolve; });
+    shell.holdCalls();
+    await lookAt("shell.tab", tabContext, null);
+    // A branch moved in another view while the list is read: the check counts as a read, so the notice starts none that would take the change of folder.
+    shell.viewEvent("branch", {});
+    shell.viewEvent("changes", { fingerprint: "elsewhere" });
+    release();
+    await vi.waitFor(() => expect(shell.text()).toContain("The worktree fix-runner is gone: Git shows the main checkout."));
+  });
+
+  it("says nothing is gone when the person only went back from a worktree still there", async () => {
+    await startTab(handlers(() => ok()), "fix-runner");
+    await lookAt("shell.tab", tabContext, null);
+    expect(shell.text()).not.toContain("is gone");
   });
 
   it("does not read again for another folder's changes", async () => {

@@ -43,11 +43,15 @@ export async function settled(): Promise<void> {
   for (let i = 0; i < 10; i += 1) await vi.advanceTimersByTimeAsync(1);
 }
 
-/** Opens the panel; `held`: a check is held on purpose, so only the first draw is waited for. */
-export async function open(handlers: Record<string, Handler>, config: Record<string, unknown> = {}, opts: { host?: ConfigHost; columns?: number; size?: string; hidden?: boolean; held?: boolean } = {}): Promise<void> {
-  shell = new PanelShell(handlers, opts.host);
+/**
+ * Opens the panel; `held`: a check is held on purpose, so only the first draw is waited for;
+ * `state`: the views' store a panel before it kept (the panel mounted again).
+ */
+export async function open(handlers: Record<string, Handler>, config: Record<string, unknown> = {}, opts: { host?: ConfigHost; columns?: number; size?: string; hidden?: boolean; held?: boolean; state?: Map<string, unknown>; storeFails?: boolean } = {}): Promise<void> {
+  shell = new PanelShell(handlers, opts.host, opts.state);
   started.push(shell);
   shell.install();
+  if (opts.storeFails) shell.stateReadFails = shell.stateWriteFails = true;
   vi.resetModules();
   await import("../views/panel/urlcheck.ts");
   shell.panel(config, opts.columns ?? 2, opts.size ?? "regular");

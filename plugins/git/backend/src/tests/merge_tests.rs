@@ -50,7 +50,7 @@ fn a_squash_takes_the_uncommitted_files_into_its_one_commit() {
     let draft = option(&plan, "message").unwrap()["value"].as_str().unwrap().to_owned();
     assert!(draft.starts_with("Fix\n\nCommits:\n- ") && draft.contains("Add b") && draft.contains("Uncommitted files:\n- c.txt"), "{draft}");
     let summary = plan["summary"].as_str().unwrap();
-    assert!(summary.contains("`main`") && summary.contains("go into the squash commit"), "{summary}");
+    assert!(summary.contains("`main`") && summary.contains("**1 uncommitted file** goes into the squash commit"), "{summary}");
 
     let message = ended(&end(&mut p, "merge", json!({ "message": "Fix it\n\nPapote-Conversation: c_1" })));
     assert!(message.contains("into main") && message.contains("squash"), "{message}");
@@ -115,6 +115,24 @@ fn a_merge_commit_has_both_parents_and_commits_the_files_first() {
 }
 
 #[test]
+fn a_merge_commit_sent_the_squash_draft_untouched_gets_a_message_about_the_merge() {
+    let lab = lab();
+    let ws = lab.ws();
+    let mut p = plugin(&lab);
+    let folder = worktree(&mut p, &lab);
+    commit(&folder, "b.txt", "b\n", "Add b");
+    write(&folder, "c.txt", "c\n");
+    // The dialog drafted for a squash first; How then changed, and the shell sends that draft back.
+    let squash = option(&plan(&mut p, "merge", json!({})), "message").unwrap()["value"].as_str().unwrap().to_owned();
+    assert!(squash.contains("Uncommitted files:"), "{squash}");
+    let merge = option(&plan(&mut p, "merge", json!({ "how": "merge" })), "message").unwrap()["value"].as_str().unwrap().to_owned();
+    assert!(merge.contains("Commits:") && !merge.contains("Uncommitted files"), "{merge}");
+    ended(&end(&mut p, "merge", json!({ "how": "merge", "message": squash.replace('\n', "\r\n"), "commitMessage": "Add c" })));
+    let body = sh(&ws, &["log", "-1", "--format=%B"]);
+    assert!(body.contains("Add b") && !body.contains("Uncommitted files"), "{body}");
+}
+
+#[test]
 fn a_rebase_replays_the_commits_onto_the_target_and_fast_forwards_it() {
     let lab = lab();
     let ws = lab.ws();
@@ -168,7 +186,9 @@ fn a_squash_or_merge_that_conflicts_changes_nothing() {
     for how in ["squash", "merge"] {
         let answer = end(&mut p, "merge", json!({ "how": how, "message": "Fix" }));
         let message = refused(&answer, "conflicts");
-        assert!(message.contains("a.txt"), "{message}");
+        // A sentence the dialog shows as it is: a capital, what to do next, a final period.
+        assert!(message.starts_with("Merging papote/fix into main would conflict in a.txt. Nothing was changed: "), "{message}");
+        assert!(message.contains("then end again") && message.ends_with('.'), "{message}");
         assert_eq!(answer["files"], json!(["a.txt"]));
         assert_eq!(snapshot(&ws), before, "{how}");
         assert_eq!(sh(&folder, &["rev-parse", "HEAD"]), tip);
@@ -197,8 +217,12 @@ fn nothing_to_merge_no_target_and_a_moved_target_are_refused() {
     let ws = lab.ws();
     let mut p = plugin(&lab);
     let folder = worktree(&mut p, &lab);
-    assert_eq!(blockers(&plan(&mut p, "merge", json!({}))), ["nothing-to-merge"]);
-    refused(&end(&mut p, "merge", json!({ "message": "x" })), "nothing-to-merge");
+    let nothing = plan(&mut p, "merge", json!({}));
+    assert_eq!(blockers(&nothing), ["nothing-to-merge"]);
+    let said = nothing["blockers"][0]["message"].as_str().unwrap();
+    assert!(said.starts_with("The branch papote/fix has no commit that main lacks") && said.ends_with("removes the worktree)."), "{said}");
+    let message = refused(&end(&mut p, "merge", json!({ "message": "x" })), "nothing-to-merge");
+    assert_eq!(message, said);
 
     commit(&folder, "b.txt", "b\n", "Add b");
     refused(&end(&mut p, "merge", json!({ "message": "  " })), "empty-message");

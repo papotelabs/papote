@@ -128,6 +128,8 @@ mod fake_callers;
 pub mod fake_one_at_a_time;
 #[cfg(any(test, feature = "fakes"))]
 pub mod fake_settings;
+#[cfg(any(test, feature = "fakes"))]
+pub mod fake_workspace_files;
 
 #[cfg(test)]
 mod added_tests;

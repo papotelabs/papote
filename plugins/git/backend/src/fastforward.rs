@@ -312,5 +312,5 @@ fn overwrite(files: Vec<(String, bool)>) -> Value {
 }
 
 fn moved(target: &str) -> Value {
-    refusal("target-moved", format!("{target} moved while the merge was prepared: nothing was changed; try again"))
+    refusal("target-moved", format!("the branch {target} moved while the merge was prepared: nothing was changed; try again"))
 }

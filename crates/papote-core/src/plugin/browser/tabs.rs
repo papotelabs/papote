@@ -172,6 +172,13 @@ pub struct TabInfo {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub load_error: Option<String>,
+    /// While `loading`, the address the main frame's navigation under way goes to (the last
+    /// redirect's), so a view opened or reloaded meanwhile can show it; absent when nothing
+    /// loads or the engine has not asked for the document yet. Told as `url` is: an agent sees
+    /// it only on its own page, or on a tab shared with it when it is on the share's site.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub loading_url: Option<String>,
 }
 
 impl TabInfo {
@@ -194,6 +201,7 @@ impl TabInfo {
             shares: Vec::new(),
             access: None,
             load_error: None,
+            loading_url: None,
         }
     }
 }

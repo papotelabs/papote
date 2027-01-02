@@ -29,7 +29,7 @@ import { SideClient, type FilesCall } from "./sideClient";
 import { DIFF, DIFF_BAR, DIFF_BODY, DIFF_COUNT, DIFF_FILL, DIFF_HEAD, DIFF_HEADS, DIFF_HEADS_INLINE, DIFF_HOST, DIFF_LEGEND_A, DIFF_LEGEND_B, DIFF_MAP, DIFF_MARK_ADDED, DIFF_MARK_MODIFIED, DIFF_MARK_REMOVED, DIFF_STATE } from "./diffLook";
 import { sameMarks, type DiffMark } from "./diffMap";
 import { markStyle } from "./ChangeStrip";
-import { checkSides, DiffError, overLimit, readSide, sideOf, tooLarge, type SideSpec } from "./diffSides";
+import { checkSides, DiffError, overEditor, overLimit, readSide, sideOf, tooLarge, type SideSpec } from "./diffSides";
 import { languageOf, loadLanguage } from "./languages";
 import { focusForEditorView } from "./reveal";
 import { docKey, errorOf, findDocument } from "./session";
@@ -60,7 +60,7 @@ function docSide(doc: EditorDocument | undefined, label: string): SideState {
   if (phase.kind === "loading") return { kind: "loading" };
   if (phase.kind === "failed") return { kind: "failed", code: phase.code, message: phase.message };
   if (phase.kind === "binary") return { kind: "failed", code: "binary", message: `${label || "A side"} is not text.` };
-  if (doc.info.mode === "window") return { kind: "failed", code: "too-large", message: `${label || "A side"} is over the editor's limit.` };
+  if (doc.info.mode === "window") return { kind: "failed", code: "too-large", message: overEditor(label).message };
   // A cut text is less than the file's: not compared, and never resolved into (diffSides.ts).
   if (doc.info.readOnlyReason !== null) return { kind: "failed", code: doc.info.readOnlyReason, message: `${label || "A side"} has a line too long for the editor to hold whole.` };
   return { kind: "ready", doc };
@@ -232,7 +232,7 @@ export const DiffView: Part = (props) => {
     const bText = sideText(bDoc, r.b);
     if (!aText || !bText) return;
     if (overLimit(aText, bText)) {
-      const e = tooLarge();
+      const e = tooLarge(aText.length + bText.length);
       setDrawFailure(e);
       emit("error", { code: e.code, message: e.message });
       return;
@@ -385,7 +385,7 @@ export const DiffView: Part = (props) => {
         <Match when={failure()}>
           {(f) => (
             <div class={DIFF_STATE} role="alert">
-              <span>{f().code === "too-large" ? t("diff.tooLarge", { path: path() }) : t("diff.failed", { path: path(), message: f().message })}</span>
+              <span>{f().code === "too-large" ? t("diff.tooLarge", { path: path(), reason: f().message }) : t("diff.failed", { path: path(), message: f().message })}</span>
               <Show when={f().code !== "too-large" && f().code !== "bad-side"}>
                 <Button onPress={() => setRetries((n) => n + 1)}>{t("editor.retry")}</Button>
                 <InvestigateError surface="editor" area="Diff view" message={t("diff.failed", { path: path(), message: f().message })} details={{ Path: path(), Code: f().code }} />

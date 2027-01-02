@@ -21,6 +21,8 @@ const EN = {
   "field.clearSearch": "Clear search",
   /** A select's label drawn inline before its value, in a page toolbar (`Whitespace: All`). */
   "select.inlineLabel": "{label}:",
+  /** A list box option's description when it has a toggle (a star): what it does, and its key. */
+  "listbox.toggle": "{label}: {key}",
 } as const;
 
 export type LibStringKey = keyof typeof EN;

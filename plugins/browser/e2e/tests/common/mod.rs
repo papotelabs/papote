@@ -8,6 +8,7 @@ use papote_browser::Browser;
 use papote_core::fakes::RecordingSink;
 use papote_core::ids::{ConversationId, WorkspaceSlug};
 use papote_core::plugin::added::PluginGrant;
+use papote_core::plugin::browser::BrowserSource;
 use papote_core::plugin::mcp::ToolOutcome;
 use papote_core::plugin::names::PluginId;
 use papote_core::plugin::view_ref::ViewRef;
@@ -131,6 +132,11 @@ fn copy_folder(from: &Path, to: &Path) {
 /// A host whose one plugin is the built Browser plugin, added to `dev` with its grant as asked,
 /// over `browser`.
 pub fn host(lab: &Path, browser: Arc<Browser>) -> Host {
+    host_over(lab, browser)
+}
+
+/// [`host`] over any `source`: the core's browser, or a test's watch over it.
+pub fn host_over(lab: &Path, source: Arc<dyn BrowserSource>) -> Host {
     let folder = lab.join("plugins/browser");
     std::fs::create_dir_all(folder.join("dist/backend")).unwrap();
     std::fs::copy(plugin_dir().join("plugin.json"), folder.join("plugin.json")).unwrap();
@@ -148,7 +154,7 @@ pub fn host(lab: &Path, browser: Arc<Browser>) -> Host {
         secrets: Default::default(),
         claude: Default::default(),
         providers: Default::default(),
-        browser: BrowserLink::new(browser),
+        browser: BrowserLink::new(source),
         terminal: Default::default(),
         run: Default::default(),
     };

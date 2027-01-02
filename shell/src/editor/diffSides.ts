@@ -6,6 +6,7 @@
 import { Text } from "@codemirror/state";
 import { isRecord } from "../api/patch";
 import { textOf } from "../plugins/components";
+import { formatSize } from "../ui/lib/fileBrowse";
 import { CUT_LINE, readOpen, readPart } from "./session";
 
 /** A handler prefix: the plugin's own handlers (the same rule as the editor's `source`). */
@@ -79,8 +80,8 @@ export async function readSide(call: DiffCall, side: Extract<SideSpec, { kind: "
 async function readOnce(call: DiffCall, side: Extract<SideSpec, { kind: "source" }>): Promise<Text> {
   const opened = readOpen(await call(`${side.source}.open`, side.args));
   if ("binary" in opened) throw new DiffError("binary", `${side.label || "A side"} is not text.`);
-  if (opened.mode === "window") throw new DiffError("too-large", `${side.label || "A side"} is over the editor's limit.`);
-  if (opened.size > DIFF_MAX_CHARS) throw tooLarge();
+  if (opened.mode === "window") throw overEditor(side.label);
+  if (opened.size > DIFF_MAX_CHARS) throw tooLarge(opened.size, side.label);
   if (opened.readOnlyReason === CUT_LINE) throw cutSide(side.label);
   if (opened.text !== undefined) return textFrom(opened.text);
   const parts: string[] = [];
@@ -113,8 +114,20 @@ export function textFrom(text: string): Text {
   return Text.of(text.split(/\r\n?|\n/));
 }
 
-export function tooLarge(): DiffError {
-  return new DiffError("too-large", "The two sides are over 2 MB together: the diff is not drawn.");
+/**
+ * A diff over `DIFF_MAX_CHARS`: which limit, and the size that passed it (`size`, both sides' text
+ * together, or one side's, `label`, read before its text), so the person knows why it is not drawn
+ * (QA: "too large to compare here" alone, after **Load the diff**).
+ */
+export function tooLarge(size: number, label?: string): DiffError {
+  const max = formatSize(DIFF_MAX_CHARS);
+  const what = label === undefined ? `Its two sides are ${formatSize(size)} together` : `${label || "A side"} is ${formatSize(size)}`;
+  return new DiffError("too-large", `${what}, and a diff is drawn for ${max} at most.`);
+}
+
+/** A side the editor itself opens only a window of (over its own limit): its text is never whole. */
+export function overEditor(label: string): DiffError {
+  return new DiffError("too-large", `${label || "A side"} is larger than the editor holds whole.`);
 }
 
 /** Whether the pair is over the limit (UTF-16 units, as CodeMirror counts; about bytes for code). */

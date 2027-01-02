@@ -3,6 +3,7 @@
 // `add`. Source checks, as the other strip tests: the pieces must stay wired.
 
 import { describe, expect, it } from "vitest";
+import { GROW } from "../src/ui/lib/FieldNote";
 import tabsSource from "../src/ui/lib/Tabs.tsx?raw";
 import iconSource from "../src/ui/lib/Icon.tsx?raw";
 import textFieldSource from "../src/ui/plugins/RemoteTextField.tsx?raw";
@@ -18,19 +19,20 @@ describe("ui-tabs look: browser", () => {
   it("draws a flexible-width, rounded tab joined to the surface, and a + after the last", () => {
     expect(tabsSource).toContain("STRIP_BROWSER");
     expect(tabsSource).toContain("data-current:bg-surface");
-    expect(tabsSource).toContain("flex-[0_1_15rem]");
+    expect(tabsSource).toContain("inline-[15rem] min-inline-[7.5rem] flex-[0_1_auto]");
     expect(tabsSource).toContain('own.look === "browser"');
     expect(tabsSource).toContain('data-action="add-tab"');
   });
 
   it("left-aligns the title after the icon", () => {
-    expect(tabsSource).toContain('"min-inline-0 flex-1 justify-start text-start"');
-    expect(tabsSource).toContain('"flex-1 text-start"');
+    expect(tabsSource).toContain('"min-inline-0 flex-1 justify-start text-start ');
+    expect(tabsSource).toContain('"flex-[1_1_auto] text-start"');
   });
 
   it("lets a ui-text-field grow, and draws the icons the browser view uses", () => {
     expect(COMPONENTS["ui-text-field"].props).toContain("grow");
-    expect(textFieldSource).toContain("flex-1 min-inline-0");
+    expect(textFieldSource).toContain("? GROW : undefined");
+    expect(GROW).toContain("flex-1 min-inline-0");
     for (const name of ["ellipsis-vertical", "loader-circle", "shield-alert"]) expect(iconSource).toContain(`"${name}"`);
   });
 

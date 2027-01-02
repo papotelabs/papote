@@ -35,6 +35,8 @@ const EN = {
 
   downTitle: "ComfyUI is not running",
   downText: "Start it here: Papote runs it from its folder, and its interface opens in this tab.",
+  downNoFolder: "Papote does not know where ComfyUI is on this computer yet. Choose its folder to start it here.",
+  chooseFolder: "Choose folder",
   startingTitle: "ComfyUI is starting",
   startingText: "Its interface shows here once it answers on {address}; the first start can take a minute.",
   start: "Start ComfyUI",

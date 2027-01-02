@@ -34,7 +34,7 @@ impl Default for Settings {
     fn default() -> Settings {
         Settings {
             video: "failures",
-            cost_cap_usd: 2.0,
+            cost_cap_usd: 5.0,
             time_cap_minutes: 20,
         }
     }

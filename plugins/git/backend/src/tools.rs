@@ -118,11 +118,13 @@ pub fn tools() -> Value {
             "description": "Commits what is staged with the message (git commit; hooks and signing are off). Refused for an empty message, \
                             nothing staged, a merge conflict, a merge, rebase, cherry-pick or revert in progress, or when no author is set \
                             (the plugin's settings Commit author name and email, else the repository's user.name and user.email). \
-                            amend: true replaces the last commit instead. The commit names this conversation in a Papote-Conversation \
-                            trailer. The approval level may ask the person first. Answers the new commit's short hash.",
+                            amend: true replaces the last commit instead, with what is staged added to it: with a message, that message replaces its one; \
+                            with an empty message, its message is kept as it was (refused when nothing is staged too, as the amend would change nothing). \
+                            The commit names this conversation in a Papote-Conversation trailer, added to a kept message too unless it already has it. \
+                            The approval level may ask the person first. Answers the new commit's short hash.",
             "inputSchema": object(json!({
-                "message": { "type": "string", "description": "The commit message: a subject line, then optionally a blank line and a body." },
-                "amend": { "type": "boolean", "description": "Replace the last commit with what is staged and this message; default false." },
+                "message": { "type": "string", "description": "The commit message: a subject line, then optionally a blank line and a body. Empty only with amend: the last commit's message is kept." },
+                "amend": { "type": "boolean", "description": "Replace the last commit with it plus what is staged: with this message, or keeping its own when message is empty (then something must be staged); default false." },
             }), &["message"]),
         },
         {

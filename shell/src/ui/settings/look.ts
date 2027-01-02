@@ -159,9 +159,10 @@ export const WS_UNIT = cx(
 /** A form's buttons and what they said. */
 export const WS_ACTIONS = "flex flex-wrap items-center gap-2 [&_p]:m-0";
 /**
- * A long form's save status (a plugin's settings): held at the bottom of the view while the form is
- * on screen, so "Saved." shows by the field changed; its room kept while it is quiet, so nothing moves.
- * A click goes through it to the row under it, but for its own Investigate button.
+ * A long form's failed save (a plugin's settings): held at the bottom of the view while the form is
+ * on screen, with Investigate; its room kept while it is quiet, so nothing moves. "Saved." is drawn
+ * in the row saved instead (SettingRow.tsx). A click goes through it to the row under it, but for
+ * its own Investigate button.
  */
 export const SAVE_PINNED = cx(
   WS_ACTIONS,

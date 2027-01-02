@@ -206,6 +206,7 @@ mod working_folder_resolve;
 mod workspace_delete_folder;
 mod workspace_hold;
 mod workspace_levels_leftover;
+mod workspace_plugin_files;
 mod workspaces;
 
 use super::{DEFAULT_SYSTEM_PROMPT, Engine, EngineConfig, Ports};

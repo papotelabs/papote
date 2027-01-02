@@ -20,11 +20,11 @@ describe("the window's layout", () => {
 });
 
 describe("a tab's right-click menu", () => {
-  it("opens at the pointer with Reload, Duplicate, Share, Close and Close other tabs", async () => {
+  it("opens at the pointer with Reload, Duplicate, Share, Close and Close your other tabs", async () => {
     await start(backend(world()));
     await rightClick("t2");
     expect(menu().props).toMatchObject({ open: true, at: { x: 40, y: 30 }, label: "Tab actions" });
-    expect(shell.all("ui-menu-item").map((i) => i.props.label)).toEqual(["Reload", "Duplicate", "Share with an agent…", "Close", "Close other tabs"]);
+    expect(shell.all("ui-menu-item").map((i) => i.props.label)).toEqual(["Reload", "Duplicate", "Share with an agent…", "Close", "Close your other tabs"]);
   });
 
   it("opens nothing for a tab that is not listed, or with no tab named", async () => {
@@ -56,16 +56,16 @@ describe("a tab's right-click menu", () => {
     const w = world({ tabs: [person(1), person(2), person(3), agent] });
     await start(backend(w, { "page.tab_close": (a) => { w.tabs = w.tabs.filter((t) => t.id !== a.tab); return list(w); } }));
     await rightClick("t2");
-    await send(menuItem("Close other tabs"), "select");
+    await send(menuItem("Close your other tabs"), "select");
     expect(calls("page.tab_close")).toEqual([{ tab: "t1" }, { tab: "t3" }]);
     expect(calls("page.tab_activate")).toEqual([{ tab: "t2" }]);
     expect(tabByLabel("Page 2").props.current).toBe(true);
   });
 
-  it("disables Close other tabs for the only tab, and Share for a page that is not a web page", async () => {
+  it("disables Close your other tabs for the only tab, and Share for a page that is not a web page", async () => {
     await start(backend(world({ tabs: [person(1, { url: "about:blank", title: "Blank" })] })));
     await rightClick("t1");
-    expect(menuItem("Close other tabs").props.disabled).toBe(true);
+    expect(menuItem("Close your other tabs").props.disabled).toBe(true);
     expect(menuItem("Share with an agent…").props.disabled).toBe(true);
   });
 
@@ -161,7 +161,8 @@ describe("the share dialog", () => {
   it("offers the conversations the tabs know when the backend lists none, and says why there are no titles", async () => {
     await start(backend(world({ tabs: [person(1), agent], conversations: [] }), { "page.conversations": () => { throw new Error("no method"); } }));
     await press("Share with an agent…");
-    expect(shell.one("ui-select").props.options).toEqual([{ value: "c_fixlayout", label: "Untitled conversation (…layout)" }]);
+    // Its title unknown (the list failed), not empty: review M3.
+    expect(shell.one("ui-select").props.options).toEqual([{ value: "c_fixlayout", label: "Conversation …layout" }]);
     expect(shell.text(dialog())).toContain("Conversation titles can't be read right now: no method");
     expect(shell.text(dialog())).not.toContain("capability:conversations.read");
   });

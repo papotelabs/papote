@@ -20,8 +20,12 @@ export interface HeadState {
   dirty: boolean;
   /** Save is shown: the file is edited in the editor. */
   editing: boolean;
+  /** Save is shown too: the file is drawn as last saved (Rendered, an SVG's Preview) and has unsaved edits. */
+  asSaved?: boolean;
   /** Soft line wrapping is on in the editor. */
   wrap: boolean;
+  /** Why the file is read-only, under its path (the header's meta line); none while it is not, or no reason is known. */
+  why?: string | null;
 }
 
 /** What the header's controls do. */
@@ -43,6 +47,7 @@ export class PaneHead {
   private readonly live: {
     title: LiveProp<"ui-page-header", "title">;
     badge: LiveProp<"ui-page-header", "badge">;
+    meta: LiveProp<"ui-page-header", "meta">;
     label: LiveProp<"ui-page-toolbar", "label">;
     overflow: LiveProp<"ui-page-toolbar", "overflowLabel">;
     items: LiveProp<"ui-page-toolbar", "items">;
@@ -79,6 +84,7 @@ export class PaneHead {
     this.live = {
       title: new LiveProp(this.header, "title"),
       badge: new LiveProp(this.header, "badge"),
+      meta: new LiveProp(this.header, "meta"),
       label: new LiveProp(this.toolbar, "label"),
       overflow: new LiveProp(this.toolbar, "overflowLabel"),
       items: new LiveProp(this.toolbar, "items"),
@@ -98,7 +104,7 @@ export class PaneHead {
     // file to read again or place of a file's menu.
     const sent = path !== null && isSent(path);
     const file = sent ? null : path;
-    const show = file !== null && state.editing && !state.readOnly;
+    const show = file !== null && (state.editing || state.asSaved === true) && !state.readOnly;
     const save = this.saveButton.records(show, path === null || !state.dirty, s.t("save"), () => this.actions.save(), rebuild);
     const copy = this.copyBox.show([file, s], () =>
       file === null ? null : el("ui-copy-button", { text: file, copyLabel: s.t("copyPath"), copiedLabel: s.t("pathCopied"), size: "small" }),
@@ -111,6 +117,7 @@ export class PaneHead {
       ...this.headMenu.update(file),
       ...this.live.title.set(title),
       ...this.live.badge.set(path === null ? null : markOf(s, state.readOnly || sent, state.dirty)),
+      ...this.live.meta.set(file !== null && state.readOnly ? (state.why ?? null) : null),
       ...this.live.label.set(s.t("fileActions")),
       ...this.live.overflow.set(s.t("moreActions")),
       ...this.live.items.set(items),

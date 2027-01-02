@@ -40,7 +40,7 @@ const LIST_EVENTS = ["range", "select", "activate", "toggle", "typeahead", ...KE
 /** The component list as data, the same as the types above (a test holds them equal). */
 export const COMPONENTS = {
   "ui-stack": { props: ["gap", "align", "pad", "padInline", "padBlock", "keys", "menu", "menuContext", "wandSlot", "scope"], events: [...KEY_EVENTS], children: true },
-  "ui-row": { props: ["gap", "align", "justify", "wrap", "pad", "padInline", "padBlock", "keys", "menu", "menuContext", "wandSlot", "scope"], events: [...KEY_EVENTS], children: true },
+  "ui-row": { props: ["gap", "align", "justify", "wrap", "grow", "pad", "padInline", "padBlock", "keys", "menu", "menuContext", "wandSlot", "scope"], events: [...KEY_EVENTS], children: true },
   "ui-divider": { props: [], events: [], children: false },
   "ui-text": { props: ["tone", "size", "emphasis", "truncate"], events: [], children: true },
   "ui-heading": { props: ["level", "tone", "size", "emphasis"], events: [], children: true },
@@ -86,7 +86,7 @@ export const COMPONENTS = {
     children: false,
     within: ["ui-rail"],
   },
-  "ui-splitter": { props: ["label", "value", "min", "max", "direction"], events: ["change"], children: true },
+  "ui-splitter": { props: ["label", "value", "min", "max", "direction", "narrow"], events: ["change", "narrow"], children: true },
   "ui-tooltip": { props: ["for", "text"], events: [], children: false },
   "ui-slot": { props: ["slot", "contribution", "context", "layout", "fallback", "headingOffset"], events: ["config"], children: false },
   "ui-code-editor": {

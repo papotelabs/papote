@@ -295,7 +295,7 @@ fn discard_deletes_the_folder_of_pnpm_links_without_following_them() {
     let mut p = plugin(&lab);
     let folder = worktree(&mut p, &lab);
     let target = pnpm_like(&lab, &folder);
-    ended(&end(&mut p, "discard", json!({ "understand": true })));
+    ended(&end(&mut p, "discard", json!({})));
     assert!(!folder.exists());
     assert_outside_whole(&target);
     assert_buried(&lab, "fix", "discarded");
@@ -310,7 +310,7 @@ fn a_retry_deletes_a_folder_git_no_longer_lists_for_discard() {
     unregister(&lab);
     let planned = plan(&mut p, "discard", json!({}));
     assert!(planned["warnings"].to_string().contains("ending deletes it"), "{planned}");
-    let answer = end(&mut p, "discard", json!({ "understand": true }));
+    let answer = end(&mut p, "discard", json!({}));
     ended(&answer);
     assert_eq!(answer["warnings"], json!([]), "{answer}");
     assert!(!folder.exists());

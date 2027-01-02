@@ -53,8 +53,8 @@ pub fn commit_first(git: &mut Git, limits: &Limits, facts: &Facts, message: &str
 /// Adds to a refusal that the uncommitted files were committed first, as `commit`.
 pub fn after_commit(mut answer: Value, facts: &Facts, commit: Option<&str>) -> Value {
     if let Some(commit) = commit {
-        let said = answer["message"].as_str().unwrap_or_default().to_owned();
-        answer["message"] = json!(format!("{said}. The uncommitted files were committed first, on {} as {}: nothing is lost", facts.branch, short(commit)));
+        let said = answer["message"].as_str().unwrap_or_default().trim_end().trim_end_matches('.').to_owned();
+        answer["message"] = json!(format!("{said}. The uncommitted files were committed first, on {} as {}: nothing is lost.", facts.branch, short(commit)));
         answer["committed"] = json!(commit);
     }
     answer
@@ -222,26 +222,62 @@ pub fn discard_loses(git: &mut Git, facts: &Facts) -> Result<bool, Value> {
     Ok(facts.stray || lost_commits(git, facts)?.1 > 0 || !facts.dirty().is_empty() || ignored(git, facts)?.1 > 0 || hidden_edits(git, facts)?)
 }
 
-pub fn discard(git: &mut Git, facts: &Facts, inputs: &Inputs) -> Result<Value, Value> {
-    crate::finish_state::check(git, facts, inputs.state.as_deref())?;
-    if !inputs.understand && discard_loses(git, facts)? {
-        return Err(refusal("not-confirmed", "discarding loses work: tick I understand to go on"));
+/// The option of **End and clean up**: discard only while nothing would be lost.
+pub const ONLY_IF_NOTHING_LOST: &str = "onlyIfNothingLost";
+
+/// Discard, run at once with no dialog (the manifest marks it `immediate`). One option is read:
+/// with `onlyIfNothingLost: true` (the shell's **End and clean up**), a folder that holds work
+/// [`discard_loses`] counts, at the moment of the act, is refused (`would-lose`) and nothing is
+/// removed; any other option (an older shell's `understand`, `state`) changes nothing. The checks
+/// of `finish.rs` (the record names the conversation, `branch-changed`, `config`, `gone`) ran before.
+pub fn discard(git: &mut Git, facts: &Facts, only_if_nothing_lost: bool) -> Result<Value, Value> {
+    if only_if_nothing_lost && discard_loses(git, facts)? {
+        return Err(refusal(
+            "would-lose",
+            "This worktree now holds unsaved work (a commit kept on no other branch, or an uncommitted or ignored file): End and discard deletes it. Nothing was removed.",
+        ));
     }
+    // Counted before the folder and the branch go, for the toast.
+    let lost = match facts.tip {
+        Some(_) => lost_commits(git, facts)?.1,
+        None => 0,
+    };
+    let dirty = facts.dirty().len();
     remove_folder(git, facts, true)?;
     let mut warnings = Vec::new();
     delete_branch(git, facts, &mut warnings);
+    // A branch git would not delete is still there, said in the warnings: the message names only
+    // the worktree, and no restore is needed.
+    let branch_gone = warnings.is_empty();
     update_record(git, facts, Mark::Removed("discarded"), &mut warnings);
-    let message = match &facts.tip {
-        Some(tip) => format!("Discarded {}. To restore it until git collects it: git branch {} {tip}", facts.branch, facts.branch),
-        None => format!("Removed what was left of the worktree {}", facts.slug),
+    Ok(done(discarded(facts, dirty, lost, branch_gone), warnings))
+}
+
+/// The toast of a discard: what was removed, the uncommitted files that went with it, and, when
+/// the branch was deleted and its commits are on no other branch, the command that restores it.
+pub fn discarded(facts: &Facts, dirty: usize, lost: usize, branch_gone: bool) -> String {
+    let Some(tip) = &facts.tip else {
+        return format!("Removed what was left of the worktree {}.", facts.slug);
     };
-    Ok(done(message, warnings))
+    let mut message = match branch_gone {
+        true => format!("Removed the worktree {} and its branch {}.", facts.slug, facts.branch),
+        false => format!("Removed the worktree {}.", facts.slug),
+    };
+    if dirty > 0 {
+        message.push_str(&format!(" {} went with it.", crate::finish_plan::plural(dirty, "uncommitted file")));
+    }
+    if branch_gone && lost > 0 {
+        message.push_str(&format!(" To get its commits back: git branch {} {tip}", facts.branch));
+    }
+    message
 }
 
 /// The remote the end pushes to, and the uncommitted files committed first: refused before
 /// anything is done when there is no remote or the commit message is empty.
 pub fn commit_for_push(git: &mut Git, limits: &Limits, facts: &Facts, inputs: &Inputs) -> Result<(String, Option<String>), Value> {
-    let Some(remote) = inputs.remote.clone() else { return Err(refusal("no-remote", "this repository has no remote to push to")) };
+    let Some(remote) = inputs.remote.clone() else {
+        return Err(refusal("no-remote", "this repository has no remote to push to: add one (git remote add origin <https URL>) first"));
+    };
     if !facts.dirty().is_empty() && inputs.commit_message.trim().is_empty() {
         return Err(refusal("empty-message", "the commit message of the uncommitted files is empty: say what the change does"));
     }
