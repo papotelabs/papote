@@ -3,6 +3,7 @@
 // `add`. Source checks, as the other strip tests: the pieces must stay wired.
 
 import { describe, expect, it } from "vitest";
+import { GROW } from "../src/ui/lib/FieldNote";
 import tabsSource from "../src/ui/lib/Tabs.tsx?raw";
 import iconSource from "../src/ui/lib/Icon.tsx?raw";
 import textFieldSource from "../src/ui/plugins/RemoteTextField.tsx?raw";
@@ -30,7 +31,8 @@ describe("ui-tabs look: browser", () => {
 
   it("lets a ui-text-field grow, and draws the icons the browser view uses", () => {
     expect(COMPONENTS["ui-text-field"].props).toContain("grow");
-    expect(textFieldSource).toContain("flex-1 min-inline-0");
+    expect(textFieldSource).toContain("? GROW : undefined");
+    expect(GROW).toContain("flex-1 min-inline-0");
     for (const name of ["ellipsis-vertical", "loader-circle", "shield-alert"]) expect(iconSource).toContain(`"${name}"`);
   });
 
