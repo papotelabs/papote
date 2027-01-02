@@ -228,7 +228,34 @@ impl Detection {
             .as_ref()
             .is_some_and(|models| !models.is_empty())
     }
+
+    /// This detection with what `fresh` found of `provider` alone, every other provider as it
+    /// was: a check of one provider, applied over the last whole Detect. The demo has nothing to
+    /// check, so it changes nothing.
+    pub fn with_one(&self, provider: Picked, fresh: &Detection) -> Detection {
+        let mut out = self.clone();
+        match provider {
+            Picked::Anthropic => {
+                out.anthropic_key = fresh.anthropic_key;
+                out.anthropic_check = fresh.anthropic_check.clone();
+            }
+            Picked::ClaudeCode => out.claude = fresh.claude.clone(),
+            Picked::Codex => out.codex = fresh.codex.clone(),
+            Picked::GeminiCli => out.gemini = fresh.gemini.clone(),
+            Picked::OpenAi => out.openai = fresh.openai.clone(),
+            Picked::Mistral => out.mistral = fresh.mistral.clone(),
+            Picked::Mammouth => out.mammouth = fresh.mammouth.clone(),
+            Picked::Ollama => out.ollama = fresh.ollama.clone(),
+            Picked::Demo => {}
+        }
+        out
+    }
 }
+
+/// Sent to every window after the provider list changed (a Detect, a provider checked again
+/// alone, a default chosen), with the whole [`ProvidersView`] after the change: each window
+/// lists its model choices again, and Settings › Providers shows the new rows, with no reload.
+pub const PROVIDERS_CHANGED: &str = "providers.changed";
 
 /// Where a key-based provider's key was found at a Detect: its environment variable first,
 /// then its plugin's secret in Papote's secret store. Never the key itself. Kebab-case on the
@@ -397,3 +424,6 @@ mod keyed_tests;
 
 #[cfg(test)]
 mod ollama_tests;
+
+#[cfg(test)]
+mod with_one_tests;

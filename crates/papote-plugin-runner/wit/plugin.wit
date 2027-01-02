@@ -240,20 +240,33 @@ interface claude {
   status: func(params: string) -> result<string, string>;
 }
 
-/// What the core knows of the key-based provider (Mistral, Mammouth) whose id is this plugin's
-/// own id: the `mistral` plugin reads the `mistral` provider, never another's. Open to every
-/// plugin, read-only: the answer says where the key was found, never the key.
+/// What the core knows of the provider whose id is this plugin's own id: a plugin `x` reads the
+/// provider `x`, never another's. `status` is open to every plugin, read-only:
+/// the answer says where the key was found, never the key. `detect` needs a grant.
 interface provider {
   /// Sends the core `provider.status` with `params`, a JSON object as text:
-  /// `{ "provider"?: string, "refresh"?: bool }`. `provider` defaults to this plugin's id, and
-  /// any other id is refused. `refresh` (default false) first runs the whole provider Detect, as
-  /// `claude.status` does (joining one already running, at most one per 10 s). Answers JSON
+  /// `{ "provider"?: string, "refresh"?: bool }`, for a key-based provider (OpenAI, Mistral,
+  /// Mammouth). `provider` defaults to this plugin's id, and any other id is refused. `refresh`
+  /// (default false) first checks that provider again, alone, as `detect` does. Answers JSON
   /// text, `{ provider, label, state, detail, problem, isDefault, key: { found, variable,
   /// secret }, models: [{ id, label, price: { input, output } | null }], modelsFrom, listFailed,
   /// tiers: [{ tier, model, saved, suggested, standsIn }], detectedAt }`, `found` one of `env`,
   /// `secret`, `none`, `locked`, `modelsFrom` `api` or `built-in`; or why not (another
   /// provider's id, a plugin whose id is no key-based provider, bad params, the core stopping).
   status: func(params: string) -> result<string, string>;
+  /// Sends the core `provider.detect` with `params`, a JSON object as text:
+  /// `{ "provider"?: string }`, this plugin's id by default, any other refused. Only for a
+  /// plugin granted `permissions.host: ["provider.detect"]`. Papote checks again the provider
+  /// whose id is this plugin's, alone, as Detect does, and every window's model lists follow;
+  /// call it after changing what the provider offers (a model downloaded or deleted), from any
+  /// message, a timer's tick included. A check starts at most once per 10 s: a request while one
+  /// runs joins it, one less than 10 s after the last start runs none now, and for either one
+  /// more check runs when the 10 s end. Answers JSON text `{ provider, pending }`, `pending`
+  /// true when its check is still to come; or why not (no
+  /// grant, another id, a plugin whose id is no provider Papote runs, bad params, a check that
+  /// could not be applied). A native backend sends the same request on its channel, answered by
+  /// the same rules.
+  detect: func(params: string) -> result<string, string>;
 }
 
 /// Where the core's Anthropic API provider finds its key (the `anthropic` plugin's settings

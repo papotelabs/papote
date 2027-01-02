@@ -1,5 +1,6 @@
 //! Settings › Providers & models over the socket: `providers.list`, `providers.detect` and
-//! `providers.setDefault`, with its refusals (`-32602`, nothing saved). The server's set is
+//! `providers.setDefault`, with its refusals (`-32602`, nothing saved), and `providers.changed`
+//! told to every window after each change. The server's set is
 //! fixed here ([`papote_server::provider_admin::ProviderAdmin::fixed`]): Detect finds nothing.
 
 // Test helpers panic on a broken setup: that is a failing test, as an unwrap in a #[test] is.
@@ -99,4 +100,35 @@ async fn the_list_detect_and_refused_defaults() {
         choices["result"]["providers"][0]["id"], "fake",
         "the fixed set is kept: {choices}"
     );
+}
+
+#[tokio::test]
+async fn every_window_is_told_the_new_list_after_a_detect_or_a_default() {
+    let (port, _provider) = start().await;
+    let mut c = Client::connect(port).await;
+    c.hello().await;
+    let mut other = Client::connect(port).await;
+    other.hello().await;
+
+    let detected = c.call("providers.detect", json!({})).await;
+    let told = other.notification("providers.changed").await;
+    assert_eq!(told["params"], detected["result"], "{told}");
+    assert_eq!(
+        c.notification("providers.changed").await["params"],
+        detected["result"]
+    );
+
+    let automatic = c
+        .call("providers.setDefault", json!({ "provider": null }))
+        .await;
+    let told = other.notification("providers.changed").await;
+    assert_eq!(told["params"], automatic["result"], "{told}");
+    // A refused change tells no one: the next notification is the next change's.
+    let refused = c
+        .call("providers.setDefault", json!({ "provider": "llama" }))
+        .await;
+    assert_eq!(refused["error"]["code"], -32602, "{refused}");
+    let again = c.call("providers.detect", json!({})).await;
+    let told = other.notification("providers.changed").await;
+    assert_eq!(told["params"], again["result"], "{told}");
 }

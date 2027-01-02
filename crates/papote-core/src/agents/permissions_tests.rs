@@ -113,8 +113,8 @@ fn the_guide_gives_the_sizes_the_shipped_table_rates() {
          elsewhere",
         "`network`, `page`, `embed` small for one origin, large for a glob",
         "`secret` medium",
-        "`capability` large, small for `clipboard.write`, `capture.window` and \
-         `conversations.read`",
+        "`capability` large, small for `clipboard.write`, `capture.window`, \
+         `conversations.read` and `provider.detect`",
     ] {
         assert!(PLUGIN_AUTHORING.contains(said), "{said}");
     }
@@ -149,6 +149,7 @@ fn the_guide_gives_the_sizes_the_shipped_table_rates() {
         ("capability:clipboard.write", Size::Small),
         ("capability:capture.window", Size::Small),
         ("capability:conversations.read", Size::Small),
+        ("capability:provider.detect", Size::Small),
         ("tool:git.push", Size::Small),
     ] {
         let parsed = Item::parse(item).unwrap_or_else(|e| panic!("{item}: {e}"));

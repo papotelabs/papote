@@ -3,8 +3,9 @@
 // Providers card). For this computer, every workspace: the snapshot picks the frame, and the
 // workspace whose plugins say where a provider's API key is set (its plugin's settings when added
 // there, else the Marketplace). The list comes from `providers.list` on open and on each
-// reconnection; Detect (also offered as Detect again on a row it can fix) and Make default answer the
-// new list, after which the agent chip's options are listed again (state/providers.ts). Advanced,
+// reconnection, and from each `providers.changed` the server pushes while the page is shown; Detect
+// (also offered as Detect again on a row it can fix) and Make default answer the new list too, and
+// the agent chip's options follow app-wide (state/providers.ts, state/providersFollow.ts). Advanced,
 // Add provider, Who runs on what and Usage & budget are not in this build. The tiers have their own
 // page, Model tiers (Tiers.tsx), which reads them when it opens.
 
@@ -13,10 +14,8 @@ import { For, Match, Show, Switch, createEffect, createMemo, on, onCleanup } fro
 import { InvestigateError } from "../InvestigateButton";
 import { bg } from "../../state/backgroundStrings";
 import { trackBackground } from "../../state/backgroundTrack";
-import { loadChoices } from "../../state/choices";
 import { connection, messageOf } from "../../state/client";
 import { pluginList, usePlugins } from "../../state/plugins";
-import { loadProviderRows } from "../../state/providerRows";
 import { pt } from "../../state/providerStrings";
 import {
   actionErrorLine, addedPlugins, choiceLine, listErrorLine, createProvidersPage, detectAfterUnlock, detectedLine, forcedLine, offersAutomatic, unavailableDefaultLine,
@@ -37,9 +36,10 @@ export function Providers(props: { snapshot: WorkspaceSnapshot }) {
     // Each provider's program is run: told in the status bar's tray, for whoever leaves the page meanwhile.
     detect: () => trackBackground(bg("own.detectProviders"), () => connection.request("providers.detect", {})),
     setDefault: (provider) => connection.request("providers.setDefault", { provider }),
-    changed: () => { loadChoices(); loadProviderRows(); },
     messageOf,
   });
+  // Listening before the first list is asked, so a change told meanwhile is not lost under it.
+  onCleanup(connection.onProvidersChanged(page.take));
   page.load();
   // The sidecar may have started again with another environment: list what it has now.
   onCleanup(connection.onReady(page.load));

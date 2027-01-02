@@ -178,11 +178,16 @@ impl crate::plugin::bindings::papote::plugin::claude::Host for State {
     }
 }
 
-/// The `papote:plugin/provider` import: its own key-based provider's status, asked of the core,
-/// which checks that the provider is the plugin's own.
+/// The `papote:plugin/provider` import: its own provider's status, or a check of it again,
+/// asked of the core, which checks that the provider is the plugin's own (and for `detect`, the
+/// grant).
 impl crate::plugin::bindings::papote::plugin::provider::Host for State {
     async fn status(&mut self, params: String) -> Result<String, String> {
         self.broker.provider_status(&params).await
+    }
+
+    async fn detect(&mut self, params: String) -> Result<String, String> {
+        self.broker.provider_detect(&params).await
     }
 }
 

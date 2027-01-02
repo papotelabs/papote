@@ -236,6 +236,15 @@ async fn the_host_answers_secrets_records_activity_and_issues_the_proxy_credenti
         other.is_error && other.content.contains("reads only"),
         "{other:?}"
     );
+    // Its `detect`: relayed as `provider.detect`, refused by the host without the grant.
+    let detect = host
+        .call_tool(&ws(), &id(), "provider_detect", &claude(json!({})))
+        .await
+        .unwrap();
+    assert!(
+        detect.is_error && detect.content.contains("not granted"),
+        "{detect:?}"
+    );
     // `papote:plugin/anthropic`: relayed as `anthropic.status`, answered by the same source.
     let anthropic = host
         .call_tool(&ws(), &id(), "anthropic", &claude(json!({})))

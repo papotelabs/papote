@@ -77,6 +77,7 @@ pub mod power_ui;
 pub mod prepared;
 pub mod program_check;
 pub mod program_env;
+pub mod provider_detect;
 pub mod provider_status;
 pub mod refusal;
 pub mod refused;

@@ -4,7 +4,7 @@
 import type { ProviderStatus } from "@bindings/ProviderStatus";
 import type { ProvidersView } from "@bindings/ProvidersView";
 import { createRoot } from "solid-js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   clockTime, createNoProvider, envKey, howKey, kindLine, LOCAL_SERVER, needsProvider, offeredRows, phaseOf, serverPlace, serverWords,
   statusLine, usableProvider,
@@ -114,16 +114,14 @@ const settle = () => new Promise((r) => setTimeout(r, 0));
 function harness() {
   const lists: ReturnType<typeof deferred<ProvidersView>>[] = [];
   const detects: ReturnType<typeof deferred<ProvidersView>>[] = [];
-  let changed = 0;
   const deps: ProvidersDeps = {
     list: () => { const d = deferred<ProvidersView>(); lists.push(d); return d.promise; },
     detect: () => { const d = deferred<ProvidersView>(); detects.push(d); return d.promise; },
     setDefault: () => Promise.reject(new Error("not used")),
-    changed: () => { changed += 1; },
     messageOf: (e) => (e instanceof Error ? e.message : String(e)),
   };
   const np = createRoot(() => createNoProvider(deps));
-  return { np, lists, detects, changed: () => changed };
+  return { np, lists, detects };
 }
 
 describe("createNoProvider", () => {
@@ -168,7 +166,6 @@ describe("createNoProvider", () => {
     h.detects[0]?.resolve(view());
     await settle();
     expect(h.np.phase()).toEqual({ kind: "again" });
-    expect(h.changed()).toBe(1);
     h.np.detect();
     h.detects[1]?.resolve(view({ providers: [claudeReady, anthropic] }));
     await settle();
@@ -187,6 +184,31 @@ describe("createNoProvider", () => {
     h.detects[0]?.reject(new Error("claude timed out"));
     await settle();
     expect(h.np.phase()).toEqual({ kind: "failed", message: "claude timed out" });
+  });
+
+  it("turns ready on a list pushed from elsewhere while it is open", async () => {
+    const h = harness();
+    h.np.start();
+    h.lists[0]?.resolve(view());
+    await vi.waitFor(() => { expect(h.np.open()).toBe(true); });
+    h.np.take(view({ providers: [claudeReady, anthropic] }));
+    expect(h.np.phase()?.kind).toBe("ready");
+    expect(h.np.open()).toBe(true);
+  });
+
+  it("lets a list pushed before the first answer decide: a provider found meanwhile keeps it closed", async () => {
+    const h = harness();
+    h.np.start();
+    h.np.take(view({ providers: [claudeReady, anthropic] }));
+    const late = h.lists[0];
+    late?.resolve(view());
+    // Its decision runs as the answer settles, the page's handler one turn after: both done here.
+    await late?.promise;
+    await Promise.resolve();
+    expect(h.np.open()).toBe(false);
+    expect(h.np.phase()?.kind).toBe("ready");
+    h.np.start();
+    expect(h.lists).toHaveLength(1);
   });
 });
 

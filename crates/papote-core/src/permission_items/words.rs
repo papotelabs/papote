@@ -204,6 +204,11 @@ fn capability(t: &str) -> Phrase {
             "see",
             "this workspace's conversations, never what is said in them",
         ),
+        "provider.detect" => phrase(
+            "Has",
+            "have",
+            "Papote check its own provider again, so the model lists follow",
+        ),
         other => phrase("Uses", "use", format!("the capability `{other}`")),
     }
 }

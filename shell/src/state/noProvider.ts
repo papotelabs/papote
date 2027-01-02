@@ -163,6 +163,8 @@ export interface NoProvider {
   /** Lists the providers once per session, until one answer has decided whether to open. */
   start: () => void;
   detect: () => void;
+  /** A list the server pushed (`providers.changed`): a provider found elsewhere turns the dialog to ready. */
+  take: (view: ProvidersView) => void;
   /** Continue with the demo, Escape, the Settings link, Start: closed for this session. */
   close: () => void;
 }
@@ -172,13 +174,16 @@ export function createNoProvider(deps: ProvidersDeps): NoProvider {
   const [open, setOpen] = createSignal(false);
   const [detected, setDetected] = createSignal(false);
   let decided = false;
+  /** The first list to arrive, asked or pushed, decides whether the dialog opens. */
+  const decide = (view: ProvidersView) => {
+    if (decided) return;
+    decided = true;
+    setOpen(needsProvider(view));
+  };
   const page = createProvidersPage({
     ...deps,
     list: () => deps.list().then((view) => {
-      if (!decided) {
-        decided = true;
-        setOpen(needsProvider(view));
-      }
+      decide(view);
       return view;
     }),
   });
@@ -196,6 +201,10 @@ export function createNoProvider(deps: ProvidersDeps): NoProvider {
     detect: () => {
       setDetected(true);
       page.detect();
+    },
+    take: (view) => {
+      decide(view);
+      page.take(view);
     },
     close: () => { setOpen(false); },
   };

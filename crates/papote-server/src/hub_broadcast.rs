@@ -2,6 +2,7 @@
 //! installed or updated, and Papote-wide settings changed ([`Hub::tell_all`]).
 
 use super::Hub;
+use crate::provider_admin::ProviderAdmin;
 use crate::rpc::notification;
 use papote_core::experimental::{EXPERIMENTAL_CHANGED, ExperimentalFlags};
 use papote_core::plugin::auto_update::{PLUGIN_AUTO_UPDATED, PluginAutoUpdated};
@@ -9,6 +10,8 @@ use papote_core::plugin::install_package::{PLUGIN_INSTALLED_CHANGED, PluginInsta
 use papote_core::plugin::reload::{PLUGIN_RELOADED, PluginReloaded};
 use papote_core::plugin::sources_view::{PLUGIN_SOURCES_CHANGED, PluginSourcesChanged};
 use papote_core::plugin::updates::{PLUGIN_UPDATES_CHANGED, PluginUpdatesChanged};
+use papote_core::provider_list::{PROVIDERS_CHANGED, ProvidersView};
+use std::sync::Arc;
 
 impl Hub {
     /// Sends `plugin.reloaded` to every connection: a plugin's manifest, views and processes
@@ -54,5 +57,18 @@ impl Hub {
     /// by itself (a bell entry says the same, with Undo).
     pub fn plugin_auto_updated(&self, updated: &PluginAutoUpdated) {
         self.tell_all(notification(PLUGIN_AUTO_UPDATED, updated));
+    }
+
+    /// Sends `providers.changed` to every connection: the provider list changed (a Detect, a
+    /// provider checked again for a plugin, a default chosen, by anyone); its params are the
+    /// whole view after the change. Each window lists its model choices again.
+    pub fn providers_changed(&self, view: &ProvidersView) {
+        self.tell_all(notification(PROVIDERS_CHANGED, view));
+    }
+
+    /// Has `providers` tell every window of each change of its list, from now on.
+    pub fn tell_provider_changes(self: &Arc<Self>, providers: &ProviderAdmin) {
+        let hub = self.clone();
+        providers.on_change(Arc::new(move |view| hub.providers_changed(view)));
     }
 }

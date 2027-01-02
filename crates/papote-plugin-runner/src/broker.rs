@@ -365,6 +365,15 @@ impl Broker {
             .map(|v| v.to_string())
     }
 
+    /// A `provider.detect` with `params` (JSON text), asked of the core, its answer as JSON
+    /// text. Not reported: the core checks the grant and answers for the plugin's own provider.
+    pub async fn provider_detect(&self, params: &str) -> Result<String, String> {
+        self.core
+            .provider_detect(params)
+            .await
+            .map(|v| v.to_string())
+    }
+
     /// An `anthropic.status` with `params` (JSON text), asked of the core, its answer as JSON
     /// text. Not reported: it reaches no granted resource and holds no key.
     pub async fn anthropic_status(&self, params: &str) -> Result<String, String> {

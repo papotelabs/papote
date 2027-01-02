@@ -1,8 +1,9 @@
 // Settings › Providers & models (wiki: Providers, "Settings › Providers & models: the provider
 // list and Detect"): the page's state, its three methods (`providers.list` on open, `providers.detect`,
-// `providers.setDefault`) and the pure readings of a `ProvidersView` the page draws. Nothing is
-// pushed: after Detect or a change of default the agent chip's options are listed again
-// (`loadChoices`), so every chip follows at once.
+// `providers.setDefault`) and the pure readings of a `ProvidersView` the page draws. The server
+// pushes the whole list after every applied change (`providers.changed`, the sender's own Detect
+// or default included), which the page takes (`take`) and which lists the agent chip's options
+// again app-wide (state/providersFollow.ts), so every chip follows at once.
 
 import type { ForcedBy } from "@bindings/ForcedBy";
 import type { ProviderKind } from "@bindings/ProviderKind";
@@ -35,8 +36,6 @@ export interface ProvidersDeps {
   list: () => Promise<ProvidersView>;
   detect: () => Promise<ProvidersView>;
   setDefault: (provider: string | null) => Promise<ProvidersView>;
-  /** After a view changed the engine's providers: the chip's options listed again. */
-  changed: () => void;
   messageOf: (error: unknown) => string;
 }
 
@@ -47,28 +46,34 @@ export interface ProvidersPage {
   detect: () => void;
   /** Saves `provider` as the default, or clears it with null. */
   setDefault: (provider: string | null) => void;
+  /** A list the server pushed (`providers.changed`): shown at once, newer than any answer on its way. */
+  take: (view: ProvidersView) => void;
 }
 
 /**
- * The page's state and actions. A late list answer never overwrites a view a newer action gave,
- * and an action never drops a list in flight: one that fails leaves the list to answer.
+ * The page's state and actions. A late list answer never overwrites a view a newer action or
+ * push gave, and an action never drops a list in flight: one that fails leaves the list to answer.
+ * A push also wins over the answer of an action running when it came: the server tells its
+ * changes in the order applied, so the answer can only be as new as the push, or older (another
+ * window's change applied after this one's, before its answer left). The action still ends on its
+ * answer, so Detect and Make default come back either way.
  */
 export function createProvidersPage(deps: ProvidersDeps): ProvidersPage {
   const [state, setState] = createStore<ProvidersPageState>({ status: "loading", error: null, view: null, busy: null, actionError: null });
   /** Bumped by each `load`: only the newest list answers. */
   let listTicket = 0;
-  /** Bumped by each view an action gives: a list asked before it is older. */
-  let actionViews = 0;
+  /** Bumped by each view an action or a push gives: a list or an action started before it is older. */
+  let newerViews = 0;
 
   const load = () => {
     const ticket = ++listTicket;
-    const since = actionViews;
+    const since = newerViews;
     // A reload (Retry, a reconnection) keeps the view shown, and Detect usable, while it runs.
     if (state.view === null) setState({ status: "loading", error: null });
     deps.list().then(
       (view) => {
         if (ticket !== listTicket) return;
-        if (since === actionViews) setState({ status: "ready", error: null, view });
+        if (since === newerViews) setState({ status: "ready", error: null, view });
         else setState({ status: "ready", error: null });
       },
       (error: unknown) => {
@@ -79,14 +84,19 @@ export function createProvidersPage(deps: ProvidersDeps): ProvidersPage {
     );
   };
 
+  const show = (view: ProvidersView) => {
+    newerViews += 1;
+    setState({ status: "ready", error: null, view });
+  };
+
   const act = (busy: ProvidersBusy, call: () => Promise<ProvidersView>) => {
     if (state.busy !== null) return;
+    const since = newerViews;
     setState({ busy, actionError: null });
     call().then(
       (view) => {
-        actionViews += 1;
-        setState({ busy: null, status: "ready", error: null, view });
-        deps.changed();
+        if (since === newerViews) show(view);
+        setState({ busy: null });
       },
       (error: unknown) => { setState({ busy: null, actionError: { kind: busy.kind, message: deps.messageOf(error) } }); },
     );
@@ -97,6 +107,7 @@ export function createProvidersPage(deps: ProvidersDeps): ProvidersPage {
     load,
     detect: () => { act({ kind: "detect" }, deps.detect); },
     setDefault: (provider) => { act({ kind: "default", provider }, () => deps.setDefault(provider)); },
+    take: show,
   };
 }
 
@@ -220,8 +231,8 @@ export function rowFix(row: ProviderStatus): RowFix | null {
 /**
  * Whether the secret store going from `before` to `now` calls for a Detect: it was unlocked
  * while the view shows a row whose key it hid. The server re-checks the Anthropic key alone after
- * an unlock (anthropic_key_watch.rs) and pushes no list; the keys of OpenAI, Mistral and Mammouth
- * are read at Detect only.
+ * an unlock (anthropic_key_watch.rs), and pushes that list (`providers.changed`); the keys of
+ * OpenAI, Mistral and Mammouth are read at Detect only.
  */
 export function detectAfterUnlock(before: boolean | undefined, now: boolean | undefined, view: ProvidersView | null): boolean {
   return before === true && now === false && (view?.providers.some((p) => p.problem === "locked") ?? false);

@@ -1,8 +1,8 @@
 // Providers that are listed but cannot run a turn (no key, a key the API refused, a command not
 // found), as the agent chip's panel and the composer say them. The engine's choices offer only
 // the providers that can run, so these come from `providers.list`, the Settings page's rows: read
-// when a chip is shown or opened, and again after Detect. Pure readings below; the store is the
-// only state.
+// when a chip is shown or opened and on each `hello`, and taken whole from each `providers.changed`
+// (state/providersFollow.ts). Pure readings below; the store is the only state.
 
 import type { ChoiceOptions } from "@bindings/ChoiceOptions";
 import type { ProviderStatus } from "@bindings/ProviderStatus";
@@ -24,6 +24,12 @@ export function loadProviderRows(): void {
     () => connection.request("providers.list", {}),
     (view) => { setProviderRows({ view }); },
   );
+}
+
+/** The list the server pushed (`providers.changed`): newer than any `providers.list` still on its way. */
+export function takeProviderRows(view: ProvidersView): void {
+  rowsAnswer.supersede();
+  setProviderRows({ view });
 }
 
 /** The rows again on each `hello`: the sidecar may have started with another environment. */

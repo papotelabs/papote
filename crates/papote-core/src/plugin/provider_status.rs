@@ -11,6 +11,7 @@
 use crate::choice::ProviderOption;
 use crate::provider::PriceTable;
 use crate::provider_list::{KeyFound, KeyedCheck, ProviderProblem, ProviderState, ProviderStatus};
+use crate::provider_pick::Picked;
 use crate::tiers::{SavedTier, TierRow, tiers_view};
 use crate::time::Timestamp;
 use async_trait::async_trait;
@@ -234,13 +235,28 @@ pub struct ProviderStatusUnavailable(pub String);
 #[async_trait]
 pub trait ProviderStatusSource: Send + Sync {
     /// The status of `provider`, already checked to be the caller's own id. Refused for an id
-    /// that is not a key-based provider. With `refresh`, runs the whole Detect first (joining
-    /// one already running), as `claude.status` does; without, runs nothing.
+    /// that is not a key-based provider. With `refresh`, first checks that provider again as
+    /// [`ProviderStatusSource::detect`] does (merged and spaced the same way); without, runs
+    /// nothing.
     async fn status(
         &self,
         provider: &str,
         refresh: bool,
     ) -> Result<ProviderPluginStatus, ProviderStatusUnavailable>;
+
+    /// `provider.detect` ([`crate::plugin::provider_detect`]): checks `provider` again, alone,
+    /// applies what it found and tells every window; the host has checked the grant and that
+    /// `provider` is the caller's own. Requests while its check runs join it; one sooner than
+    /// the gap after the last starts none and is answered pending. The default refuses: a host
+    /// without a server.
+    async fn detect(
+        &self,
+        provider: Picked,
+    ) -> Result<crate::plugin::provider_detect::ProviderDetected, ProviderStatusUnavailable> {
+        Err(ProviderStatusUnavailable(format!(
+            "this Papote does not detect {provider} for plugins"
+        )))
+    }
 }
 
 /// No provider admin: every `provider.status` is refused. Tests and a host without a server.

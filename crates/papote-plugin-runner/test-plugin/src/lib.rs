@@ -14,7 +14,8 @@
 //! (`papote:plugin/slots`, sends `params` as the `slot.call` params), `slot_list` (the
 //! same, `slot.list` through `slots.contributions`) and `claude` (`papote:plugin/claude`,
 //! sends `params` as the `claude.status` params), `provider` (`papote:plugin/provider`, sends
-//! `params` as the `provider.status` params), `anthropic` (`papote:plugin/anthropic`, sends
+//! `params` as the `provider.status` params), `provider_detect` (the same import's
+//! `detect`, sends `params` as the `provider.detect` params), `anthropic` (`papote:plugin/anthropic`, sends
 //! `params` as the `anthropic.status` params), `browser` (`papote:plugin/browser`, sends
 //! `params` as the params of the core request `method`; also a handler of the same name, as a
 //! view calls it, answering the core's answer or `{ "error": … }`), `browser_shot`
@@ -127,6 +128,7 @@ impl Guest for Plugin {
                     "slot_list",
                     "claude",
                     "provider",
+                    "provider_detect",
                     "anthropic",
                     "browser",
                     "browser_shot",
@@ -267,6 +269,7 @@ fn call(params: &Value) -> Value {
         "slot_list" => reply(slots::contributions(&args["params"].to_string())),
         "claude" => reply(claude::status(&args["params"].to_string())),
         "provider" => reply(provider::status(&args["params"].to_string())),
+        "provider_detect" => reply(provider::detect(&args["params"].to_string())),
         "anthropic" => reply(anthropic::status(&args["params"].to_string())),
         "browser" => reply(ask_browser(args)),
         "browser_shot" => shot(&args["params"]),

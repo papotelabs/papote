@@ -105,6 +105,7 @@ pub mod provider_factory;
 pub mod provider_keyed;
 mod provider_keyed_run;
 mod provider_methods;
+mod provider_refresh;
 mod provider_status;
 pub mod proxy_range;
 mod pty_input;
@@ -198,6 +199,7 @@ pub fn app(
     mut sandbox: Option<Sandbox>,
 ) -> Arc<App> {
     let hub = Arc::new(Hub::default());
+    hub.tell_provider_changes(&providers); // every window follows the provider list
     // The status bar's tray: what Papote and the plugins do in the background, on the hub.
     let background = BackgroundRegistry::new(clock.clone(), ids.clone(), hub.clone());
     // The sources read the same flags as the methods: one value, one file.

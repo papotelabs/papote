@@ -348,7 +348,8 @@ fn a_size_made_smaller_widens_and_a_larger_one_narrows() {
     assert_eq!(
         planned(&now, gone).unwrap_err(),
         "the Risk sizes table has no row capability:terminal; its capability rows: \
-         capability:clipboard.write, capability:capture.window, capability:conversations.read"
+         capability:clipboard.write, capability:capture.window, capability:conversations.read, \
+         capability:provider.detect"
     );
 
     // Edited, then reset: each row that differs from Papote's is said.

@@ -11,6 +11,7 @@ use crate::provider_keyed::{EnvReader, check};
 use papote_core::fakes::{FakeClock, ScriptedProvider};
 use papote_core::plugin::names::PluginId;
 use papote_core::provider_list::{Decision, Detection, KeyFound, ProviderProblem, ProviderState};
+use papote_core::provider_pick::Picked;
 use papote_core::providers::Providers;
 use papote_core::secret_store::fake::MemorySecretStore;
 use papote_core::secret_store::{SecretKey, SecretStore, SecretText};
@@ -29,6 +30,8 @@ struct KeyedDetect {
     env: Box<EnvReader>,
     secrets: MemorySecretStore,
     runs: AtomicUsize,
+    /// The checks of one provider alone, by provider.
+    ones: std::sync::Mutex<Vec<Picked>>,
 }
 
 #[async_trait]
@@ -40,6 +43,21 @@ impl Detector for KeyedDetect {
             mammouth: check(&self.mammouth, self.env.as_ref(), &self.secrets).await,
             ..Detection::default()
         }
+    }
+
+    async fn detect_one(&self, provider: Picked) -> Option<Detection> {
+        self.ones.lock().unwrap().push(provider);
+        let api = match provider {
+            Picked::Mistral => &self.mistral,
+            Picked::Mammouth => &self.mammouth,
+            _ => return Some(Detection::default()),
+        };
+        let found = check(api, self.env.as_ref(), &self.secrets).await;
+        Some(Detection {
+            mistral: found.clone(),
+            mammouth: found,
+            ..Detection::default()
+        })
     }
 }
 
@@ -124,6 +142,7 @@ async fn source(
         env,
         secrets,
         runs: AtomicUsize::new(0),
+        ones: std::sync::Mutex::default(),
     });
     let config = AdminConfig {
         force: None,
@@ -381,7 +400,7 @@ async fn an_id_that_is_no_key_based_provider_is_refused() {
 }
 
 #[tokio::test]
-async fn refresh_runs_the_detect_at_most_once_per_ten_seconds() {
+async fn provider_detect_answers_the_provider_and_whether_it_is_done_never_the_key() {
     let (url, got) = serve(listing()).await;
     let (source, detect) = source(
         &url,
@@ -389,19 +408,44 @@ async fn refresh_runs_the_detect_at_most_once_per_ten_seconds() {
         MemorySecretStore::new(true),
     )
     .await;
+    let done = source.detect(Picked::Mistral).await.unwrap();
+    assert_eq!(
+        serde_json::to_value(&done).unwrap(),
+        json!({ "provider": "mistral", "pending": false })
+    );
+    assert_eq!(got.lock().unwrap().len(), 2, "the key went to its own API");
+    let again = source.detect(Picked::Mistral).await.unwrap();
+    assert!(again.pending, "merged into the check at the end of the gap");
+    assert_eq!(detect.ones.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn refresh_checks_the_plugins_own_provider_alone_at_most_once_per_gap() {
+    let (url, got) = serve(listing()).await;
+    let (source, detect) = source(
+        &url,
+        env_key("MISTRAL_API_KEY"),
+        MemorySecretStore::new(true),
+    )
+    .await;
+    let ones = |d: &KeyedDetect| d.ones.lock().unwrap().clone();
     assert_eq!(detect.runs.load(Ordering::SeqCst), 1, "the admin's start");
     wire(&source, "mistral", false).await;
-    assert_eq!(detect.runs.load(Ordering::SeqCst), 1, "nothing runs");
+    assert!(ones(&detect).is_empty(), "nothing runs");
     let status = wire(&source, "mistral", true).await;
-    assert_eq!(detect.runs.load(Ordering::SeqCst), 2);
+    assert_eq!(ones(&detect), [Picked::Mistral], "Mistral alone");
     assert_eq!(status["key"]["found"], "env");
+    wire(&source, "mistral", true).await;
+    assert_eq!(ones(&detect), [Picked::Mistral], "too soon after the last");
+    // Mammouth's plugin has its own provider checked: no key, so nothing is sent.
     wire(&source, "mammouth", true).await;
+    assert_eq!(ones(&detect), [Picked::Mistral, Picked::Mammouth]);
+    assert_eq!(detect.runs.load(Ordering::SeqCst), 1, "no whole Detect");
     assert_eq!(
-        detect.runs.load(Ordering::SeqCst),
+        got.lock().unwrap().len(),
         2,
-        "too soon after the last"
+        "the start's listing, then Mistral's"
     );
-    assert_eq!(got.lock().unwrap().len(), 2, "one listing per Detect");
     assert_eq!(
         source
             .providers

@@ -1,5 +1,6 @@
 // What the agent chip offers (`conversation.choices`), loaded on each `hello` like the workspace
-// list (the latest answer wins: latest.ts), the change of a conversation's choice (`conversation.choose`), and each agent's default
+// list and again after each change of the provider list (`refreshChoices`, state/providersFollow.ts),
+// the latest answer winning (latest.ts); the change of a conversation's choice (`conversation.choose`), and each agent's default
 // in a workspace (Settings › Agents: `settings.agents`, `settings.setAgentDefault`). A
 // conversation's new values come back on its topic; views read them there, not from the result.
 
@@ -28,6 +29,21 @@ const choicesAnswer = latestAnswer();
 /** Lists the options again: on each `hello`, and from the panel's Retry; the last asked wins. */
 export function loadChoices(): void {
   setChoices({ status: "loading", error: null });
+  askChoices();
+}
+
+/**
+ * Lists the options again after the provider list changed (a provider's models added or removed):
+ * options shown stay shown, still `ready`, until the new ones answer, so no picker flickers to
+ * "Loading"; with none shown yet, as `loadChoices`. Only the offer changes: a conversation's
+ * chosen model, a draft and the saved default are the server's and the person's, and stay.
+ */
+export function refreshChoices(): void {
+  if (choices.status === "ready" && choices.options !== null) askChoices();
+  else loadChoices();
+}
+
+function askChoices(): void {
   void choicesAnswer.run(
     () => connection.request("conversation.choices", {}),
     (options) => { setChoices({ status: "ready", error: null, options }); },
