@@ -6,7 +6,8 @@
 // its redirects, tabStates.ts `mayFollow`). A load the page starts itself is never followed (no
 // spoofing), and the bar never shows the record once the tab is at rest beyond that short time.
 // The record is forgotten once its load ended, stopped or failed, its tab closed, another address
-// was opened, or it is too old. An address with a user name or password is never kept. A tab
+// was opened, or it is too old; only while the store still holds it, never a newer one another
+// window of Papote wrote. An address with a user name or password is never kept. A tab
 // that showed the engine's error page when the address was asked keeps that page until the load
 // commits: that older error is not the record's failure, which is a new error page (another
 // address, or another code); asked again over its own error page, an address ends at once.
@@ -161,14 +162,20 @@ export class OpenStore {
     return { follow, moved: (this.pending?.first ?? null) !== before };
   }
 
+  /** Lets this view's record go: removed from the store only while the store still holds it, never a newer one another window of Papote wrote since. */
   private forget(): void {
+    const r = this.mine?.r;
     this.mine = null;
-    this.write(null);
+    if (r === undefined) return;
+    this.write(async () => {
+      const now = readOpen(await viewState.get(OPEN_KEY));
+      if (now !== null && now.tab === r.tab && now.url === r.url && now.at === r.at) await viewState.set(OPEN_KEY, null);
+    });
   }
 
-  /** One write at a time; a failed one is told in the console (a record a view cannot clear is too old in seconds). */
-  private write(r: OpenRecord | null): void {
-    this.queue = this.queue.then(() => viewState.set(OPEN_KEY, r)).catch((e: unknown) => {
+  /** One write at a time (`r`, or what `r` does); a failed one is told in the console (a record a view cannot clear is too old in seconds). */
+  private write(r: OpenRecord | null | (() => Promise<void>)): void {
+    this.queue = this.queue.then(() => (typeof r === "function" ? r() : viewState.set(OPEN_KEY, r))).catch((e: unknown) => {
       console.warn("browser: the last open was not kept", e);
     });
   }

@@ -6,7 +6,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { initial } from "../views/model.ts";
 import { loadingAddress } from "../views/tabStates.ts";
-import { backend, field, lifecycle, modelTab, person, send, start, tabNodes, type World } from "./harness.ts";
+import { backend, field, lifecycle, modelTab, person, send, start, strip, tabNodes, type World } from "./harness.ts";
 
 lifecycle();
 
@@ -57,6 +57,30 @@ describe("the strip's title of a tab that loads", () => {
     expect(labels()).toEqual(["Slow"]);
   });
 
+  it("is where a hidden tab's open ended, not the address it asked for", async () => {
+    vi.useFakeTimers();
+    const t2 = person(2, { url: "about:blank", title: "" });
+    await start(backend({ tabs: [person(1), t2], active: "t1" }));
+    await send(strip(), "select", { key: "t2" });
+    await send(field(), "submit", { value: "http://a.test/" });
+    await send(strip(), "select", { key: "t1" });
+    expect(labels()).toEqual(["Page 1", "a.test"]);
+    Object.assign(t2, { url: "https://b.test/" }); // it redirected, and its page has no title
+    await poll();
+    expect(labels()).toEqual(["Page 1", "b.test"]);
+  });
+
+  it("follows the redirects of a hidden tab's load under way at start", async () => {
+    vi.useFakeTimers();
+    const t2 = person(2, { url: "about:blank", title: "", loading: true, loadingUrl: "http://a.test/" });
+    await start(backend({ tabs: [person(1), t2], active: "t2" }));
+    await send(strip(), "select", { key: "t1" });
+    expect(labels()).toEqual(["Page 1", "a.test"]);
+    Object.assign(t2, { loadingUrl: "https://b.test/" });
+    await poll();
+    expect(labels()).toEqual(["Page 1", "b.test"]);
+  });
+
   it("spoof: keeps the error page's site when the page starts a load of its own", async () => {
     vi.useFakeTimers();
     const t1 = person(1, { url: "http://10.255.255.7/", title: "", loadError: "net::ERR_CONNECTION_TIMED_OUT" });
@@ -64,5 +88,15 @@ describe("the strip's title of a tab that loads", () => {
     Object.assign(t1, { loading: true, loadingUrl: "https://bank.example/" });
     await poll();
     expect(labels()).toEqual(["10.255.255.7"]);
+  });
+
+  it("spoof: keeps a hidden error page's site when the page starts a load of its own", async () => {
+    vi.useFakeTimers();
+    const t2 = person(2, { url: "http://10.255.255.7/", title: "", loadError: "net::ERR_CONNECTION_TIMED_OUT" });
+    await start(backend({ tabs: [person(1), t2], active: "t2" }));
+    await send(strip(), "select", { key: "t1" });
+    Object.assign(t2, { loading: true, loadingUrl: "https://bank.example/" });
+    await poll();
+    expect(labels()).toEqual(["Page 1", "10.255.255.7"]);
   });
 });
