@@ -117,7 +117,8 @@ otherwise), and the clone of papotelabs/releases (`C:/projects/papotelabs-releas
 for the channel. On a stable release, the main channel every installed Papote follows, it asks y/N
 before going on. A beta is offered only to installs that follow beta and is a GitHub pre-release,
 never the latest, so the download page keeps the stable one. Then it shows the version, channel,
-steps and folders and asks to go on. GitHub's latest release is the newest stable one, whatever
+steps, folders and release notes and asks to go on: read the notes there, since they are published
+without another question. GitHub's latest release is the newest stable one, whatever
 betas stand above it (a 0.1.19 patch after 0.2.0-beta.1 is still made the latest).
 
 The `release.mjs` commands take the channel from the version too. `--channel` is optional and is
@@ -127,8 +128,9 @@ with `0.2.0`).
 papotelabs/releases must exist, serve Pages from Actions and hold the secret `TUF_TIMESTAMP_KEY`
 (README.md, The Pages repository): all done on 2026-12-13, so 0.1.13 is the first release to fill it.
 
-It asks two secrets, hidden, each when its step comes: the update key's password (build, at the
-start) and the GitHub token (github, about 30 minutes later). Make the token beforehand:
+It then asks two secrets, hidden, both before anything starts: the GitHub token (checked at once)
+and the update key's password (checked by the build in its first minute, before compiling). After
+them it asks nothing more: once the build is compiling, you can leave it. Make the token beforehand:
 github.com › Settings › Developer settings › Fine-grained tokens, resource owner **papotelabs**,
 **only** the repository papotelabs/papote, Repository permissions › **Contents: Read and write**.
 Neither secret is written or printed; each is cleared after its step and never leaves the script.
@@ -139,7 +141,7 @@ Neither secret is written or printed; each is cleared after its step and never l
 |---|---|---|
 | `build` | 15 to 30 min: the signed installer and the 16 plugin packages, in `%LOCALAPPDATA%\papote-release\installers` and `plugins\0.1.13`; `installers\build-0.1.13.json` records the commit and sha256s | nothing |
 | `publish` | pulls the Pages clone and takes the workflow's timestamp, then signs the release and the packages into the local TUF repository, with the notes, and writes the feed naming the GitHub asset | nothing |
-| `github` | `github --draft`: a draft with the notes and three assets (installer, `.sig`, `SHA256SUMS`); it waits for you to check it on https://github.com/papotelabs/papote/releases and say yes; then `github` publishes it, which makes the tag `v0.1.13` | the GitHub release and its installer, and the download page https://papotelabs.com/download/ (it takes GitHub's latest). No installed Papote is offered it yet |
+| `github` | makes a draft with the notes, uploads three assets (installer, `.sig`, `SHA256SUMS`), then publishes it without asking, which makes the tag `v0.1.13` | the GitHub release and its installer, and the download page https://papotelabs.com/download/ (it takes GitHub's latest). No installed Papote is offered it yet |
 | `pages` | checks the installer downloads from GitHub, copies the repository (installers left out) into the clone of papotelabs/releases, commits "Papote 0.1.13", pushes, waits for the Deploy workflow and reads it back; then `status --remote` | **every installed Papote is offered 0.1.13** (https://papotelabs.github.io/releases) |
 | `verify` | `release.mjs verify`: the Pages feed names 0.1.13, is the local one, and its installer is the GitHub release's asset; GitHub's latest release is v0.1.13, public, with three assets of the build record's sizes and sha256; the installer's GitHub download answers 200 with the full size | |
 
@@ -229,7 +231,11 @@ A resumed run derives the same channel from the version: nothing to answer.
   instead, as above.
 - **GitHub: an asset differs.** Never replaced: delete it on the draft's page if the local file is
   right, then `--from github`. A token refused (401/403): a new token with the scope above.
-- **Stopped at the draft question.** The draft stays; `--from github` reuses it.
+- **Stopped during the upload.** The draft stays; `--from github` reuses it.
+- **"the GitHub token does not work".** Nothing was started: the line before says why (expired or
+  mistyped, or without Contents: read and write). Run it again with a good token.
+- **"a trial push (dry run) … was refused".** Git is not signed in to GitHub, or with an account
+  that may not push to papotelabs/releases. Sign in, then run it again.
 
 ## Publish a plugin alone
 

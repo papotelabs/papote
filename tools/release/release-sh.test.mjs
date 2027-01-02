@@ -44,7 +44,16 @@ function withoutNode(p) {
 
 const bash = findBash();
 
-test("release.sh --only github passes Cargo.toml's version to both github calls (a stable patch below a published beta)", { skip: bash ? false : "no Git Bash (Windows) or /bin/bash found" }, () => {
+const skip = bash ? false : "no Git Bash (Windows) or /bin/bash found";
+
+/**
+ * A made-up checkout of Papote `version`, pushed to `branch` of a bare origin, with the stub node on
+ * PATH. The stub writes one line per call: its arguments, then which secret its environment holds.
+ * At `build` it also reads all that is left of the input, so a question asked later gets no answer.
+ * @param {string} version @param {string} branch
+ * @param {(o: { tmp: string, run: (args: string[], input: string, extra?: NodeJS.ProcessEnv) => { status: number | null, out: string, calls: string[] } }) => void} use
+ */
+function inCheckout(version, branch, use) {
   const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "papote-release-sh-")));
   try {
     const repo = path.join(tmp, "repo");
@@ -53,17 +62,26 @@ test("release.sh --only github passes Cargo.toml's version to both github calls 
     const log = path.join(tmp, "node-args.log");
     fs.mkdirSync(path.join(repo, "tools", "release"), { recursive: true });
     fs.copyFileSync(path.join(HERE, "release.sh"), path.join(repo, "tools", "release", "release.sh"));
-    fs.writeFileSync(path.join(repo, "Cargo.toml"), '[workspace]\nmembers = []\n\n[workspace.package]\nversion = "0.1.19"\n');
-    git(tmp, ["init", "-q", "--bare", "-b", "main", origin]);
-    git(tmp, ["init", "-q", "-b", "main", repo]);
+    fs.writeFileSync(path.join(repo, "Cargo.toml"), `[workspace]\nmembers = []\n\n[workspace.package]\nversion = "${version}"\n`);
+    git(tmp, ["init", "-q", "--bare", "-b", branch, origin]);
+    git(tmp, ["init", "-q", "-b", branch, repo]);
     git(repo, ["add", "-A"]);
-    git(repo, ["commit", "-q", "-m", "Release 0.1.19"]);
+    git(repo, ["commit", "-q", "-m", `Release ${version}`]);
     git(repo, ["remote", "add", "origin", fwd(origin)]);
-    git(repo, ["push", "-q", "origin", "main"]);
+    git(repo, ["push", "-q", "origin", branch]);
 
-    // The stub node: records its arguments, one call per line, and does nothing else.
     fs.mkdirSync(bin);
-    fs.writeFileSync(path.join(bin, "node"), '#!/bin/sh\nprintf \'%s\\n\' "$*" >> "$NODE_ARGS_LOG"\n', { mode: 0o755 });
+    fs.writeFileSync(path.join(bin, "node"), `#!/bin/sh
+line="$*"
+[ -z "$PAPOTE_GITHUB_TOKEN" ] || line="$line +token"
+[ -z "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" ] || line="$line +password"
+printf '%s\\n' "$line" >> "$NODE_ARGS_LOG"
+case "$2" in
+  build) cat > /dev/null ;;
+  github-token) exit $TOKEN_CHECK_EXIT ;;
+esac
+`, { mode: 0o755 });
+    fs.writeFileSync(path.join(bin, "cargo"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
     // Off Windows, the script's winpath calls cygpath on /paths: a stub that leaves them as they are.
     if (!WIN) fs.writeFileSync(path.join(bin, "cygpath"), '#!/bin/sh\nfor a; do last=$a; done\nprintf \'%s\' "$last"\n', { mode: 0o755 });
 
@@ -72,29 +90,81 @@ test("release.sh --only github passes Cargo.toml's version to both github calls 
     for (const [k, v] of Object.entries(process.env)) {
       if (!/^(path|papote_.*|github_token|tauri_.*|rustup_toolchain)$/i.test(k)) env[k] = v;
     }
-    const pathDirs = withoutNode(process.env.PATH ?? process.env.Path ?? "");
-    env.PATH = [bin, ...pathDirs].join(path.delimiter);
-    const local = path.join(tmp, "local");
+    env.PATH = [bin, ...withoutNode(process.env.PATH ?? process.env.Path ?? "")].join(path.delimiter);
     Object.assign(env, {
       NODE_ARGS_LOG: fwd(log),
       PAPOTE_RELEASE_DIR: fwd(path.join(tmp, "release")),
       PAPOTE_RELEASE_KEYS: fwd(path.join(tmp, "keys")),
       PAPOTE_RELEASE_PAGES: fwd(path.join(tmp, "pages")),
-      LOCALAPPDATA: fwd(local),
+      LOCALAPPDATA: fwd(path.join(tmp, "local")),
     });
-
-    // Stable's own y, Go on y, a dummy token, Publish it y.
-    const r = spawnSync(/** @type {string} */ (bash), [fwd(path.join(repo, "tools", "release", "release.sh")), "--only", "github"], {
-      cwd: repo, env, input: "y\ny\nnot-a-token\ny\n", encoding: "utf8", timeout: 60_000,
+    use({
+      tmp,
+      run(args, input, extra = {}) {
+        const r = spawnSync(/** @type {string} */ (bash), [fwd(path.join(repo, "tools", "release", "release.sh")), ...args], {
+          cwd: repo, env: { ...env, ...extra }, input, encoding: "utf8", timeout: 60_000,
+        });
+        const calls = fs.existsSync(log) ? fs.readFileSync(log, "utf8").split("\n").filter((l) => l !== "") : [];
+        return { status: r.status, out: `${r.stdout}\n${r.stderr}`, calls: calls.map((c) => c.replace("tools/release/release.mjs ", "")) };
+      },
     });
-    assert.equal(r.status, 0, `release.sh exited ${r.status}\n${r.stdout}\n${r.stderr}`);
-    const calls = fs.readFileSync(log, "utf8").split("\n").filter((l) => l !== "");
-    assert.deepEqual(calls, [
-      "tools/release/release.mjs github --version 0.1.19 --channel stable --draft",
-      "tools/release/release.mjs github --version 0.1.19 --channel stable",
-    ]);
-    for (const d of ["release", "keys", "pages", "local"]) assert.ok(!fs.existsSync(path.join(tmp, d)), `${d} is never made`);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
-});
+}
+
+/** What a whole release needs beside the checkout: the notes, the keys' files and the Pages clone. @param {string} tmp @param {string} version */
+function releaseFolders(tmp, version) {
+  fs.mkdirSync(path.join(tmp, "release"));
+  fs.writeFileSync(path.join(tmp, "release", `notes-${version}.md`), "What this version changes.\n");
+  fs.mkdirSync(path.join(tmp, "keys"));
+  for (const f of ["papote-update.key", "papote-update.key.pub", "tuf-root.der", "tuf-targets.der", "tuf-snapshot.der", "tuf-timestamp.der"]) {
+    fs.writeFileSync(path.join(tmp, "keys", f), "");
+  }
+  const origin = path.join(tmp, "pages.git");
+  const pages = path.join(tmp, "pages");
+  git(tmp, ["init", "-q", "--bare", "-b", "main", origin]);
+  git(tmp, ["init", "-q", "-b", "main", pages]);
+  git(pages, ["commit", "-q", "--allow-empty", "-m", "First"]);
+  git(pages, ["remote", "add", "origin", fwd(origin)]);
+  git(pages, ["push", "-q", "-u", "origin", "main"]);
+  return { origin };
+}
+
+test("release.sh --only github passes Cargo.toml's version to github (a stable patch below a published beta)", { skip }, () =>
+  inCheckout("0.1.19", "main", ({ tmp, run }) => {
+    // Stable's own y, Go on y, a dummy token.
+    const r = run(["--only", "github"], "y\ny\nnot-a-token\n");
+    assert.equal(r.status, 0, r.out);
+    assert.deepEqual(r.calls, ["github-token +token", "github --version 0.1.19 --channel stable +token"]);
+    for (const d of ["release", "keys", "pages", "local"]) assert.ok(!fs.existsSync(path.join(tmp, d)), `${d} is never made`);
+  }));
+
+test("release.sh asks everything before the build, and gives each secret to its own step only", { skip }, () =>
+  inCheckout("0.2.0-beta.1", "dev", ({ tmp, run }) => {
+    const { origin } = releaseFolders(tmp, "0.2.0-beta.1");
+    // Go on y, a dummy token, a dummy password; the build swallows anything left.
+    const r = run([], "y\nnot-a-token\nnot-a-password\n");
+    assert.equal(r.status, 0, r.out);
+    assert.deepEqual(r.calls.map((c) => c.replace(/--notes-file \S+/, "--notes-file N")), [
+      "github-token +token",
+      "build +password",
+      "publish --channel beta --notes-file N",
+      "github --version 0.2.0-beta.1 --channel beta +token",
+      "pages",
+      "status --remote",
+      "verify --channel beta",
+    ]);
+    assert.match(r.out, /What this version changes\./, "the notes are shown before the go-ahead");
+    assert.ok(!r.out.includes("not-a-token") && !r.out.includes("not-a-password"), "no secret is printed");
+    assert.equal(git(origin, ["branch", "--list", "release-login-check"]).trim(), "", "the trial push sends nothing");
+  }));
+
+test("release.sh starts nothing when the GitHub token is refused", { skip }, () =>
+  inCheckout("0.2.0-beta.1", "dev", ({ tmp, run }) => {
+    releaseFolders(tmp, "0.2.0-beta.1");
+    const r = run([], "y\nnot-a-token\nnot-a-password\n", { TOKEN_CHECK_EXIT: "1" });
+    assert.equal(r.status, 1, r.out);
+    assert.deepEqual(r.calls, ["github-token +token"]);
+    assert.match(r.out, /the GitHub token does not work: nothing was started/);
+  }));
