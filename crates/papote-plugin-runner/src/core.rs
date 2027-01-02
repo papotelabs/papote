@@ -7,10 +7,10 @@
 //!
 //! The core's messages and the answers to the runner's requests share stdin. A reader task
 //! takes every line: an answer whose id is one of the runner's (`runner-<n>`, a string the
-//! core never uses for its own requests, which are numbers) settles that request; any other
-//! line goes, in order, to the loop that hands messages to the component. So a request the
-//! runner makes while the component is inside a call is answered although that call holds the
-//! loop.
+//! core never uses for its own requests, which are numbers) settles that request; a call the
+//! component listed as a relay is answered here ([`relays`]); any other line goes, in order, to
+//! the loop that hands messages to the component. So a request the runner makes while the
+//! component is inside a call is answered although that call holds the loop.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 use papote_core::automation::AUTOMATION_PREFIX;
 use papote_core::plugin::activity::{ACTIVITY, Activity};
 use papote_core::plugin::anthropic_status::ANTHROPIC_STATUS;
-use papote_core::plugin::browser::{BROWSER_PREFIX, RelayedRequest};
+use papote_core::plugin::browser::{BROWSER_PREFIX, BROWSER_REQUEST_ACCESS, RelayedRequest};
 use papote_core::plugin::claude_status::CLAUDE_STATUS;
 use papote_core::plugin::confirm_ask::CONFIRM_PREFIX;
 use papote_core::plugin::conversation_tags::CONVERSATION_PREFIX;
@@ -69,6 +69,8 @@ pub struct Core {
     /// Set once [`Core::route`] reads the core's answers: before it, nobody could answer a
     /// question that waits for the person, so none is asked.
     routed: std::sync::atomic::AtomicBool,
+    /// The calls the component listed as relays, which the router answers itself.
+    relays: relays::Relays,
 }
 
 impl Core {
@@ -79,7 +81,14 @@ impl Core {
             pending: Mutex::default(),
             next: AtomicU64::new(1),
             routed: std::sync::atomic::AtomicBool::new(false),
+            relays: relays::Relays::default(),
         })
+    }
+
+    /// The calls the component listed as relays ([`relays`]): the loop hands it the
+    /// component's `initialize` answer.
+    pub fn relays(&self) -> &relays::Relays {
+        &self.relays
     }
 
     /// Reads `input` (the lines after the start configuration) until it ends: answers to the
@@ -115,6 +124,12 @@ impl Core {
                             continue;
                         }
                         None => {}
+                    }
+                    // A relayed call is answered beside the component, never behind it.
+                    if let Some(job) = core.relays.take(message) {
+                        let core = core.clone();
+                        tokio::spawn(async move { job.run(&core).await });
+                        continue;
                     }
                 }
                 let incoming = Incoming {
@@ -255,7 +270,9 @@ impl Core {
     /// be a JSON object as text. `serving` is the id of the core's message the runner serves
     /// now, which the core turns into whose page it is: the runner fills it, never the plugin
     /// (wiki: Browser plugin, decision 14). The core checks the grant and the params. It may
-    /// wait as long as a tool call may run: an `open` waits for the page to load.
+    /// wait as long as a tool call may run: an `open` waits for the page to load. A
+    /// `request_access` may wait on the person's card, as a `confirm.ask` does: as long as
+    /// they take ([`CONFIRM_LIMIT`]), the call ending ending it first.
     pub async fn browser(
         &self,
         method: &str,
@@ -264,6 +281,10 @@ impl Core {
     ) -> Result<Value, String> {
         if !method.starts_with(BROWSER_PREFIX) {
             return Err(format!("{method:?} is not a browser request"));
+        }
+        if method == BROWSER_REQUEST_ACCESS {
+            let relayed = relayed(method, serving, params)?;
+            return self.request_within(method, relayed, CONFIRM_LIMIT).await;
         }
         self.for_caller(method, serving, params).await
     }
@@ -347,9 +368,7 @@ impl Core {
         if !method.starts_with(CONFIRM_PREFIX) {
             return Err(format!("{method:?} is not a confirm request"));
         }
-        let params = object(method, params)?;
-        let relayed = serde_json::to_value(RelayedRequest { serving, params })
-            .map_err(|e| format!("{method}: {e}"))?;
+        let relayed = relayed(method, serving, params)?;
         self.request_within(method, relayed, CONFIRM_LIMIT).await
     }
 
@@ -387,9 +406,7 @@ impl Core {
         serving: Option<u64>,
         params: &str,
     ) -> Result<Value, String> {
-        let params = object(method, params)?;
-        let relayed = serde_json::to_value(RelayedRequest { serving, params })
-            .map_err(|e| format!("{method}: {e}"))?;
+        let relayed = relayed(method, serving, params)?;
         let limit = Duration::from_millis(TOOL_CALL_MS);
         self.request_within(method, relayed, limit).await
     }
@@ -424,6 +441,13 @@ impl Drop for Forget<'_> {
     }
 }
 
+/// `params`, JSON object text the plugin gave for `method`, wrapped with the id of the message
+/// the runner serves ([`RelayedRequest`]).
+fn relayed(method: &str, serving: Option<u64>, params: &str) -> Result<Value, String> {
+    let params = object(method, params)?;
+    serde_json::to_value(RelayedRequest { serving, params }).map_err(|e| format!("{method}: {e}"))
+}
+
 /// `params`, JSON text the plugin gave for `method`, when it is an object.
 fn object(method: &str, params: &str) -> Result<Value, String> {
     let params: Value = serde_json::from_str(params)
@@ -449,6 +473,9 @@ fn grant_update(message: &Value) -> Option<Result<LiveGrant, String>> {
 
 #[path = "core_accounts.rs"]
 mod accounts;
+
+#[path = "core_relays.rs"]
+pub mod relays;
 
 #[cfg(test)]
 #[path = "core_tests.rs"]

@@ -24,6 +24,7 @@ height?: number,
  */
 localStorage?: { [key in string]: string }, 
 /**
- * How long to wait for the page's `load`, in ms (default 30 000, at most 120 000).
+ * How long to wait for the page's `load`, in ms (default 30 000, at most 90 000, under the
+ * tool call's 120 s).
  */
 timeoutMs?: number, };
