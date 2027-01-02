@@ -5,7 +5,7 @@
   "description": "Papote's Mammouth provider: its API key, where Papote found it, its models with their prices, and its tiers, on a page and as a Dashboard panel.",
   "category": "Tools",
   "icon": "layers",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "api": 1,
   "experimental": true,
   "publisher": {
@@ -13,7 +13,7 @@
     "url": "https://papote.dev"
   },
   "license": "BUSL-1.1",
-  "releaseNotes": "First version: the Mammouth tab (hidden until **Show the tab** is on in the plugin's settings) and Dashboard panel, and the API key's setting for Papote's Mammouth provider.",
+  "releaseNotes": "Rebuilt for Papote 0.3.0; nothing else changes. No new permission.",
   "keywords": [
     "mammouth",
     "provider",

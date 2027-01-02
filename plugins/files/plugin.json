@@ -13,7 +13,7 @@
       { "tone": "ink", "points": [[16, 3], [16, 16], [0, 16]] }
     ]
   },
-  "version": "0.15.11",
+  "version": "0.15.12",
   "api": 1,
   "publisher": {
     "name": "Papote",
@@ -27,7 +27,7 @@
     "ripgrep"
   ],
   "license": "BUSL-1.1",
-  "releaseNotes": "**Auto save is on by default**: a file is saved a second after you stop typing. If you had chosen *Off*, choose it again after the update. **Search in all files** searches as you type. One click opens a file, open tabs come back after a reload, PDF documents open, and the editor takes files up to 20 MB. Edits typed while a save runs are no longer lost, and a file with a very long line is no longer damaged by a save. No new permission.",
+  "releaseNotes": "**Search in all files** highlights the matches, finds text in large folders without `rg`, and says why when it stops before finding anything; a file that cannot be read no longer turns the count into a failure. **A file deleted on disk while it has unsaved edits** keeps your text, with **Save again**. Images in the preview can be zoomed and moved. In a narrow window the Explorer or Search and the file take turns, with **Back to Explorer**. Go to symbol opens with an empty field, and a broken image, an empty Markdown file and a file too large to edit each say so. Rebuilt for Papote 0.3.0. No new permission.",
   "backend": {
     "kind": "wasm",
     "component": "dist/backend/files.wasm"

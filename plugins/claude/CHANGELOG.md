@@ -6,9 +6,12 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.1.24] - 2027-01-02
+
 ### Changed
 
 - A new plan quota shows sooner after Papote's reading of it ends. While the reading runs, the tab and the Dashboard panel ask again about a second after each answer for the first five asks, then every 4 seconds as before for a slow reading; the count starts anew with each reading. A known quota stays drawn, with the quiet "Being updated" line, meanwhile. No new permission or setting.
+- Rebuilt for Papote 0.3.0.
 
 ### Fixed
 

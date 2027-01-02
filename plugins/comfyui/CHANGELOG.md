@@ -6,9 +6,12 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.1.2] - 2027-01-02
+
 ### Changed
 
 - The plugin is now experimental: the Marketplace lists it only while "Experimental plugins" is on in Settings › Experimental.
+- Rebuilt for Papote 0.3.0.
 
 ### Fixed
 

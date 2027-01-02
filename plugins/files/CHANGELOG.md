@@ -6,6 +6,8 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.15.12] - 2027-01-02
+
 ### Added
 
 - The image preview can be zoomed, panned, fitted and maximised (`ui-image` with `zoom`).
@@ -14,6 +16,7 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 ### Changed
 
 - An instruction text too large to show says its limit in MB (4 MB, 1 KB being 1,024 bytes), as the rest of Papote writes sizes.
+- Rebuilt for Papote 0.3.0.
 
 ### Fixed
 

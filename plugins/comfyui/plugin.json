@@ -6,7 +6,7 @@
   "category": "Tools",
   "icon": "image",
   "experimental": true,
-  "version": "0.1.1",
+  "version": "0.1.2",
   "api": 1,
   "publisher": {
     "name": "Papote",
@@ -15,7 +15,7 @@
   "license": "BUSL-1.1",
   "keywords": ["comfyui", "image generation", "text to image", "stable diffusion", "z-image", "local models"],
   "about": "The ComfyUI plugin brings a ComfyUI running on this computer into Papote, and lets agents make images with it.\n\n- **The ComfyUI tab** shows ComfyUI's own interface, unchanged, under a slim bar: whether it runs, its address, the image being made and the queue, **Stop run**, the graphics card's memory, **Agent workflows**, **Reload** and **More** (**Stop ComfyUI**, **Change folder**). When ComfyUI is not running, the tab offers **Start ComfyUI** from its folder: Papote finds the folder of a ComfyUI that answers, or you choose it. A ComfyUI started elsewhere is shown, never stopped from here.\n- **Agents** get four tools that take and give plain words, so a model that reads only text can use them: `generate` (a description, and optionally a workflow, a size, a seed, how many), `list_workflows`, `status` and `cancel`. The answer gives each image's file, size, seed, steps and time, and reminds the model that it cannot see the image. A long image is answered as still going; the model follows it with `status`.\n- **The image card** in the conversation shows the image, the prompt, the workflow, size, seed, time and file, with **Open**, **Copy path**, **Show in folder** and **Make a variation**, and what the model received. While the image is made it shows where it is, with **Cancel**, which stops that image only.\n- **Agent workflows**: Z-Image Turbo is built in. Add your own workflow exported from ComfyUI with **Workflow › Export (API)**: name it, say what it is for in words the model reads, choose its inputs and defaults, test it, turn it on or off.\n\n**Start for agents.** With *Start it when an agent asks for an image* on (the default), an agent's `generate` starts ComfyUI if it is not running, from the folder you started it from once; the conversation's approval mode decides whether you are asked first.\n\n**Permissions:** ComfyUI's address http://127.0.0.1:8188 and nothing else on the network; showing that address in the tab; starting and stopping ComfyUI as a run of Papote's, which shows in the Runner; the clipboard, for Copy path; and showing a folder in the file manager. Its settings and the recent images' records are kept in the plugin's own data. It never changes ComfyUI's files, models or queue beyond the images it asked for.",
-  "releaseNotes": "First version: the ComfyUI tab with ComfyUI's own interface, Start and Stop from Papote, the tools generate, list_workflows, status and cancel for any model, the image card, and Agent workflows with Z-Image Turbo built in.",
+  "releaseNotes": "First version, experimental: the Marketplace lists it with Experimental plugins on in Settings › Experimental. The ComfyUI tab with ComfyUI's own interface, Start and Stop from Papote (the tab says why Start is greyed, and offers Choose folder), the tools generate, list_workflows, status and cancel for any model, the image card, and Agent workflows with Z-Image Turbo built in. It needs ComfyUI on your computer. Rebuilt for Papote 0.3.0.",
   "backend": {
     "kind": "wasm",
     "component": "dist/backend/comfyui.wasm"

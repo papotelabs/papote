@@ -14,14 +14,14 @@
       { "tone": "accent", "points": [[16, 8], [12, 5], [12, 11]] }
     ]
   },
-  "version": "0.1.23",
+  "version": "0.1.24",
   "api": 1,
   "publisher": {
     "name": "Papote",
     "url": "https://papote.dev"
   },
   "license": "BUSL-1.1",
-  "releaseNotes": "For the Claude Code provider (the CLI on a Claude plan); the Anthropic API provider (an API key billed per token) has its own plugin, Anthropic API. The tab is hidden until **Show the tab** is on in the plugin's settings; the Dashboard panel shows the essentials. No new permission. Rebuilt for Papote 0.1.17.",
+  "releaseNotes": "For the Claude Code provider (the CLI on a Claude plan); the Anthropic API provider (an API key billed per token) has its own plugin, Anthropic API. The tab is hidden until **Show the tab** is on in the plugin's settings; the Dashboard panel shows the essentials. The plan quota no longer reads not loaded while Claude Code is slow to report it: the last quota known stays shown with a quiet Being updated line, and a new one shows sooner once read. No new permission. Rebuilt for Papote 0.3.0.",
   "keywords": [
     "claude",
     "quota",

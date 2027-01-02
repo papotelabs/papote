@@ -14,14 +14,14 @@
       { "tone": "ink", "points": [[7, 5], [16, 5], [16, 16], [7, 16]] }
     ]
   },
-  "version": "0.2.7",
+  "version": "0.2.8",
   "api": 1,
   "publisher": {
     "name": "Papote",
     "url": "https://papote.dev"
   },
   "license": "BUSL-1.1",
-  "releaseNotes": "**Add a panel** is one searchable list, grouped by plugin; a panel's head stays on one line, with its actions in one menu; dashboards can be moved left and right. What fails is told in a notification with **Retry**. In Ctrl K, a dashboard's line says how many panels it holds. No new permission.",
+  "releaseNotes": "The dashboards' tabs are the page's header, with **New dashboard**, **Add a panel** and the ⋯ menu on the same row; no more picker. A new workspace can start with the Dashboard. Two panels titled alike are told apart by screen readers, and an address that names no dashboard disables what would do nothing. Agents get a guide for writing panels. Rebuilt for Papote 0.3.0. No new permission.",
   "keywords": [
     "dashboard",
     "overview",

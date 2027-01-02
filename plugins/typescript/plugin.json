@@ -13,7 +13,7 @@
       { "tone": "accent", "points": [[4, 9], [4, 14], [9, 11.5]] }
     ]
   },
-  "version": "0.1.8",
+  "version": "0.1.9",
   "api": 1,
   "papote": ">=0.2.0-beta.1",
   "publisher": {
@@ -21,7 +21,7 @@
     "url": "https://papote.dev"
   },
   "license": "BUSL-1.1",
-  "releaseNotes": "A **TypeScript diagnostics** panel for the Dashboard: typescript-language-server's state (running, loading the project, not running, not installed, did not start), its error and warning counts, and its first five problems, errors first, each opening the file at its line in Files. Showing it never starts the server nor keeps it from its idle stop; when it is not running, the panel has a Start button. No new permission. Rebuilt for Papote 0.1.17.",
+  "releaseNotes": "The largest file given to the server is written as 4 MB, as the rest of Papote writes sizes; the limit is unchanged. Rebuilt for Papote 0.3.0. No new permission.",
   "keywords": [
     "typescript",
     "javascript",

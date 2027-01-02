@@ -6,10 +6,13 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.1.9] - 2027-01-02
+
 ### Changed
 
 - `security.scan` and `security.run_all` answer `checks`, the built-in checks' state (with `outOfDate` once HEAD moved since they ended, and `commit`, the one they read), and their `notes` start with one naming the leak checks, and each scanner that is on, when they have not read the current commit (interrupted, failed, stopped, unavailable, not run, starting, running, out of date), saying that no finding from them does not mean all clear. A scanner's state in `scans` carries a `findings` count only for a run that is done; an out-of-date run's count is of an older commit.
 - The **Investigate all findings** prompt counts the workspace's open findings, and says none are counted yet, rather than "0 open now", when not every check has read the repository.
+- Rebuilt for Papote 0.3.0.
 
 ### Fixed
 

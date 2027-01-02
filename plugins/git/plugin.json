@@ -15,7 +15,7 @@
       { "tone": "ink", "points": [[5, 10], [5, 6.5], [12, 5.5]] }
     ]
   },
-  "version": "0.6.7",
+  "version": "0.6.8",
   "api": 1,
   "papote": ">=0.2.0-beta.1",
   "publisher": {
@@ -23,7 +23,7 @@
     "url": "https://papote.dev"
   },
   "license": "BUSL-1.1",
-  "releaseNotes": "A **Review** screen compares any two branches, worktrees or conversations, one file at a time, and **See diff** in a conversation's menu opens it. The top bar has a branch selector and a folder selector, with **Pull** and **Push**. A commit of the History opens whole. Staging, switching a branch and amending no longer run programs configured by a nested repository. The agent's tool that ended a worktree is gone: end it from the conversation's End menu.",
+  "releaseNotes": "**End and discard acts at once**: it removes the conversation's worktree and its branch in one click, with no dialog, uncommitted work included, and says how to restore the branch; **End and clean up** deletes nothing if unsaved work appeared meanwhile. **The Review pane starts on a list** of conversations, pull requests and branches to review, and the Review screen shows one file at a time, with keys v, n, j, k and /. A pull request an agent opens shows as a pill in the conversation list. Git reports its commits, pushes and pull requests to Activity. **Fixed:** the tab and its panes follow changes made outside Papote; a conflict where one side deleted the file can be resolved; the commit box says why Commit is greyed and keeps your message when you leave the tab. **New permission**: `capability:conversations.read`, to name a conversation's worktree by its title (titles only, never what is said). Rebuilt for Papote 0.3.0.",
   "keywords": [
     "git",
     "diff",

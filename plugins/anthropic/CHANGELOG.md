@@ -6,6 +6,16 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.1.10] - 2027-01-02
+
+### Changed
+
+- Rebuilt for Papote 0.3.0.
+
+### Fixed
+
+- A key the API refuses (401 or 403) is said as "Unauthorized" or "Forbidden", never with the API's own message, which could quote part of the key. No new permission.
+
 ## [0.1.7] - 2026-12-30
 
 ### Changed

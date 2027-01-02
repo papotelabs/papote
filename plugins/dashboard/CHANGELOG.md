@@ -6,6 +6,8 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.2.8] - 2027-01-02
+
 ### Added
 
 - A guide for agents (`GUIDE.md`, read with `papote__guide { "plugin": "dashboard" }`): the fields of the `dashboard.panel` slot, a panel's context, how to place one, and an example panel. It moved here from Papote's plugin-writing guide.
@@ -14,6 +16,7 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 - The dashboards are the page's header: their tabs start it, the current one underlined, the "+" of **New dashboard** right after them, then the count of panels, **Add a panel** and the ⋯ menu, on one 48 px row at every width. On a narrow page the count goes first, then the tabs scroll sideways (the current one kept in view) while "+", **Add a panel** and ⋯ stay; below 24 rem **Add a panel** is its icon alone, a grid with a "+" in a corner rather than a second bare "+". No more picker, and **Add a panel** is no longer in the ⋯ menu.
 - Switching to another dashboard or renaming one keeps the strip where it was scrolled and the focus on its tab.
+- Rebuilt for Papote 0.3.0.
 
 ### Fixed
 

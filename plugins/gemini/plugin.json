@@ -5,7 +5,7 @@
   "description": "The Gemini CLI on this computer: whether it is found, its version, how it is signed in, and the status of Google's Gemini services, on a page and as a Dashboard panel.",
   "category": "Tools",
   "icon": "brain",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "api": 1,
   "papote": ">=0.2.0-beta.1",
   "experimental": true,
@@ -14,7 +14,7 @@
     "url": "https://papote.dev"
   },
   "license": "BUSL-1.1",
-  "releaseNotes": "First version: the Gemini CLI's version, its sign-in read from ~/.gemini, and the open incidents of Gemini Code Assist and the Vertex Gemini API from Google Cloud's status feed, on a tab (hidden until **Show the tab** is on in the plugin's settings) and as a Dashboard panel. Without the Gemini CLI, the tab says what to install and where to add `gemini` to the plugin, and nothing is run.",
+  "releaseNotes": "Rebuilt for Papote 0.3.0; nothing else changes. No new permission.",
   "keywords": [
     "gemini",
     "google",

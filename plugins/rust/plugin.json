@@ -13,14 +13,14 @@
       { "tone": "ground", "points": [[6, 6], [10, 6], [10, 10], [6, 10]] }
     ]
   },
-  "version": "0.1.10",
+  "version": "0.1.11",
   "api": 1,
   "publisher": {
     "name": "Papote",
     "url": "https://papote.dev"
   },
   "license": "BUSL-1.1",
-  "releaseNotes": "On Linux and macOS, `rust.build` and `rust.test` link again, and rust-analyzer runs a trusted project's build scripts and proc macros: rustc said \"linker `cc` not found\", because the programs the plugin runs see only the folders of its granted programs. cargo now gets the system's C compiler by its path (`/usr/bin/cc`) and the folder where it finds `ld` and `as`, without adding anything else to the `PATH`. A linker your project or your cargo configuration sets for a target still wins. Untrusted projects and Windows are unchanged. No new permission.",
+  "releaseNotes": "rust-analyzer works again on a project whose build scripts are not trusted (the default), with real answers for definition, hover, references, symbols and diagnostics. Rebuilt for Papote 0.3.0.\n\nOn Linux and macOS, `rust.build` and `rust.test` link again, and rust-analyzer runs a trusted project's build scripts and proc macros: rustc said \"linker `cc` not found\", because the programs the plugin runs see only the folders of its granted programs. cargo now gets the system's C compiler by its path (`/usr/bin/cc`) and the folder where it finds `ld` and `as`, without adding anything else to the `PATH`. A linker your project or your cargo configuration sets for a target still wins. Untrusted projects and Windows are unchanged. No new permission.",
   "keywords": [
     "rust",
     "rust-analyzer",

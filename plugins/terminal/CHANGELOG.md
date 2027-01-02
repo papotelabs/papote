@@ -6,9 +6,12 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.2.8] - 2027-01-02
+
 ### Changed
 
 - Sizes are written as the rest of Papote writes them, 1 KB being 1,024 bytes: the **Replay buffer** setting is in KB (its key, `replayKiB`, and its values are unchanged), **Scrollback lines** says about 30 MB a session, and a custom profile's argument or variable that is too long says its limit in KB, in the editor and in the backend's refusal.
+- Rebuilt for Papote 0.3.0.
 
 ### Fixed
 

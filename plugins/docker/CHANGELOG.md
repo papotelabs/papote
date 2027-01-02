@@ -6,6 +6,8 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.0.25] - 2027-01-02
+
 ### Added
 
 - A scanner run of the Security plugin can hide folders under the repository (`hide`, the folders git ignores): each gets an empty, read-only tmpfs of 4 KiB, at most 128 folders and 8 KiB of paths, none outside `/src` and none whose name `--mount` would read as another option. `papote-semgrep`, the scanners image's Semgrep on a copy of the repository, is a program a run may start.
@@ -13,6 +15,7 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 ### Changed
 
 - **A failed action shows one toast, not two.** An Up, a Start, a Stop or an engine start or stop refused at once, or that could not even start, is told by the tab alone, with no notification in the bell. One that fails in the background is told by a notification in the bell, with its toast, even when the tab is closed; the open tab no longer tells it again, unless Papote would not show that notification (the same failure again within ten minutes, or another one a few seconds before), and then the tab tells it. A scan that fails is still told by the tab; "The Docker engine is not answering" stays.
+- Rebuilt for Papote 0.3.0.
 
 ## [0.0.22] - 2026-12-30
 
