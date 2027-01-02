@@ -77,6 +77,18 @@ describe("the record's store", () => {
     warn.mockRestore();
   });
 
+  it("never deletes a newer record, written since by another window of Papote", async () => {
+    vi.useFakeTimers();
+    const state = new Map<string, unknown>([[OPEN_KEY, { tab: "t1", url: "https://slow.test/", at: Date.now() }]]);
+    await start(backend(onOld()), {}, state);
+    expect(field().props.value).toBe("https://slow.test/");
+    const newer = { tab: "t1", url: "https://other.test/", at: Date.now() + 4000 };
+    shell.state.set(OPEN_KEY, newer);
+    await vi.advanceTimersByTimeAsync(OPEN_FRESH_MS + 1000); // the record this view took up is too old: it lets it go
+    expect(field().props.value).toBe("https://old.test/");
+    expect(shell.state.get(OPEN_KEY)).toEqual(newer);
+  });
+
   it("opens still when it cannot be written", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     await start(backend(onOld()), {}, new Map(), (s) => { s.stateWriteFails = true; });

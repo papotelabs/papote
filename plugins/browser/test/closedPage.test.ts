@@ -3,10 +3,10 @@
 // "The page is not open" for good, Back, Forward and Reload off, the bar marked "Secure": now it
 // opens its address again, once, as a browser restores a tab, and Reload opens it too.
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { initial } from "../views/model.ts";
 import { closedPages, isClosedFailure, openIfClosed } from "../views/pageClosed.ts";
-import { backend, button, calls, hasButton, lifecycle, modelTab, page, person, press, send, shell, start, strip, type WireTab, type World } from "./harness.ts";
+import { at, backend, button, calls, field, hasButton, lifecycle, modelTab, opened, page, person, press, send, settled, shell, start, strip, turns, type WireTab, type World } from "./harness.ts";
 
 lifecycle();
 
@@ -110,24 +110,85 @@ describe("a tab whose page is not open", () => {
   });
 });
 
+describe("a tab whose page is not open, while the core is asked about it", () => {
+  /** The core's history of a closed tab answers when the test says so (`held`); an open makes the tab's page at the address asked. */
+  const heldClosed = (w: World) => {
+    const held: (() => void)[] = [];
+    const handlers = {
+      "page.history": (a: Record<string, unknown>) => {
+        const t = w.tabs.find((x) => x.id === a.tab);
+        if (t?.closed !== true) return at(t?.url ?? "");
+        return new Promise((_, reject) => { held.push(() => { reject(new Error(CLOSED)); }); });
+      },
+      "page.open": (a: Record<string, unknown>) => { Object.assign(w.tabs.find((t) => t.id === a.tab) ?? {}, { closed: false, url: String(a.url) }); return {}; },
+    };
+    return { held, handlers };
+  };
+  /** Sends an event without waiting for the calls held on purpose. */
+  const event = async (n: Parameters<typeof shell.event>[0], name: string, payload: unknown) => { shell.event(n, name, payload); await turns(); };
+
+  it("opens its address once back on it, when the person chose another tab before the core answered", async () => {
+    const w = twoTabs();
+    const { held, handlers } = heldClosed(w);
+    await start(backend(w, handlers));
+    await send(strip(), "select", { key: "t2" });
+    await event(page(), "live", { live: false });
+    await vi.waitFor(() => { expect(held).toHaveLength(1); });
+    await event(strip(), "select", { key: "t1" });
+    held[0]?.();
+    await settled();
+    expect(calls("page.open")).toEqual([]);
+    await send(strip(), "select", { key: "t2" });
+    await event(page(), "live", { live: false });
+    await event(page(), "live", { live: false }); // a second word while the first is asked about: one question
+    expect(held).toHaveLength(2);
+    held[1]?.();
+    await settled();
+    expect(calls("page.open")).toEqual([{ url: "https://example.com/", tab: "t2" }]);
+    Object.assign(w.tabs[1] ?? {}, { closed: true });
+    await send(page(), "live", { live: false }); // tried once: no loop
+    expect(calls("page.open")).toHaveLength(1);
+  });
+
+  it("never loads the old address over one the person opened in the tab before the core answered", async () => {
+    const w = twoTabs();
+    const { held, handlers } = heldClosed(w);
+    await start(backend(w, handlers));
+    await send(strip(), "select", { key: "t2" });
+    await event(page(), "live", { live: false });
+    await vi.waitFor(() => { expect(held).toHaveLength(1); });
+    await event(field(), "submit", { value: "https://other.example/" });
+    await vi.waitFor(() => { expect(opened()).toHaveLength(1); expect(hasButton("Reload")).toBe(true); }); // that open ended
+    held[0]?.();
+    await settled();
+    expect(opened()).toEqual(["https://other.example/"]);
+  });
+});
+
 describe("closedPages", () => {
   const shutTab = modelTab({ id: "t2", url: "https://example.com/", closed: true });
 
+  const window = { runs: () => 0, ready: () => true, open: () => undefined, draw: () => undefined };
+
   it("opens a tab's page again only over no call, typed text, refusal or error page, once until seen open", () => {
-    const pages = closedPages();
+    const pages = closedPages(window);
     expect(pages.reopen(shutTab, { ...initial(), busy: true })).toBe(false);
     expect(pages.reopen(shutTab, { ...initial(), editing: true })).toBe(false);
     expect(pages.reopen(shutTab, { ...initial(), refused: { url: "https://example.com/", code: "net::ERR_FAILED", over: null } })).toBe(false);
     expect(pages.reopen({ ...shutTab, loadError: "net::ERR_FAILED" }, initial())).toBe(false);
     expect(pages.reopen({ ...shutTab, agent: "c_x" }, initial())).toBe(false);
     expect(pages.reopen(shutTab, initial())).toBe(true);
+    expect(pages.reopen(shutTab, initial())).toBe(false); // one question at a time
+    pages.settle("t2", false); // not opened (the person left the tab): asked again
+    expect(pages.reopen(shutTab, initial())).toBe(true);
+    pages.settle("t2", true);
     expect(pages.reopen(shutTab, initial())).toBe(false);
     pages.live("t2", true);
     expect(pages.reopen(shutTab, initial())).toBe(true);
   });
 
   it("counts a page not open from its stream until it says open, and forgets closed tabs", () => {
-    const pages = closedPages();
+    const pages = closedPages(window);
     const open = { ...shutTab, closed: false };
     expect(pages.shut(open)).toBe(false);
     pages.live("t2", false);

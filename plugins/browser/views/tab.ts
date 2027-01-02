@@ -58,7 +58,7 @@ let pollSeq = 0;
 /** The tabs not shown keep their state here, and each tab counts its calls: an answer touches only its own tab, and only while it is that tab's latest call. */
 const others = tabStates();
 /** The tabs whose page is not open in the engine (its idle stop, a crash): the one shown opens its address again, once (pageClosed.ts). */
-const pages = closedPages();
+const pages = closedPages({ runs: (id) => others.lastRun(id), ready: (id) => shown()?.id === id && !s.busy && !s.editing, open: (t) => { void load(t.url, t.id, { tab: t.id }); }, draw: () => { draw(); } });
 /** Which tab the bar and the page are drawn for now. */
 let shownId: string | null = null;
 
@@ -145,7 +145,7 @@ function build(): void {
       const t = shown();
       pages.live(t?.id, live);
       s = { ...s, live }; draw();
-      if (pages.reopen(t, s)) void pages.confirmed(t.id).then((gone) => { if (gone && shown()?.id === t.id && !s.busy && !s.editing) void load(t.url, t.id, { tab: t.id }); else draw(); });
+      pages.restore(t, s); // once the core confirms it, and no newer call began (pageClosed.ts)
       if (live) void follow();
     },
     failed: (message) => { s = failed(s, message); draw(); },
@@ -246,7 +246,7 @@ function setTabs(next: Tabs): void {
     }
   } else emptyHandled = false;
   const ids = new Set(next.tabs.map((t) => t.id));
-  others.only(ids); pages.only(ids); // a closed tab's state, calls and closed page go with it
+  others.only(ids); pages.only(ids); others.follow(next.tabs, (x) => mayFollow(starts, x)); // a closed tab's state, calls and closed page go with it; a hidden tab's state follows its load
   recent.tabs(next.tabs);
   want(next.tabs); // a conversation not named yet: its title is read
   const now = shown();

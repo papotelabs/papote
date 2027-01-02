@@ -20,6 +20,12 @@ export function tabStates(): {
   lastRun(id: string): number;
   /** Tab `id` takes over the calls made while no tab was shown (`""`): their answers are its own. */
   adopt(id: string): void;
+  /**
+   * A fresh list `tabs`: each state kept follows its tab as the shown one does (`listedAtRest`,
+   * `loadEnded`, `followLoad`, `may` its `mayFollow`), so the strip names where a hidden tab's load
+   * went or ended, not the address it had when left.
+   */
+  follow(tabs: readonly Tab[], may: (tab: Tab) => boolean): void;
 } {
   const kept = new Map<string, TabState>();
   const runs = new Map<string, number>();
@@ -47,6 +53,12 @@ export function tabStates(): {
       runs.delete("");
       // A call of the tab's own made since is newer: it stays the latest.
       if ((runs.get(id) ?? 0) < n) runs.set(id, n);
+    },
+    follow: (tabs, may) => {
+      for (const [id, s] of kept) {
+        const tab = tabs.find((t) => t.id === id);
+        if (tab !== undefined) kept.set(id, followLoad(loadEnded(listedAtRest(s, tab), tab), tab, may(tab)));
+      }
     },
   };
 }
