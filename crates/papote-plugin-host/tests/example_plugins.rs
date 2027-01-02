@@ -50,27 +50,70 @@ fn the_json_editor_manifest_reads_and_its_views_exist() {
     );
 }
 
-/// The guide agents read (`papote.guide { plugin: "papote" }`) inlines the example whole: each
-/// file is there as it is in the folder, so what it tells agents to copy is what these tests run.
+/// The JSON block that follows `heading` in `guide`, parsed.
+fn json_block_after(guide: &str, heading: &str) -> Value {
+    let after = guide.split(heading).nth(1).expect("the heading is there");
+    let body = after
+        .split("```json\n")
+        .nth(1)
+        .expect("a json block follows");
+    let text = body.split("\n```").next().expect("the block ends");
+    serde_json::from_str(text).unwrap_or_else(|e| panic!("{heading}: {e}"))
+}
+
+/// The guide agents read (`papote.guide { plugin: "papote" }`) inlines the example whole, but for
+/// its Dashboard panel, which is in the Dashboard's own guide: each file is there as it is in the
+/// folder, so what it tells agents to copy is what these tests run.
 #[test]
 fn the_plugin_authoring_guide_holds_the_example_as_it_is() {
     let unix = |text: String| text.replace("\r\n", "\n");
-    let guide =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../papote-core/src/plugin_authoring.md");
-    let guide = unix(std::fs::read_to_string(guide).unwrap());
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let guide = unix(
+        std::fs::read_to_string(root.join("crates/papote-core/src/plugin_authoring.md")).unwrap(),
+    );
+    let panel_guide =
+        unix(std::fs::read_to_string(root.join("plugins/dashboard/GUIDE.md")).unwrap());
     let dir = examples().join("json-editor");
-    for file in [
-        "plugin.json",
-        "backend.mjs",
-        "views/editor.js",
-        "views/summary.js",
-    ] {
+    for file in ["backend.mjs", "views/editor.js"] {
         let text = unix(std::fs::read_to_string(dir.join(file)).unwrap());
         assert!(
             guide.contains(&text),
             "the guide does not hold {file} as it is"
         );
     }
+    assert!(
+        !guide.contains("dashboard"),
+        "the plugin guide names the Dashboard plugin: its sections are in the Dashboard's guide"
+    );
+    // The panel's file, and its manifest entry, are the Dashboard guide's.
+    let summary = unix(std::fs::read_to_string(dir.join("views/summary.js")).unwrap());
+    assert!(
+        panel_guide.contains(&summary),
+        "the Dashboard guide does not hold views/summary.js as it is"
+    );
+    // The manifest in the guide is the example's, without its panel and its words about it.
+    let mut manifest: Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.join("plugin.json")).unwrap()).unwrap();
+    let panel = manifest["contribute"]
+        .as_object_mut()
+        .and_then(|c| c.remove("dashboard.panel"))
+        .expect("the example lends a panel");
+    let shown = json_block_after(&guide, "`plugin.json`:");
+    manifest["description"] = shown["description"].clone();
+    assert_eq!(
+        shown, manifest,
+        "the guide's plugin.json is not the example's"
+    );
+    let entry = panel_guide
+        .split("```json\n")
+        .nth(1)
+        .and_then(|b| b.split("\n```").next())
+        .expect("the Dashboard guide shows the panel entry");
+    let lent: Value = serde_json::from_str(&format!("{{{entry}}}")).unwrap();
+    assert_eq!(
+        lent["dashboard.panel"], panel,
+        "the panel entry is not the example's"
+    );
 }
 
 /// A host running the example in workspace `dev`, whose folder is `work`.

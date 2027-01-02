@@ -5,7 +5,7 @@
 import { catalogue } from "./catalog";
 
 const EN = {
-  "intro": "Agents are Markdown files. Edit them in the Files tab; this page sets the defaults {workspace} uses.",
+  "intro": "Agents are Markdown files. Open one to edit it; this page sets the defaults {workspace} uses.",
   "order.label": "Which model runs",
   "order.lead": "Which model runs:",
   "order.conversation": "the conversation's choice",
@@ -32,13 +32,13 @@ const EN = {
   "source.papote": "Papote",
   "source.plugin": "in {plugin}'s folder",
   "showMe": "Show me",
-  "showMe.title": "Open {path} in the Files tab",
+  "showMe.title": "Open {path}",
   "showMe.failed": "{path} could not be opened: {message}",
   "showMe.noAnswer": "Papote gave no answer",
   "showMe.badRoute": "its address {route} is not one Papote opens",
-  "showMe.noOwner": "no plugin here opens files; add Files",
+  "showMe.noOwner": "no plugin here opens files; add one that does",
   "customize": "Customize",
-  "customize.title": "Copy it to {path} and open that in the Files tab; the copy then replaces it in this workspace",
+  "customize.title": "Copy it to {path} and open that; the copy then replaces it in this workspace",
   "override.title": "Open {path}, which replaces the original in this workspace",
   "override.by": "replaced here by {path}",
   "override.problem": "Its override {path} does not load, so the original runs:",

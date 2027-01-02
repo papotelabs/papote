@@ -79,7 +79,7 @@ pub fn call_agent_schema() -> Value {
         "properties": {
             "agent": {
                 "type": "string",
-                "description": "The agent's name, as papote__list_agents gives it (`mockups.designer`)."
+                "description": "The agent's name, as papote__list_agents gives it (`acme.agent`)."
             },
             "task": {
                 "type": "string",
