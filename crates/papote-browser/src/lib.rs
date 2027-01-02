@@ -65,6 +65,7 @@ mod record;
 mod record_encoder;
 mod record_file;
 mod relay;
+mod release;
 mod resolve;
 mod screencast;
 mod scripts;

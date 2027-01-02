@@ -48,7 +48,7 @@ impl Page {
                     BrowserFailure::Failed(format!(
                         "no part of {} is inside the window; wheel scrolls nothing into view: \
                          wheel over what holds it, or give x and y",
-                        element.description
+                        self.page_words(&element.description)
                     ))
                 })?
             }

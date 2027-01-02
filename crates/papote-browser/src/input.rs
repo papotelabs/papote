@@ -3,10 +3,12 @@
 //! `Input.insertText` (so any character types, not only a US keyboard's), so
 //! the page sees trusted events, never synthetic DOM ones.
 
+use crate::client::CdpClient;
 use crate::input_scripts as js;
 use crate::keys::{Strokes, browser_chord, strokes};
 use crate::locate::added;
 use crate::page::Page;
+use crate::release::Release;
 use crate::typing::{PERSON_TYPING, person_is_typing};
 use papote_core::plugin::browser::{
     BrowserFailure, ClickParams, Clicked, PressParams, Pressed, TypeParams, Typed,
@@ -76,10 +78,13 @@ impl Page {
             json!({ "type": "mouseMoved", "x": at.x, "y": at.y }),
         )
         .await?;
+        // A call dropped with the button down lets it go ([`Release`]).
+        let release = Release::mouse(&self.client, self.session(), mouse("mouseReleased"));
         self.input("Input.dispatchMouseEvent", mouse("mousePressed"))
             .await?;
         self.input("Input.dispatchMouseEvent", mouse("mouseReleased"))
             .await?;
+        release.disarm();
         let navigated = matches!(
             tokio::time::timeout(
                 NAVIGATION_START,
@@ -119,7 +124,7 @@ impl Page {
             return Err(BrowserFailure::Failed(format!(
                 "{} is not a field type can type into: name an input, a textarea or a \
                  contenteditable element that is neither disabled nor read-only",
-                element.description
+                self.page_words(&element.description)
             )));
         }
         self.yield_to_person()?;
@@ -130,7 +135,7 @@ impl Page {
         if focused != Value::Bool(true) {
             return Err(BrowserFailure::Failed(format!(
                 "{} did not take the focus",
-                element.description
+                self.page_words(&element.description)
             )));
         }
         let clear = params.clear();
@@ -193,7 +198,7 @@ impl Page {
                 return Err(BrowserFailure::Failed(format!(
                     "{} cannot take the focus, and keys go to the focused element: name a \
                      focusable element, or give selector \"body\" to press on the page",
-                    element.description
+                    self.page_words(&element.description)
                 )));
             }
         }
@@ -224,13 +229,32 @@ impl Page {
         self.call(method, params).await
     }
 
-    /// Sends `keys` ([`send_strokes`]).
+    /// Sends `keys` ([`held_strokes`]).
     async fn send_keys(&self, keys: &Strokes, hold: Duration) -> Result<Duration, BrowserFailure> {
-        send_strokes(keys, hold, |event| {
+        held_strokes(&self.client, self.session(), keys, hold, |event| {
             self.input("Input.dispatchKeyEvent", event.clone())
         })
         .await
     }
+}
+
+/// [`send_strokes`] on the page of `session`, whose keys are let go from a task of their own
+/// when the call is dropped before it let them go itself ([`Release`]).
+pub(crate) async fn held_strokes<'a, F, Fut>(
+    client: &CdpClient,
+    session: &str,
+    keys: &'a Strokes,
+    hold: Duration,
+    send: F,
+) -> Result<Duration, BrowserFailure>
+where
+    F: Fn(&'a Value) -> Fut,
+    Fut: std::future::Future<Output = Result<Value, BrowserFailure>>,
+{
+    let release = Release::keys(client, session, keys);
+    let sent = send_strokes(keys, hold, send).await;
+    release.disarm();
+    sent
 }
 
 /// Sends `keys` through `send`: the modifiers down, the key down, `hold`, the key up, the
@@ -280,6 +304,44 @@ fn invalid(method: &str) -> BrowserFailure {
 mod tests {
     use super::*;
     use std::sync::Mutex;
+
+    #[tokio::test]
+    async fn a_key_held_by_a_dropped_call_is_let_go() {
+        use crate::client::CALL_TIMEOUT;
+        use crate::test_pipe::{client, sent, write};
+        let (client, mut reads, mut writes, _pumps) = client();
+        let _events = client.events("PAGE");
+        let shift = papote_core::plugin::browser::Modifier::Shift;
+        let keys = strokes("a", &[shift]).expect("a key");
+        let send = |event: &Value| {
+            let (client, event) = (client.clone(), event.clone());
+            async move {
+                let method = "Input.dispatchKeyEvent";
+                let _ = client.call(Some("PAGE"), method, event, CALL_TIMEOUT).await;
+                Ok(Value::Null)
+            }
+        };
+        let press = held_strokes(&client, "PAGE", &keys, Duration::from_secs(60), send);
+        let browser = async {
+            // Shift down, then the key: the call is dropped while it holds it.
+            for _ in 0..2 {
+                let command = sent(&mut reads).await;
+                write(&mut writes, json!({ "id": command["id"], "result": {} })).await;
+            }
+        };
+        tokio::select! {
+            _ = press => panic!("a 60 s hold does not end first"),
+            () = browser => {}
+        }
+        // The key, then Shift, are let go: nothing stays down for the person's next keys.
+        for wanted in ["A", "Shift"] {
+            let next = tokio::time::timeout(Duration::from_secs(10), sent(&mut reads)).await;
+            let command = next.expect("the key is let go");
+            assert_eq!(command["params"]["type"], "keyUp", "{command}");
+            assert_eq!(command["params"]["key"], wanted, "{command}");
+            write(&mut writes, json!({ "id": command["id"], "result": {} })).await;
+        }
+    }
 
     #[tokio::test]
     async fn a_failed_key_still_lets_its_modifiers_go() {

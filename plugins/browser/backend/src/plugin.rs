@@ -150,8 +150,9 @@ impl Browser {
         };
         match self.ask(tool.method, &params) {
             Ok(answer) => self.shape(tool, &answer),
-            // The core's words may quote the page (`… is covered by div "…"`): no marker in them.
-            Err(why) => ToolResult::error(marked::defuse(&why)),
+            // The core's words quote the page (`… is covered by div "…"`) between the markers it
+            // put; no other marker in them.
+            Err(why) => ToolResult::error(marked::defused_error(&why)),
         }
     }
 

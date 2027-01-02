@@ -7,6 +7,7 @@ use crate::disclose::{self, AgentCall, AgentWindow};
 use crate::guard::{Guard, SharedAccess, Ward};
 use crate::load_error::LoadError;
 pub(crate) use crate::page_log::PageLog;
+use crate::release::Release;
 use crate::resolve::Resolver;
 use crate::screencast::Cast;
 use crate::site_watch::SiteWatch;
@@ -99,7 +100,8 @@ impl Page {
     /// told when the page goes. The caller attaches the page to it once made.
     ///
     /// A page that fails to be made after its window was is closed: no window is left in the
-    /// engine, `Fetch` on and nobody answering it.
+    /// engine, `Fetch` on and nobody answering it. So is one whose making is dropped then (the
+    /// call cancelled), from a task of its own ([`Release::window`]).
     pub(crate) async fn create(
         client: &CdpClient,
         size: Size,
@@ -117,7 +119,9 @@ impl Page {
             .await
             .map_err(failed)?;
         let target = string(&created, "targetId")?;
+        let dropped = Release::window(client, &target);
         let made = Self::attach(client, target.clone(), size, access, cast, resolver).await;
+        dropped.disarm();
         if made.is_err() {
             close_target(client, &target).await;
         }
@@ -256,6 +260,12 @@ impl Page {
     /// what it logged is answered for that site alone.
     pub(crate) fn shared_site(&self) -> Option<String> {
         lock(&self.access).shared_site().map(str::to_owned)
+    }
+
+    /// Whether what the page shows is marked untrusted for this call's caller: an agent's page,
+    /// or a tab lent to an agent ([`PageAccess::marks_content`]).
+    pub(crate) fn marks_content(&self) -> bool {
+        lock(&self.access).marks_content()
     }
 
     /// An agent's action starts on this page, with `access` (what the host said for the call).

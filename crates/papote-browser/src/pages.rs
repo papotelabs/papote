@@ -257,6 +257,15 @@ impl Browser {
                 }
             }
         }
+        // A tab lent to an agent keeps the person's size and storage, as its host says too.
+        let sized = params.width.is_some() || params.height.is_some();
+        if access.shared_site().is_some() && (sized || !params.local_storage.is_empty()) {
+            return Err(BrowserFailure::Invalid(
+                "width, height and localStorage are not available on the person's tab: it \
+                 keeps the person's size and storage"
+                    .into(),
+            ));
+        }
         let size = Size {
             width: params.width.unwrap_or(slot.size.width),
             height: params.height.unwrap_or(slot.size.height),

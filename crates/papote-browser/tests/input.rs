@@ -153,7 +153,11 @@ async fn a_page_gets_real_clicks_text_keys_and_wheels() {
 
     // What cannot be clicked says why.
     let covered = failure(&browser, "browser.click", json!({ "selector": "#hidden" })).await;
-    assert!(covered.contains("covered by div#veil"), "{covered}");
+    // The page's words it quotes come between the untrusted markers: an agent's page.
+    use papote_core::plugin::browser::{UNTRUSTED_CLOSE as CLOSE, UNTRUSTED_OPEN as OPEN};
+    let button = format!("{OPEN}\nbutton#hidden \"Hidden button\"\n{CLOSE}");
+    let veil = format!("{OPEN}\ndiv#veil\n{CLOSE}");
+    assert_eq!(covered, format!("{button} is covered by {veil}"));
     let none = failure(&browser, "browser.click", json!({ "text": "No such" })).await;
     assert!(none.contains("no element"), "{none}");
     let many = failure(&browser, "browser.click", json!({ "selector": "button" })).await;
