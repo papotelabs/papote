@@ -18,9 +18,12 @@
 # Steps: build, publish, github, pages, verify. Each can be run again. github comes before pages:
 # the installer must be on GitHub Releases before the feed that names it goes live.
 #
-# Run by the person in Git Bash, never by an agent. It asks for the update key's password (build)
-# and the GitHub token (github), each hidden, once. Each stays in this script's own environment for
-# its step only, is never written or printed, and is cleared right after.
+# Run by the person in Git Bash, never by an agent. Everything is asked at the start, then it runs
+# to the end alone, the GitHub release published included: the go-ahead (the notes are shown first),
+# the GitHub token (github; checked at once), the crates.io token (publish's crates step; taken from
+# CARGO_REGISTRY_TOKEN when set, not asked with PAPOTE_SKIP_CRATES=1) and the update key's password
+# (build, which checks it before compiling). The secrets are hidden, kept in this script's memory,
+# put in the environment of their own step only, never written or printed, and cleared right after it.
 #
 # Defaults: PAPOTE_RELEASE_KEYS=C:/projects/keys/release, PAPOTE_RELEASE_PAGES=C:/projects/papotelabs-releases
 # (the clone of papotelabs/releases). A Git Bash path (/c/...) in a path variable is turned into a
@@ -28,7 +31,11 @@
 set -euo pipefail
 # rust-toolchain.toml pins the Rust the release is built with: an inherited override would replace it.
 unset RUSTUP_TOOLCHAIN
-trap 'unset TAURI_SIGNING_PRIVATE_KEY_PASSWORD PAPOTE_GITHUB_TOKEN GITHUB_TOKEN' EXIT
+# The secrets, asked below: unset first, so that no step inherits one from the terminal. A crates.io
+# token set in the terminal is kept in memory, for publish alone.
+unset update_password github_token crates_token
+crates_token=${CARGO_REGISTRY_TOKEN:-}
+unset TAURI_SIGNING_PRIVATE_KEY_PASSWORD PAPOTE_GITHUB_TOKEN CARGO_REGISTRY_TOKEN
 cd "$(dirname "$0")/../.."
 
 STEPS="build publish github pages verify"
@@ -134,6 +141,12 @@ if runs publish || runs pages; then
   git -C "$PAPOTE_RELEASE_PAGES" ls-remote -q --exit-code origin main >/dev/null \
     || die "git ls-remote origin main failed in $PAPOTE_RELEASE_PAGES: reaching papotelabs/releases must work without a question ($pages_setup)"
 fi
+if runs pages; then
+  # Reading a public repository needs no login, pushing does: a dry run (nothing is sent) has Git ask
+  # for it now, not at the pages step. To a name of its own, so a clone behind main is no refusal.
+  git -C "$PAPOTE_RELEASE_PAGES" push -q --dry-run origin refs/remotes/origin/main:refs/heads/release-login-check \
+    || die "a trial push (dry run) from $PAPOTE_RELEASE_PAGES was refused: Git must be signed in with an account that may push to papotelabs/releases"
+fi
 
 # Stable needs its own y.
 if [ "$channel" = stable ]; then
@@ -145,48 +158,69 @@ echo "Releasing Papote $version ($channel) from $(git rev-parse --short HEAD)"
 echo "  steps:$selected"
 echo "  notes: $notes"
 echo "  keys:  $PAPOTE_RELEASE_KEYS    Pages clone: $PAPOTE_RELEASE_PAGES    release folder: $release_dir"
+if runs publish; then printf '\n---- the release notes ----\n'; cat "$notes"; printf '\n---- end of the notes ----\n\n'; fi
+if runs github; then
+  if [ "$channel" = beta ]; then publish_what="a pre-release, not the latest"; else publish_what="the latest release, unless a newer stable one exists"; fi
+  echo "The GitHub release (tag v$version, $publish_what) is published without another question."
+fi
 read -rp "Go on? [y/N] " ok
 [ "$ok" = y ] || [ "$ok" = Y ] || { echo "Stopped."; exit 1; }
 
 r() { node tools/release/release.mjs "$@"; }
+
+# ---- The secrets, all asked now: nothing is asked after this ----
+if runs github; then
+  echo "A fine-grained GitHub token: owner papotelabs, repository papotelabs/papote only, Contents: read and write."
+  read -rsp 'GitHub token: ' github_token; echo
+  [ -n "$github_token" ] || die "no token given"
+  PAPOTE_GITHUB_TOKEN=$github_token r github-token || die "the GitHub token does not work: nothing was started"
+fi
+if runs publish && [ -z "${PAPOTE_SKIP_CRATES:-}" ]; then
+  if [ -n "$crates_token" ]; then
+    echo "The crates.io token is taken from CARGO_REGISTRY_TOKEN."
+  else
+    echo "A crates.io API token (scopes publish-new and publish-update), for the plugin crates; PAPOTE_SKIP_CRATES=1 leaves them out."
+    read -rsp 'crates.io token: ' crates_token; echo
+    [ -n "$crates_token" ] || die "no crates.io token given"
+  fi
+else
+  unset crates_token
+fi
+if runs build; then
+  read -rsp 'Update key password: ' update_password; echo
+  [ -n "$update_password" ] || die "no password given"
+fi
+echo "Nothing more is asked."
+
 # Tells how to resume when a step fails.
 current=
-trap 'code=$?; unset TAURI_SIGNING_PRIVATE_KEY_PASSWORD PAPOTE_GITHUB_TOKEN GITHUB_TOKEN; if [ $code -ne 0 ] && [ -n "$current" ]; then echo; echo "Stopped at $current. Fix the cause, then: tools/release/release.sh --from $current" >&2; fi' EXIT
+trap 'code=$?; unset update_password github_token crates_token; if [ $code -ne 0 ] && [ -n "$current" ]; then echo; echo "Stopped at $current. Fix the cause, then: tools/release/release.sh --from $current" >&2; fi' EXIT
 
 if runs build; then
   current=build
-  read -rsp 'Update key password: ' TAURI_SIGNING_PRIVATE_KEY_PASSWORD; echo
-  export TAURI_SIGNING_PRIVATE_KEY_PASSWORD
-  step "build (15 to 30 minutes)"
-  r build
-  unset TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+  step "build (10 to 30 minutes)"
+  TAURI_SIGNING_PRIVATE_KEY_PASSWORD=$update_password r build
+  unset update_password
 fi
 
 if runs publish; then
   current=publish
   step "publish"
-  r publish --channel "$channel" --notes-file "$notes"
+  if [ -n "${crates_token:-}" ]; then
+    CARGO_REGISTRY_TOKEN=$crates_token r publish --channel "$channel" --notes-file "$notes"
+  else
+    r publish --channel "$channel" --notes-file "$notes"
+  fi
+  unset crates_token
 fi
 
 if runs github; then
   current=github
   step "github"
-  echo "A fine-grained token: owner papotelabs, repository papotelabs/papote only, Contents: read and write."
-  read -rsp 'GitHub token: ' PAPOTE_GITHUB_TOKEN; echo
-  [ -n "$PAPOTE_GITHUB_TOKEN" ] || die "no token given"
-  export PAPOTE_GITHUB_TOKEN
   # --version: without it github takes the newest published release, a beta above a stable patch.
-  r github --version "$version" --channel "$channel" --draft
-  echo
-  echo "Check the draft on $REPO_PAGE: its title, notes and three assets (installer, .sig, SHA256SUMS)."
-  if [ "$channel" = beta ]; then publish_what="a pre-release, not the latest"; else publish_what="made the latest release"; fi
-  read -rp "Publish it (tag v$version, $publish_what)? [y/N] " ok
-  if [ "$ok" != y ] && [ "$ok" != Y ]; then
-    unset PAPOTE_GITHUB_TOKEN
-    die "the draft stays a draft. To publish it later: tools/release/release.sh --from github"
-  fi
-  r github --version "$version" --channel "$channel"
-  unset PAPOTE_GITHUB_TOKEN
+  # It makes a draft, uploads and checks the three assets, then publishes it.
+  PAPOTE_GITHUB_TOKEN=$github_token r github --version "$version" --channel "$channel"
+  unset github_token
 fi
 
 if runs pages; then

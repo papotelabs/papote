@@ -32,6 +32,7 @@ node tools/release/release.mjs plugins <zip|id>... [--channel stable|beta] [--of
                                                        plugin packages alone, no installer or app version (Publish plugins alone, below)
 node tools/release/release.mjs github [--version V] [--channel stable|beta] [--draft] [--repo owner/name]
                                                        the release and its installer on GitHub's Releases page (below)
+node tools/release/release.mjs github-token            checks the GitHub token may write releases; makes nothing
 node tools/release/release.mjs pages [--version V] [--message M] [--no-wait]
                                                        push the repository to GitHub Pages, then read it back (below)
 node tools/release/release.mjs refresh [--only snapshot|timestamp] [--no-push] [--offline]
@@ -217,12 +218,18 @@ starts, it checks that the notes file exists, that the checkout has no uncommitt
 untracked file (`git status --porcelain`; ignored files do not count), that HEAD is on
 `origin/dev` (a beta) or `origin/main` (a stable release; the script fetches that branch and the
 message names it), that the keys' folder holds its files, and that the Pages clone exists, is clean and
-reaches its `origin` without a question (`git ls-remote`), then asks
-you to confirm the version. A release is always a commit: commit or remove anything else first.
-It asks for the update key's password once, hidden, keeps it in its own environment for the build
-only and clears it afterwards. The GitHub token is asked the same way at the github step, which
-makes a draft, waits for you to check it, then publishes it. It stops at the first step that fails
-and prints the `--from` that resumes there. Every step can be run again.
+reaches its `origin` without a question (`git ls-remote`), and that Git may push there (a dry run,
+which sends nothing). A release is always a commit: commit or remove anything else first.
+
+**Everything is asked at the start**, then the script runs to its end alone. It shows the release
+notes and asks you to confirm the version, then asks for the GitHub token, which it checks at once
+(`github-token`), the crates.io token for the crates step (not asked when `CARGO_REGISTRY_TOKEN` is
+already set, nor with `PAPOTE_SKIP_CRATES=1`), and the update key's password, which the build checks
+before compiling. All are hidden, kept in the script's memory, given to their own step only, and
+cleared after it. The
+`github` step makes a draft, uploads the assets and publishes it without stopping: to look at a
+draft first, run the steps by hand (below). The script stops at the first step that fails and
+prints the `--from` that resumes there. Every step can be run again.
 
 The steps it runs are described below, for a release run by hand or a failure to understand.
 
@@ -422,9 +429,10 @@ crates they need are published; the README's two-crate dry run above covers the 
 
 **The token.** cargo reads `CARGO_REGISTRY_TOKEN` from the environment: the person's crates.io API
 token, made at crates.io › Account Settings › API Tokens with the scopes **publish-new** and
-**publish-update** (restricted to these crate names once they exist). Set it in the shell that runs
-the release (Git Bash: `read -rsp 'crates.io token: ' CARGO_REGISTRY_TOKEN; echo; export
-CARGO_REGISTRY_TOKEN`). The scripts only test that it is set (a real run stops at once, before any
+**publish-update** (restricted to these crate names once they exist). `release.sh` asks for it at
+the start, hidden, and gives it to `publish` alone; run by hand, set it in the shell that runs the
+release (Git Bash: `read -rsp 'crates.io token: ' CARGO_REGISTRY_TOKEN; echo; export
+CARGO_REGISTRY_TOKEN`), which `release.sh` also takes instead of asking. The Node scripts only test that it is set (a real run stops at once, before any
 cargo call, when it is not); they never read it into a value, print or log it, or pass it as an
 argument. cargo is started directly, with no shell.
 

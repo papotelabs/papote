@@ -8,7 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { installerName } from "../release-common/common.mjs";
-import { assetState, github, githubToken, publishedRelease, releaseAssets, repoFromRemote } from "./github.mjs";
+import { assetState, checkGitHubToken, github, githubToken, publishedRelease, releaseAssets, repoFromRemote } from "./github.mjs";
 import { settings } from "./paths.mjs";
 
 const COMMIT = "77fdfdbf04a3f38e906958ac7fd216a4b9c7fcea";
@@ -123,6 +123,24 @@ test("the token comes from PAPOTE_GITHUB_TOKEN or GITHUB_TOKEN; a missing one na
   assert.equal(githubToken({ GITHUB_TOKEN: " a " }), "a");
   assert.equal(githubToken({ GITHUB_TOKEN: "a", PAPOTE_GITHUB_TOKEN: "b" }), "b");
   assert.throws(() => githubToken({ GITHUB_TOKEN: "  " }), /set GITHUB_TOKEN \(or PAPOTE_GITHUB_TOKEN\).*Contents: read and write/);
+});
+
+test("github-token accepts a token that may write releases, making none, and refuses one that may not", async (t) => {
+  t.mock.method(console, "log", () => {});
+  /** @type {{ method: string, url: string, body: unknown }[]} */
+  const calls = [];
+  const answering = (/** @type {number} */ status) => ({
+    repo: REPO,
+    request: async (/** @type {string} */ method, /** @type {string} */ url, /** @type {{ body?: Buffer | string }} */ { body }) => {
+      calls.push({ method, url, body });
+      return { status, json: { message: "said" } };
+    },
+  });
+  await checkGitHubToken([], ENV, answering(422));
+  assert.deepEqual(calls, [{ method: "POST", url: `https://api.github.com/repos/${REPO}/releases`, body: "{}" }], "no tag_name: GitHub can make nothing of it");
+  await assert.rejects(checkGitHubToken([], ENV, answering(401)), (/** @type {Error} */ e) => /expired or mistyped/.test(e.message) && !e.message.includes(TOKEN));
+  await assert.rejects(checkGitHubToken([], ENV, answering(403)), /Contents: read and write/);
+  await assert.rejects(checkGitHubToken([], {}, answering(422)), /no GitHub token/);
 });
 
 test("the repository comes from a GitHub remote", () => {

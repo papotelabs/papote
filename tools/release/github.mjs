@@ -175,6 +175,8 @@ export function githubApi(token, repo, request) {
     /** @param {string} p */ get: (p, ok = [200]) => call("GET", `${r}${p}`, { ok }),
     /** @param {string} p @param {unknown} json */ post: (p, json) => call("POST", `${r}${p}`, { json, ok: [201] }),
     /** @param {string} p @param {unknown} json */ patch: (p, json) => call("PATCH", `${r}${p}`, { json, ok: [200] }),
+    /** Asks for a release with no tag: GitHub checks the token's rights, then refuses it (422). Makes nothing. */
+    tryWrite: () => call("POST", `${r}/releases`, { json: {}, ok: [422] }),
     /** @param {string} p */ remove: (p) => call("DELETE", `${r}${p}`, { ok: [204, 404] }),
     /** @param {number} id @param {string} name @param {Buffer} bytes */
     upload: (id, name, bytes) => call("POST", `${UPLOADS}/repos/${repo}/releases/${id}/assets?name=${encodeURIComponent(name)}`, { bytes, ok: [201] }),
@@ -300,6 +302,18 @@ export async function publishOnGitHub({ gh, repo, version, channel, notes, newes
   }
   log(`${release.draft ? "Draft ready" : "On GitHub"}: ${release.html_url}`);
   return release;
+}
+
+/**
+ * The `github-token` command: fails unless the token may write releases, so that release.sh can
+ * check it before the build rather than after.
+ * @param {string[]} args @param {NodeJS.ProcessEnv} env
+ * @param {{ request?: Request, repo?: string }} [deps] As for `github`.
+ */
+export async function checkGitHubToken(args, env, { request = fetchRequest, repo } = {}) {
+  const target = repo ?? repository(args);
+  await githubApi(githubToken(env), target, request).tryWrite();
+  console.log(`The GitHub token may write releases on ${target}.`);
 }
 
 /**

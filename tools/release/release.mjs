@@ -10,6 +10,8 @@
 //                                                             plugin packages alone, no installer (plugins.mjs)
 //   node tools/release/release.mjs github [--version V] [--channel stable|beta] [--draft] [--repo owner/name]
 //                                                             the release on GitHub's Releases page (github.mjs)
+//   node tools/release/release.mjs github-token [--repo owner/name]
+//                                                             checks the GitHub token may write releases; makes nothing
 //   node tools/release/release.mjs pages [--version V] [--message M] [--no-wait]
 //                                                             push to the Pages repository, then read it back (pages.mjs)
 //   node tools/release/release.mjs refresh [--only snapshot|timestamp] [--no-push] [--offline]
@@ -32,7 +34,7 @@ import { putCargoOnPath } from "../release-common/which.mjs";
 import { loadList } from "../release-plugins/list.mjs";
 import { build } from "./build.mjs";
 import { publishCrates, requireToken, SKIP_VARIABLE } from "./crates.mjs";
-import { github } from "./github.mjs";
+import { checkGitHubToken, github } from "./github.mjs";
 import { checkTimestampKey } from "./metadata.mjs";
 import { pages, pushPages, syncPages, waitForPages } from "./pages.mjs";
 import { PAPOTE_PUBLISHER, addPlugins, packageAction, parsePluginsArgs, planPlugins, publishState } from "./plugins.mjs";
@@ -40,7 +42,7 @@ import { INSTALLER_BASE, PAGES_URL, hasRepository, releaseRepositories, requireR
 import { printStatus } from "./status.mjs";
 import { verify } from "./verify.mjs";
 
-const USAGE = "give a command: init, build, publish [--notes-file F] [--channel stable|beta] [--skip-crates], crates [--dry-run], plugins <zip|id>... [--channel stable|beta] [--offline], github [--version V] [--channel stable|beta] [--draft], pages, refresh [--only snapshot|timestamp], status [--remote], verify [--version V] [--channel stable|beta], timestamp-key";
+const USAGE = "give a command: init, build, publish [--notes-file F] [--channel stable|beta] [--skip-crates], crates [--dry-run], plugins <zip|id>... [--channel stable|beta] [--offline], github [--version V] [--channel stable|beta] [--draft], github-token, pages, refresh [--only snapshot|timestamp], status [--remote], verify [--version V] [--channel stable|beta], timestamp-key";
 
 /** papote-publish on the release repository, built for release. @param {import("./paths.mjs").Settings} s @param {string[]} args */
 const run = (s, args) => papotePublish(s.repoDir, args, { profile: "release" });
@@ -184,6 +186,7 @@ async function main() {
     crates: { options: ["keys"], flags: ["dry-run"] },
     plugins: { options: ["keys", "channel"], flags: ["offline"] },
     github: { options: ["keys", "version", "channel", "repo"], flags: ["draft"] },
+    "github-token": { options: ["keys", "repo"] },
     pages: { options: ["keys", "version", "message"], flags: ["no-wait"] },
     refresh: { options: ["keys", "only"], flags: ["no-push", "offline"] },
     status: { options: ["keys"], flags: ["remote"] },
@@ -203,6 +206,7 @@ async function main() {
   else if (command === "crates") await publishCrates({ env, dryRun: args.includes("--dry-run") });
   else if (command === "plugins") await plugins(s, args, env);
   else if (command === "github") await github(s, args, env);
+  else if (command === "github-token") await checkGitHubToken(args, env);
   else if (command === "pages") {
     requireRepository(s);
     await pages(s, args);
