@@ -282,11 +282,8 @@ pub fn tool_page(plugin: &PluginId, result: &Value) -> ToolPage {
                 "tool {name:?}: its description is cut to {MAX_TOOL_DESCRIPTION} characters"
             ));
         }
-        page.tools.push(ToolSpec {
-            name: wire,
-            description: description.chars().take(MAX_TOOL_DESCRIPTION).collect(),
-            input_schema: schema,
-        });
+        let description: String = description.chars().take(MAX_TOOL_DESCRIPTION).collect();
+        page.tools.push(ToolSpec::new(wire, description, schema));
     }
     page
 }

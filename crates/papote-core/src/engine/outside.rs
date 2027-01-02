@@ -215,7 +215,7 @@ impl Engine {
             images.extend(self.segment_images(&run.choice, &mut history[u]).await?);
         }
         let prompt = segment_prompt(&history, &plan);
-        let (system, files) = self.system_prompt_for(run).await?;
+        let (system, files) = self.system_prompt_for(run, &tools).await?;
         let system = format!("{system}\n\n{TOOL_NAMES_NOTE}");
         let (record, prompt_texts) = files.record(&system);
         let prompt_sources = Some(record);

@@ -3,6 +3,7 @@
 
 import type { Severity, Trend } from "@papote/plugin";
 import { FOCUS_INSET } from "../look";
+import { ROW_LINKS, TEXT_LINK } from "../linkLook";
 import { cx } from "../native";
 
 /** A key-value list: a `<dl>` in two columns (name, value), or each value under its name. */
@@ -59,7 +60,7 @@ export const FINDINGS = {
   row: "flex items-start gap-2 border-bs border-border px-3 py-[0.4rem]",
   message: "min-inline-0 flex-1 [overflow-wrap:anywhere]",
   source: "text-xs text-muted",
-  location: cx("flex-none rounded-[4px] font-mono text-xs text-accent-text underline underline-offset-2", FOCUS_INSET),
+  location: cx("flex-none rounded-[4px] font-mono text-xs", TEXT_LINK, FOCUS_INSET),
 } as const;
 
 /** The table's extras: sortable headings, selectable rows, tree guides, total and group rows. */
@@ -68,7 +69,8 @@ export const TABLE_PLUS = {
   hideRegular: "@max-regular/table:hidden",
   hideWide: "@max-wide/table:hidden",
   container: "@container/table",
-  row: "ui-table-row",
+  /** Every row: a link in a cell is its title (ROW_LINKS). */
+  row: cx("ui-table-row", ROW_LINKS),
   selectable: cx("cursor-default hover:bg-bg aria-selected:bg-accent-soft", FOCUS_INSET),
   total: "font-bold [&>td]:border-bs [&>td]:border-border-strong",
   group: "bg-surface-2 font-bold [&>td]:text-xs",

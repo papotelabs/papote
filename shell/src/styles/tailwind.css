@@ -157,6 +157,7 @@
   --color-accent-text: var(--accent-text);
   --color-accent-hover: var(--accent-hover);
   --color-accent-line: var(--accent-line);
+  --color-link-line: var(--link-line);
   --color-on-accent: var(--on-accent);
   --color-pending-bg: var(--pending-bg);
   --color-pending-border: var(--pending-border);

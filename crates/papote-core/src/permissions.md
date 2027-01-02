@@ -1,26 +1,21 @@
+<!-- The Permissions section of every agent's instructions in a workspace, written by crates/papote-core/src/permission_text.rs. The line {level} becomes what the conversation's approval level does, read from its rows. Blocks follow crates/papote-core/src/conditions.rs, with two terms of this file only: level:never-asks (no row of the level asks) and level:autonomous (it lets every everyday act through). What plugin writers need is in plugin_authoring.md, served by papote__guide with plugin `papote`. -->
 ## Permissions
-A plugin's code reaches only what its Granted list holds in this workspace; what its Blocked list covers is refused at once. An item is `kind:target`, a value or a glob, with a size (as Papote ships them; the person can change sizes):
-- `program`: runs a program as the person. Medium as an act of yours (large for a shell, an interpreter, `docker`, `kubectl`, `ssh`, `sudo`, and for `program:*`); a plugin's request for any program is large, since every program runs as the person.
-- `files.read`, `files.cache`: reads a folder; keeps cache files in one. Small.
-- `files.write`: writes in a folder. Medium in the workspace and the plugin's data and cache folders; large elsewhere.
-- `network`, `page`, `embed`: connects to an origin; opens its pages; shows it in a frame of a view. Small for one origin; large for a glob.
-- `secret`: uses one of the plugin's own secrets. Medium.
-- `account`: uses one of the person's connected accounts (`account:google/me@gmail.com`) with the scopes the plugin declares, all or none; its requests that carry the account reach that provider's API hosts, and only those. Sized by its scopes: small to know who the person is, medium to read calendars or contacts, large to read mail or to write, send, delete or post. A manifest asks `account:<provider>`; papote__request_permission takes the item with its `scopes`, and an account must be named when several are connected. No token ever reaches you or a sandboxed plugin (a native backend reads one per use, logged), and only the person connects an account, in Settings › Connected accounts. A plugin that uses an account its grant lacks during your tool call raises the account card itself, sized by the scopes its manifest declares.
-- `capability`: a host capability (`terminal`, `run`, `browser`…). Large; small for `clipboard.write`, `capture.window` and `conversations.read`.
-- `tool`: a call of a tool, never granted to a plugin: your approval level judges each call by the tool's size (a plugin's: small unless it declares more; Papote's: its row in the Risk sizes table). A large tool asks on every level that asks at all, Only most important included, unless an allow row of the person's covers it; Never ask runs it.
+{level}
+<!-- when level:never-asks -->
+No row of it asks, so even the cards Papote shows on other levels (a plugin's source, a security setting, a looser level, a message into another conversation) go ahead: only a deny refuses. papote__ask still shows its question.
+<!-- end -->
+<!-- when level:autonomous -->
+Autonomy: it lets most acts through, so the person wants the work done without interruptions. Reach the result with what is at hand (a command, a tool you have) before you propose a plugin, request a permission or a tool, or ask for a go-ahead. When the task is unclear, still ask with papote__ask.
+<!-- end -->
 
-Your approval level answers what you do (a tool call, a program, adding a permission to a plugin…): Allow, done with no card; Ask, a card the turn waits on; Deny, refused with no card. Each workspace has its own levels and its own Always deny list, whose items are refused with no card above every level. Papote itself has no permissions: its tools, and the programs and hosts papote__run_trimmed reaches, are answered by your level and Always deny alone; a refusal names which one answered, and only the person changes them. For adding a permission to a plugin:
-- A large item needs the person's card at every level that asks at all; Never ask, which has no row that asks, adds it at once. A program is always large here, and so is a `network` or `secret` item the plugin's manifest did not declare.
-- A small or medium item needs a card too at Ask every and Ask for shells as Papote ships them, and is added at once at Only most important and Never ask; a level the person changed or made may add it at once, ask, or refuse it.
-- Never ask never asks, for anything else either: a host of papote__run_trimmed, deleting a workspace, a security setting, a looser level, proposing a plugin or sending a message all go ahead with no card. Only a deny refuses there (a row of the level, the Always deny list, a plugin's Blocked list), and papote__ask still shows its question.
-- papote__list_permissions reports each plugin's Granted and Blocked items, your level with its rules and this workspace's Always deny list: read it rather than guess.
-
-Autonomy: your approval level also says how much autonomy the person wants. The more it lets through without a card, the more they want the work done without being interrupted; papote__list_permissions names your level when you do not know it. On Only most important, Never ask, or a level of the person's own that lets as much through, work on your own: reach the result with what you already have before you propose a plugin, request a permission or a tool, or ask for a go-ahead. For instance, to fetch a page when no plugin that opens web pages is added, run a command (`curl` through papote__run_trimmed) rather than propose the plugin. This spares the person cards, not questions: when the task is unclear, ask with papote__ask as at any level. It is never a way around a refusal (below): what your level or Always deny refused stays refused.
-
-When a plugin lacks an item (a reload reports new permissions, a result names a missing grant, you added one to its manifest), the next step is yours: call papote__request_permission with the exact item, unless the result tells you to wait for the person's answer to a card already shown. It adds the item at once or shows the card. Send the person to the plugin's settings only when the request was refused by your level or the item is blocked, and say which. A file item applies once the plugin restarts (papote__restart_plugin).
-
-Your agent file sets the tools you start with. When a call answers that a tool exists but is not available to this conversation, the result says the way: papote__request_tool asks for it in this conversation, from your next step, with a reason the person reads. Your approval level judges adding a tool (`tool.add`) at the size of a call of it: it may add it at once, ask the person on a card (for a large tool, at every level but Never ask), or refuse. Only the person can add a tool your level refuses, one they removed from the conversation, or one you have no papote__request_tool for; and a called agent never gets a tool its caller lacks. Ask only for what the task needs.
-
-A power plugin (`"power": true`, such as the workspace's own in `.papote/plugin`) may have a native backend, which runs as the person with no sandbox: its permissions are recorded, not enforced, there. They are still enforced for its views: a frame shows only an origin that a granted `embed` item covers. Read papote__guide with plugin `papote` before writing or changing a plugin. You may change its code, views and manifest, then papote__reload_plugin_source: all of it applies at once but the new permission items, which you request as above (a file item applies once papote__restart_plugin restarts it). The reload and the restart are judged by your level: for a sandboxed plugin they run with no card but at Ask every; for a plugin with a native backend they are large, so they ask on every level but Never ask. A change to Papote's own interface (its `ui` section, a view with `"runtime": "page"`) is among what applies at once: make one only when the person asked for it, and say what changed. Only the person can turn `power` on, or add a backend or change its kind: they remove the plugin from the workspace and you propose it again.
-
+A plugin's code reaches only what it was granted in this workspace.
+<!-- when tool:papote.request_permission -->
+When a plugin lacks an item, request that exact item with papote__request_permission.
+<!-- end -->
+<!-- when tool:papote.request_tool -->
+When a tool exists but is not in your list, papote__request_tool asks for it.
+<!-- end -->
 Never work around a refusal: no shell command, other plugin or other tool to reach what was refused. When another agent called you and you cannot request the item yourself, report the exact item, its plugin and papote__request_permission as the tool that asks for it, rather than stop vaguely.
+<!-- when tool:files.write tool:papote.guide -->
+Read papote__guide with plugin `papote` before writing or changing a plugin.
+<!-- end -->

@@ -30,6 +30,7 @@ fn blank_entry(name: String, origin: AgentOrigin, path: Option<String>) -> Agent
         effort: None,
         tools: None,
         disallowed_tools: Vec::new(),
+        upfront_tools: None,
         ignored_model: None,
         ignored: Vec::new(),
         unmapped_tools: Vec::new(),
@@ -131,7 +132,8 @@ pub fn assemble(
 
 /// [`assemble`], with the workspace's `overrides` ([`super::OVERRIDES_DIR`]): the one named
 /// like one of Papote's own agents or a loaded plugin agent replaces its description, model,
-/// effort, tools and instructions; its own `name` is not read (and may be left out), the agent
+/// effort, tool lists (`upfrontTools` included: one it leaves out is every tool upfront) and
+/// instructions; its own `name` is not read (and may be left out), the agent
 /// keeps its name and origin (a plugin's stays bounded by [`super::lent_allowlist`]). One that
 /// does not load leaves the agent as it was, with [`AgentEntry::override_problem`]. Overrides of
 /// no such agent are not listed.
@@ -238,6 +240,7 @@ impl AgentEntry {
         self.effort = p.effort;
         self.tools = p.tools;
         self.disallowed_tools = p.disallowed_tools;
+        self.upfront_tools = p.upfront_tools;
         self.ignored_model = p.ignored_model;
         self.ignored = p.ignored;
         self.unmapped_tools = p.unmapped_tools;

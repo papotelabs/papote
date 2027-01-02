@@ -134,6 +134,27 @@ fn a_long_first_message_is_cut_for_the_title() {
 }
 
 #[test]
+fn titles_lose_their_markdown_marks_but_the_persons_stays_as_typed() {
+    let w = world();
+    let text = "**Git PRs, cleanup & status report**\nThen `git status`.";
+    let run = block_on(w.engine.send(&w.conv, text)).unwrap();
+    assert_eq!(w.conversation().title, "Git PRs, cleanup & status report");
+    w.provider.push(Script::Stream(answer(
+        "Recovering *The Message* save progress analysis",
+    )));
+    let title = "Recovering The Message save progress analysis";
+    assert_eq!(titled(&w, &run), Ok(Some(title.into())));
+    assert_eq!(w.conversation().title, title);
+
+    w.provider.push_text("Done.");
+    block_on(w.engine.drive(&run)).unwrap();
+    let typed = "**Mine**, *as typed*";
+    let renamed = block_on(w.engine.rename_conversation(&w.conv, typed)).unwrap();
+    assert_eq!(renamed.title, typed);
+    assert_eq!(w.conversation().title, typed);
+}
+
+#[test]
 fn while_the_turn_runs_the_loop_is_handed_the_title_and_saves_it() {
     let w = world();
     let run = first(&w);

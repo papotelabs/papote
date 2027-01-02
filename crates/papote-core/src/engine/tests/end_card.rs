@@ -48,11 +48,11 @@ fn calling_finish(fails: bool, extra: Value) -> (World, Answers) {
         ..Default::default()
     };
     block_on(w.engine.choose(&w.conv, &never)).unwrap();
-    w.plugins.set_tools(vec![ToolSpec {
-        name: "wt__finish".into(),
-        description: "Finishes the worktree.".into(),
-        input_schema: json!({ "type": "object" }),
-    }]);
+    w.plugins.set_tools(vec![ToolSpec::new(
+        "wt__finish",
+        "Finishes the worktree.",
+        json!({ "type": "object" }),
+    )]);
     let mut params = json!({ "action": "Finish the worktree", "details": "2 commits ahead.",
         "choices": [
             { "id": "merge", "title": "End and merge" },

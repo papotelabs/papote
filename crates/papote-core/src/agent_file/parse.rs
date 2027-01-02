@@ -14,6 +14,7 @@ const KNOWN: &[&str] = &[
     "effort",
     "tools",
     "disallowedTools",
+    "upfrontTools",
     "icon",
     "color",
 ];
@@ -36,6 +37,9 @@ pub struct ParsedAgent {
     pub tools: Option<Vec<String>>,
     /// The denylist as Papote names.
     pub disallowed_tools: Vec<String>,
+    /// The tools whose definitions are sent at the start of a request, as Papote names
+    /// ([`super::mark_deferred`]); `None`: every tool.
+    pub upfront_tools: Option<Vec<String>>,
     /// A bare model id (`claude-opus-4-6`): not a tier, not `provider/model`, so ignored with
     /// a warning and the usual model order applies.
     pub ignored_model: Option<String>,
@@ -93,6 +97,10 @@ fn parsed(
         None | Some(Value::Null) => Vec::new(),
         Some(v) => tool_list(v, "disallowedTools", &mut unmapped)?,
     };
+    let upfront_tools = match fields.get("upfrontTools") {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(tool_list(v, "upfrontTools", &mut unmapped)?),
+    };
     let mut ignored: Vec<String> = fields
         .keys()
         .filter(|k| !KNOWN.contains(&k.as_str()))
@@ -109,6 +117,7 @@ fn parsed(
         effort: effort(fields.get("effort"))?,
         tools,
         disallowed_tools,
+        upfront_tools,
         ignored,
         unmapped_tools: unmapped,
         icon: look.icon,

@@ -208,5 +208,5 @@
     "diagnostics": {}
   },
   "guide": "GUIDE.md",
-  "note": "TypeScript and JavaScript code navigation through typescript-language-server: typescript.definition, typescript.references, typescript.hover, typescript.symbols, typescript.diagnostics and typescript.status; agents typescript.writer, typescript.reviewer, typescript.tester, typescript.debugger. Call guide for typescript before relying on them."
+  "note": "TypeScript and JavaScript code through typescript-language-server: prefer its tools to a text search to know what a name is and where it is used."
 }

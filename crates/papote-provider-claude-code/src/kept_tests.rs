@@ -14,11 +14,7 @@ const SESSION: &str = "0b9f4c7e-3d5a-4c1e-9a52-6a8f1d2e7b30";
 const START: &str = "You are Papote's assistant.\n\n## Rules\nBe brief.\n\n## Plugins\n- files";
 
 fn tool(name: &str, description: &str) -> ToolSpec {
-    ToolSpec {
-        name: name.into(),
-        description: description.into(),
-        input_schema: json!({"type": "object"}),
-    }
+    ToolSpec::new(name, description, json!({"type": "object"}))
 }
 
 fn names(tools: &[ToolSpec]) -> Vec<&str> {

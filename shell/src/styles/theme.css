@@ -29,6 +29,7 @@
   --shadow: 0 1px 2px rgb(0 0 0 / 0.35), 0 4px 16px rgb(0 0 0 / 0.3);
   --core: #a59cf7; --plug: #74c7cf; --glue: #e491b6;
   --accent-hover: #f3eef9; --accent-line: #4d4360; --focus-ring: rgb(228 219 240 / 0.25);
+  --link-line: #7a746a;
   --text-2: #c8c2b8;
   --review: #d19a32;
   --plug-fill: #237077;
@@ -89,6 +90,7 @@
   --shadow: 0 1px 2px rgb(0 0 0 / 0.35), 0 4px 16px rgb(0 0 0 / 0.3);
   --core: #a59cf7; --plug: #74c7cf; --glue: #e491b6;
   --accent-hover: #f3eef9; --accent-line: #4d4360; --focus-ring: rgb(228 219 240 / 0.25);
+  --link-line: #7a746a;
   --text-2: #c8c2b8;
   --review: #d19a32;
   --plug-fill: #237077;

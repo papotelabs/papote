@@ -104,13 +104,16 @@ impl Engine {
             ),
             Some(folder) => match self.agent_files.read_text(folder, INSTRUCTIONS_FILE).await {
                 Ok(Some(text)) => out.push_str(&format!(
-                    "## {INSTRUCTIONS_FILE} (every agent of the workspace; {} of {cap} bytes)\n{}\n\n",
+                    "## {INSTRUCTIONS_FILE} (every agent of the workspace; {} of {cap} bytes)\n\
+                     {}\n\n{}\n\n",
                     text.len(),
+                    crate::conditions::WORKSPACE_SYNTAX,
                     text.trim_end()
                 )),
                 Ok(None) => out.push_str(&format!(
                     "## {INSTRUCTIONS_FILE} (cap {cap} bytes)\nIt does not exist yet: the first \
-                     applied lesson creates it.\n\n"
+                     applied lesson creates it. {}\n\n",
+                    crate::conditions::WORKSPACE_SYNTAX
                 )),
                 Err(e) => out.push_str(&format!(
                     "## {INSTRUCTIONS_FILE}\nIt could not be read: {e}\n\n"

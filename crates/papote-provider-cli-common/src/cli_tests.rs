@@ -46,11 +46,7 @@ async fn a_route_lists_its_tools_and_hands_a_matched_call_to_the_segment() {
         .await
         .unwrap();
     let (tx, mut rx) = mpsc::channel(8);
-    let tool = ToolSpec {
-        name: "files__read".into(),
-        description: "Reads a file.".into(),
-        input_schema: json!({"type": "object"}),
-    };
+    let tool = ToolSpec::new("files__read", "Reads a file.", json!({"type": "object"}));
     let route = endpoint.register("r_1", "secret".into(), vec![tool], tx);
     let port = endpoint.port();
 

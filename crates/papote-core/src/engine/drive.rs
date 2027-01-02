@@ -233,7 +233,7 @@ impl Engine {
             Default::default()
         };
         // What the call is given, recorded on the answer it makes and kept with it.
-        let (system, files) = self.system_prompt_for(run).await?;
+        let (system, files) = self.system_prompt_for(run, &tools).await?;
         let (record, prompt_texts) = files.record(&system);
         let prompt_sources = Some(record);
         let request = ModelRequest {

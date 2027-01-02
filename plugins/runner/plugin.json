@@ -39,7 +39,7 @@
   },
   "agents": ["agents/engineer.md"],
   "guide": "GUIDE.md",
-  "note": "The workspace's scripts and their runs: runner.list_scripts, runner.list_runs, runner.read_run, runner.start, runner.stop, runner.restart, runner.save_script; agent runner.engineer. Use them to start something that keeps running or to see why a run failed; for a command that ends, papote.run_trimmed. A saved script cannot start until it is allowed: runner.ask_allow shows the person a card with Allow (prefer it); runner.allow_script allows it as an agent, judged by the approval level. A script marked worktree, started from a conversation's own Git worktree, runs there as a run of its own: stop it when done. Call guide for runner before using them.",
+  "note": "The workspace's scripts and their runs: use it to start something that keeps running (a dev server, a watcher) or to see why a run failed; for a command that ends, papote.run_trimmed. A saved script cannot start until it is allowed: runner.ask_allow shows the person a card with Allow (prefer it); runner.allow_script allows it as an agent, judged by the approval level. A script marked worktree, started from a conversation's own Git worktree, runs there as a run of its own: stop it when done.",
   "settings": {
     "maxRuns": {
       "type": "integer",

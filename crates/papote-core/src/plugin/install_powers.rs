@@ -23,7 +23,8 @@ pub struct PowerChanges {
     /// Agent file globs (`agents`) it lists that the version replaced did not: agents it lends
     /// to the workspaces it is added to.
     pub agents_added: Vec<String>,
-    /// Its `note`, the text it puts in every agent's instructions, is new or changed.
+    /// Its `note` or its `instructions`, the text it puts in agents' instructions, is new or
+    /// changed.
     pub note_changed: bool,
     /// Tools the version replaced marked in `confirm` that it no longer marks, or marks as a
     /// smaller size (large to medium): they asked on every call, or at a lower level, and may
@@ -58,8 +59,8 @@ impl PowerChanges {
     /// What `candidate` gains beside `before` (`None`: everything it has).
     pub fn between(candidate: &Manifest, before: Option<&Manifest>) -> Self {
         let note_changed = match before {
-            Some(b) => candidate.note != b.note,
-            None => candidate.note.is_some(),
+            Some(b) => candidate.note != b.note || candidate.instructions != b.instructions,
+            None => candidate.note.is_some() || !candidate.instructions.is_empty(),
         };
         let confirm_removed = before
             .map(|b| {

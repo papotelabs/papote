@@ -76,11 +76,7 @@ fn long_call(id: &str) -> Value {
 }
 
 fn tool() -> ToolSpec {
-    ToolSpec {
-        name: "files__read".into(),
-        description: "Reads a file".into(),
-        input_schema: json!({"type": "object"}),
-    }
+    ToolSpec::new("files__read", "Reads a file", json!({"type": "object"}))
 }
 
 const AUTH: (&str, &str) = ("Authorization", "Bearer c0ffee");

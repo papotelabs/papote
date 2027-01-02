@@ -47,6 +47,12 @@ tools?: Array<string>,
  */
 disallowedTools: Array<string>, 
 /**
+ * The file's `upfrontTools`, as Papote names: the tools whose definitions a provider that
+ * can defer the others sends at the start of the request ([`mark_deferred`]). Absent: every
+ * tool upfront. Never what the agent is offered or may call.
+ */
+upfrontTools?: Array<string>, 
+/**
  * A bare model id the file names (`claude-opus-4-6`), ignored with a warning: the agent
  * runs on the usual model order. Absent: none.
  */

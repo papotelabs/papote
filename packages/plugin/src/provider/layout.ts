@@ -11,7 +11,7 @@ import type { Look } from "./draw.js";
 import { overallLook, overallText } from "./model.js";
 import { notSetUp, sentence, setUpBadge, sharedWord } from "./shared.js";
 
-/** A link in a provider's view: always underlined in the accent colour, never the quiet kind, so it reads as one. */
+/** A link in a provider's view: always the default, underlined kind, never the quiet one, so it reads as one. */
 export const providerLink = (href: string, text: string): ElementNode => el("ui-link", { href }, [text]);
 
 /**

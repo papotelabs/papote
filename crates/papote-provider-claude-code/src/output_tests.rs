@@ -76,11 +76,11 @@ async fn keeper_for(tmp: &std::path::Path, session: SessionStart, secret: bool) 
         images: Vec::new(),
         session,
         working_folder: None,
-        tools: vec![ToolSpec {
-            name: "files__read".into(),
-            description: "Reads.".into(),
-            input_schema: serde_json::json!({"type": "object"}),
-        }],
+        tools: vec![ToolSpec::new(
+            "files__read",
+            "Reads.",
+            serde_json::json!({"type": "object"}),
+        )],
         budget_micros: None,
         limits: Default::default(),
         slot_wait: Default::default(),

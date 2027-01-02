@@ -6,6 +6,7 @@
 import type { Tone } from "@papote/plugin";
 import type { MdAlertKind } from "../../state/markdownNodes";
 import type { MdLook } from "./MarkdownTree";
+import { TEXT_LINK } from "./linkLook";
 
 /**
  * `ui-markdown` itself: the box that scrolls. In a plugin tab it takes the room left and scrolls
@@ -50,7 +51,8 @@ export const MD_IMAGE = "inline-block block-auto max-inline-full rounded-sm alig
 export const MD_PICTURE_LOAD = "cursor-pointer bg-transparent font-[inherit] hover:border-accent hover:text-text";
 /** The host in it, after the alt text. */
 export const MD_PICTURE_HOST = "border-s border-border-strong ps-1 font-mono text-[0.9em]";
-export const MD_LINK = "text-accent-text underline underline-offset-2";
+/** A link among the document's words: linkLook.ts's. */
+export const MD_LINK = TEXT_LINK;
 
 /** A document's `<div align>`: its blocks, spaced as the document's own; the alignment is the tree's (`text-center`). */
 export const MD_DIV = "flex min-inline-0 flex-col gap-3";

@@ -60,7 +60,7 @@ const EN = {
   "powers.title": "Also new in {version}",
   "powers.note": "· beyond its permissions",
   "powers.agents": "Lends new agents to your workspaces ({agents}).",
-  "powers.note.changed": "Changes the note it puts in every agent's instructions.",
+  "powers.note.changed": "Changes what it adds to agents' instructions.",
   "powers.confirm": "No longer asks before every call of {tools}.",
   "powers.slots": "Takes part in other plugins' calls: {slots}.",
   "powers.sensitive": "No longer marks these settings sensitive, so a value from a cloned repository applies without asking: {settings}.",
