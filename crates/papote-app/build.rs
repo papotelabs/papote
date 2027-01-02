@@ -53,6 +53,12 @@ const COMMANDS: &[&str] = &[
 /// source (a release build only).
 const BUILTIN_PLUGINS: &str = "../../../papote-target/builtin-plugins";
 
+/// The built browser shell (`bundle.resources` of tauri.conf.json, installed as `shell/`): served
+/// to a phone by the sidecar's phone access listener. A debug or `cargo check` build has not
+/// built it, and Tauri refuses a missing resource: an empty folder stands in, which has no
+/// `index.html`, so the server answers `available: false` there.
+const SHELL_DIST: &str = "../../shell/dist";
+
 /// The dev build's icon (the installed one with a corner badge), drawn by
 /// `icons/make-dev-icon.mjs`. A release embeds tauri.conf.json's `icons/icon.ico`.
 const DEV_ICON: &str = "icons/icon-dev.ico";
@@ -92,6 +98,10 @@ fn main() {
     println!("cargo:rerun-if-changed={BUILTIN_PLUGINS}");
     if let Err(e) = std::fs::create_dir_all(BUILTIN_PLUGINS) {
         panic!("cannot make the resource folder {BUILTIN_PLUGINS}: {e}");
+    }
+    println!("cargo:rerun-if-changed={SHELL_DIST}");
+    if let Err(e) = std::fs::create_dir_all(SHELL_DIST) {
+        panic!("cannot make the resource folder {SHELL_DIST}: {e}");
     }
     let mut attributes = tauri_build::Attributes::new()
         .app_manifest(tauri_build::AppManifest::new().commands(COMMANDS));

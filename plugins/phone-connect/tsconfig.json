@@ -1,0 +1,20 @@
+{
+  // Typechecks the views and the tests (`pnpm typecheck`). Nothing is emitted: esbuild bundles the
+  // views, which run in a Web Worker (the DOM lib is not loaded, so none of it is used).
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": ["ES2022"],
+    "types": ["node"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "skipLibCheck": false
+  },
+  "include": ["views", "test"]
+}

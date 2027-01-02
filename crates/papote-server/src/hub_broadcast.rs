@@ -44,6 +44,12 @@ impl Hub {
         self.tell_all(notification(EXPERIMENTAL_CHANGED, flags));
     }
 
+    /// Sends `phone.changed` to every connection: the phone listener started or stopped. It
+    /// holds no address and no key (a phone hears it too).
+    pub fn phone_changed(&self, changed: &crate::phone::rpc::PhoneChanged) {
+        self.tell_all(notification(crate::phone::rpc::PHONE_CHANGED, changed));
+    }
+
     /// Sends `general.changed` to every connection: a Papote-wide setting changed; its params
     /// are the whole view after the change.
     pub fn general_changed(&self, view: &papote_core::general::GeneralSettingsView) {

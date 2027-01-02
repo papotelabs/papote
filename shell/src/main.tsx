@@ -29,6 +29,7 @@ import { setSpelling, startContextMenus } from "./ui/lib/contextMenuListener";
 import { createSpelling } from "./ui/lib/spelling";
 import { isTauri } from "./state/external";
 import { isBrowserMode, pageMaySignIn } from "./api/launch";
+import { takeHashKey } from "./api/hashKey";
 import { loadSession } from "./api/session";
 import { takeEndedNote, takeNotReachedNote } from "./state/browserAuth";
 import { signInNotice } from "./state/signIn";
@@ -106,6 +107,9 @@ function startShell(host: HTMLElement) {
   render(() => <App />, host);
 }
 
+// A phone that scanned a pairing QR arrives with `#key=<hex>`: taken out of the address now,
+// before anything else runs, and used below for the sign-in only (never stored, never logged).
+const arrived = { key: takeHashKey() };
 // The boot screen (index.html's #boot) stays until Papote is ready: the app's port and token are
 // asked for only then. Where nothing reports a start-up, the shell starts at once.
 const screen = document.getElementById("boot");
@@ -118,7 +122,10 @@ if (isBrowserMode() && loadSession() === null) {
   const ended = takeEndedNote();
   const notice = signInNotice(ended, takeNotReachedNote());
   if (pageMaySignIn(location)) {
-    const disposeSignIn = render(() => <SignIn {...(notice === undefined ? {} : { notice })} onDone={() => { disposeSignIn(); root.replaceChildren(); startShell(root); }} />, root);
+    // Handed over once: the variable holds nothing after this line.
+    const autoKey = arrived.key ?? undefined;
+    arrived.key = null;
+    const disposeSignIn = render(() => <SignIn {...(notice === undefined ? {} : { notice })} {...(autoKey === undefined ? {} : { autoKey })} onDone={() => { disposeSignIn(); root.replaceChildren(); startShell(root); }} />, root);
   } else {
     // http: to a host that is not this machine: no form, so the key is never typed for the network to carry in clear.
     render(() => <SignInRefused />, root);
@@ -147,3 +154,5 @@ if (isBrowserMode() && loadSession() === null) {
     disposePanel = render(() => <BootPanel boot={boot} />, live);
   });
 }
+// A key no sign-in took (a live session, a page that may not sign in) is forgotten here.
+arrived.key = null;

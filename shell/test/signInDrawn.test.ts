@@ -57,6 +57,31 @@ function submit(host: HTMLElement, key: string): void {
   host.querySelector("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
 }
 
+describe("the sign-in screen of a phone that scanned a pairing QR", () => {
+  it("signs in with the key from the address, once, without a press, and keeps it nowhere", async () => {
+    network.mockReset();
+    network.mockImplementation(() => Promise.resolve(new Response(JSON.stringify({ session: SESSION, expiresIn: 3600 }), { status: 200 })));
+    const done = vi.fn();
+    const host = mount(() => createComponent(SignIn, { onDone: done, autoKey: KEY }));
+    await until(() => done.mock.calls.length === 1);
+    expect(network).toHaveBeenCalledOnce();
+    const body = network.mock.calls[0]?.[1]?.body;
+    expect(typeof body === "string" ? (JSON.parse(body) as unknown) : null).toEqual({ key: KEY });
+    expect(loadSession()?.session).toBe(SESSION);
+    expect(host.querySelector("input")?.value).toBe("");
+    expect(host.innerHTML).not.toContain(KEY);
+  });
+
+  it("says the key was refused and shows the form, empty", async () => {
+    network.mockReset();
+    network.mockImplementation(() => Promise.resolve(new Response(null, { status: 401 })));
+    const host = mount(() => createComponent(SignIn, { onDone: () => undefined, autoKey: KEY }));
+    await until(() => host.querySelector("[data-sign-in-error]")?.textContent === sit("error.wrong"));
+    expect(host.querySelector("input")?.value).toBe("");
+    expect(network).toHaveBeenCalledOnce();
+  });
+});
+
 describe("the sign-in screen", () => {
   it("has a masked field a password manager can save and fill, in a real form with a Sign in button", () => {
     const host = mount(() => createComponent(SignIn, { onDone: () => undefined }));

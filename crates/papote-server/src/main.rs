@@ -300,6 +300,13 @@ async fn run(raw: Vec<String>, boot: &BootOut) -> anyhow::Result<()> {
     );
     // Set once, here: a second set cannot happen.
     let _ = activity_log.set(app.activity.clone());
+    // Phone pairing: how this server listens, for `phone.*` (gated by the remote backend flag).
+    app.phone
+        .configure(papote_server::phone::PhoneSetup::for_front(
+            &front,
+            args.data_dir.clone(),
+            args.network.shell_dir.clone(),
+        ));
 
     // No workspace is made here: a first start has none, and the shell shows First Run until
     // the person (or papote.create_workspace) makes one.

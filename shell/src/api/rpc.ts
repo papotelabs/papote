@@ -135,6 +135,8 @@ import type { PluginViewOpenParams } from "@bindings/PluginViewOpenParams";
 import type { FsUnwatchParams } from "@bindings/FsUnwatchParams";
 import type { FsWatchParams } from "@bindings/FsWatchParams";
 import type { PluginRevealParams } from "@bindings/PluginRevealParams";
+import type { PhonePairing } from "@bindings/PhonePairing";
+import type { PhoneParams } from "@bindings/PhoneParams";
 import type { PluginRevealResult } from "@bindings/PluginRevealResult";
 import type { PluginSecrets } from "@bindings/PluginSecrets";
 import type { SecretStoreStatus } from "@bindings/SecretStoreStatus";
@@ -402,6 +404,12 @@ export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMeth
   "fs.unwatch": { params: FsUnwatchParams; result: unknown };
   /** Shows a folder in the file manager; needs the plugin's `reveal` grant. */
   "plugin.reveal": { params: PluginRevealParams; result: PluginRevealResult };
+  // The phone pairing (a plugin with the `pairing` grant, through `papote:phone.*` host calls). Answers
+  // `{ available, reason?, mode, enabled, url?, fingerprint?, addresses? }`; `url` holds the access
+  // key: keep it nowhere and never log it.
+  "phone.pairing": { params: PhoneParams; result: PhonePairing };
+  "phone.enable": { params: PhoneParams; result: PhonePairing };
+  "phone.disable": { params: PhoneParams; result: PhonePairing };
   /** A view's own store, per workspace and plugin: the values of `keys`, or every one. `-32001` NotFoundData when not added. */
   "plugin.state.get": { params: PluginStateGetParams; result: PluginStateGetResult };
   /** Keeps one value (`null` removes it); `-32602` for a bad key or a limit (16 KiB, 200 keys, 256 KiB). Answers `{}`. */

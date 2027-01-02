@@ -82,6 +82,12 @@ export const PLUGIN_VIEW_ICONS: Record<string, () => JSX.Element> = {
       <path d="M8 2v4" /><path d="M16 2v4" /><rect width="18" height="18" x="3" y="4" rx="2" /><path d="M3 10h18" />
     </>
   ),
+  // A smartphone: a rounded body with a home bar.
+  smartphone: () => (
+    <>
+      <rect width="14" height="20" x="5" y="2" rx="2" ry="2" /><path d="M12 18h.01" />
+    </>
+  ),
   // Files: Reveal open file in the tree.
   locate: () => (
     <>

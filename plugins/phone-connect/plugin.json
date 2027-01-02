@@ -1,0 +1,43 @@
+{
+  "$schema": "https://papote.dev/schema/plugin/1.json",
+  "id": "phone-connect",
+  "name": "Phone connect",
+  "description": "A QR code that opens Papote on your phone, already signed in, on the same backend.",
+  "category": "Tools",
+  "icon": "smartphone",
+  "version": "0.1.0",
+  "api": 1,
+  "publisher": {
+    "name": "Papote",
+    "url": "https://papote.dev"
+  },
+  "license": "BUSL-1.1",
+  "permissions": {
+    "host": ["pairing"]
+  },
+  "keywords": ["phone", "mobile", "qr", "pairing", "remote"],
+  "about": "A **Phone connect** tab and a **Dashboard panel** that show a QR code. Scan it with your phone's camera and Papote opens in the phone's browser, already signed in and connected to the same backend.\n\n**Desktop app:** switch the access on and Papote's own server opens a listener on your local network (https, with a certificate it made itself). Your phone must be on the same network, and shows a certificate warning once: compare the fingerprint the tab shows with the phone's, then continue. **Remote backend:** the code is always there, for the backend's own address.\n\n**The code holds your access key.** Anyone who photographs it gets into Papote as you: show it only to your phone, and switch the access off when you are done. The code is drawn on your computer, with no network request, and the key is never written as text.\n\nNeeds **Remote backend** turned on in Settings › Experimental; the tab says so when it is off. It asks for the `pairing` permission, which lets it show the access key: its views ask Papote's server for the code, and the server refuses a plugin without it.",
+  "releaseNotes": "First release: the tab and the Dashboard panel.",
+  "contribute": {
+    "shell.tab": [
+      {
+        "id": "phone-connect",
+        "title": "Phone connect",
+        "icon": "smartphone",
+        "view": "dist/views/tab.js",
+        "after": "terminal"
+      }
+    ],
+    "dashboard.panel": [
+      {
+        "id": "phone",
+        "title": "Phone connect",
+        "icon": "smartphone",
+        "description": "A QR code that opens Papote on your phone, signed in.",
+        "view": "dist/views/panel.js",
+        "width": 1,
+        "height": "fit"
+      }
+    ]
+  }
+}

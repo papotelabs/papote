@@ -26,6 +26,7 @@ const tsDirs = [
   "plugins/qa",
   "plugins/calendar",
   "plugins/comfyui",
+  "plugins/phone-connect",
 ];
 const wanted = process.argv.slice(2);
 const want = (name) => wanted.length === 0 || wanted.includes(name);

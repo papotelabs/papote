@@ -81,6 +81,7 @@ mod notifications;
 pub mod os_signals;
 mod outbox;
 pub mod output_retention;
+pub mod phone;
 mod plugin_asks_methods;
 mod plugin_call_progress;
 mod plugin_conversations;
@@ -487,8 +488,10 @@ pub fn app(
         pty: Default::default(),
         window_console,
         watches: Default::default(),
+        phone: Default::default(),
     });
     late.bind(&app);
+    app.phone.bind_app(&app);
     if let Some(sources) = &app.sources {
         auto_updates::start(Arc::downgrade(&app), sources.auto.clone());
     }

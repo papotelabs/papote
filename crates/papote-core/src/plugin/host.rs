@@ -94,11 +94,17 @@ pub enum HostCapability {
     /// The host answers only when the recorded grant holds it, read at each request.
     #[serde(rename = "conversations.read")]
     ConversationsRead,
+    /// A view may ask the server for the phone pairing (`phone.pairing`): the address and the
+    /// access key a phone signs in with, and turn the server's LAN listener on and off
+    /// (`phone.enable`, `phone.disable`). Large: the key lets anyone into Papote as the person.
+    /// The server answers only when the recorded grant holds it, read at each request.
+    #[serde(rename = "pairing")]
+    Pairing,
 }
 
 impl HostCapability {
     /// Every capability, in the order the add card lists them.
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::CaptureWindow,
         Self::CaptureScreen,
         Self::ClipboardWrite,
@@ -112,6 +118,7 @@ impl HostCapability {
         Self::Automation,
         Self::Reveal,
         Self::ConversationsRead,
+        Self::Pairing,
     ];
 
     /// The value as the manifest writes it.
@@ -130,6 +137,7 @@ impl HostCapability {
             Self::Automation => "automation",
             Self::Reveal => "reveal",
             Self::ConversationsRead => "conversations.read",
+            Self::Pairing => "pairing",
         }
     }
 
@@ -146,6 +154,7 @@ impl HostCapability {
                 | Self::Run
                 | Self::RunPerson
                 | Self::Automation
+                | Self::Pairing
         )
     }
 
@@ -192,6 +201,10 @@ impl HostCapability {
             Self::ConversationsRead => {
                 "Sees this workspace's conversations: their titles, states, tags, agents and \
                  costs, never what is said in them"
+            }
+            Self::Pairing => {
+                "Shows the address and access key a phone signs in with, and opens your \
+                 computer to your network for it: whoever holds the key gets into Papote as you"
             }
         }
     }
@@ -274,7 +287,8 @@ mod tests {
         assert_eq!(
             large,
             [
-                false, true, false, true, true, true, true, true, true, true, true, false, false
+                false, true, false, true, true, true, true, true, true, true, true, false, false,
+                true
             ]
         );
         assert_eq!(
@@ -363,6 +377,18 @@ mod tests {
         assert_eq!(serde_json::to_value(c).unwrap(), "conversations.read");
         assert!(!c.large());
         assert!(c.label().ends_with("never what is said in them"));
+        assert!(!c.label().contains("  "));
+    }
+
+    #[test]
+    fn pairing_is_large_and_says_the_key_gets_in_as_the_person() {
+        let c = HostCapability::Pairing;
+        assert_eq!(serde_json::to_value(c).unwrap(), "pairing");
+        assert_eq!(
+            serde_json::to_value(host_flags(&[c])).unwrap(),
+            serde_json::json!([{ "capability": "pairing", "large": true }])
+        );
+        assert!(c.label().contains("access key"));
         assert!(!c.label().contains("  "));
     }
 

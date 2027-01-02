@@ -33,7 +33,8 @@
     ],
     "createUpdaterArtifacts": true,
     "resources": {
-      "../../../papote-target/builtin-plugins": "builtin-plugins"
+      "../../../papote-target/builtin-plugins": "builtin-plugins",
+      "../../shell/dist": "shell"
     },
     "icon": [
       "icons/icon.png",

@@ -249,6 +249,7 @@ export function viewDeps(workspace: string, plugin: string, path: string, view: 
       watch: (params) => connection.request("fs.watch", params),
       unwatch: (params) => connection.request("fs.unwatch", params),
       reveal: (params) => connection.request("plugin.reveal", params),
+      phone: (method, params) => connection.request(method, params),
       remote: serverIsRemote,
     },
     workspace,
