@@ -256,6 +256,11 @@ impl Engine {
         }
         self.ports.plugins.set_added(slug, Vec::new());
         self.ports.plugins.set_workspace_folder(slug, None);
+        // Its browser tabs close, with their shares: no view shows them any more, and a
+        // workspace made again under the slug starts with none.
+        for tab in self.browser.close_workspace(slug).await {
+            self.origins.tabs.forget_tab(tab);
+        }
         // Its plugins are stopped: what they kept on disk goes too (a Terminal's tabs, the
         // Runner's history and approvals). What fails to go, a creation of the slug removes.
         if let Err(why) = self.ports.plugins.forget_workspace_files(slug).await {

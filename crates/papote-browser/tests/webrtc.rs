@@ -29,7 +29,7 @@ use crate::common;
 
 use common::Route;
 use papote_browser::{Browser, BrowserService, EngineConfig};
-use papote_core::ids::ConversationId;
+use papote_core::ids::{ConversationId, WorkspaceSlug};
 use papote_core::plugin::browser::{
     BrowserAnswer, BrowserFailure, BrowserRequest, BrowserSource, LogEntry, OriginRules,
     PageAccess, PageOwner,
@@ -40,6 +40,11 @@ use std::path::PathBuf;
 
 fn agent() -> PageOwner {
     PageOwner::Conversation(ConversationId::parse("c_01HZX3K9Q4M7T2B8C5D6E7F8G9").expect("id"))
+}
+
+/// The workspace of the agent's conversation and of the person's tabs here.
+fn home() -> WorkspaceSlug {
+    WorkspaceSlug::parse("home").expect("a slug")
 }
 
 async fn ask(
@@ -53,7 +58,10 @@ async fn ask(
         PageOwner::Person | PageOwner::Tab(_) => PageAccess::Unrestricted,
     };
     let request = BrowserRequest::parse(method, &params)?;
-    browser.call(owner.clone(), access, request).await
+    let home = home();
+    browser
+        .call_for(None, Some(&home), owner.clone(), access, request)
+        .await
 }
 
 /// Gathers candidates between two peers made with the constructor `C` and tries to connect
@@ -421,7 +429,10 @@ async fn cases(name: &str, program: PathBuf, site: &str) -> (Vec<String>, Vec<St
     open(&browser, &person, &format!("{site}/page")).await;
     let theirs = result(&browser, &person, "webrtc done ").await;
     lines.push(format!("  person's page: {}", theirs["main"]));
-    let kept = browser.adopt(&agent).await.expect("kept as a tab");
+    let kept = browser
+        .adopt(&agent, Some(&home()))
+        .await
+        .expect("kept as a tab");
     let tab = PageOwner::Tab(kept);
     open(&browser, &tab, &format!("{site}/again")).await;
     let lifted = result(&browser, &tab, "webrtc done ").await;

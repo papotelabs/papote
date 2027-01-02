@@ -6,7 +6,7 @@ use crate::common;
 
 use common::{Route, browser, load_error_becomes, title_becomes, wait_for_tabs};
 use papote_browser::Browser;
-use papote_core::ids::ConversationId;
+use papote_core::ids::{ConversationId, WorkspaceSlug};
 use papote_core::plugin::browser::screencast::relay::RelayInput;
 use papote_core::plugin::browser::screencast::{CastSettings, Frame, FrameSink, StreamId};
 use papote_core::plugin::browser::{
@@ -31,19 +31,39 @@ fn agent() -> PageOwner {
     )
 }
 
-async fn ask(
+/// The workspace of the conversation whose page is kept as a tab.
+fn home() -> WorkspaceSlug {
+    WorkspaceSlug::parse("home").expect("a slug")
+}
+
+/// A call for workspace `ws`'s tabs (`None`: no workspace's, as [`common`]'s helpers ask).
+async fn ask_in(
     browser: &Browser,
+    ws: Option<&WorkspaceSlug>,
     owner: PageOwner,
     method: &str,
     params: Value,
 ) -> Result<BrowserAnswer, BrowserFailure> {
     let request = BrowserRequest::parse(method, &params)?;
     let access = common::access_of(&owner);
-    browser.call(owner, access, request).await
+    browser.call_for(None, ws, owner, access, request).await
+}
+
+async fn ask(
+    browser: &Browser,
+    owner: PageOwner,
+    method: &str,
+    params: Value,
+) -> Result<BrowserAnswer, BrowserFailure> {
+    ask_in(browser, None, owner, method, params).await
 }
 
 async fn tabs(browser: &Browser) -> TabList {
-    match ask(browser, PageOwner::Person, "browser.tabs", json!({}))
+    tabs_of(browser, None).await
+}
+
+async fn tabs_of(browser: &Browser, ws: Option<&WorkspaceSlug>) -> TabList {
+    match ask_in(browser, ws, PageOwner::Person, "browser.tabs", json!({}))
         .await
         .expect("the list")
     {
@@ -368,8 +388,11 @@ async fn an_agents_page_is_a_tab_and_stays_one_when_its_conversation_ends() {
     )
     .await
     .expect("the agent's page");
-    ask(
+    // The person's tab is in the conversation's workspace.
+    let home = home();
+    ask_in(
         &browser,
+        Some(&home),
         PageOwner::Person,
         "browser.open",
         json!({ "url": format!("{site}/two") }),
@@ -378,16 +401,18 @@ async fn an_agents_page_is_a_tab_and_stays_one_when_its_conversation_ends() {
     .expect("the person's page");
 
     // Always listed, after the person's tabs, owned by its conversation.
-    let list = tabs(&browser).await;
+    let list = tabs_of(&browser, Some(&home)).await;
     let ids: Vec<&str> = list.tabs.iter().map(|t| t.id.as_str()).collect();
     assert_eq!(ids, ["t1", "c_01HZX3K9Q4M7T2B8C5D6E7F8G9"]);
     assert_eq!(list.tabs[1].owner, agent());
     assert_eq!(list.tabs[1].title, "One");
 
-    // The conversation ends: the page stays as a tab behind the active one, and the person
-    // can browse anywhere in it, which the agent's page could not.
-    let kept = browser.adopt(&agent()).await.expect("a tab");
-    let list = tabs(&browser).await;
+    // The conversation ends: the page stays as a tab of its workspace behind the active one,
+    // and the person can browse anywhere in it, which the agent's page could not.
+    let kept = browser.adopt(&agent(), Some(&home)).await.expect("a tab");
+    let elsewhere = tabs(&browser).await;
+    assert_eq!(elsewhere.tabs, vec![], "never another workspace's tab");
+    let list = tabs_of(&browser, Some(&home)).await;
     assert_eq!(list.tabs.len(), 2, "no agent page is left: {:?}", list.tabs);
     assert_eq!(
         list.active.as_deref(),
@@ -403,8 +428,9 @@ async fn an_agents_page_is_a_tab_and_stays_one_when_its_conversation_ends() {
         (adopted.owner.clone(), adopted.title.as_str()),
         (PageOwner::Person, "One")
     );
-    let opened = ask(
+    let opened = ask_in(
         &browser,
+        Some(&home),
         PageOwner::Tab(kept),
         "browser.open",
         json!({ "url": "http://10.255.255.1:9/" , "timeoutMs": 500 }),
@@ -413,10 +439,14 @@ async fn an_agents_page_is_a_tab_and_stays_one_when_its_conversation_ends() {
     // Refused or timed out by the network, but never refused by the origin rules.
     let why = format!("{opened:?}");
     assert!(!why.contains("origin rules"), "{why}");
-    let BrowserAnswer::Read(read) = ask(&browser, PageOwner::Tab(kept), "browser.read", json!({}))
-        .await
-        .expect("read")
-    else {
+    let read = ask_in(
+        &browser,
+        Some(&home),
+        PageOwner::Tab(kept),
+        "browser.read",
+        json!({}),
+    );
+    let BrowserAnswer::Read(read) = read.await.expect("read") else {
         panic!("a read")
     };
     assert!(
@@ -424,4 +454,24 @@ async fn an_agents_page_is_a_tab_and_stays_one_when_its_conversation_ends() {
         "a person's tab is not marked: {}",
         read.text
     );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_page_of_a_conversation_of_no_workspace_closes_when_it_ends() {
+    let data = tempfile::tempdir().expect("a folder");
+    let Some(browser) = browser(&data).await else {
+        return;
+    };
+    let site = site().await;
+    let url = json!({ "url": format!("{site}/one") });
+    ask(&browser, agent(), "browser.open", url)
+        .await
+        .expect("the agent's page");
+    assert_eq!(
+        browser.adopt(&agent(), None).await,
+        None,
+        "no Browser tab would show it"
+    );
+    let list = tabs(&browser).await;
+    assert_eq!(list.tabs, vec![], "closed, not kept unseen");
 }

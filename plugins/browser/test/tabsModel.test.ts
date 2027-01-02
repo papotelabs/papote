@@ -144,7 +144,7 @@ describe("sharing", () => {
     expect(out).toEqual([{ id: "c_a", title: "Listed" }, { id: "c_s", title: "Agent c_s" }]);
   });
 
-  it("never offers a conversation known only from a share label, as it may be another workspace's", () => {
+  it("never offers a conversation known only from a share label, one the list left out", () => {
     const foreign = { conversation: "c_other_ws", level: "read" as const, site: "example.com", duration: "untilStopped" as const };
     const tabs = [tab({ shares: [foreign] }), tab({ id: "c_b", agent: "c_b" })];
     const out = candidates([{ id: "c_a", title: "Listed" }], tabs, new Map(), (id) => `Agent ${id}`);

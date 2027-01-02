@@ -11,7 +11,7 @@ use async_trait::async_trait;
 use papote_core::ids::{ConversationId, WorkspaceSlug};
 use papote_core::plugin::browser::{
     AccessLevel, BrowserAnswer, BrowserFailure, BrowserRequest, BrowserSource, PageAccess,
-    PageOwner, ShareDuration, TabId,
+    PageOwner, ShareDuration, TabId, TabRef, no_tab,
 };
 use papote_core::plugin::confirm_ask::ConfirmDesk;
 use papote_core::plugin::names::PluginId;
@@ -52,11 +52,13 @@ impl Fake {
             .collect()
     }
 
-    fn list(&self) -> Value {
+    /// The list: the person's tabs of [`MAIN`] when `mine`, and every agent's page.
+    fn list(&self, mine: bool) -> Value {
         let pages = self.pages.lock().unwrap_or_else(|p| p.into_inner());
         let loading = self.loading.lock().unwrap_or_else(|p| p.into_inner());
         let mut tabs: Vec<Value> = pages
             .iter()
+            .filter(|_| mine)
             .map(|(n, url)| {
                 json!({ "id": format!("t{n}"), "page": { "tab": n }, "owner": "person",
                     "url": url, "title": "T", "favicon": null, "loading": loading.contains_key(n),
@@ -68,12 +70,59 @@ impl Fake {
             "owner": { "conversation": A }, "url": "http://localhost/own", "title": "",
             "favicon": null, "loading": false, "active": false, "closed": false,
             "shares": [], "access": null, "loadError": "net::ERR_FAILED" }));
-        json!({ "tabs": tabs, "active": "t1" })
+        let active = if mine { json!("t1") } else { Value::Null };
+        json!({ "tabs": tabs, "active": active })
     }
+}
+
+/// The workspace whose person tabs the fake holds.
+pub(super) const MAIN: &str = "main";
+
+pub(super) fn slug(s: &str) -> WorkspaceSlug {
+    WorkspaceSlug::parse(s).unwrap_or_else(|e| panic!("{e}"))
+}
+
+fn tabs_answer(list: Value) -> Result<BrowserAnswer, BrowserFailure> {
+    serde_json::from_value(list)
+        .map(BrowserAnswer::Tabs)
+        .map_err(|e| BrowserFailure::Failed(e.to_string()))
 }
 
 #[async_trait]
 impl BrowserSource for Fake {
+    /// As the engine: the person's tabs are [`MAIN`]'s, and a call of another workspace sees
+    /// none of them, each answered as a tab that is not there.
+    async fn call_for(
+        &self,
+        _program: Option<std::path::PathBuf>,
+        workspace: Option<&WorkspaceSlug>,
+        owner: PageOwner,
+        access: PageAccess,
+        request: BrowserRequest,
+    ) -> Result<BrowserAnswer, BrowserFailure> {
+        if workspace == Some(&slug(MAIN)) {
+            return self.call(owner, access, request).await;
+        }
+        let named = |text: &str| match TabRef::parse(text) {
+            Ok(TabRef::Person(id)) => Some(id),
+            _ => None,
+        };
+        match (&owner, &request) {
+            (PageOwner::Tab(id), _) => Err(no_tab(*id)),
+            (_, BrowserRequest::Tabs) => tabs_answer(self.list(false)),
+            (_, BrowserRequest::TabClose(p)) if named(&p.tab).is_some() => {
+                tabs_answer(self.list(false))
+            }
+            (_, BrowserRequest::TabActivate(p) | BrowserRequest::TabDuplicate(p)) => {
+                match named(&p.tab) {
+                    Some(id) => Err(no_tab(id)),
+                    None => self.call(owner, access, request).await,
+                }
+            }
+            _ => self.call(owner, access, request).await,
+        }
+    }
+
     async fn call(
         &self,
         owner: PageOwner,
@@ -101,9 +150,7 @@ impl BrowserSource for Fake {
                     .map(BrowserAnswer::Status)
                     .map_err(|e| BrowserFailure::Failed(e.to_string()))
             }
-            (_, BrowserRequest::Tabs) => serde_json::from_value(self.list())
-                .map(BrowserAnswer::Tabs)
-                .map_err(|e| BrowserFailure::Failed(e.to_string())),
+            (_, BrowserRequest::Tabs) => tabs_answer(self.list(true)),
             (_, BrowserRequest::Click(_))
                 if *self.hang_clicks.lock().unwrap_or_else(|p| p.into_inner()) =>
             {
@@ -134,7 +181,7 @@ pub(super) fn setup() -> Setup {
     let confirm = ConfirmAccess {
         desk: Arc::new(move || d.clone()),
         callers: callers.clone(),
-        ws: WorkspaceSlug::parse("main").unwrap_or_else(|e| panic!("{e}")),
+        ws: slug(MAIN),
         plugin: plugin(),
         plugin_name: "Browser".into(),
         log: Arc::new(|_| {}),
@@ -150,6 +197,7 @@ pub(super) fn setup() -> Setup {
         tell_sites: Arc::new(|| true),
         // A and B are this workspace's conversations, as stored.
         home: super::tests::homes(&[A, B]),
+        workspace: Some(slug(MAIN)),
         ..Default::default()
     };
     Setup { access, fake, desk }

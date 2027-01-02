@@ -386,7 +386,7 @@ impl Engine {
         if run.conv.state == ConversationState::Ended {
             // Its folder may be removed while it is ended: a reopen asks `resolve` again.
             self.forget_folder(&run.conv.id);
-            self.end_page(&run.conv.id).await;
+            self.end_page(&run.conv).await;
         }
         if run.conv.state == ConversationState::YourTurn {
             self.tell_turn_finished(&run.conv, &run.history, &run.turn.id)

@@ -13,7 +13,14 @@ The redesign draws a Chrome window **inside** Papote's Browser tab. Two tab leve
 - **The person wins a conflict**: if the person types in a field the agent is acting on, the agent's action on that field pauses, the agent is told, and it retries afterwards. **Built 2027-01-02** wider: see Conflicts below.
 - **One controller at a time**: several agents may read a tab, but only one controls it. Another agent asking for control waits until the first finishes or the person decides.
 - **Agents' pages are always tabs**, each with a robot badge.
-- **When a conversation ends**, the agent's tab stays open as a normal tab for the person, and the agent's access is revoked.
+- **When a conversation ends**, the agent's tab stays open as a normal tab for the person, and the agent's access is revoked. Since 2027-01-02 it becomes a tab of the conversation's workspace (below).
+
+## Decisions (the person, 2027-01-02)
+
+- **Each workspace has its own tabs.** The person's tabs, their order and the active tab belong to the workspace they were opened in; before, they were one list for all of Papote. The engine and the browser profile (cookies, sign-ins) stay shared by every workspace.
+- **The workspace is never a parameter.** It comes from the runner a call goes through, or, for a stream, from the workspace the server allowed it for. Another workspace's tab is answered exactly as one that does not exist, in requests and in streams.
+- **Agents stay in their workspace**: they list, are lent or ask for only the tabs of their own conversation's workspace.
+- **The cap stays engine-wide**: at most 20 tabs, every workspace's counted, to bound the one engine's memory. Tab numbers stay unique across the engine and are never reused.
 
 ## 1. Chrome-like window
 
@@ -83,6 +90,17 @@ When an agent calls a browser tool on a page it has no right to, the person gets
 ## Proposed behaviour
 
 **Tab model.** The view holds several tabs, each a page of the person's browser profile with its own history, title, favicon and loading state. A tab has an owner state: *own*, *shared read-only*, *shared with control*, or *opened by an agent* (robot badge, always shown as a tab). Pinned tabs sit first and show only the icon. This replaces today's Page picker. When the conversation of an agent that opened a tab ends, the tab stays open as a normal tab (badge removed) and the agent's access is revoked.
+
+**Built 2027-01-02: tabs per workspace.** The engine keeps, for each workspace, its tabs in order and its active one, and the workspace of each open tab ([tabs.rs](file:crates/papote-browser/src/tabs.rs)). Every engine call names the workspace it is for: the host takes it from the runner's workspace (`BrowserAccess::workspace` in [requests_browser.rs](file:crates/papote-plugin-host/src/requests_browser.rs)), the server from the workspace a stream was allowed in (`watch_for` in [screencast_methods.rs](file:crates/papote-server/src/screencast_methods.rs)). So the view lists, opens, closes, activates and duplicates its workspace's tabs only, and the person's page is that workspace's active tab.
+
+| Case | What happens |
+|---|---|
+| A tab of another workspace named in a request or a stream | Refused as a tab that is not there: "there is no tab t*n*: it was closed, or never opened" (`no_tab` in [tabs.rs](file:crates/papote-core/src/plugin/browser/tabs.rs)). Closing or Stop sharing it changes nothing |
+| An agent names a person's tab | Reached or asked for (`request_access`) only when its conversation is of the runner's workspace, else the same refusal (`agents_tab` in [requests_browser_home.rs](file:crates/papote-plugin-host/src/requests_browser_home.rs)) |
+| A conversation ends with its page open | The page becomes a tab of the conversation's workspace, behind its active tab; it is closed when the conversation has no workspace or the engine has 20 tabs ([pages_tabs.rs](file:crates/papote-browser/src/pages_tabs.rs), [lifecycle.rs](file:crates/papote-core/src/engine/lifecycle.rs)) |
+| A workspace is deleted | Its tabs close and their shares end ([workspaces.rs](file:crates/papote-core/src/engine/workspaces.rs)) |
+| A 21st tab, whatever the workspace | Refused: "the browser has 20 tabs open, counting every workspace's: close one here or in another workspace's Browser tab first" (`MAX_TABS`) |
+| A new tab's number | The engine's next number, never reused, whatever the workspace |
 
 **Sharing model.**
 - Access: *Read only* (page text, accessibility tree, screenshots, logs) or *Control* (adds click, type, press, wheel, navigate). Both act on the person's own tab.

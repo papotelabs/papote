@@ -1,11 +1,21 @@
-//! The person's tabs in the engine: which exist, in what order, which is active, and what each
-//! looked like when last read (so the list answers while an agent's call holds a tab's page).
+//! The person's tabs in the engine: which exist, whose workspace each is, in what order, which
+//! is active, and what each looked like when last read (so the list answers while an agent's
+//! call holds a tab's page).
 //!
 //! A tab's page lives in a [`crate::slot::Slot`] under [`PageOwner::Tab`], like any owner's page;
 //! this registry only knows the tabs. [`PageOwner::Person`] is the alias for the active tab.
+//!
+//! **Each workspace has its own tabs** (decided 2027-01-02): the engine and its profile are
+//! shared, but a tab belongs to the workspace it was opened in, and each workspace has its own
+//! order and active tab. Every call names the workspace it is made for (`None`: a caller of no
+//! workspace's, which no view is); a tab of another workspace is answered exactly as one that
+//! does not exist ([`no_tab`]). Tab numbers are the engine's, never reused, so a number names one
+//! tab whoever asks. At most [`MAX_TABS`] are open **for the whole engine**: each is a page of
+//! the one browser, whose memory does not grow with the number of workspaces.
 
 use crate::page::lock;
-use papote_core::plugin::browser::{BrowserFailure, MAX_TABS, PageOwner, TabId};
+use papote_core::ids::WorkspaceSlug;
+use papote_core::plugin::browser::{BrowserFailure, MAX_TABS, PageOwner, TabId, no_tab};
 use std::collections::HashMap;
 use std::sync::Mutex;
 
@@ -23,110 +33,177 @@ pub(crate) struct Seen {
     pub(crate) loading_url: Option<String>,
 }
 
+/// The workspace a tab is of; `None` for the tabs of callers of no workspace.
+type Home = Option<WorkspaceSlug>;
+
+/// One workspace's tabs: in order, and its active one.
 #[derive(Debug, Default)]
-struct State {
-    /// The next tab's number: never reused during the session.
-    next: u32,
+struct Desk {
     order: Vec<TabId>,
     active: Option<TabId>,
+}
+
+#[derive(Debug, Default)]
+struct State {
+    /// The next tab's number: never reused during the session, whatever the workspace.
+    next: u32,
+    desks: HashMap<Home, Desk>,
+    /// The workspace of each open tab.
+    homes: HashMap<TabId, Home>,
     seen: HashMap<PageOwner, Seen>,
 }
 
-/// The tabs of the person, in order, with the active one.
+impl State {
+    /// Whether `id` is open and of `ws`.
+    fn holds(&self, ws: Option<&WorkspaceSlug>, id: TabId) -> bool {
+        self.homes.get(&id).is_some_and(|home| home.as_ref() == ws)
+    }
+
+    fn desk(&mut self, ws: Option<&WorkspaceSlug>) -> &mut Desk {
+        self.desks.entry(ws.cloned()).or_default()
+    }
+}
+
+/// The tabs of the person, by workspace, in order, with each workspace's active one.
 #[derive(Debug, Default)]
 pub(crate) struct Tabs {
     state: Mutex<State>,
 }
 
 impl Tabs {
-    /// The tab `owner` names: `Tab(n)` as it is, `Person` as the active tab. When the person
-    /// has none and `creating`, one is made (the first `open`, or a stream started before it);
-    /// else `Person` stays, which no page ever opens under. An agent's page as it is.
-    pub(crate) fn resolve(&self, owner: &PageOwner, creating: bool) -> PageOwner {
-        if *owner != PageOwner::Person {
-            return owner.clone();
-        }
-        let mut state = lock(&self.state);
-        if let Some(active) = state.active {
-            return PageOwner::Tab(active);
-        }
-        if !creating {
-            return PageOwner::Person;
-        }
-        let id = Self::push(&mut state, None, true);
-        PageOwner::Tab(id)
-    }
-
-    /// Makes a tab after `after` (at the end when `None` or not there), the active one when
-    /// `activate`.
+    /// The page `owner` names for a call of `ws`: `Tab(n)` when it is one of `ws`'s tabs,
+    /// `Person` as `ws`'s active tab. When `ws` has none and `creating`, one is made in `ws`
+    /// (the first `open`, or a stream started before it); else `Person` stays, which no page
+    /// ever opens under. An agent's page as it is (the host decides who reaches it).
     ///
     /// # Errors
-    /// [`BrowserFailure::Failed`] when [`MAX_TABS`] tabs are open.
+    /// [`no_tab`] for a `Tab(n)` that is not open, or is another workspace's.
+    pub(crate) fn resolve(
+        &self,
+        ws: Option<&WorkspaceSlug>,
+        owner: &PageOwner,
+        creating: bool,
+    ) -> Result<PageOwner, BrowserFailure> {
+        let mut state = lock(&self.state);
+        match owner {
+            PageOwner::Conversation(_) => Ok(owner.clone()),
+            PageOwner::Tab(id) if state.holds(ws, *id) => Ok(owner.clone()),
+            PageOwner::Tab(id) => Err(no_tab(*id)),
+            PageOwner::Person => {
+                if let Some(active) = state.desk(ws).active {
+                    return Ok(PageOwner::Tab(active));
+                }
+                if !creating {
+                    return Ok(PageOwner::Person);
+                }
+                Self::push(&mut state, ws, None, true).map(PageOwner::Tab)
+            }
+        }
+    }
+
+    /// Makes a tab of `ws` after `after` (at the end when `None` or not there), its active one
+    /// when `activate`.
+    ///
+    /// # Errors
+    /// [`BrowserFailure::Failed`] when [`MAX_TABS`] tabs are open in the engine, every
+    /// workspace's counted.
     pub(crate) fn create(
         &self,
+        ws: Option<&WorkspaceSlug>,
         after: Option<TabId>,
         activate: bool,
     ) -> Result<TabId, BrowserFailure> {
-        let mut state = lock(&self.state);
-        if state.order.len() >= MAX_TABS {
+        Self::push(&mut lock(&self.state), ws, after, activate)
+    }
+
+    fn push(
+        state: &mut State,
+        ws: Option<&WorkspaceSlug>,
+        after: Option<TabId>,
+        activate: bool,
+    ) -> Result<TabId, BrowserFailure> {
+        if state.homes.len() >= MAX_TABS {
+            // Said so that a workspace showing fewer tabs understands: the others count too.
             return Err(BrowserFailure::Failed(format!(
-                "{MAX_TABS} tabs are open: close one first"
+                "the browser has {MAX_TABS} tabs open, counting every workspace's: close one \
+                 here or in another workspace's Browser tab first"
             )));
         }
-        Ok(Self::push(&mut state, after, activate))
-    }
-
-    fn push(state: &mut State, after: Option<TabId>, activate: bool) -> TabId {
         state.next += 1;
         let id = TabId(state.next);
+        state.homes.insert(id, ws.cloned());
+        let desk = state.desk(ws);
         let at = after
-            .and_then(|a| state.order.iter().position(|t| *t == a))
-            .map_or(state.order.len(), |i| i + 1);
-        state.order.insert(at, id);
-        if activate || state.active.is_none() {
-            state.active = Some(id);
+            .and_then(|a| desk.order.iter().position(|t| *t == a))
+            .map_or(desk.order.len(), |i| i + 1);
+        desk.order.insert(at, id);
+        if activate || desk.active.is_none() {
+            desk.active = Some(id);
         }
-        id
+        Ok(id)
     }
 
-    /// Whether `id` is one of the tabs.
-    pub(crate) fn contains(&self, id: TabId) -> bool {
-        lock(&self.state).order.contains(&id)
+    /// Whether `id` is one of `ws`'s tabs.
+    pub(crate) fn contains(&self, ws: Option<&WorkspaceSlug>, id: TabId) -> bool {
+        lock(&self.state).holds(ws, id)
     }
 
-    /// Makes `id` the active tab; `false` when there is no such tab.
-    pub(crate) fn activate(&self, id: TabId) -> bool {
+    /// Makes `id` `ws`'s active tab; `false` when `ws` has no such tab. Another workspace's
+    /// active tab never changes.
+    pub(crate) fn activate(&self, ws: Option<&WorkspaceSlug>, id: TabId) -> bool {
         let mut state = lock(&self.state);
-        let known = state.order.contains(&id);
+        let known = state.holds(ws, id);
         if known {
-            state.active = Some(id);
+            state.desk(ws).active = Some(id);
         }
         known
     }
 
-    /// Forgets `id`; when it was the active tab, its neighbour (the next, else the previous)
-    /// becomes it. `false` when there was no such tab.
-    pub(crate) fn remove(&self, id: TabId) -> bool {
+    /// Forgets `ws`'s tab `id`; when it was `ws`'s active tab, its neighbour (the next, else the
+    /// previous) becomes it. `false` when `ws` had no such tab.
+    pub(crate) fn remove(&self, ws: Option<&WorkspaceSlug>, id: TabId) -> bool {
         let mut state = lock(&self.state);
-        let Some(at) = state.order.iter().position(|t| *t == id) else {
+        if !state.holds(ws, id) {
             return false;
-        };
-        state.order.remove(at);
+        }
+        state.homes.remove(&id);
         state.seen.remove(&PageOwner::Tab(id));
-        if state.active == Some(id) {
-            state.active = state
+        let desk = state.desk(ws);
+        let Some(at) = desk.order.iter().position(|t| *t == id) else {
+            return true;
+        };
+        desk.order.remove(at);
+        if desk.active == Some(id) {
+            desk.active = desk
                 .order
                 .get(at)
-                .or_else(|| at.checked_sub(1).and_then(|i| state.order.get(i)))
+                .or_else(|| at.checked_sub(1).and_then(|i| desk.order.get(i)))
                 .copied();
         }
         true
     }
 
-    /// The tabs in order, and the active one.
-    pub(crate) fn snapshot(&self) -> (Vec<TabId>, Option<TabId>) {
+    /// Forgets every tab of `ws` (the workspace was deleted), and answers them, in order, for
+    /// their pages to be closed.
+    pub(crate) fn remove_workspace(&self, ws: &WorkspaceSlug) -> Vec<TabId> {
+        let mut state = lock(&self.state);
+        let Some(desk) = state.desks.remove(&Some(ws.clone())) else {
+            return Vec::new();
+        };
+        for id in &desk.order {
+            state.homes.remove(id);
+            state.seen.remove(&PageOwner::Tab(*id));
+        }
+        desk.order
+    }
+
+    /// `ws`'s tabs in order, and its active one.
+    pub(crate) fn snapshot(&self, ws: Option<&WorkspaceSlug>) -> (Vec<TabId>, Option<TabId>) {
         let state = lock(&self.state);
-        (state.order.clone(), state.active)
+        state
+            .desks
+            .get(&ws.cloned())
+            .map_or((Vec::new(), None), |d| (d.order.clone(), d.active))
     }
 
     /// Remembers how `owner`'s page looked now.
@@ -150,76 +227,5 @@ impl Tabs {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_person_alias_follows_the_active_tab_and_makes_one_only_to_open() {
-        let tabs = Tabs::default();
-        assert_eq!(tabs.resolve(&PageOwner::Person, false), PageOwner::Person);
-        assert_eq!(tabs.snapshot().0, vec![], "nothing made by a look");
-        let first = tabs.resolve(&PageOwner::Person, true);
-        assert_eq!(first, PageOwner::Tab(TabId(1)));
-        assert_eq!(tabs.resolve(&PageOwner::Person, false), first);
-        let second = tabs.create(None, true).expect("a second tab");
-        assert_eq!(
-            tabs.resolve(&PageOwner::Person, false),
-            PageOwner::Tab(second)
-        );
-        let adopted = tabs.create(None, false).expect("a tab behind");
-        assert_ne!(
-            tabs.resolve(&PageOwner::Person, false),
-            PageOwner::Tab(adopted),
-            "a tab made in the background leaves the active one"
-        );
-        assert_eq!(
-            tabs.resolve(&PageOwner::Tab(TabId(1)), false),
-            PageOwner::Tab(TabId(1)),
-            "a named tab is as it is"
-        );
-    }
-
-    #[test]
-    fn closing_the_active_tab_activates_a_neighbour_and_numbers_are_not_reused() {
-        let tabs = Tabs::default();
-        let a = tabs.create(None, true).expect("a");
-        let b = tabs.create(None, true).expect("b");
-        let c = tabs.create(Some(a), true).expect("c, right after a");
-        assert_eq!(tabs.snapshot(), (vec![a, c, b], Some(c)));
-        assert!(tabs.remove(c));
-        assert_eq!(tabs.snapshot(), (vec![a, b], Some(b)), "the next one");
-        assert!(tabs.remove(b));
-        assert_eq!(tabs.snapshot(), (vec![a], Some(a)), "else the previous one");
-        assert!(!tabs.remove(b));
-        assert!(tabs.activate(a));
-        assert!(!tabs.activate(c));
-        assert!(tabs.remove(a));
-        assert_eq!(tabs.snapshot(), (vec![], None));
-        assert_eq!(tabs.create(None, true).expect("d"), TabId(4));
-    }
-
-    #[test]
-    fn the_tabs_are_at_most_twenty() {
-        let tabs = Tabs::default();
-        for _ in 0..MAX_TABS {
-            tabs.create(None, true).expect("a tab");
-        }
-        let refused = tabs.create(None, true).expect_err("one too many");
-        assert!(refused.to_string().contains("close one first"), "{refused}");
-    }
-
-    #[test]
-    fn what_was_seen_is_kept_until_forgotten() {
-        let tabs = Tabs::default();
-        let owner = PageOwner::Tab(TabId(1));
-        assert_eq!(tabs.last_seen(&owner), Seen::default());
-        let seen = Seen {
-            url: "https://docs.rs/".into(),
-            ..Seen::default()
-        };
-        tabs.remember(&owner, seen.clone());
-        assert_eq!(tabs.last_seen(&owner), seen);
-        tabs.forget(&owner);
-        assert_eq!(tabs.last_seen(&owner), Seen::default());
-    }
-}
+#[path = "tabs_tests.rs"]
+mod tests;

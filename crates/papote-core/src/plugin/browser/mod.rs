@@ -68,7 +68,7 @@ pub use origin::{OriginRules, PageAccess, Verdict, is_local_address};
 pub use tabs::{
     AccessGranted, AccessLevel, GrantScope, MAX_TABS, ReleaseParams, Released, RequestAccessParams,
     ShareDuration, ShareParams, TabId, TabInfo, TabList, TabNewParams, TabParams, TabRef, TabShare,
-    UnshareParams, nothing_to_duplicate, site_of,
+    UnshareParams, no_tab, nothing_to_duplicate, site_of,
 };
 pub use untrusted::{UNTRUSTED_CLOSE, UNTRUSTED_OPEN, mark_untrusted};
 
@@ -101,7 +101,7 @@ pub use request::{
     WaitTarget,
 };
 
-use crate::ids::ConversationId;
+use crate::ids::{ConversationId, WorkspaceSlug};
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -204,9 +204,9 @@ pub struct RelayedRequest {
 /// apart from every agent's. On the wire `"person"` or `{ "conversation": "c_…" }`.
 ///
 /// The person has several pages, their **tabs** ([`tabs`], at most [`MAX_TABS`]); each is a
-/// [`PageOwner::Tab`]. `Person` is the person's page without a tab named: the engine resolves it
-/// to the **active** tab (making one when they have none), so a caller that knows nothing of tabs
-/// acts on the page the person sees.
+/// [`PageOwner::Tab`] of one workspace. `Person` is the person's page without a tab named: the
+/// engine resolves it to the calling workspace's **active** tab (making one there when it has
+/// none), so a caller that knows nothing of tabs acts on the page the person sees.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename = "BrowserPageOwner")]
@@ -264,6 +264,9 @@ pub trait BrowserSource: Send + Sync {
     /// `allowedHosts` and what was lent may change between calls): the page's own requests are
     /// held to it from this call on, and an `open` it would not allow is refused. Text read
     /// from a [`PageAccess::Limited`] page comes marked untrusted.
+    ///
+    /// The person's tabs are each workspace's ([`BrowserSource::call_for`]): this call is made
+    /// for no workspace, so it sees only the tabs of callers of none, which no view is.
     async fn call(
         &self,
         owner: PageOwner,
@@ -271,19 +274,28 @@ pub trait BrowserSource: Send + Sync {
         request: BrowserRequest,
     ) -> Result<BrowserAnswer, BrowserFailure>;
 
-    /// [`BrowserSource::call`] for a workspace whose Browser plugin's `browser` setting is
-    /// `program` (`None`: unset): when this call starts the engine, the engine runs that
-    /// program. The engine is every workspace's but the setting is each one's, so the program
-    /// travels with the call that may start it, never through a value shared by every call.
-    /// By default the program is ignored, for sources that run none.
+    /// [`BrowserSource::call`] for `workspace` (`None`: no workspace), whose Browser plugin's
+    /// `browser` setting is `program` (`None`: unset).
+    ///
+    /// **The person's tabs are the workspace's:** the tab list, a new tab, a copy and
+    /// [`PageOwner::Person`] (the active tab) are `workspace`'s own, and a [`PageOwner::Tab`] or
+    /// `t3` of another workspace is answered exactly as one that does not exist. The caller
+    /// names the workspace from what it trusts about who asks (the runner's workspace), never
+    /// from the request.
+    ///
+    /// When this call starts the engine, the engine runs `program`. The engine is every
+    /// workspace's but the setting is each one's, so the program travels with the call that may
+    /// start it, never through a value shared by every call. By default both are ignored, for
+    /// sources that keep no tabs and run no program.
     async fn call_for(
         &self,
         program: Option<PathBuf>,
+        workspace: Option<&WorkspaceSlug>,
         owner: PageOwner,
         access: PageAccess,
         request: BrowserRequest,
     ) -> Result<BrowserAnswer, BrowserFailure> {
-        let _ = program;
+        let _ = (program, workspace);
         self.call(owner, access, request).await
     }
 
@@ -293,12 +305,20 @@ pub trait BrowserSource: Send + Sync {
     /// By default nothing, for sources that keep no pages.
     async fn close(&self, _owner: &PageOwner) {}
 
-    /// `owner`'s conversation ended: its page stays open as one of the person's tabs, no longer
-    /// guarded, and the tab's number is answered. By default the page is closed, for sources
-    /// that keep no tabs (nothing is answered).
-    async fn adopt(&self, owner: &PageOwner) -> Option<TabId> {
+    /// `owner`'s conversation ended: its page stays open as one of the person's tabs of
+    /// `workspace`, the conversation's, no longer guarded, and the tab's number is answered. A
+    /// conversation of no workspace has no Browser tab that would show it: its page is closed.
+    /// By default the page is closed, for sources that keep no tabs (nothing is answered).
+    async fn adopt(&self, owner: &PageOwner, workspace: Option<&WorkspaceSlug>) -> Option<TabId> {
+        let _ = workspace;
         self.close(owner).await;
         None
+    }
+
+    /// `workspace` was deleted: its tabs close, so none stays open where no view shows it, and
+    /// their numbers are answered (for their shares to end). By default nothing.
+    async fn close_workspace(&self, _workspace: &WorkspaceSlug) -> Vec<TabId> {
+        Vec::new()
     }
 
     /// Loads `params.url` in a throwaway page of no owner, held to `rules` (the plugin's

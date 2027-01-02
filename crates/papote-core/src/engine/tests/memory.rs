@@ -1,6 +1,7 @@
 //! What the engine keeps in memory for a conversation goes when it is no longer needed: the
-//! conversation's browser page is closed when it ends or is purged, and what **Allow once**
-//! lent a turn goes with a nested run's end and with a purge of a turn left waiting.
+//! conversation's browser page is closed when it ends or is purged (or kept as a tab of its own
+//! workspace), a deleted workspace's tabs close, and what **Allow once** lent a turn goes with a
+//! nested run's end and with a purge of a turn left waiting.
 
 use super::agents::{file, start_with, with_agents};
 use super::{World, ask_input, world};
@@ -10,9 +11,10 @@ use crate::conversation::{ConversationState, TurnStatus};
 use crate::engine::lending::Lent;
 use crate::engine::lifecycle::DEFAULT_UNDO_WINDOW_MS;
 use crate::fakes::block_on;
-use crate::ids::{ConversationId, RunId};
+use crate::ids::{ConversationId, RunId, WorkspaceSlug};
 use crate::plugin::browser::{
-    BrowserAnswer, BrowserFailure, BrowserRequest, BrowserSource, PageAccess, PageOwner,
+    AccessLevel, BrowserAnswer, BrowserFailure, BrowserRequest, BrowserSource, PageAccess,
+    PageOwner, ShareDuration, TabId,
 };
 use crate::plugin::names::GrantOwner;
 use crate::plugin::refused::Addition;
@@ -122,6 +124,86 @@ fn the_agent_closing_the_conversation_closes_its_page() {
     w.send("Finish up.");
     assert_eq!(w.conversation().state, ConversationState::Ended);
     assert_eq!(pages.closed(), [page_of(&w.conv)]);
+}
+
+/// A browser that keeps pages as tabs: records whose page it kept, in which workspace, and the
+/// workspaces whose tabs it closed (answering `tab` for each).
+struct Keeper {
+    tab: TabId,
+    adopted: Mutex<Vec<(PageOwner, Option<WorkspaceSlug>)>>,
+    closed: Mutex<Vec<WorkspaceSlug>>,
+}
+
+#[async_trait]
+impl BrowserSource for Keeper {
+    async fn call(
+        &self,
+        _owner: PageOwner,
+        _access: PageAccess,
+        _request: BrowserRequest,
+    ) -> Result<BrowserAnswer, BrowserFailure> {
+        Err(BrowserFailure::Failed("not in this test".into()))
+    }
+
+    async fn adopt(&self, owner: &PageOwner, workspace: Option<&WorkspaceSlug>) -> Option<TabId> {
+        let kept = (owner.clone(), workspace.cloned());
+        self.adopted.lock().unwrap().push(kept);
+        Some(self.tab)
+    }
+
+    async fn close_workspace(&self, workspace: &WorkspaceSlug) -> Vec<TabId> {
+        self.closed.lock().unwrap().push(workspace.clone());
+        vec![self.tab]
+    }
+}
+
+fn with_keeper(mut w: World) -> (World, Arc<Keeper>) {
+    let keeper = Arc::new(Keeper {
+        tab: TabId(3),
+        adopted: Mutex::default(),
+        closed: Mutex::default(),
+    });
+    w.engine = w.engine.with_browser(keeper.clone());
+    (w, keeper)
+}
+
+#[test]
+fn an_ended_conversations_page_is_kept_in_its_own_workspace_or_in_none() {
+    let (w, keeper) = with_keeper(world());
+    block_on(w.engine.set_state(&w.conv, ConversationState::Ended)).unwrap();
+    let homeless = block_on(w.engine.create_conversation(None, &Default::default()))
+        .unwrap()
+        .id;
+    block_on(w.engine.set_state(&homeless, ConversationState::Ended)).unwrap();
+    assert_eq!(
+        *keeper.adopted.lock().unwrap(),
+        [
+            (page_of(&w.conv), Some(w.slug.clone())),
+            // The browser closes it: no Browser tab would show it.
+            (page_of(&homeless), None),
+        ]
+    );
+}
+
+#[test]
+fn deleting_a_workspace_closes_its_tabs_and_ends_their_shares() {
+    let (w, keeper) = with_keeper(world());
+    let desk = w.engine.origin_desk();
+    desk.tabs
+        .share(
+            TabId(3),
+            &w.conv,
+            AccessLevel::Read,
+            "a.test",
+            ShareDuration::UntilStopped,
+        )
+        .unwrap();
+    block_on(w.engine.delete_workspace(&w.slug, false)).unwrap();
+    assert_eq!(
+        *keeper.closed.lock().unwrap(),
+        std::slice::from_ref(&w.slug)
+    );
+    assert_eq!(desk.tabs.level_of(&w.conv, TabId(3)), None);
 }
 
 #[test]

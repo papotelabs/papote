@@ -239,8 +239,9 @@ export interface Candidate {
 /**
  * The dialog's candidates, this workspace's conversations only: the listed ones (`page.conversations`
  * lists the plugin's own workspace), then the agent pages of the tab list (the host keeps only this
- * workspace's) that the list lacks. Never a conversation known only from a share label: that may be
- * another workspace's, kept on the tab so the person sees who reads it, not offered as a new reader.
+ * workspace's) that the list lacks. Never a conversation known only from a share label (one the list
+ * left out, such as one that just ended): kept on the tab so the person sees who reads it, not
+ * offered as a new reader. Tabs and shares are each workspace's own, so a label names no other's.
  */
 export function candidates(listed: readonly Candidate[], tabs: readonly Tab[], names: ReadonlyMap<string, string>, fallback: (id: string) => string): Candidate[] {
   const out = new Map<string, Candidate>(listed.map((c) => [c.id, c]));

@@ -33,6 +33,8 @@ struct Seen {
     stopped: Vec<u64>,
     /// The colour scheme each start asked for, in order.
     schemes: Vec<Option<ColorScheme>>,
+    /// The workspace each start was made for, in order.
+    workspaces: Vec<String>,
 }
 
 /// A browser whose every page is open: a stream sends one frame at once, takes input while
@@ -69,6 +71,17 @@ impl Screencasts for FakeBrowser {
         sink.frame(stream, &frame);
         sink.live(stream, true);
         Ok(Watching { stream, live: true })
+    }
+
+    fn watch_for(
+        &self,
+        workspace: &WorkspaceSlug,
+        page: PageOwner,
+        settings: CastSettings,
+        sink: Arc<dyn FrameSink>,
+    ) -> Result<Watching, BrowserFailure> {
+        self.seen().workspaces.push(workspace.to_string());
+        self.watch(page, settings, sink)
     }
 
     fn ack(&self, stream: StreamId, _frame: u64) -> bool {
@@ -270,6 +283,8 @@ async fn a_start_passes_on_the_theme_it_names_and_nothing_when_it_names_none() {
         schemes,
         [None, Some(ColorScheme::Light), Some(ColorScheme::Dark)]
     );
+    // Each for the workspace it was allowed in, whose tabs alone it may show.
+    assert_eq!(s.browser.seen().workspaces, ["default"; 3]);
 }
 
 #[tokio::test]

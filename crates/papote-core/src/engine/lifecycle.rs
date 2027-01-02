@@ -141,7 +141,7 @@ impl Engine {
             // Its folder may be removed while it is ended: the first turn after a reopen asks
             // the filler as a session's first turn does, a failure included.
             self.forget_folder(id);
-            self.end_page(id).await;
+            self.end_page(&conv).await;
         }
         Ok(conv)
     }
@@ -156,12 +156,16 @@ impl Engine {
             .await;
     }
 
-    /// The conversation `id` ended: its access to the person's tabs is revoked, and the page its
-    /// agent drove, if any, stays open as one of the person's tabs.
-    pub(super) async fn end_page(&self, id: &ConversationId) {
-        self.origins.tabs.end_conversation(id);
+    /// The conversation `conv` ended: its access to the person's tabs is revoked, and the page
+    /// its agent drove, if any, stays open as one of the person's tabs of the conversation's
+    /// workspace (closed for a conversation of none, which no Browser tab shows).
+    pub(super) async fn end_page(&self, conv: &Conversation) {
+        self.origins.tabs.end_conversation(&conv.id);
         self.browser
-            .adopt(&PageOwner::Conversation(id.clone()))
+            .adopt(
+                &PageOwner::Conversation(conv.id.clone()),
+                conv.workspace.as_ref(),
+            )
             .await;
     }
 
