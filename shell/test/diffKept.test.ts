@@ -10,6 +10,9 @@ import { DiffView } from "../src/editor/DiffView";
 import { resetKeptMemory } from "../src/state/keptCells";
 import { cleanMounts, flush, keepTrack, mountPart, stubLayout, viewsIn, type Answer, type Mounted } from "./editorMount";
 
+// Each test draws a diff twice, the first an editor before it, which takes seconds on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
+
 beforeAll(stubLayout);
 beforeEach(() => {
   localStorage.clear();
