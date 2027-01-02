@@ -242,12 +242,12 @@ impl Page {
 
     /// Where the page is in its history: the browser's own entries, read while a document loads.
     pub(crate) async fn history(&self) -> Result<History, BrowserFailure> {
-        let list = self.call("Page.getNavigationHistory", json!({})).await?;
+        let list = self.navigation_history().await?;
         Ok(history_of(&list).0)
     }
 
-    /// CDP's `Page.getNavigationHistory`, once the page restored by Back or Forward is active:
-    /// for [`Page::navigate_by`], whose answer follows a move in the history.
+    /// CDP's `Page.getNavigationHistory`, once the page is active: a page restored by Back or
+    /// Forward, or swapped for the next document's, is not for a moment.
     async fn navigation_history(&self) -> Result<Value, BrowserFailure> {
         when_active(|| self.call("Page.getNavigationHistory", json!({}))).await
     }

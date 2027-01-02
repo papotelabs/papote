@@ -239,6 +239,45 @@ async fn a_page_whose_making_is_dropped_closes_its_window() {
     assert_eq!(close["params"]["targetId"], "T1");
 }
 
+#[tokio::test]
+async fn a_page_between_two_documents_is_asked_for_its_history_again() {
+    use crate::test_pipe::{client, sent, write};
+    let (client, mut reads, mut writes, _pumps) = client();
+    let service = crate::BrowserService::new(crate::EngineConfig::new(&std::env::temp_dir()));
+    let tabs = std::sync::Arc::new(crate::tabs::Tabs::default());
+    let cast = crate::screencast::Casts::new(service, tabs, Default::default())
+        .of(&papote_core::plugin::browser::PageOwner::Person);
+    let resolver = crate::resolve::Resolver::new(crate::resolve::system_lookup());
+    let mut asked = 0;
+    let browser = async {
+        loop {
+            let command = sent(&mut reads).await;
+            let history = command["method"] == "Page.getNavigationHistory";
+            asked += usize::from(history);
+            let answer = if history && asked == 1 {
+                json!({ "id": command["id"], "error": { "code": -32000,
+                    "message": "Not attached to an active page" } })
+            } else {
+                json!({ "id": command["id"], "result": { "targetId": "T1", "sessionId": "S1",
+                    "currentIndex": 0,
+                    "entries": [{ "id": 1, "url": "https://a.test/", "title": "A" }] } })
+            };
+            write(&mut writes, answer).await;
+        }
+    };
+    let history = async {
+        let access = PageAccess::Unrestricted;
+        let page = Page::create(&client, Size::default(), access, cast, resolver).await;
+        page.expect("made").history().await
+    };
+    let history = tokio::select! {
+        history = history => history,
+        () = browser => unreachable!("the browser answers for ever"),
+    };
+    assert_eq!(history.expect("asked again").url, "https://a.test/");
+    assert_eq!(asked, 2);
+}
+
 #[test]
 fn log_addresses_are_cut_and_documents_are_capped() {
     use crate::page_log::MAX_ENTRY_URL;
