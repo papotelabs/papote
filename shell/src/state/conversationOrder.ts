@@ -16,6 +16,7 @@ import { readStoredJson, writeStored } from "./browserStorage";
 import type { ConversationGroup } from "./conversationGroups";
 import { clt } from "./conversationListStrings";
 import { newestInSubtrees } from "./conversationTree";
+import { isSecretId } from "./secretConversation";
 
 export const SORT_KEY = "papote.conversations.sort";
 export const ORDER_KEY = "papote.conversations.order";
@@ -115,7 +116,9 @@ export const conversationOrders = orders;
 
 function saveOrders(next: ConversationOrders): void {
   setOrders(next);
-  writeStored(ORDER_KEY, JSON.stringify(Object.fromEntries(next)));
+  // The ids of secret conversations stay in memory: nothing of them reaches storage.
+  const kept = new Map([...next].map(([group, ids]): [string, string[]] => [group, ids.filter((id) => !isSecretId(id))]));
+  writeStored(ORDER_KEY, JSON.stringify(Object.fromEntries(kept)));
 }
 
 /** The person chose a sort, or the own order (null), over `groups` as they come. Kept even when storage refuses it. */

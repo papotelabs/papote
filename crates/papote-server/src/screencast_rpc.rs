@@ -9,7 +9,7 @@
 
 use papote_core::ids::WorkspaceSlug;
 use papote_core::plugin::browser::PageOwner;
-use papote_core::plugin::browser::screencast::{FrameMeta, StreamId};
+use papote_core::plugin::browser::screencast::{ColorScheme, FrameMeta, StreamId};
 use papote_core::plugin::view_ref::ViewRef;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -52,6 +52,13 @@ pub struct ScreencastStartParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub quality: Option<u8>,
+    /// The theme Papote shows now, resolved (`"light"` or `"dark"`): the person's own page and
+    /// its tabs take it as their `prefers-color-scheme` from this start on, so a page not drawn
+    /// yet is not painted in the system's scheme. The shell starts the stream again when the
+    /// theme changes. Absent: the page keeps the scheme it has. An agent's page keeps its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub color_scheme: Option<ColorScheme>,
 }
 
 /// `screencast.start` result.

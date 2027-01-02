@@ -4,7 +4,9 @@ use crate::instructions::WorkspaceLayer;
 fn layers(rules: &str, instructions: Option<&str>, agent: Option<&str>) -> Layers {
     Layers {
         rules: rules.to_owned(),
+        setup: Default::default(),
         workspace: Some(WorkspaceLayer {
+            permissions: "## Permissions\nYour approval level is \"Mine\".".into(),
             instructions: instructions.map(str::to_owned),
             ..Default::default()
         }),

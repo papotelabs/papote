@@ -83,10 +83,12 @@ impl LinkSnapshot {
         self.links
             .iter()
             .flat_map(|l| {
-                l.link.tools.iter().map(|t| ToolSpec {
-                    name: wire_tool_name(&l.link.id, &t.name),
-                    description: mark_link_description(&l.link.id, &t.description),
-                    input_schema: t.input_schema.clone(),
+                l.link.tools.iter().map(|t| {
+                    ToolSpec::new(
+                        wire_tool_name(&l.link.id, &t.name),
+                        mark_link_description(&l.link.id, &t.description),
+                        t.input_schema.clone(),
+                    )
                 })
             })
             .collect()

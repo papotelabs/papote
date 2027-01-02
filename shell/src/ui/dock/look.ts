@@ -6,6 +6,7 @@
 // they follow the panel's own width (26rem is its default), which no window breakpoint matches.
 
 import type { ConversationState } from "@bindings/ConversationState";
+import { TEXT_LINK } from "../lib/linkLook";
 import { DISCLOSURE, TOUCH } from "../lib/look";
 import type { MdLook } from "../lib/MarkdownTree";
 import { DOC_LOOK } from "../lib/markdownLook";
@@ -104,7 +105,7 @@ export const STOP_ERROR = "m-0 flex-none border-be border-border px-3 py-1";
 export const RUN_BANNER = "m-0 flex-none border-be border-border bg-surface-2 px-3 py-2 text-xs text-muted [overflow-wrap:anywhere]";
 
 /** A link-looking button or link inside text. `tool-link` marks it for a parent that places it (a store page's back link, storeLook.ts). */
-export const TOOL_LINK = "tool-link border-0 bg-transparent p-0 text-[length:inherit] text-accent-text underline underline-offset-2";
+export const TOOL_LINK = cx("tool-link border-0 bg-transparent p-0 text-[length:inherit]", TEXT_LINK);
 
 /* ---------- Faces and dots ---------- */
 
@@ -160,21 +161,12 @@ export const PK_EFFORT = "flex-none";
 export const PK_APPROVAL = "flex min-inline-0 flex-[0_100000_auto] items-center gap-[inherit] overflow-hidden";
 export const PK_APPROVAL_TEXT = "min-inline-0 truncate";
 
-/** A section of the panel; the next ones are ruled off from the one above. */
-export const PP_SEC = "flex flex-col gap-[2px]";
-export const PP_SEC_NEXT = "flex flex-col gap-[2px] mbs-1 border-bs border-border pbs-2";
-/** A section that does not apply: its heading and choices greyed (a line says why). */
-export const PP_LABEL_OFF = cx(POP_LABEL, "opacity-50");
+/* The panel's own looks are agentPanelLook.ts's; these are shared with the tools list (ToolsSection.tsx). */
 export const PP_SEGMENTED = "mx-2 mbe-1";
-export const PP_SEGMENTED_OFF = "mx-2 mbe-1 opacity-50";
 export const PP_WHY = "m-0 px-2 pbe-1 text-xs text-muted";
-export const PP_BUTTON = "mx-2 mbe-1 self-start";
 export const PP_ERROR = "mx-2 mbs-1";
 /** Investigate under an error of the panel, inset as the error is. */
 export const PP_INVESTIGATE = "inline-flex flex-wrap items-center gap-2 mx-2 mbs-1";
-export const PP_CACHE = "m-0 mbs-1 border-bs border-border px-2 pbs-2 pbe-1 text-xs text-muted";
-export const PP_FOOT = "mbs-1 border-bs border-border px-2 pbs-2 pbe-1 text-xs";
-export const PP_FOOT_WHY = "m-0 text-xs text-muted";
 
 /* ---------- Messages ---------- */
 
@@ -194,7 +186,8 @@ export const MESSAGES = cx(
 const MSG_SKIPPED = "[content-visibility:auto] [contain-intrinsic-block-size:auto_4rem]";
 export const MSG_USER = cx(
   MSG_SKIPPED,
-  "max-inline-[94%] self-end rounded-ss-lg rounded-se-lg rounded-es-lg rounded-ee-sm bg-accent px-3 py-2 text-sm text-on-accent [&_a]:text-on-accent",
+  // Its links underlined in the colour that reads on the accent: the soft line (linkLook.ts) does not.
+  "max-inline-[94%] self-end rounded-ss-lg rounded-se-lg rounded-es-lg rounded-ee-sm bg-accent px-3 py-2 text-sm text-on-accent [&_a]:text-on-accent [&_a]:decoration-current",
   CHIPS_ON_ACCENT, // its link chips, in the colours that read on the accent
   "@max-[26rem]/dock:max-inline-[88%]",
 );
@@ -208,6 +201,9 @@ const MARKED_PLACE = cx(MSG_SKIPPED, "max-inline-[94%] self-end @max-[26rem]/doc
 export const MSG_INCOMING = cx(MARKED_PLACE, MARKED_SHAPE, INCOMING_TONE);
 /** A notice Papote wrote (NoticeBubble.tsx): the same place and shape, neutral, not the person's accent nor the warning tint. */
 export const MSG_NOTICE = cx(MARKED_PLACE, MARKED_SHAPE, NOTICE_TONE);
+/** The notice a secret conversation starts with (SecretNotice.tsx): the whole width, in the warning tint. */
+export const MSG_SECRET = cx(MSG_SKIPPED, MARKED_SHAPE, INCOMING_TONE, "self-stretch");
+export const MSG_SECRET_HEAD = cx("flex min-inline-0 items-center gap-1 text-sm font-semibold", "[&_.ui-icon]:inline-[1rem] [&_.ui-icon]:block-[1rem]");
 export const MSG_INCOMING_HEAD = "flex min-inline-0 items-center gap-1 text-xs font-medium";
 export const MSG_NOTICE_HEAD = cx(MSG_INCOMING_HEAD, "text-text-2");
 const SOURCE_LINK = "min-inline-0 truncate underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent";
@@ -392,9 +388,6 @@ export const PREPARED_NOTE_LINES = "m-0 flex min-inline-0 flex-1 flex-col gap-1 
 /** The messages' region while the review stands in its place: out of the layout, still in the page, so its scroll following stays attached. */
 export const MESSAGES_AWAY = "hidden";
 
-/** The agent chip panel's agents (AgentList.tsx): about 8 rows, then they scroll, Provider and Model staying in reach. */
-export const PP_AGENTS = "max-block-[16.5rem] overflow-y-auto";
-export const PP_FILTER = "mx-2 mbe-1";
 /** The panel: the conversation's body under its head, scrolled when the task is long. */
 export const REVIEW = "flex min-block-0 flex-1 flex-col gap-3 overflow-auto p-4 @max-[26rem]/dock:p-3";
 export const REVIEW_TITLE = "m-0 text-md font-semibold";

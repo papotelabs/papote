@@ -30,7 +30,10 @@ given it (a call of it answered that it exists but is not available to this conv
 says why, and is shown to the person. Your approval level decides: it may add the tool at once, \
 ask the person on a card, or refuse. It is refused, with no card, for a tool already offered, \
 one the person removed from this conversation, and, for an agent another one called, one its \
-caller does not have. A tool added here is for this conversation only.";
+caller does not have: only the person adds those. A tool added here is for this conversation \
+only; ask only for what the task needs. \
+papote.list_prepared, papote.set_prepared and papote.delete_prepared exist for showing, adding, \
+changing, splitting, hiding or deleting the person's prepared conversations.";
 
 /// The tools that cannot be requested: they depend on where or how the conversation runs
 /// (outside a workspace, the dev loop, a lesson run). `papote.read_conversation` is the one

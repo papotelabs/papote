@@ -2,7 +2,7 @@
 // accounts/Waiting for browser sign-in), shared by every place that offers it.
 //
 // `accounts.connect` answers the sign-in address at once; the shell opens it in the system
-// browser (https only, `openExternal`) and keeps the address for "Open the page again". The
+// browser (https only, `openInSystemBrowser`: never the Browser tab) and keeps the address for "Open the page again". The
 // server says a sign-in waits (`ProviderView.connecting`) and how it ended (`lastConnect`); the
 // shell keeps only what it alone knows: that it is asking, the address, and a failure to start.
 // The wait ends when the topic shows the provider no longer connecting after it had been, or a

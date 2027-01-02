@@ -6,13 +6,13 @@
 // components.ts, componentEvents.ts and componentSpecs.ts.
 
 import type { ChoiceOption } from "./choices.js";
+import { LUCIDE_ICON_NAMES } from "./lucideNames.js";
 
 /**
- * The icons a view may offer for the person to choose among (a dashboard's, a terminal profile's),
- * as Lucide names the shell draws. One list for every plugin; the shell's test holds each name
- * drawn. The core and the contract take any name: this is what a picker offers.
+ * The icons a picker shows first, in this order: the common ones, which the shell draws at once
+ * (the rest of the library comes in its own chunk). Each is a current Lucide name.
  */
-export const ICON_CATALOGUE = [
+export const COMMON_ICONS = [
   "layout-dashboard", "kanban", "house", "square-check", "file-text", "file-code", "book-open", "image", "bell", "globe",
   "brain", "bot", "coins", "eye", "key", "palette", "package", "wrench", "monitor", "play",
   "folder", "search", "settings", "clock", "camera", "link", "message-square", "share-2", "plug", "puzzle",
@@ -20,8 +20,23 @@ export const ICON_CATALOGUE = [
   "database", "container", "code",
 ] as const;
 
-/** A name of {@link ICON_CATALOGUE}. */
-export type CatalogueIcon = (typeof ICON_CATALOGUE)[number];
+/** A name of {@link ICON_CATALOGUE}: a current Lucide name. */
+export type CatalogueIcon = (typeof COMMON_ICONS)[number] | (typeof LUCIDE_ICON_NAMES)[number];
+
+/** The common icons first, then every other name of the library, each once. */
+function catalogue(): readonly CatalogueIcon[] {
+  const common = new Set<string>(COMMON_ICONS);
+  return [...COMMON_ICONS, ...LUCIDE_ICON_NAMES.filter((name) => !common.has(name))];
+}
+
+/**
+ * The icons a view may offer for the person to choose among (a dashboard's, a terminal profile's):
+ * the whole Lucide library, as names the shell draws, {@link COMMON_ICONS} first. A `ui-icon-picker`
+ * with no `icons` offers all of them with a search field. The core and the contract take any
+ * name, Lucide's older names too: this is what a picker offers. A view that does not import it
+ * does not carry it (the package has no side effects).
+ */
+export const ICON_CATALOGUE: readonly CatalogueIcon[] = /* @__PURE__ */ catalogue();
 
 /** Whether `name` is in {@link ICON_CATALOGUE}. */
 export function isCatalogueIcon(name: unknown): name is CatalogueIcon {
@@ -227,9 +242,11 @@ export interface KvEditorEvents {
 
 /**
  * A grid of icons to choose one from. `icons` are Lucide names the shell draws; the whole
- * {@link ICON_CATALOGUE} when absent. `value` is the chosen name, kept in the grid even when it is
- * not among `icons` (an icon a file edited by hand names). `labels` maps a name to its accessible
- * name and tooltip, in the view's language; the name itself when absent.
+ * {@link ICON_CATALOGUE} when absent, which the shell supplies with a search field (by name, label
+ * and Lucide's tags) and a scrolling grid. A list longer than a few rows gets them too. `value` is
+ * the chosen name, kept in the grid even when it is not among `icons` (an icon a file edited by
+ * hand names), and shown on opening. `labels` maps a name to its accessible name and tooltip, in
+ * the view's language; the name itself when absent.
  */
 export interface IconPickerProps extends FieldNotes {
   label: string;

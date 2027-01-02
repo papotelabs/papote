@@ -100,6 +100,12 @@ pub struct DeletedConversation {
 /// Persistent storage. Implemented over SQLite in `papote-store-sqlite`; in memory in the fakes.
 #[async_trait]
 pub trait Store: AttachmentStore + PromptTextStore + Send + Sync {
+    /// Whether `id` is a secret conversation, held in memory only
+    /// ([`crate::secret_conversations`]): what anything that would write a record about it (the
+    /// Activity log, the bell, a log line) asks first. `false` for a store that keeps none.
+    fn is_secret(&self, _id: &ConversationId) -> bool {
+        false
+    }
     /// A workspace by slug.
     async fn workspace(&self, slug: &WorkspaceSlug) -> Result<Option<Workspace>, StoreError>;
     /// All workspaces, by slug.

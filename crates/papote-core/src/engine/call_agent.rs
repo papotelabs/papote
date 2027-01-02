@@ -1,7 +1,8 @@
 //! `papote.call_agent` in the engine (wiki: Core tools and cards › `papote.call_agent`).
 //!
 //! - **`new`** creates the conversation at once, the task waiting in it as its next message
-//!   ([`super::call_new`]).
+//!   ([`super::call_new`]), within the caller's tools until the person sends it: their first
+//!   send lifts that bound, one by an agent keeps it.
 //! - **`handoff`** switches the conversation's agent as the chip would (the new agent's model
 //!   and effort, except what the person set), then the loop starts over on the same turn with
 //!   the new agent ([`super::drive::Driven::HandedOff`]).
@@ -12,7 +13,8 @@
 //!   its caller's call gets the cut-off result.
 //!
 //! - **`start`** makes the conversation like `new` and sends the task at once, its turn driven
-//!   in the background on the caller's budget pool ([`super::start`]).
+//!   in the background on the caller's budget pool ([`super::start`]), within the caller's tools
+//!   for good.
 //!
 //! `nested` and `handoff` are judged as `agent.call:<way>:<agent>`: the gate's card, or none
 //! where the approval level allows it. `start` is judged as `conversation.child:start` (a

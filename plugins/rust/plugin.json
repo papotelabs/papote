@@ -13,7 +13,7 @@
       { "tone": "ground", "points": [[6, 6], [10, 6], [10, 10], [6, 10]] }
     ]
   },
-  "version": "0.1.8",
+  "version": "0.1.10",
   "api": 1,
   "publisher": {
     "name": "Papote",
@@ -221,5 +221,5 @@
     "test": {}
   },
   "guide": "GUIDE.md",
-  "note": "Rust code navigation through rust-analyzer: rust.definition, rust.references, rust.hover, rust.symbols, rust.diagnostics and rust.status; rust.build and rust.test, which compile and test the Cargo project in one call; agents rust.writer, rust.reviewer, rust.tester, rust.debugger. Call guide for rust before relying on them."
+  "note": "Rust code through rust-analyzer: prefer its tools to a text search to know what a name is and where it is used, and rust.build and rust.test to running cargo yourself (offline, into the one target folder agents share)."
 }

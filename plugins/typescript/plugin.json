@@ -13,7 +13,7 @@
       { "tone": "accent", "points": [[4, 9], [4, 14], [9, 11.5]] }
     ]
   },
-  "version": "0.1.6",
+  "version": "0.1.8",
   "api": 1,
   "papote": ">=0.2.0-beta.1",
   "publisher": {
@@ -208,5 +208,5 @@
     "diagnostics": {}
   },
   "guide": "GUIDE.md",
-  "note": "TypeScript and JavaScript code navigation through typescript-language-server: typescript.definition, typescript.references, typescript.hover, typescript.symbols, typescript.diagnostics and typescript.status; agents typescript.writer, typescript.reviewer, typescript.tester, typescript.debugger. Call guide for typescript before relying on them."
+  "note": "TypeScript and JavaScript code through typescript-language-server: prefer its tools to a text search to know what a name is and where it is used."
 }

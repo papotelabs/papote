@@ -87,6 +87,24 @@ const WIDE_FALLBACK = cx(
 );
 
 /**
+ * A tab page whose body is a `ui-frame` with no height (`framed`, tailwind.css): the page drops its
+ * padding, the column from the page down to the frame takes the page's height, and only the stacks
+ * that hold the frame grow, so a header's region and an empty one beside it keep their own height.
+ * The frame takes the room left, down to 12rem, the page scrolling when even that leaves no room. Its
+ * `flex-basis` beats the iframe's own `block-size: 100%` (frameElement.ts), which resolves to nothing
+ * in a page whose height is not set and left it at an iframe's default 150px. The stacks and the
+ * frame are those `framed` names (`frame-column`, `page-frame`): another frame in the same page,
+ * deeper or in a grid's cell, keeps its layout.
+ */
+const FRAME_PAGE = cx(
+  "framed:p-0",
+  "framed:[&>.remote-view]:flex framed:[&>.remote-view]:min-block-0 framed:[&>.remote-view]:flex-[1_1_0] framed:[&>.remote-view]:flex-col",
+  "framed:[&>.remote-view>.remote-root]:flex framed:[&>.remote-view>.remote-root]:min-block-0 framed:[&>.remote-view>.remote-root]:flex-[1_1_0] framed:[&>.remote-view>.remote-root]:flex-col",
+  "framed:frame-column:min-block-0 framed:frame-column:flex-[1_1_auto]",
+  "framed:page-frame:min-block-[12rem] framed:page-frame:flex-[1_1_0]",
+);
+
+/**
  * A headed page whose body is what scrolls (`pinned`, tailwind.css): the column from the page to
  * the header's parent takes the page's height (`page-column`), and the body after the header takes
  * the room left and scrolls (`page-body`), so the header stays still above it and the scroll bar
@@ -123,7 +141,8 @@ export const PINNED = cx(
  * deeper does not make a page fill (a content view may hold a short one); in a page that fills for
  * another widget, one that holds such a widget grows into the room left, uncapped, and one in a
  * fold is a short box among the content (FOLD). A box with a width of its own (a live mockup) is
- * cut to the room left when taller, so its sideways bar stays in view (WIDE_PAGE).
+ * cut to the room left when taller, so its sideways bar stays in view (WIDE_PAGE). A `ui-frame`
+ * with no height at the page's level takes the room left too, edge to edge (FRAME_PAGE).
  *
  * Where the page would scroll under that header (a dashboard, a long content view, a page that
  * fills squeezed in a short window), the body under it scrolls instead, the header staying still
@@ -137,13 +156,17 @@ export const PINNED = cx(
  * fills) the header stays where it was. In a page with a stack that `fills` (a Note's Markdown or
  * an empty state in a panel makes a dashboard's stacks so), the stacks shrink to the room they
  * have: a stack that holds a `fixedRows` grid (`ui-grid-fixed`) keeps its content's height there,
- * as such a grid never shrinks, so that page (or its pinned body) scrolls whatever its stacks do.
+ * as such a grid never shrinks, so that page (or its pinned body) scrolls whatever its stacks do;
+ * so does a stack that holds a diff, which keeps 12rem.
  */
 export const TAB_PAGE = cx(
   "flex min-block-0 flex-1 flex-col overflow-auto p-5 fills:p-0 headed:p-0",
   "page-head:sticky page-head:inset-bs-0 page-head:z-30 page-head:bg-bg headed:[scroll-padding-block-start:3.5rem]",
   PINNED,
   "[&_.ui-stack:has(.ui-grid-fixed)]:fills:min-block-[auto]",
+  // A diff that fills keeps 12rem, as the editor does, and the stacks around it its height and theirs:
+  // in a short page (a narrow window's Review) the page scrolls, never a diff of one line nor a bar over it.
+  "[&_.ui-stack:has(.ui-diff)]:fills:min-block-[auto] fills:[&_.ui-diff]:min-block-[12rem]",
   "fills:[&>.remote-view]:flex fills:[&>.remote-view]:min-block-0 fills:[&>.remote-view]:flex-[1_1_0] fills:[&>.remote-view]:flex-col",
   "fills:[&>.remote-view>.remote-root]:flex fills:[&>.remote-view>.remote-root]:min-block-0 fills:[&>.remote-view>.remote-root]:flex-[1_1_0] fills:[&>.remote-view>.remote-root]:flex-col",
   "[&_.ui-stack]:fills:min-block-0 [&_.ui-stack]:fills:flex-[1_1_auto]",
@@ -151,6 +174,7 @@ export const TAB_PAGE = cx(
   PAGE_SCROLL,
   WIDE_PAGE,
   WIDE_FALLBACK,
+  FRAME_PAGE,
   "[&_.ui-splitter]:flex-[1_1_auto] [&_.ui-code-editor]:flex-[1_1_auto] [&_.ui-diff]:flex-[1_1_auto] [&_.ui-log]:flex-[1_1_auto] [&_.ui-terminal]:flex-[1_1_auto] [&_.ui-markdown]:flex-[1_1_auto] [&_.ui-markdown]:pbs-4 [&_.ui-virtual-list]:[--list-min:4.5rem]",
   "[&_.ui-markdown]:px-[calc(var(--pad-inline)_+_var(--space-5))]",
   FOLD,

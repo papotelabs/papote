@@ -22,6 +22,8 @@ afterEach(() => { vi.useRealTimers(); });
 const chip = (): Node => branchChip(shell);
 const popover = (): Node => branchPopover(shell);
 const openIt = (): Promise<void> => act(chip(), "press");
+/** The Review entry on main when it has nothing to compare: why, in its label. */
+const SAME = "Review: main is the base branch and has no commits to push";
 
 describe("the chip's right-click menu", () => {
   const entries = (): string[] => shell.all("ui-menu-item").map((n) => `${String(n.props.label)}${n.props.disabled === true ? " (off)" : ""}`);
@@ -33,7 +35,25 @@ describe("the chip's right-click menu", () => {
     await start({ branches: () => list() });
     await rightClick();
     expect(shell.one("ui-menu").props).toMatchObject({ open: true, at: { x: 10, y: 20 } });
-    expect(entries()).toEqual(["Fetch", "Pull ↓1", "Fast-forward only", "Merge", "Rebase", "Push ↑3", "Review (off)", "New branch…", "Refresh"]);
+    expect(entries()).toEqual(["Fetch", "Pull ↓1", "Fast-forward only", "Merge", "Rebase", "Push ↑3", "Review main…", "New branch…", "Refresh"]);
+  });
+
+  it("reviews the base branch against its upstream while it has commits to push, and says why not once it has none", async () => {
+    let ahead = 2;
+    await start({ branches: () => list({ ahead }) });
+    await rightClick();
+    await act(item("Review main…"), "select");
+    await vi.waitFor(() => expect(shell.sent("navigate")).toHaveLength(1));
+    const route = String(shell.sent("navigate")[0]?.route);
+    expect(Object.fromEntries(new URLSearchParams(route.slice(route.indexOf("?"))))).toMatchObject({ view: "review", kind: "branches", base: "origin/main", head: "main" });
+    ahead = 0;
+    const reads = (): number => shell.calls.filter((c) => c.handler === "branches").length;
+    const before = reads();
+    await rightClick();
+    await act(item("Refresh"), "select");
+    await vi.waitFor(() => expect(reads()).toBe(before + 1));
+    await rightClick();
+    expect(item(SAME).props.disabled).toBe(true);
   });
 
   it("opens the Review of another branch against the default branch, the pair filled in", async () => {
@@ -47,10 +67,10 @@ describe("the chip's right-click menu", () => {
     expect(Object.fromEntries(new URLSearchParams(route.slice(route.indexOf("?"))))).toEqual({ view: "review", kind: "branches", base: "main", head: "release/0.4", pane: "git:review" });
   });
 
-  it("offers no Review on a detached HEAD", async () => {
+  it("offers no Review on a detached HEAD, and says why in its label", async () => {
     await start({ branches: () => list({ branch: null, detached: true }) });
     await rightClick();
-    expect(item("Review").props.disabled).toBe(true);
+    expect(item("Review: HEAD is detached, no branch to review").props.disabled).toBe(true);
   });
 
   it("pulls the way chosen, closes, and says a refusal in a toast, the dropdown left closed", async () => {
@@ -80,7 +100,7 @@ describe("the chip's right-click menu", () => {
   it("publishes a branch with no upstream, and greys Pull", async () => {
     await start({ branches: () => list({ upstream: null, ahead: null, behind: null }), push: () => ({ ok: true, remote: "origin", branch: "main", ref: "refs/heads/main", upToDate: false, newBranch: true, upstream: "origin/main", upstreamSet: true }) });
     await rightClick();
-    expect(entries()).toEqual(["Fetch", "Pull (off)", "Publish branch", "Review (off)", "New branch…", "Refresh"]);
+    expect(entries()).toEqual(["Fetch", "Pull (off)", "Publish branch", `${SAME} (off)`, "New branch…", "Refresh"]);
     await act(item("Publish branch"), "select");
     expect(shell.calls.at(-1)).toEqual({ handler: "push", args: { setUpstream: true } });
     expect(toasts()).toEqual(["Published main to origin"]);
@@ -147,6 +167,7 @@ describe("the chip's right-click menu", () => {
       ["git-branch-push", "neutral", "Push of main started"],
       ["git-branch-push", "danger", "Can't push main. no remote to push to"],
     ]);
+    expect(shell.toasts().at(-1)).toMatchObject({ cause: "no remote to push to" });
   });
 
   it("says a pull stopped by conflicts in a toast, with the way to Changes to resolve them", async () => {
@@ -165,7 +186,24 @@ describe("the chip's right-click menu", () => {
     await rightClick();
     await act(item("Merge"), "select");
     expect(popover().props.open).toBe(false);
-    expect(toasts()).toEqual(["Can't pull into main. git refused: Git's backend answered something this view cannot read"]);
+    // Said once: no "git refused:" before a sentence that says it already.
+    expect(toasts()).toEqual(["Can't pull into main. Git's backend answered something this view cannot read"]);
+  });
+
+  it("says a refused push to a remote that is not https in a short toast, the whole why its cause", async () => {
+    const why = "Git pushes only to https remotes, and origin has the push URL ./remote.git: a push to a local folder would run that repository's hooks as you, outside Papote's sandbox. Push it in a terminal";
+    await start({ branches: () => list({ upstream: null, ahead: null, behind: null }), push: () => ({ ok: false, reason: "not-https", remote: "origin", message: why }) });
+    await rightClick();
+    await act(item("Publish branch"), "select");
+    expect(shell.toasts().at(-1)).toMatchObject({ tone: "danger", text: "Can't push main. Git pushes only to https remotes, and origin is not one: push it in a terminal.", cause: why });
+  });
+
+  it("says a fetch from an address that is no repository once, in the backend's words", async () => {
+    const said = "origin points to ./gone.git, which is not a Git repository: correct its address in a terminal (git remote set-url origin <address>), then try again";
+    await start({ branches: () => list(), fetch: () => ({ ok: false, reason: "bad-remote", remote: "origin", message: said }) });
+    await rightClick();
+    await act(item("Fetch"), "select");
+    expect(toasts()).toEqual([`Can't fetch origin. ${said}`]);
   });
 
   it("opens New branch… in the dropdown on its name field, and Refresh reads the list again", async () => {
@@ -203,7 +241,8 @@ describe("the chip's right-click menu", () => {
   it("greys what cannot run: during a rebase and with no remote, New branch too", async () => {
     await start({ branches: () => list({ operation: { kind: "rebase", step: 2, total: 5, branch: null, onto: null } }) });
     await rightClick();
-    expect(entries()).toEqual(["Fetch", "Pull (off)", "Push ↑3 (off)", "Review (off)", "New branch… (off)", "Refresh"]);
+    // Review only reads: it stays on.
+    expect(entries()).toEqual(["Fetch", "Pull (off)", "Push ↑3 (off)", "Review main…", "New branch… (off)", "Refresh"]);
     await act(item("Pull"), "select");
     expect(shell.calls.some((c) => c.handler === "pull")).toBe(false);
   });
@@ -211,7 +250,7 @@ describe("the chip's right-click menu", () => {
   it("greys Fetch with no remote, and Push on a branch with no upstream and no remote to publish to", async () => {
     await start({ branches: () => list({ upstream: null, ahead: null, behind: null, remotes: [] }) });
     await rightClick();
-    expect(entries()).toEqual(["Fetch (off)", "Pull (off)", "Publish branch (off)", "Review (off)", "New branch…", "Refresh"]);
+    expect(entries()).toEqual(["Fetch (off)", "Pull (off)", "Publish branch (off)", `${SAME} (off)`, "New branch…", "Refresh"]);
   });
 
   it("names Pull and Push plainly when the branch is level with its upstream", async () => {

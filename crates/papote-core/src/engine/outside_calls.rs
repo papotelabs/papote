@@ -26,10 +26,13 @@ impl Engine {
         agent: &dyn OutsideAgent,
         notice: Option<String>,
     ) -> Result<(SessionStart, bool), EngineError> {
+        // A secret conversation's agent keeps no session: every segment is a new one, which
+        // reads the whole record as its transcript ([`SegmentRequest::secret`]).
+        let secret = run.conv.secret;
         if let Some(s) = run
             .session_mut()
             .as_mut()
-            .filter(|s| s.provider == provider)
+            .filter(|s| s.provider == provider && !secret)
         {
             let start = SessionStart::Resume(s.session_id.clone());
             if s.notice.take().is_some() {

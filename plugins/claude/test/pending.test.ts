@@ -1,7 +1,8 @@
 // The follow of a plan quota still being read (views/pending.ts), on fake timers: it asks again
 // about a second after a pending answer for a reading's first asks, then backs off to a few
 // seconds, one ask at a time, counts anew for each reading, passes a late answer on, gives up after
-// about a minute, turns a reading that ended with no plan into a failure, and stops when hidden or
+// about a minute (as a failure when no plan is known, as the plan known drawn and no longer pending
+// otherwise), turns a reading that ended with no plan into a failure, and stops when hidden or
 // gone.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,6 +11,8 @@ import type { Source } from "@papote/plugin/provider";
 
 const PLAN = { status: "allowed", reportedAt: 1, fiveHour: { utilization: 0.5, resetsAt: null } } as unknown as Quota["plan"];
 const ok = (plan: Quota["plan"], pending = false): Source<Quota> => ({ state: "ok", value: { plan, pending } });
+/** A bound for the loops that wait for the give-up, so a regression fails instead of hanging. */
+const MAX_ROUNDS = QUICK_ASKS + GIVE_UP_MS / ASK_AGAIN_MS + 5;
 const REASONS = { slow: "too slow", empty: "none" };
 
 let shown = true;
@@ -90,10 +93,10 @@ describe("a pending quota", () => {
   it("gives up about a minute after its first pending answer, as a failure in the slow words", () => {
     const follow = make();
     const start = Date.now();
-    let last: Source<Quota> = follow.seen(ok(PLAN, true));
-    while (last.state === "ok") {
+    let last: Source<Quota> = follow.seen(ok(null, true));
+    for (let i = 0; i < MAX_ROUNDS && last.state === "ok"; i += 1) {
       vi.advanceTimersByTime(askDelay(asks));
-      last = follow.seen(ok(PLAN, true));
+      last = follow.seen(ok(null, true));
     }
     expect(last).toEqual({ state: "failed", reason: "too slow" });
     expect(Date.now() - start).toBeGreaterThanOrEqual(GIVE_UP_MS);
@@ -103,6 +106,26 @@ describe("a pending quota", () => {
     expect(asks).toBe(asked);
     // A later pending answer (Retry, the refresher) is followed anew, quickly.
     expect(follow.seen(ok(null, true)).state).toBe("ok");
+    vi.advanceTimersByTime(QUICK_ASK_MS);
+    expect(asks).toBe(asked + 1);
+  });
+
+  it("keeps a known plan drawn, no longer pending, when it gives up", () => {
+    const follow = make();
+    const start = Date.now();
+    let last: Source<Quota> = follow.seen(ok(PLAN, true));
+    for (let i = 0; i < MAX_ROUNDS && last.state === "ok" && last.value.pending; i += 1) {
+      vi.advanceTimersByTime(askDelay(asks));
+      last = follow.seen(ok(PLAN, true));
+    }
+    expect(last).toEqual({ state: "ok", value: { plan: PLAN, pending: false } });
+    expect(Date.now() - start).toBeGreaterThanOrEqual(GIVE_UP_MS);
+    expect(Date.now() - start).toBeLessThan(GIVE_UP_MS + ASK_AGAIN_MS);
+    const asked = asks;
+    vi.advanceTimersByTime(GIVE_UP_MS);
+    expect(asks).toBe(asked);
+    // A later pending answer is followed anew, quickly.
+    expect(follow.seen(ok(PLAN, true))).toEqual(ok(PLAN, true));
     vi.advanceTimersByTime(QUICK_ASK_MS);
     expect(asks).toBe(asked + 1);
   });

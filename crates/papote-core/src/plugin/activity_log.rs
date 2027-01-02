@@ -294,7 +294,13 @@ impl ActivityLog {
     ) -> Result<FlushReport, StoreError> {
         let (batch, dropped) = {
             let mut state = self.lock();
-            let batch: Vec<ActivityEntry> = state.pending.drain(..).collect();
+            let mut batch: Vec<ActivityEntry> = state.pending.drain(..).collect();
+            // Whatever reached the queue about a secret conversation is never written.
+            batch.retain(|e| {
+                !e.activity.conversation.as_deref().is_some_and(|id| {
+                    crate::ids::ConversationId::parse(id).is_ok_and(|id| store.is_secret(&id))
+                })
+            });
             state.forgotten.clear();
             (batch, std::mem::take(&mut state.dropped))
         };

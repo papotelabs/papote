@@ -8,12 +8,15 @@
 // Images and other files come by Ctrl+V on the box, a drop on the composer or Attach; the images'
 // thumbnails (DraftImageStrip) and the other files' chips (DraftFileStrip) sit in the box above the
 // text, and Send waits while one uploads. Done and End sit beside
-// Send, as the ⋯ menu's state items allow them (End is disabled, with why, while a turn runs).
+// Send, as the ⋯ menu's state items allow them (End is disabled, with why, while a turn runs); for
+// a conversation whose folder's plugin declares end actions, End offers those (ComposerEnd.tsx).
 
 import type { Conversation } from "@bindings/Conversation";
 import { For, Show, createEffect, createSignal } from "solid-js";
 import { conflictReason } from "../../api/errorData";
-import { stateOffers, type StateAction, type StateOffer } from "../../state/conversationMenu";
+import { conversationOffers, type MenuPlace, type StateAction, type StateOffer } from "../../state/conversationMenu";
+import { useEndActionState } from "../../state/conversationEnd";
+import { ComposerEnd } from "./ComposerEnd";
 import { STATE_ITEM } from "./dockMenus";
 import { messageOf, sendMessage, setConversationState } from "../../state/client";
 import { admitFiles, admitImages, attachmentCache, draftFiles, draftImages } from "../../state/attach";
@@ -55,6 +58,12 @@ const STATE_TITLE: Record<StateAction, string> = {
   ended: "End this conversation; it takes no message until reopened",
   reopen: "Reopen this conversation",
 };
+
+/** End's tooltip while the ways to end its folder are still being read. */
+const END_LOADING = "Reading how this conversation's folder can end…";
+
+/** Where the state buttons stand, for conversationOffers: only its states and end actions are read here. */
+const COMPOSER_PLACE: MenuPlace = { frame: null, full: true };
 
 /** `onBack`: back to the list, once Done or End beside Send has worked. */
 export function Composer(props: { conversation: Conversation; onBack?: () => void }) {
@@ -189,19 +198,28 @@ function MessageForm(props: { conversation: Conversation; onBack?: (() => void) 
 
   // Done and End beside Send, as the ⋯ menu allows them (Reopen is not needed: a done conversation takes a message).
   const [stateBusy, setStateBusy] = createSignal(false);
-  const stateButtons = () => stateOffers(props.conversation.state).filter((o) => o.action !== "reopen");
+  // As the ⋯ menu: the folder's end actions replace End (ComposerEnd.tsx), and a shared folder's End says it stays.
+  // While its folder's plugins load, End waits (it may be a menu of end actions); once they failed to
+  // load, End is the plain one, as the ⋯ menu then offers, so the conversation can still be ended.
+  const endState = useEndActionState(() => props.conversation);
+  const endsLoading = () => !endState.ready() && endState.error() === null;
+  const offers = () => conversationOffers(props.conversation, COMPOSER_PLACE, endState.actions());
+  const stateButtons = () => offers().states.filter((o) => o.action !== "reopen");
   const setState = async (to: StateOffer["to"]) => {
     if (stateBusy()) return;
     setStateBusy(true);
     setError(null);
+    let outcome: Awaited<ReturnType<typeof setStateWithUndo>>;
     try {
-      await setStateWithUndo(props.conversation, to);
+      outcome = await setStateWithUndo(props.conversation, to);
     } catch (err) {
       setError(messageOf(err));
       setStateBusy(false);
       return;
     }
     setStateBusy(false);
+    // The person kept a secret conversation open: nothing ended, so stay in it.
+    if (outcome === "cancelled") return;
     // Done or ended, the conversation needs nothing more here: back to the list.
     props.onBack?.();
   };
@@ -309,8 +327,8 @@ function MessageForm(props: { conversation: Conversation; onBack?: (() => void) 
               <Button
                 emphasis="low"
                 icon={STATE_ITEM[offer.action].icon}
-                disabled={offer.why !== null || stateBusy() || held()}
-                title={offer.why ?? (held() ? cvt("composer.compactingTitle") : STATE_TITLE[offer.action])}
+                disabled={offer.why !== null || stateBusy() || held() || (offer.action === "ended" && endsLoading())}
+                title={offer.why ?? (held() ? cvt("composer.compactingTitle") : offer.action === "ended" && endsLoading() ? END_LOADING : offer.detail === undefined ? STATE_TITLE[offer.action] : `${STATE_TITLE[offer.action]}: ${offer.detail}`)}
                 data-action={`state-${offer.action}`}
                 onPress={() => { void setState(offer.to); }}
               >
@@ -318,6 +336,14 @@ function MessageForm(props: { conversation: Conversation; onBack?: (() => void) 
               </Button>
             )}
           </For>
+          <Show when={offers().ends.length > 0}>
+            <ComposerEnd
+              conversation={id()}
+              actions={offers().ends}
+              disabled={stateBusy() || held()}
+              title={held() ? cvt("composer.compactingTitle") : undefined}
+            />
+          </Show>
           <Button
             tone="primary"
             type="submit"

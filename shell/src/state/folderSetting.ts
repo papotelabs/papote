@@ -26,7 +26,7 @@ export interface FolderGrantAsk {
   folder: string;
 }
 
-const REASONS: readonly string[] = ["file-invalid", "no-folder", "folder-gone", "changed", "needs-grant", "blocked"] satisfies SettingsRefusal[];
+const REASONS: readonly string[] = ["file-invalid", "no-folder", "folder-gone", "changed", "needs-grant", "blocked", "awaiting-approval"] satisfies SettingsRefusal[];
 const SIZES: readonly string[] = ["small", "medium", "large"] satisfies Size[];
 
 /** The `data` of a `plugin.settings*` refusal (`-32002`), or null for any other failure. */

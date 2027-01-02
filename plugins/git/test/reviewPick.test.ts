@@ -1,7 +1,8 @@
 // The Git tab's Review page while no review is open (views/reviewPick.ts, reviewDiff.ts): what the
-// pane is for and its keys, Continue on the newest started review (never a pull request's), said by
-// its marks until the pane tells its counts and passed over once counted all viewed, no review
-// opened here, a read that failed said with Retry, and an earlier folder's late answer dropped.
+// pane is for and its keys, Continue on the newest started review (never a pull request's), counted
+// here or by the pane, "counting" until then and said by its marks when it cannot be, passed over
+// once counted all viewed, a read that failed said with Retry, and an earlier folder's late answer
+// dropped.
 
 import { describe, expect, it, vi } from "vitest";
 import type { FakeBackend } from "./fakeBackend.ts";
@@ -53,10 +54,10 @@ describe("the tab while no review is open", () => {
     const b = backend();
     b.started = { state: "ok", more: false, reviews: [begun(PR_12, "pr:12"), begun(MAIN, "folder::main"), begun(CONV, CONV_KEY)] };
     await startTab(b);
-    // No review is opened here, so GitHub is never asked: the pane's chooser opens the newest and tells their counts.
-    expect(opened(b)).toEqual([]);
+    // Only the review offered is opened here, for its count: never a pull request's, so GitHub is never asked.
+    expect(opened(b)).toEqual([MAIN]);
     expect(shares(b)).toEqual([{ handler: "review.share", kind: "askStarted", review: {} }]);
-    expect(shell.textOf(shell.one("ui-card"))).toContain("main ← Uncommitted changes (main checkout): 1 file viewed.");
+    expect(shell.textOf(shell.one("ui-card"))).toContain("main ← Uncommitted changes (main checkout): 1 of 3 files viewed.");
     shell.viewEvent("review.shared", { kind: "started", review: {}, filled: { "folder::main": { total: 3, viewed: 3, edited: 0, editedPath: null }, [CONV_KEY]: { total: 3, viewed: 1, edited: 1, editedPath: "src/b.rs" } } });
     await shell.settle();
     const card = shell.one("ui-card");
@@ -70,14 +71,34 @@ describe("the tab while no review is open", () => {
     for (const part of ["view=review", "kind=branches", "folder=fix-runner", "uncommitted=1", "pane=git%3Areview"]) expect(to).toContain(part);
   });
 
-  it("names a review by its pair when it is no conversation's, and says no time when the mark kept none", async () => {
+  it("names a review by its pair when it is no conversation's, says no time when the mark kept none, and its marks when it could not be counted", async () => {
     const b = backend();
     b.started = { state: "ok", more: false, reviews: [begun(MAIN, "folder::main", null)] };
-    await startTab(b);
+    await startTab(b, { "review.open": () => { throw new Error("timed out"); } });
     const said = shell.textOf(shell.one("ui-card"));
-    expect(said).toContain("main ← Uncommitted changes (main checkout): 1 file viewed.");
+    expect(said).toContain("main ← Uncommitted changes (main checkout): 1 file marked viewed.");
     expect(said).toContain("Left on src/a.rs.");
     expect(said).not.toContain("edited since");
+  });
+
+  it("says it is counting the files viewed until the count is in, never the marks' count first", async () => {
+    const b = backend();
+    b.started = { state: "ok", more: false, reviews: [begun(MAIN, "folder::main")] };
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const open = b.handlers()["review.open"]!;
+    shell = new FakeShell({ ...b.handlers(), "review.open": async (args) => { await gate; return open(args); } });
+    shell.install();
+    vi.resetModules();
+    await import("../views/tab.ts");
+    shell.holdCalls();
+    shell.init([], "wide", PICK);
+    await vi.waitFor(() => expect(shell.all("ui-card")).toHaveLength(1));
+    // The marks count a file edited since it was viewed: no number until the count is in.
+    expect(shell.textOf(shell.one("ui-card"))).toContain("main ← Uncommitted changes (main checkout): counting the files viewed…");
+    expect(shell.textOf(shell.one("ui-card"))).not.toContain("1 file");
+    release();
+    await vi.waitFor(() => expect(shell.textOf(shell.one("ui-card"))).toContain("1 of 3 files viewed."));
   });
 
   it("says the reviews begun could not be read, with Retry, rather than nothing", async () => {

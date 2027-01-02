@@ -7,7 +7,7 @@ The words the wiki and the code use, as they mean in Papote. Where a page detail
 | Term | Meaning |
 |---|---|
 | **Add (a plugin)** | Making a plugin work in one workspace. Adding grants the items its manifest asks for ([[Plugin grants]]). |
-| **Agent file** | A Markdown file with YAML front matter (`name`, `description`, `model`, `effort`, `tools`…) that defines an agent ([mod.rs](file:crates/papote-core/src/agent_file/mod.rs)). |
+| **Agent file** | A Markdown file with YAML front matter (`name`, `description`, `model`, `effort`, `tools`, optional `icon` and `color` for its avatar…) that defines an agent ([mod.rs](file:crates/papote-core/src/agent_file/mod.rs)). Without `icon` and `color` the avatar comes from the name: its role's symbol in its field's colour ([agentLook.ts](file:shell/src/ui/brand/agentLook.ts)). |
 | **Allow once / Always allow** | Answers on a `permission-refused` card: lend an item for the rest of one turn (never stored), or add it to Granted ([[Plugin grants]]). |
 | **`api`** | The contract version a client or plugin speaks; the first WebSocket message is `hello { api }` and a different value is refused ([[Backend › Transport]]). |
 | **App shell / shell** | The SolidJS frontend in `shell/`: header, tabs, panes, conversations panel, status bar. Plugins fill its slots ([[UI component guidelines]]). |

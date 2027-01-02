@@ -24,21 +24,28 @@ impl Engine {
             choice,
             own_working_folder,
             Some(preset_title.to_owned()),
+            false,
         )
         .await
     }
 
     /// Creates, saves and publishes a new conversation: what
     /// [`Engine::create_conversation_with`] says, with `preset_title` set before it is saved.
+    /// A `secret` one ([`Conversation::secret`]) is saved as such from the first write, works in
+    /// no folder of its own and starts with its notice.
     pub(super) async fn create_marked(
         &self,
         slug: Option<&WorkspaceSlug>,
         choice: &ChoicePatch,
         own_working_folder: Option<bool>,
         preset_title: Option<String>,
+        secret: bool,
     ) -> Result<Conversation, EngineError> {
         let (mut conv, ws) = self.resolved_conversation(slug, choice).await?;
-        if let (Some(slug), Some(ws)) = (slug, &ws) {
+        if secret {
+            self.ensure_secret_provider(&conv.provider)?;
+            conv.secret = true;
+        } else if let (Some(slug), Some(ws)) = (slug, &ws) {
             let wanted = own_working_folder.unwrap_or(ws.settings.own_working_folder_by_default);
             conv.own_working_folder = wanted && self.has_working_folder_filler(slug).await?;
         }
@@ -49,6 +56,9 @@ impl Engine {
         })
         .await?;
         self.publish_conversation(&conv);
+        if secret {
+            return self.add_secret_notice(&conv).await;
+        }
         Ok(conv)
     }
 }

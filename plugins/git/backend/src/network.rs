@@ -112,23 +112,35 @@ pub fn run(git: &mut Git, urls: &[String], push: bool, command: &[&str]) -> Resu
 }
 
 /// The answer of a push or a fetch of `remote` that git ended with a failure: a reason from its
-/// message and a sentence that says what to do.
+/// message and a sentence that says what to do, then git's message, unless the sentence says it
+/// all (a remote whose address is no repository) or there is none beyond git's message, which
+/// already starts with `git <command> failed:`.
 pub fn failed(command: &str, output: &RunOutput, remote: &str) -> Value {
     let message = failure(command, output);
-    let (mut reason, mut sentence) = classify(&message);
-    if reason == "failed" {
-        if message.contains("(non-fast-forward)") || message.contains("(fetch first)") || message.contains("Updates were rejected") {
-            reason = "rejected";
-            sentence = "the remote has commits this branch does not: fetch and bring them in (merge or rebase) first; Git never forces a push";
-        } else if sentence == "git failed" {
-            sentence = match command {
-                "push" => "git push failed",
-                "fetch" => "git fetch failed",
-                _ => "git could not read the remote's branches",
-            };
-        }
-    }
-    let mut answer = refusal(reason, format!("{sentence}. {message}"));
+    let (mut reason, sentence) = classify(&message);
+    let text = if reason == "bad-remote" {
+        let at = bad_address(&message)
+            .map_or_else(|| "an address".to_owned(), |path| crate::paths::redact(path).chars().filter(|c| !c.is_control()).take(300).collect());
+        format!(
+            "{remote} points to {at}, which is not a Git repository: correct its address in a terminal (git remote set-url {remote} <address>), then try again"
+        )
+    } else if reason == "failed" && (message.contains("(non-fast-forward)") || message.contains("(fetch first)") || message.contains("Updates were rejected")) {
+        reason = "rejected";
+        format!("the remote has commits this branch does not: fetch and bring them in (merge or rebase) first; Git never forces a push. {message}")
+    } else if sentence == "git failed" && command == "ls-remote" {
+        format!("git could not read the remote's branches. {message}")
+    } else if sentence == "git failed" {
+        message
+    } else {
+        format!("{sentence}. {message}")
+    };
+    let mut answer = refusal(reason, text);
     answer["remote"] = json!(remote);
     answer
+}
+
+/// The address git names in `fatal: '<address>' does not appear to be a git repository`.
+fn bad_address(message: &str) -> Option<&str> {
+    let (before, _) = message.split_once("' does not appear to be a git repository")?;
+    before.rsplit_once('\'').map(|(_, address)| address).filter(|a| !a.is_empty())
 }

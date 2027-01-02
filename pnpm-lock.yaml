@@ -170,6 +170,31 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@types/node@22.20.8)(@vitest/coverage-v8@5.1.2)(jsdom@29.1.1)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0))
 
+  plugins/comfyui:
+    dependencies:
+      '@papote/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
+    devDependencies:
+      '@papote/plugin-common':
+        specifier: workspace:*
+        version: link:../../packages/plugin-common
+      '@types/node':
+        specifier: 22.20.8
+        version: 22.20.8
+      '@vitest/coverage-v8':
+        specifier: 5.1.2
+        version: 5.1.2(vitest@5.1.2)
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@22.20.8)(@vitest/coverage-v8@5.1.2)(jsdom@29.1.1)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0))
+
   plugins/dashboard:
     dependencies:
       '@papote/plugin':
@@ -813,6 +838,9 @@ importers:
       jsdom:
         specifier: 29.1.1
         version: 29.1.1
+      lucide-static:
+        specifier: 1.97.0
+        version: 1.97.0
       tailwindcss:
         specifier: 4.3.5
         version: 4.3.5
@@ -2533,6 +2561,9 @@ packages:
 
   lru-cache@5.1.1:
     resolution: {integrity: sha512-KpNARQA3Iwv+jTA0utUVVbrh+Jlrr1Fv0e56GGzAFOXN7dk/FviaDW8LHmK52DlcH4WP2n6gI8vN1aesBFgo9w==}
+
+  lucide-static@1.97.0:
+    resolution: {integrity: sha512-7wm+LtQyc8zgtUk8aLjsEizjAj1wEwOjz1wPXkyJulrKFEcWXuvub2DvKUCyAvXqKhMCb/FEA9XST538kpDM7A==}
 
   magic-string@1.4.5:
     resolution: {integrity: sha512-oLLC2+YvQUfAa+vxoufE/yc1icb87M9iXIRqAoR/2EhE/8cb3SF/+Gi0c2By1B+5Vz2e2vQtUvHiu1+63Znh+w==}
@@ -4604,6 +4635,8 @@ snapshots:
   lru-cache@5.1.1:
     dependencies:
       yallist: 3.1.1
+
+  lucide-static@1.97.0: {}
 
   magic-string@1.4.5:
     dependencies:

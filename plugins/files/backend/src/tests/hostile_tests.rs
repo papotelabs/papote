@@ -186,6 +186,7 @@ fn handlers_answer_a_message_of_the_wrong_shape_with_an_answer_or_an_error() {
         "file.info",
         "editor.read",
         "editor.version",
+        "editor.recreate",
         "editor.dirty",
         "editor.proposals",
         "proposal.open",

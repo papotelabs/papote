@@ -21,9 +21,10 @@
 // from the core. Bundled into dist/views/tab.js.
 
 import {
-  ROOT_ID, announce, call, command, el, insert, navigate, onContext, onDispose, onInit, onViewEvent, poller, remove, send, setProp, setText, text,
+  ROOT_ID, announce, call, command, el, insert, navigate, onContext, onDispose, onInit, onViewEvent, poller, remove, send, setProp,
   type ElementNode, type MutationRecord,
 } from "@papote/plugin/view";
+import { ErrorLine } from "./errorline.ts";
 import {
   closeQuestion, createdOf, defaultProfile, iconOf, lookOf, nameOf, pick, profilesOf, reasonOf, sessionAsked, sessionsOf, tabLabel,
   type Profile, type Session,
@@ -89,7 +90,7 @@ const renaming = new Renaming({
 });
 let plus: PlusMenu;
 let profilesDialog: ProfilesDialog;
-let errorText: ReturnType<typeof text>;
+let errorLine: ErrorLine;
 let bar: ElementNode<"ui-row">;
 let body: ElementNode<"ui-stack">;
 let screen: ElementNode<"ui-terminal" | "ui-empty">;
@@ -114,20 +115,19 @@ function build(): ElementNode<"ui-stack"> {
   });
   plus = new PlusMenu(words, { start: (id) => { void create(id); }, manage: () => { void profilesDialog.show(); } });
   profilesDialog = new ProfilesDialog(words, () => { void loadProfiles(); });
-  errorText = text("");
+  errorLine = new ErrorLine(words);
   bar = el("ui-row", { gap: 1, align: "center" }, [strip.node, plus.button, plus.menu]);
   screen = emptyState(false, profiles, words, () => undefined);
   body = el("ui-stack", {}, [screen]);
   exitLine = new ExitLine();
   agentBar = new AgentBar();
   dialog = new CloseDialog(words, (id) => { void close(id); });
-  const errors = el("ui-stack", { padInline: 2, padBlock: 1 }, [el("ui-text", { tone: "danger", size: "small" }, [errorText])]);
-  page = el("ui-stack", { gap: 0 }, [bar, errors, agentBar.node, exitLine.node, body, dialog.node, profilesDialog.node]);
+  page = el("ui-stack", { gap: 0 }, [bar, errorLine.node, agentBar.node, exitLine.node, body, dialog.node, profilesDialog.node]);
   return page;
 }
 
 function showError(message: string): void {
-  send(setText(errorText, message));
+  send(...errorLine.records(message));
 }
 
 /**
@@ -217,7 +217,7 @@ async function listOnce(again: () => void): Promise<void> {
     ({ made: revived, left: restored, order } = next);
     if (asked !== null) asked = revived.get(asked) ?? asked;
     await listOnce(again);
-    if (refused && listed) showError(words.t("failed.restart", { name: nameOf(refused.session, profiles), reason: refused.error === null ? words.t("otherAnswer") : reasonOf(refused.error) }));
+    if (refused && listed) send(...errorLine.restartFailed(refused.error, nameOf(refused.session, profiles), words));
     return;
   }
   setSessions(list);
@@ -336,7 +336,7 @@ async function create(profile: string, start: Start = {}): Promise<string | null
     if (made) announce(words.t("announce.created", { name: nameOf(made, profiles) }));
     return id;
   } catch (e) {
-    showError(words.t("failed.create", { reason: reasonOf(e) }));
+    send(...errorLine.startFailed(e, words));
     return null;
   } finally {
     creating = false;
@@ -428,7 +428,7 @@ async function restart(id: string): Promise<void> {
     if (unclosed !== null) showError(words.t("failed.close", { name, reason: reasonOf(unclosed) }));
     announce(words.t("announce.restarted", { name }));
   } catch (e) {
-    showError(words.t("failed.restart", { name, reason: reasonOf(e) }));
+    send(...errorLine.restartFailed(e, name, words));
   } finally {
     creating = false;
   }

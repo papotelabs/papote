@@ -91,6 +91,13 @@ impl App {
     async fn create(&self, params: Value) -> Result<Value, RpcError> {
         let p: ConversationCreateParams = parse_params(params)?;
         let choice = p.choice.unwrap_or_default();
+        if p.secret && p.preset.is_some() {
+            return Err(RpcError::new(
+                crate::rpc::codes::INVALID_PARAMS,
+                "`secret` cannot be combined with a `preset`: a prepared conversation is saved \
+                 with its title",
+            ));
+        }
         let conversation = match (&p.preset, &p.workspace) {
             (Some(id), Some(ws)) => {
                 let (preset, _) = self.engine.prepared_preset(ws, id).await?;
@@ -106,7 +113,12 @@ impl App {
             }
             (None, ws) => {
                 self.engine
-                    .create_conversation_with(ws.as_ref(), &choice, p.own_working_folder)
+                    .create_conversation_with_secret(
+                        ws.as_ref(),
+                        &choice,
+                        p.own_working_folder,
+                        p.secret,
+                    )
                     .await?
             }
         };

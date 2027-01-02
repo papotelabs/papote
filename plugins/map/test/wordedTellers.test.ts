@@ -44,10 +44,10 @@ describe("wordedTellers", () => {
 
   it("tells a failure in a danger toast of its id, with no button unless a retry is given", async () => {
     tellers.tell(w, "save", "Could not save Office: denied");
-    expect(shell.toasts()).toEqual([{ t: "toast", id: "save", text: "Could not save Office: denied", tone: "danger" }]);
+    expect(shell.toasts()).toEqual([{ t: "toast", id: "save", text: "Could not save Office: denied", tone: "danger", cause: "Could not save Office: denied" }]);
     const retry = vi.fn();
     tellers.tell(w, "places", "Could not read the places: denied", retry);
-    expect(shell.toasts().at(-1)).toEqual({ t: "toast", id: "places", text: "Could not read the places: denied", tone: "danger", action: { label: "Réessayer" } });
+    expect(shell.toasts().at(-1)).toEqual({ t: "toast", id: "places", text: "Could not read the places: denied", tone: "danger", cause: "Could not read the places: denied", action: { label: "Réessayer" } });
     shell.pressToast("places");
     await shell.settle();
     expect(retry).toHaveBeenCalledTimes(1);

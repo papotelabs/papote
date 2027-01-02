@@ -151,6 +151,7 @@ export function PluginSettingsPage(props: { plugin: string; snapshot: WorkspaceS
               setting={key}
               schema={schema()}
               draft={saves.draft(key) ?? draftOf(fieldKindOf(schema()), shown()[key])}
+              inUse={draftOf(fieldKindOf(schema()), shown()[key])}
               overridden={settings()?.overridden.includes(key) ?? false}
               issue={settings()?.issues.find((i) => i.key === key && i.kind !== "unknown")}
               error={saves.error(key)}
@@ -164,6 +165,7 @@ export function PluginSettingsPage(props: { plugin: string; snapshot: WorkspaceS
               onType={(text) => { saves.note(key, text); }}
               onReset={() => { saves.reset(key); }}
               onApprove={(value) => { saves.approve(key, value); }}
+              saved={saves.statusOf(key)}
             />
           </Show>
         )}

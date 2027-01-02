@@ -89,6 +89,8 @@ export class FakeBackend {
   reviewCalls: Record<string, unknown>[] = [];
   /** What `review.started` answers: the reviews begun (none by default). */
   started: unknown = { state: "ok", reviews: [], more: false };
+  /** What `review.ahead` answers: each branch's commits the base lacks (none counted by default). */
+  ahead: unknown = null;
   branchList: unknown = {
     state: "ok",
     branch: "feature/x",
@@ -154,6 +156,7 @@ export class FakeBackend {
       worktrees: () => this.worktreeList,
       // Not in `reviewCalls`: the chooser and the tab's pick page ask for it whenever they are shown.
       "review.started": () => this.started,
+      "review.ahead": (args) => this.ahead ?? { state: "ok", base: args.base, ahead: {} },
       "review.pulls": (args) => {
         this.reviewCalls.push({ handler: "review.pulls", ...args });
         return this.pulls;

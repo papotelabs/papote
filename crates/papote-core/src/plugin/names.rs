@@ -269,17 +269,30 @@ pub fn check_icon(icon: &str) -> Result<(), String> {
         }
         return Err(format!("icon {icon:?}: a path must end in .svg"));
     }
-    let ok = !icon.is_empty()
-        && icon
-            .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
-    if ok {
+    if is_lucide_name(icon) {
         Ok(())
     } else {
         Err(format!(
             "icon {icon:?} must be a Lucide name or a .svg path"
         ))
     }
+}
+
+/// Longest Lucide icon name a manifest or an agent file may give.
+pub const MAX_ICON_NAME: usize = 64;
+
+/// Whether `name` has a Lucide icon name's shape (`dices`, `layout-dashboard`, `arrow-down-0-1`):
+/// lowercase letters or digits in words joined by single `-`, 1 to [`MAX_ICON_NAME`]
+/// characters. Only the shape: whether Lucide has the icon is the shell's to know, which draws
+/// a placeholder for one it lacks.
+pub fn is_lucide_name(name: &str) -> bool {
+    name.len() <= MAX_ICON_NAME
+        && name.split('-').all(|word| {
+            !word.is_empty()
+                && word
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+        })
 }
 
 /// `demo` and `roll_dice` → `demo__roll_dice`.
@@ -371,5 +384,27 @@ mod tests {
         assert!(check_icon("icons/die.svg").is_ok());
         assert!(check_icon("Dices").is_err());
         assert!(check_icon("icons/die.png").is_err());
+    }
+
+    #[test]
+    fn lucide_names_are_dashed_lowercase_words() {
+        for good in ["settings", "layout-dashboard", "arrow-down-0-1", "x"] {
+            assert!(is_lucide_name(good), "{good}");
+        }
+        let long = "a".repeat(MAX_ICON_NAME + 1);
+        for bad in [
+            "",
+            "-x",
+            "x-",
+            "a--b",
+            "Settings",
+            "lay out",
+            "a_b",
+            "a.b",
+            long.as_str(),
+        ] {
+            assert!(!is_lucide_name(bad), "{bad}");
+        }
+        assert!(is_lucide_name(&"a".repeat(MAX_ICON_NAME)));
     }
 }

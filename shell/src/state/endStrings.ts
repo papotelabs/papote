@@ -20,6 +20,8 @@ const EN = {
   "choice.cancel": "Cancel…",
   "picked.action": "✓ {choice}: {action}",
   "ended": "The conversation has ended.",
+  "nowLoses": "Nothing was done: the folder now holds unsaved work, and {action} deletes it.",
+  "notChecked": "Nothing was done: whether the folder holds unsaved work could not be checked, and {action} deletes any. {message}",
   "settled.label": "{action}: done",
 } as const;
 

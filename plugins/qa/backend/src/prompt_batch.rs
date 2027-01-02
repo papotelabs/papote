@@ -88,7 +88,7 @@ fn block(i: usize, n: usize, run_id: &str, s: &Scenario) -> String {
          Runner script: {script}\n\
          Tags: {tags}\n\
          File: {path}\n\
-         Read its goal, steps and expected result with qa.read_scenario (id {id}) just before you play it, not before: the file is not in your worktree. Never play it from its name or goal alone; when you cannot read it, end its run failed with that reason.\n\n",
+         Read its goal, steps and expected result with qa.read_scenario (id {id}, runId {run_id}) just before you play it, not before, never with files.read: with the runId it gives the main checkout's copy, what the QA tab shows, even from your worktree. Never play it from its name or goal alone; when you cannot read it, end its run failed with that reason.\n\n",
         num = i + 1,
         name = s.name,
         id = s.id,
@@ -152,7 +152,7 @@ fn named(settings: &Settings, batch: &str, n: usize) -> String {
          Per run: {video} (<runId> is the run's id.)\n\
          {caps}\n\n\
          {orders}\
-         Each scenario: read its goal, steps and expected result with qa.read_scenario (its scenario id, whole) just before you play it, not before: the scenario files are not in your worktree. When it answers in parts, read them all (from set to its next until next is null). Never play a scenario from its name alone; when you cannot read it, end its run failed with that reason.\n\
+         Each scenario: read its goal, steps and expected result with qa.read_scenario (its scenario id, whole, and the runId of its run) just before you play it, not before, never with files.read: with the runId it gives the main checkout's copy, what the QA tab shows, even from your worktree. When it answers in parts, read them all (from set to its next until next is null). Never play a scenario from its name alone; when you cannot read it, end its run failed with that reason.\n\
          {delegation}",
         video = video_line(settings.video, "<runId>"),
         caps = caps(settings, n),

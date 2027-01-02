@@ -20,7 +20,8 @@
     "test": "vitest run",
     "coverage": "vitest run --coverage --coverage.reportOnFailure --coverage.reporter=lcov --coverage.reporter=text-summary",
     "tauri": "cd ../crates/papote-app && tauri",
-    "icons": "node --experimental-strip-types scripts/brand-icons.mjs"
+    "icons": "node --experimental-strip-types scripts/brand-icons.mjs",
+    "icons:lucide": "node scripts/lucide-icons.mjs"
   },
   "dependencies": {
     "@codemirror/autocomplete": "6.20.4",
@@ -62,6 +63,7 @@
     "eslint": "10.17.0",
     "eslint-plugin-solid": "0.20.1",
     "jsdom": "29.1.1",
+    "lucide-static": "1.97.0",
     "tailwindcss": "4.3.5",
     "typescript": "6.0.3",
     "typescript-eslint": "8.76.0",

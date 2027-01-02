@@ -27,6 +27,7 @@ pub(crate) fn request(
         budget_micros: None,
         limits: Default::default(),
         slot_wait: Default::default(),
+        secret: false,
     }
 }
 

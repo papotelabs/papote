@@ -174,3 +174,65 @@ fn only_a_line_starting_with_the_marker_is_a_heading() {
         "one part, said whole: {said}"
     );
 }
+
+/// The instructions a workspace's agent reads at a level, as the engine writes them.
+fn instructions_at(preset: papote_core::permission_items::Preset) -> String {
+    use papote_core::conditions::Setup;
+    use papote_core::instructions::{Layers, WorkspaceLayer};
+    use papote_core::permission_items::{ApprovalLevel, RiskSizes};
+    let setup = Setup::offering([
+        "papote.request_permission",
+        "papote.request_tool",
+        "papote.get_settings",
+        "papote.guide",
+        "files.write",
+    ]);
+    let permissions = papote_core::permission_text::render(
+        &ApprovalLevel::preset(preset),
+        &[],
+        &RiskSizes::shipped(),
+        &setup,
+    );
+    Layers {
+        rules: papote_core::agents::RULES.to_owned(),
+        setup,
+        workspace: Some(WorkspaceLayer {
+            permissions,
+            name: "papote".to_owned(),
+            folder: Some("C:/projects/papote".to_owned()),
+            instructions: Some("## Rust\nRun clippy.".to_owned()),
+            ..WorkspaceLayer::default()
+        }),
+        agent: Some("You are a reviewer.".to_owned()),
+    }
+    .render()
+}
+
+#[test]
+fn a_change_of_level_is_told_as_the_permissions_section_alone() {
+    use papote_core::permission_items::Preset;
+    let told = instructions_at(Preset::OnlyMostImportant);
+    let now = instructions_at(Preset::NeverAsk);
+    let said = note(TAG, &told, &now).expect("a note");
+    let section = now
+        .split("\n## ")
+        .find_map(|part| part.strip_prefix("Permissions\n"))
+        .expect("a Permissions section");
+    assert!(
+        said.contains(&format!("## Permissions\n{}", section.trim_end())),
+        "{said}"
+    );
+    let headings: Vec<&str> = said.lines().filter(|l| l.starts_with("## ")).collect();
+    assert_eq!(headings, ["## Permissions"], "{said}");
+    for left_out in [
+        "You are working with one person.",
+        "## Workspace",
+        "Run clippy.",
+        "You are a reviewer.",
+    ] {
+        assert!(
+            !said.contains(left_out),
+            "{left_out} is not said again: {said}"
+        );
+    }
+}

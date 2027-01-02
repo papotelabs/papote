@@ -25,6 +25,7 @@ import { RpcFailure, codes } from "../api/rpc";
 import { Topics, type TopicState } from "../api/topics";
 import { pruneDrafts, setDraft } from "./drafts";
 import { pruneNotes } from "./preparedNotes";
+import { markSecret, setSecretLookup } from "./secretConversation";
 import { reportFirstMessageFailure } from "./startFailure";
 import { stopTurn } from "./stop";
 import { useTopicOf } from "./useTopic";
@@ -115,6 +116,12 @@ export function knownConversation(id: string): Conversation | undefined {
   return undefined;
 }
 
+// The stores that persist by conversation id ask whether one is secret (state/secretConversation.ts).
+setSecretLookup((id) => {
+  const known = knownConversation(id);
+  return known === undefined ? undefined : known.secret === true;
+});
+
 let draftsPruned = false;
 
 /**
@@ -142,13 +149,17 @@ export function useConversations(): Accessor<TopicState<ConversationsSnapshot>> 
  * Creates a conversation in `workspace`, or outside any workspace when it is null, with the agent,
  * provider, model and effort of `choice` where they differ from the defaults. `ownWorkingFolder`:
  * whether it works in a folder of its own (the form's switch); absent, the workspace's setting decides.
+ * `secret`: a secret conversation, kept in the backend's memory only; rejects with the backend's
+ * refusal (`-32602`) on a provider that cannot run one.
  */
-export async function createConversation(workspace: string | null, choice?: ChoicePatch, ownWorkingFolder?: boolean): Promise<string> {
+export async function createConversation(workspace: string | null, choice?: ChoicePatch, ownWorkingFolder?: boolean, secret?: boolean): Promise<string> {
   const result = await connection.request("conversation.create", {
     ...(workspace === null ? {} : { workspace }),
     ...(choice === undefined ? {} : { choice }),
     ...(ownWorkingFolder === undefined ? {} : { ownWorkingFolder }),
+    ...(secret === true ? { secret } : {}),
   });
+  if (secret === true) markSecret(result.conversation.id);
   return result.conversation.id;
 }
 

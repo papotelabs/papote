@@ -159,3 +159,71 @@ async fn a_sensitive_value_from_the_file_applies_only_once_approved() {
     );
     assert_eq!(settings["issues"], json!([]), "{approved}");
 }
+
+/// The case seen in the Browser plugin's settings: the file lists two hosts not approved here,
+/// and the person adds one in the form. The save is refused and the file kept, until the person
+/// approves or discards what the file holds; an entry that is no host is refused too.
+#[tokio::test]
+async fn a_value_waiting_for_approval_is_never_saved_over() {
+    let tmp = tempfile::tempdir().unwrap();
+    let plugin = tmp.path().join("plugins/web");
+    std::fs::create_dir_all(&plugin).unwrap();
+    let m = json!({ "id": "web", "name": "Web", "version": "1.0.0", "api": 1,
+        "settings": { "allowedHosts": { "type": "array", "items": { "type": "string" },
+            "format": "host", "sensitive": true, "default": [], "title": "Other hosts" } } });
+    std::fs::write(plugin.join("plugin.json"), m.to_string()).unwrap();
+    let (catalog, warnings) = Catalog::load(&[tmp.path().join("plugins")]);
+    assert!(warnings.is_empty(), "{warnings:?}");
+    let work = tmp.path().join("work");
+    std::fs::create_dir_all(work.join(".papote/settings")).unwrap();
+    let file = work.join(".papote/settings/web.json");
+    let held = r#"{ "allowedHosts": ["www.google.com", "github.com"] }"#;
+    std::fs::write(&file, held).unwrap();
+    let (port, _) = start_with(catalog).await;
+    let mut c = Client::connect(port).await;
+    c.hello().await;
+    let folder = json!({ "workspace": "default", "settings": { "folder": work } });
+    assert!(c.call("settings.set", folder).await.get("error").is_none());
+    let web = |extra: Value| {
+        let mut p = json!({ "workspace": "default", "plugin": "web", "key": "allowedHosts" });
+        p.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        p
+    };
+
+    let added = c
+        .call("plugin.settings.set", web(json!({ "value": ["docs.rs"] })))
+        .await;
+    assert_eq!(added["error"]["code"], -32002, "{added}");
+    assert_eq!(
+        added["error"]["data"]["reason"], "awaiting-approval",
+        "{added}"
+    );
+    let said = added["error"]["message"].as_str().unwrap_or_default();
+    assert!(said.contains("Approve it or discard it"), "{said}");
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        held,
+        "the file is kept"
+    );
+
+    // Discarded (back to the default): the form saves again.
+    let reset = c.call("plugin.settings.reset", web(json!({}))).await;
+    assert!(reset.get("error").is_none(), "{reset}");
+    assert!(!file.exists());
+    let url = c
+        .call(
+            "plugin.settings.set",
+            web(json!({ "value": ["https://x.com/a"] })),
+        )
+        .await;
+    assert_eq!(url["error"]["code"], -32602, "{url}");
+    let said = url["error"]["message"].as_str().unwrap_or_default();
+    assert!(said.contains("\"https://x.com/a\" is not a host"), "{said}");
+    let saved = c
+        .call("plugin.settings.set", web(json!({ "value": ["docs.rs"] })))
+        .await;
+    let values = &saved["result"]["settings"]["values"];
+    assert_eq!(values["allowedHosts"], json!(["docs.rs"]), "{saved}");
+}

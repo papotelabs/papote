@@ -6,6 +6,8 @@ import { fill } from "./catalog";
 
 const EN = {
   "legend": "Start with",
+  "dashboard.name": "Dashboard",
+  "dashboard.line": "A page of notes, todos and where the workspace's conversations stand.",
   "files.name": "Files",
   "files.line": "Browse and edit the files in the folder.",
   "git.name": "Git",

@@ -238,7 +238,11 @@ fn a_purge_forgets_what_the_engine_kept_in_memory_for_the_conversation() {
             .permits()
             .notes
             .insert(id.clone(), vec!["a note".into()]);
-        w.engine.folders_known.lock().unwrap().insert(id.clone());
+        w.engine
+            .folders_known
+            .lock()
+            .unwrap()
+            .insert(id.clone(), None);
     }
     block_on(w.engine.delete(&w.conv)).unwrap();
     w.clock.advance(DEFAULT_UNDO_WINDOW_MS);
@@ -255,8 +259,8 @@ fn a_purge_forgets_what_the_engine_kept_in_memory_for_the_conversation() {
     );
     drop(permits);
     let known = w.engine.folders_known.lock().unwrap();
-    assert!(!known.contains(&w.conv));
-    assert!(known.contains(&other));
+    assert!(!known.contains_key(&w.conv));
+    assert!(known.contains_key(&other));
 }
 
 #[test]

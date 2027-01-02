@@ -8,7 +8,9 @@
 
 import { RpcFailure, codes } from "../api/rpc";
 import { draftFiles, draftImages } from "./attach";
-import { deleteConversation, messageOf, rejectConversation, restoreConversation, topics } from "./client";
+import { deleteConversation, knownConversation, messageOf, rejectConversation, restoreConversation, topics } from "./client";
+import { closeSecret, wipeSecret, wiped } from "./secretClose";
+import { isSecretId } from "./secretConversation";
 import { dropDraft } from "./drafts";
 import { conversationParam, navigate, withConversation } from "./router";
 import { toasts } from "./toasts";
@@ -64,6 +66,11 @@ function reopen(ids: readonly string[]): void {
 
 /** Deletes it; throws the backend's refusal (a running turn) for the menu to show. Its toast names it by `title`. */
 export async function deleteWithUndo(id: string, title = ""): Promise<void> {
+  // A secret conversation is wiped for good: asked first when it holds something, and no Undo (secretClose.ts).
+  if (isSecretId(id)) {
+    await closeSecret(id, title);
+    return;
+  }
   await removeWithUndo(id, deleteConversation, namedToast(title, "delete.done", "delete.doneUntitled"));
 }
 
@@ -102,10 +109,28 @@ async function removeWithUndo(id: string, remove: (id: string) => Promise<number
  * does; one toast says how many and its Undo restores them all, for the shortest undo window of
  * them. A failure stops none of the others: the caller says the failures.
  */
-export async function deleteManyWithUndo(ids: readonly string[]): Promise<BulkResult<number>> {
+export async function deleteManyWithUndo(selected: readonly string[]): Promise<BulkResult<number>> {
+  // Secret ones are closed and wiped one by one, each asked when it holds something; none has an Undo.
+  const ids = selected.filter((id) => !isSecretId(id));
+  const failed: BulkResult<number>["failed"] = [];
+  const wipedIds: string[] = [];
+  for (const id of selected.filter((s) => isSecretId(s))) {
+    try {
+      if (await wipeSecret(id, knownConversation(id)?.title ?? "")) wipedIds.push(id);
+    } catch (error) {
+      failed.push({ id, error });
+    }
+  }
+  wiped(wipedIds);
   const result = await runEach(ids, deleteConversation);
+  result.failed.push(...failed);
   const gone = result.done.map((d) => d.id);
-  if (gone.length === 0) return result;
+  // The wiped ones are done too (the caller restores focus from `done`), but have no Undo: added after the toast's window is set.
+  const secretDone = wipedIds.map((id) => ({ id, value: 0 }));
+  if (gone.length === 0) {
+    result.done.push(...secretDone);
+    return result;
+  }
   const open = conversationParam();
   if (open !== null && gone.includes(open)) navigate(withConversation(null));
   const undoMs = Math.min(...result.done.map((d) => d.value));
@@ -128,5 +153,6 @@ export async function deleteManyWithUndo(ids: readonly string[]): Promise<BulkRe
     },
     { fixed: true },
   );
+  result.done.push(...secretDone);
   return result;
 }

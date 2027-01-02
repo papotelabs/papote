@@ -31,6 +31,8 @@ pub(super) struct Fake {
     pub(super) asked: Mutex<Vec<(PageOwner, PageAccess, BrowserRequest)>>,
     /// Clicks wait for ever: a call in flight.
     pub(super) hang_clicks: Mutex<bool>,
+    /// The tabs loading, and the address each loads.
+    pub(super) loading: Mutex<BTreeMap<u32, String>>,
 }
 
 impl Fake {
@@ -52,11 +54,13 @@ impl Fake {
 
     fn list(&self) -> Value {
         let pages = self.pages.lock().unwrap_or_else(|p| p.into_inner());
+        let loading = self.loading.lock().unwrap_or_else(|p| p.into_inner());
         let mut tabs: Vec<Value> = pages
             .iter()
             .map(|(n, url)| {
                 json!({ "id": format!("t{n}"), "page": { "tab": n }, "owner": "person",
-                    "url": url, "title": "T", "favicon": null, "loading": false,
+                    "url": url, "title": "T", "favicon": null, "loading": loading.contains_key(n),
+                    "loadingUrl": loading.get(n),
                     "active": *n == 1, "closed": false, "shares": [], "access": null })
             })
             .collect();

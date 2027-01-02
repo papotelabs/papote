@@ -105,7 +105,10 @@ impl Engine {
         })
         .await?;
         self.publish_conversation(&conv);
-        let turn = self.send(&conv.id, &first_message(&selected)).await?;
+        let text = first_message(&selected);
+        let turn = self
+            .send_now(&conv.id, &text, crate::tool_bound::SentBy::Papote)
+            .await?;
         let conv = self.conversation(&conv.id).await?;
         Ok((conv, turn))
     }
@@ -130,6 +133,12 @@ impl Engine {
                 )));
             }
             let conv = self.conversation(id).await?;
+            // The Teacher draws no lesson from a secret conversation.
+            if conv.secret {
+                return Err(EngineError::Invalid(format!(
+                    "conversation {id} is secret: the Teacher does not learn from it"
+                )));
+            }
             if conv.workspace.as_ref() != Some(slug) {
                 return Err(EngineError::Invalid(format!(
                     "conversation {id} is not in this workspace"

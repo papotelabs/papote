@@ -124,7 +124,7 @@ impl Engine {
             let notice = replaced.clone();
             match self.segment(run, provider.as_ref(), stop, notice).await? {
                 // Messages the agent did not read before it finished: the next segment's.
-                SegmentEnd::Done if self.read_queued(run).await? => {}
+                SegmentEnd::Done if self.read_queued_at_end(run).await? => {}
                 SegmentEnd::Done => {
                     self.complete(run).await?;
                     return Ok(Driven::Ended);
@@ -176,6 +176,16 @@ impl Engine {
             self.fail(run, error).await?;
             return Ok(SegmentEnd::Waiting);
         };
+        // Refused before anything is sent: a CLI that cannot keep no session would keep this one.
+        if run.conv.secret && !agent.keeps_no_session() {
+            let error = match self.ensure_secret_provider(provider.name()) {
+                Err(e) => e.to_string(),
+                Ok(()) => "this provider cannot run a secret conversation".to_owned(),
+            };
+            self.fail(run, ProviderError::new(ProviderErrorKind::Other, error))
+                .await?;
+            return Ok(SegmentEnd::Waiting);
+        }
         let Some(tools) = self.tools_for(run, stop).await else {
             return Ok(SegmentEnd::Stopped);
         };
@@ -205,7 +215,7 @@ impl Engine {
             images.extend(self.segment_images(&run.choice, &mut history[u]).await?);
         }
         let prompt = segment_prompt(&history, &plan);
-        let (system, files) = self.system_prompt_for(run).await?;
+        let (system, files) = self.system_prompt_for(run, &tools).await?;
         let system = format!("{system}\n\n{TOOL_NAMES_NOTE}");
         let (record, prompt_texts) = files.record(&system);
         let prompt_sources = Some(record);
@@ -233,6 +243,7 @@ impl Engine {
                 }),
             limits: self.segment_limits(&run.conv).await?,
             slot_wait,
+            secret: run.conv.secret,
         };
         // A start waiting for a process slot shows the conversation waiting for a place.
         let starting = self.watch_place(&run.conv, &wait, stop, agent.start(request));

@@ -3,6 +3,7 @@
 //! scenario's runs and findings are not touched by its deletion; a rename moves its runs to the
 //! new id, so its last result follows it.
 
+use crate::model::check_run_id;
 use crate::model::str_of;
 use crate::paging::{PAGE, json_len, text_part, version};
 use crate::plugin::Qa;
@@ -11,6 +12,7 @@ use crate::run_ops::{finding_count, known_count, no_scenario};
 use crate::scenario::{Input, Scenario};
 use crate::scenario_dirs::{check_scenario_id, dir_of};
 use crate::scenario_store::Listing;
+use crate::worktree::{Here, Shelf, Worktree};
 use papote_plugin_sdk::{Args, Outbox};
 use serde_json::{Value, json};
 
@@ -32,14 +34,14 @@ fn last_result(run: &Value, findings: &[Value]) -> Value {
 }
 
 impl Qa {
-    /// The scenarios by name, each with the result of its newest run, and the files that could
-    /// not be read.
-    pub(crate) fn scenario_list(&self) -> Done {
+    /// The scenarios `shelf` sees by name, each with the result of its newest run, and the files
+    /// that could not be read.
+    pub(crate) fn scenario_list(&self, shelf: &Shelf) -> Done {
         let Listing {
             scenarios,
             problems,
             dirs,
-        } = self.store.scenarios()?;
+        } = shelf.listing()?;
         let runs = self.runs_now()?;
         let findings = self.store.findings()?;
         let rows: Vec<Value> = scenarios
@@ -54,17 +56,18 @@ impl Qa {
         Ok(json!({ "scenarios": rows, "problems": problems, "dirs": dirs }))
     }
 
-    /// `scenarios {}`: the whole list, for the views.
+    /// `scenarios {}`: the main checkout's whole list, for the views.
     pub(crate) fn scenarios(&self, args: &Value) -> Done {
         Args::new(args).only(&[])?;
-        self.scenario_list()
+        self.scenario_list(&self.shelf(None))
     }
 
     /// The tool `list_scenarios`: the list with no goal, steps or expected text, so that
-    /// hundreds of scenarios fit an answer. `read_scenario` gives one whole.
-    pub(crate) fn list_scenarios_tool(&self, args: &Value) -> Done {
+    /// hundreds of scenarios fit an answer. `read_scenario` gives one whole. With `wt`, the
+    /// worktree's scenarios too, its copy of one winning over the main checkout's.
+    pub(crate) fn list_scenarios_tool(&self, args: &Value, wt: Option<&Worktree>) -> Done {
         Args::new(args).only(&[])?;
-        let mut list = self.scenario_list()?;
+        let mut list = self.scenario_list(&self.shelf(wt))?;
         if let Some(rows) = list["scenarios"].as_array_mut() {
             for row in rows {
                 if let Some(row) = row.as_object_mut() {
@@ -77,24 +80,44 @@ impl Qa {
         Ok(list)
     }
 
-    /// The tool `read_scenario { id, from? }`: one scenario whole, with its last run. When that
-    /// answer would be longer than [`PAGE`], or `from` is given, a part of its file's text
-    /// ([`Scenario::render`]) from character `from`: `{ id, name, script, text, from, next,
-    /// length, version }`, the parts joined giving the text back exactly while `version` (of the
-    /// whole text, [`version`]) stays the same: another one means the file was edited meanwhile.
-    pub(crate) fn read_scenario(&self, args: &Value) -> Done {
+    /// The tool `read_scenario { id, runId?, from? }`: one scenario whole, with its last run and
+    /// the folder its text was read from. When that answer would be longer than [`PAGE`], or
+    /// `from` is given, a part of its file's text ([`Scenario::render`]) from character `from`:
+    /// `{ id, name, script, text, from, next, length, version, folder }`, the parts joined giving
+    /// the text back exactly while `version` (of the whole text, [`version`]) stays the same:
+    /// another one means the file was edited meanwhile. With `runId`, the copy that run plays
+    /// ([`Qa::run_worktree`]: the main checkout's for a run the tab made); else the call's
+    /// worktree's copy when it has one.
+    pub(crate) fn read_scenario(&self, args: &Value, here: &Here) -> Done {
         let a = Args::new(args);
-        a.only(&["id", "from"])?;
+        a.only(&["id", "runId", "from"])?;
         let id = a.string("id")?;
         check_scenario_id(id)?;
         let from = a.opt_int("from", 0..=u64::from(u32::MAX))?;
-        let scenario = self.store.scenario(id)?.ok_or_else(|| no_scenario(id))?;
+        let wt = match a.opt_string("runId")? {
+            Some(run_id) => {
+                check_run_id(run_id)?;
+                let run = self.store.run(run_id)?;
+                let of = str_of(&run, "scenario");
+                if of != id {
+                    return Err(format!(
+                        "Run {run_id} is a run of the scenario {of}, not {id}: give the scenario id your task or begin_run gives with that run."
+                    ));
+                }
+                self.run_worktree(&run, here)?
+            }
+            None => here.worktree()?,
+        };
+        let shelf = self.shelf(wt.as_ref());
+        let (scenario, found_in) = shelf.located(id)?.ok_or_else(|| shelf.missing(id))?;
+        let folder = found_in.unwrap_or(".").to_owned();
         let mut row = scenario.to_json();
         let runs = self.runs_now()?;
         row["last"] = match runs.iter().find(|r| str_of(r, "scenario") == id) {
             Some(r) => last_result(r, &self.store.findings()?),
             None => Value::Null,
         };
+        row["folder"] = json!(folder);
         if from.is_none() && json_len(&row) <= PAGE {
             return Ok(row);
         }
@@ -106,26 +129,34 @@ impl Qa {
             json!({
                 "id": id, "name": name, "script": script, "text": part,
                 "from": from, "next": next, "length": text.chars().count(), "version": version,
+                "folder": folder,
             })
         })
     }
 
-    /// Writes `scenario`, which replaces the file `old` when it is another (a rename). Refuses an
-    /// id that another scenario has.
-    fn write_scenario(&mut self, old: Option<&str>, scenario: Scenario, out: &mut Outbox) -> Done {
-        if old != Some(&scenario.id) && self.store.scenario_exists(&scenario.id)? {
+    /// Writes `scenario` in `shelf`'s folder, where it replaces the file `old` when it is another
+    /// (a rename: the tab's, in the main checkout). Refuses an id that another scenario has, there
+    /// or in the main checkout.
+    fn write_scenario(
+        &self,
+        shelf: &Shelf,
+        old: Option<&str>,
+        scenario: &Scenario,
+        out: &mut Outbox,
+    ) -> Result<(), String> {
+        if old != Some(&scenario.id) && shelf.exists(&scenario.id)? {
             return Err(format!(
                 "Another scenario already has the id {} (the id is made of the name): give this one another name.",
                 scenario.id
             ));
         }
-        self.store.save_scenario(&scenario)?;
+        shelf.target().save_scenario(scenario)?;
         if let Some(old) = old.filter(|old| *old != scenario.id) {
-            self.store.remove_scenario(old)?;
+            shelf.target().remove_scenario(old)?;
             self.move_runs(old, &scenario.id);
         }
         Self::changed(out);
-        Ok(scenario.to_json())
+        Ok(())
     }
 
     /// The runs of scenario `from` are the runs of `to` (best effort: the scenario is saved).
@@ -161,7 +192,8 @@ impl Qa {
             }
         }
         let scenario = input.into_scenario(false)?;
-        self.write_scenario(old.as_deref(), scenario, out)
+        self.write_scenario(&self.shelf(None), old.as_deref(), &scenario, out)?;
+        Ok(scenario.to_json())
     }
 
     /// `deleteScenario { id }`: its file only.
@@ -174,9 +206,17 @@ impl Qa {
     }
 
     /// The tool `save_scenario`: a new scenario the agent proposes (`proposedBy: agent`); never
-    /// over an existing one.
-    pub(crate) fn save_scenario_tool(&mut self, args: &Value, out: &mut Outbox) -> Done {
+    /// over an existing one. With `wt`, written in that worktree, never in the main checkout.
+    /// Answers the scenario with its file and folder ([`Shelf::placed`]).
+    pub(crate) fn save_scenario_tool(
+        &self,
+        args: &Value,
+        wt: Option<&Worktree>,
+        out: &mut Outbox,
+    ) -> Done {
         let scenario = Input::from_args(args, false)?.into_scenario(true)?;
-        self.write_scenario(None, scenario, out)
+        let shelf = self.shelf(wt);
+        self.write_scenario(&shelf, None, &scenario, out)?;
+        shelf.placed(scenario.to_json(), &scenario.id)
     }
 }

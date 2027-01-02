@@ -8,6 +8,7 @@
 
 import { createStore } from "solid-js/store";
 import { browserStorage, readStored, storedIds, writeStored } from "./browserStorage";
+import { isSecretId } from "./secretConversation";
 import { serverKeyPrefix } from "./serverStorage";
 
 const WRITE_DELAY_MS = 300;
@@ -23,6 +24,8 @@ function writeNow(conversation: string): void {
   const timer = pending.get(conversation);
   if (timer !== undefined) clearTimeout(timer);
   pending.delete(conversation);
+  // A secret conversation's draft stays in memory: nothing of it reaches storage.
+  if (isSecretId(conversation)) return;
   const text = drafts[conversation] ?? "";
   writeStored(key(conversation), text === "" ? null : text);
 }

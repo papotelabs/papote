@@ -5,14 +5,17 @@
 // the server sends the next only after that, so a slow screen never queues frames. A resize
 // restarts the stream at the new size once the box holds still (there is no resize method); for
 // an agent's page the size also follows the page's own (ui/lib/Screencast.tsx, screencastLayout.ts).
+// A change of Papote's theme restarts it too, so the person's tabs take the new colour scheme.
 // No DOM here: the component (ui/lib/Screencast.tsx) feeds it the box, visibility and readiness.
 
+import type { BrowserColorScheme } from "@bindings/BrowserColorScheme";
 import type { BrowserFrameMeta } from "@bindings/BrowserFrameMeta";
 import type { BrowserPageOwner } from "@bindings/BrowserPageOwner";
 import type { ScreencastFrameParams } from "@bindings/ScreencastFrameParams";
 import type { ScreencastLiveParams } from "@bindings/ScreencastLiveParams";
 import { createStore, type SetStoreFunction } from "solid-js/store";
 import { RpcFailure, codes, type Methods } from "../api/rpc";
+import { themeMode } from "./theme";
 
 /** The page a view streams, named as `plugin.call` names a view (decision 16). */
 export interface ScreencastTarget {
@@ -130,6 +133,8 @@ export class ScreencastReader {
   private target: ScreencastTarget | null = null;
   private size: StreamSize | null = null;
   private visible = true;
+  /** Papote's theme as drawn, sent with each start; the component feeds its changes. */
+  private scheme: BrowserColorScheme = themeMode();
   private ready: boolean;
   private disposed = false;
   private current: Current | null = null;
@@ -207,6 +212,18 @@ export class ScreencastReader {
     this.ready = ready;
     if (!ready) this.end();
     else this.set("error", null);
+    this.reconcile();
+  }
+
+  /**
+   * Papote's theme, resolved: the person's tabs take it as their `prefers-color-scheme` from a
+   * stream's start, so a change starts the running stream again. Nothing while none runs.
+   */
+  setColorScheme(scheme: BrowserColorScheme): void {
+    if (scheme === this.scheme) return;
+    this.scheme = scheme;
+    if (!this.current) return;
+    this.end();
     this.reconcile();
   }
 
@@ -297,6 +314,7 @@ export class ScreencastReader {
       maxHeight: size.height,
       ...(size.dpr === undefined ? {} : { devicePixelRatio: size.dpr }),
       ...(target.quality === undefined ? {} : { quality: target.quality }),
+      colorScheme: this.scheme,
     };
     this.port.request("screencast.start", params).then(
       (result) => {

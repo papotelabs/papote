@@ -5,7 +5,7 @@
 # sends one GET to the Brave Search API. `cargo test` runs its logic natively.
 [package]
 name = "papote-plugin-web-search"
-version = "0.1.4"
+version = "0.1.6"
 edition = "2024"
 rust-version = "1.90"
 license = "BUSL-1.1"

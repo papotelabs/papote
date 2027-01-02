@@ -5,6 +5,7 @@
 
 use super::Engine;
 use super::drive::Run;
+use crate::agent_file::mark_deferred;
 use crate::conversation::Conversation;
 use crate::learn::TEACHER;
 use crate::link::snapshot::LinkSnapshot;
@@ -68,7 +69,26 @@ impl Engine {
             offered.extend(served);
             rest = kept;
         }
-        (offered, rest)
+        (self.marked_upfront(run, offered), rest)
+    }
+
+    /// `offered` with the tools `run`'s agent does not take upfront marked deferred
+    /// ([`mark_deferred`]): its file's `upfrontTools`, and the tools their plugin's manifest
+    /// marks. Marked here, in the list both a step and [`Engine::tools_changed`] read, so the
+    /// two compare alike.
+    fn marked_upfront(&self, run: &Run, offered: Vec<ToolSpec>) -> Vec<ToolSpec> {
+        let Some(listed) = run.agent.upfront.as_deref() else {
+            return offered;
+        };
+        let found = self.ports.plugins.found();
+        let marked = |name: &str| {
+            super::tools::plugin_tool(name).is_some_and(|(plugin, tool)| {
+                found
+                    .get(plugin.as_str())
+                    .is_some_and(|m| m.tool_upfront.contains(&tool))
+            })
+        };
+        mark_deferred(offered, Some(listed), marked)
     }
 
     /// Every tool conversation `conv`, run by `agent`, could have: the core's for its place,

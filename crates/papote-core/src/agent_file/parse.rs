@@ -2,7 +2,7 @@
 //! field by field, and the body after it.
 
 use super::filter::{ToolName, map_tool};
-use super::{AgentModel, AgentProblem, Tier};
+use super::{AgentColor, AgentModel, AgentProblem, Tier};
 use crate::choice::Effort;
 use serde_json::{Map, Value};
 
@@ -14,6 +14,9 @@ const KNOWN: &[&str] = &[
     "effort",
     "tools",
     "disallowedTools",
+    "upfrontTools",
+    "icon",
+    "color",
 ];
 
 /// The longest agent name.
@@ -34,6 +37,9 @@ pub struct ParsedAgent {
     pub tools: Option<Vec<String>>,
     /// The denylist as Papote names.
     pub disallowed_tools: Vec<String>,
+    /// The tools whose definitions are sent at the start of a request, as Papote names
+    /// ([`super::mark_deferred`]); `None`: every tool.
+    pub upfront_tools: Option<Vec<String>>,
     /// A bare model id (`claude-opus-4-6`): not a tier, not `provider/model`, so ignored with
     /// a warning and the usual model order applies.
     pub ignored_model: Option<String>,
@@ -41,6 +47,12 @@ pub struct ParsedAgent {
     pub ignored: Vec<String>,
     /// Tool names with no Papote equivalent, in the order met, once each.
     pub unmapped_tools: Vec<String>,
+    /// The Lucide icon the agent wears ([`super::look`]); `None`: derived from its name.
+    pub icon: Option<String>,
+    /// The colouring the agent wears; `None`: derived from its name.
+    pub color: Option<AgentColor>,
+    /// Values dropped with a warning (a bad `icon` or `color`), each with its field.
+    pub ignored_values: Vec<AgentProblem>,
     /// The instructions, trimmed.
     pub body: String,
 }
@@ -85,6 +97,10 @@ fn parsed(
         None | Some(Value::Null) => Vec::new(),
         Some(v) => tool_list(v, "disallowedTools", &mut unmapped)?,
     };
+    let upfront_tools = match fields.get("upfrontTools") {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(tool_list(v, "upfrontTools", &mut unmapped)?),
+    };
     let mut ignored: Vec<String> = fields
         .keys()
         .filter(|k| !KNOWN.contains(&k.as_str()))
@@ -92,6 +108,7 @@ fn parsed(
         .collect();
     ignored.sort();
     let (model, ignored_model) = model(fields.get("model"))?;
+    let look = super::look::look(fields);
     Ok(ParsedAgent {
         name,
         description,
@@ -100,8 +117,12 @@ fn parsed(
         effort: effort(fields.get("effort"))?,
         tools,
         disallowed_tools,
+        upfront_tools,
         ignored,
         unmapped_tools: unmapped,
+        icon: look.icon,
+        color: look.color,
+        ignored_values: look.ignored,
         body: body.trim().to_owned(),
     })
 }

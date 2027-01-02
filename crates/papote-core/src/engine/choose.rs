@@ -96,7 +96,7 @@ impl Engine {
         choice: &ChoicePatch,
         own_working_folder: Option<bool>,
     ) -> Result<Conversation, EngineError> {
-        self.create_marked(slug, choice, own_working_folder, None)
+        self.create_marked(slug, choice, own_working_folder, None, false)
             .await
     }
 
@@ -171,6 +171,7 @@ impl Engine {
             preset_title: None,
             tool_bound: Vec::new(),
             automation: None,
+            secret: false,
             waiting_for_place_since: None,
             created_at: now,
             updated_at: now,
@@ -222,6 +223,12 @@ impl Engine {
         let full = self
             .with_agent_choice(&conv, patch, (&agents, &options))
             .await?;
+        // A secret conversation never moves to a provider that would keep it in its own files.
+        if conv.secret
+            && let Some(provider) = full.provider.as_deref()
+        {
+            self.ensure_secret_provider(provider)?;
+        }
         let driven = {
             let map = self.busy.lock().unwrap_or_else(|p| p.into_inner());
             match map.get(id).map(|held| &held.signals) {

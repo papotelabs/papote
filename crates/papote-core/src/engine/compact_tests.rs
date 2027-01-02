@@ -42,6 +42,7 @@ fn conv(compactions: Vec<Compaction>) -> Conversation {
         preset_title: None,
         tool_bound: Vec::new(),
         automation: None,
+        secret: false,
         waiting_for_place_since: None,
         created_at: Timestamp(1),
         updated_at: Timestamp(1),

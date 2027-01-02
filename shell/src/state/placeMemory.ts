@@ -6,6 +6,7 @@
 
 import { isRecord } from "../api/patch";
 import { readStored, readStoredJson, tabStorage, writeStored } from "./browserStorage";
+import { addressWithoutSecret } from "./secretConversation";
 import { SLUG, keepTab, workspaceHref } from "./routes";
 
 export const LAST_PLACE_KEY = "papote.place.last";
@@ -85,7 +86,10 @@ export function dropStaleRestore(): boolean {
 
 /** Keeps `address` (path, query and fragment) as the last place, and its workspace's. */
 export function rememberPlace(address: string): void {
-  const a = keptAddress(address);
+  const given = keptAddress(address);
+  // An address that opens a secret conversation is kept without it, and so is one whose
+  // conversation is not known yet (a reload: the snapshots have not loaded).
+  const a = given === null ? null : keptAddress(addressWithoutSecret(given, true));
   if (a === null) return;
   writeStored(LAST_PLACE_KEY, a);
   const slug = workspaceOfAddress(a);

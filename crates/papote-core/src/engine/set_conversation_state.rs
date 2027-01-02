@@ -39,7 +39,10 @@ impl Engine {
         if let Err(e) = self.listed_or_unknown(ws, id).await {
             return failed(e);
         }
-        match self.set_state(id, change.state).await {
+        match self
+            .set_state_by(id, change.state, Some(&run.conv.id))
+            .await
+        {
             Ok(conv) => {
                 let title = crate::card_text::visible(&conv.title);
                 done(state_set(&conv.id, &title, conv.state))

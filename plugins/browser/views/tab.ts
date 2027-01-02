@@ -5,29 +5,37 @@
 // shell's `ui-browser` from the core's stream. A tab with no address shows the new-tab page.
 // Control is shared: an agent that controls the tab never locks the person out of it.
 //
+// A web link the person clicked in Papote arrives as `?open=` with the shell's `clickedLink` and
+// loads at once in a tab of theirs (clicks.ts); any other `?open=` waits in the bar for Enter.
 // The backend (`page.*`, which asks the core) is polled, as it pushes nothing: while the tab is
 // shown the tab list is read every second, and so is the active page's history (so the bar
 // follows links clicked in the page). Words come from strings.ts, in the view's locale.
 // Bundled into dist/views/tab.js.
 
 import {
-  ROOT_ID, call, el, insert, navigate, onContext, onDispose, onEnvironmentChange, onInit, onVisibilityChange, poller, remove, send, setProp, text,
+  call, environment, navigate, onContext, onDispose, onEnvironmentChange, onInit, poller, send, setProp,
   type ElementNode, type MutationRecord,
 } from "@papote/plugin/view";
-import { bannerNode, bannerOf, chipOf } from "./banner.ts";
 import { bodyOf } from "./body.ts";
-import { navButtons, siteMark, stripTabs } from "./chromeModel.ts";
+import { navButtons, stripTabs } from "./chromeModel.ts";
 import { drivable, errorPageOf, loadProblem, openFailed, refusalStale } from "./loadError.ts";
-import { failed, finished, initial, linkAsk, messageOf, moved, offered, refusedTyped, started, stopped, typed, type History, type TabState } from "./model.ts";
+import { clickedLinks } from "./clicks.ts";
+import { listCalls } from "./listCalls.ts";
+import { freshRead, listOrder } from "./listOrder.ts";
+import { barOf, clickedOpen, failed, finished, initial, linkAsk, messageOf, moved, offered, refusedTyped, started, stopped, typed, type History, type TabState } from "./model.ts";
+import { OpenStore, openedHistory } from "./openRecord.ts";
+import { closedPages, openIfClosed } from "./pageClosed.ts";
 import type { slot } from "./slot.ts";
-import { buildWindow, openShareDialog, type Window } from "./tabParts.ts";
+import { noteFor, noteOf, stripOf } from "./tabDraws.ts";
+import { buildWindow, type Window } from "./tabParts.ts";
+import { tabShares } from "./tabShares.ts";
 import { words, type Words } from "./strings.ts";
 import { addressRefusal } from "./typedAddress.ts";
-import { tabMenu, type TabAction } from "./tabMenu.ts";
-import {
-  agentName, isNewTab, listFailure, readCandidates, readTabs, recentSites, remember, sameTabs, securityOf,
-  type Candidate, type Tab, type Tabs,
-} from "./tabsModel.ts";
+import { chooseAction, tabMenu } from "./tabMenu.ts";
+import { RecentStore } from "./recentStore.ts";
+import { isNewTab, readTabs, recentSites, sameTabs, type Tab, type Tabs } from "./tabsModel.ts";
+import { followLoad, listedAtRest, loadEnded, loadingAddress, mayFollow, restored, startLoads, tabStates, unloaded } from "./tabStates.ts";
+import { whoParts } from "./who.ts";
 
 /** How often the tab list and the active page's history are read, while the tab is shown. */
 const FOLLOW_MS = 1000;
@@ -35,26 +43,24 @@ const FOLLOW_MS = 1000;
 let w: Words = words("en");
 let s: TabState = initial();
 let tabs: Tabs | null = null;
+/** The loads under way when the view started, the only ones the bar may follow on a tab with a page (tabStates.ts `startLoads`); `null` before the first list. */
+let starts: Map<string, string> | null = null;
 /** An agent's tab the person looks at (`null`: their own active tab). */
 let viewing: string | null = null;
-/** The conversations' titles, by id, as `page.conversations` last listed them. */
-let known: Candidate[] = [];
-/** The addresses the tabs went to, newest last: the new-tab page's recent sites. */
-let seen: string[] = [];
-/** The hosts the person removed from the recent sites, for this view's life. */
-const removed = new Set<string>();
-/** Whether the note shows the tab list's failure, which the next good read clears. */
-let listFailing = false;
+/** The addresses the tabs went to and the hosts the person removed: the new-tab page's recent sites, kept per workspace. */
+const recent = new RecentStore(() => { draw(); });
+/** The person's last open, kept a few seconds across a reload of Papote's page (openRecord.ts). */
+const opens = new OpenStore();
+/** The tab list's failure the note shows, which the next good read clears and Retry reads again; `null`: none. */
+let listError: string | null = null;
 /** Counts the polls of `follow` (and navigations): an answer applies only while it is the latest. */
 let pollSeq = 0;
-/** Counts the tab's calls (`run`): the answer of one that is no longer the latest, or that Stop ended, is dropped. */
-let runSeq = 0;
-/** Which tab the bar and the page are drawn for now, and what each part of the window last drew. */
+/** The tabs not shown keep their state here, and each tab counts its calls: an answer touches only its own tab, and only while it is that tab's latest call. */
+const others = tabStates();
+/** The tabs whose page is not open in the engine (its idle stop, a crash): the one shown opens its address again, once (pageClosed.ts). */
+const pages = closedPages({ runs: (id) => others.lastRun(id), ready: (id) => shown()?.id === id && !s.busy && !s.editing, open: (t) => { void load(t.url, t.id, { tab: t.id }); }, draw: () => { draw(); } });
+/** Which tab the bar and the page are drawn for now. */
 let shownId: string | null = null;
-let stripKey = "";
-let stripCount = 0;
-let bannerKey: string | null = null;
-let chipKey: string | null = null;
 
 // The window's elements, made in `build` once the locale is known.
 let strip!: ElementNode<"ui-tabs">;
@@ -64,19 +70,34 @@ let reloadBtn!: ElementNode<"ui-icon-button">;
 let moreBtn!: ElementNode<"ui-icon-button">;
 let field!: ElementNode<"ui-text-field">;
 let focusField!: Window["focusField"];
+let mount!: Window["mount"];
 let body!: ReturnType<typeof bodyOf>;
 let root!: ElementNode<"ui-stack">;
-let siteSlot!: ReturnType<typeof slot>;
-let noteSlot!: ReturnType<typeof slot>;
-let bannerSlot!: ReturnType<typeof slot>;
-let chipSlot!: ReturnType<typeof slot>;
 let menuSlot!: ReturnType<typeof slot>;
 let dialogSlot!: ReturnType<typeof slot>;
-/** What the note and the site mark last drew. */
-let noteKey = "";
-let siteKey = "";
-/** Whether a first tab was already asked for while the person had none. */
+/** The site mark, the share chip and the banner (who.ts); the strip and the note (tabDraws.ts). */
+let who!: ReturnType<typeof whoParts>;
+let stripDraw!: ReturnType<typeof stripOf>;
+let noteDraw!: ReturnType<typeof noteOf>;
+/** Whether a first tab was already asked for while the person had none; `firstTab` its call while it runs. */
 let emptyHandled = false;
+let firstTab: Promise<void> | null = null;
+/** Which answers about the list apply, the backend answering out of order (listOrder.ts), and the actions on it (listCalls.ts). */
+const order = listOrder(() => { void refresh(); });
+const freshList = () => freshRead(order, refresh);
+const { act, activate } = listCalls({
+  order,
+  tabs: () => tabs,
+  show: (next) => { tabs = next; draw(); },
+  apply: (answer, what) => { applyTabs(answer, what); },
+  refresh,
+  failed: (message) => { s = failed(s, message); draw(); },
+});
+/** The tab that took over what was done while no tab was shown (an open and its call), and the count of such takeovers. */
+let adopted: { id: string; era: number } | null = null;
+let era = 0;
+/** An agent's page a `browser:agent:` link asked for, shown (or said to be missing) at the next good read of the list. */
+let askedAgent: string | null = null;
 
 const shown = (): Tab | undefined => tabs?.tabs.find((t) => t.id === (viewing ?? tabs?.active));
 const own = (t: Tab | undefined): t is Tab => t !== undefined && t.agent === null;
@@ -84,8 +105,14 @@ const tabArg = (): Record<string, string> => {
   const t = shown();
   return own(t) ? { tab: t.id } : {};
 };
-const nameOf = (conversation: string): string =>
-  agentName(conversation, new Map(known.map((c) => [c.id, c.title])), (id) => w.t("conversationFallback", { id }));
+/** Tab `id`'s state: the window's own while it is shown, else the one it keeps. */
+const stateOf = (id: string | null): TabState => (id === shownId ? s : (others.peek(id ?? "") ?? restored(undefined, tabs?.tabs.find((t) => t.id === id))));
+const setState = (id: string | null, next: TabState): void => {
+  if (id === shownId) s = next;
+  else if (id !== null) others.keep(id, { ...next, unread: next.error }); // a hidden tab's error is a call's: it waits for the tab's return
+};
+/** The conversations the tabs are shared with: their titles, the share dialog, the upgrade to control (tabShares.ts). */
+const { nameOf, want, openShare, allowControl } = tabShares({ words: () => w, tabs: () => tabs, shownId: () => shownId, freshList, dialogSlot: () => dialogSlot, applyTabs, act, changed: () => { draw(); } });
 
 function build(): void {
   const made = buildWindow(
@@ -97,18 +124,30 @@ function build(): void {
       menuAt: openMenu,
       menuUnder: (anchor) => { const t = shown(); if (t) openMenu(t.id, { anchor }); },
       go: (action) => { void go(action); },
-      typed: (value) => { s = typed(s, value); },
+      typed: (value) => { const had = s.asked; s = typed(s, value); if (s.asked !== had) draw(); }, // a link's warning goes with its text
       open: (address) => { void open(address); },
     },
-    () => (s.busy || shown()?.loading ? "stop" : "reload"),
+    () => (s.busy || shown()?.loading || opens.waiting(shown()) !== null ? "stop" : "reload"),
   );
-  ({ strip, backBtn, forwardBtn, reloadBtn, moreBtn, field, focusField, root, siteSlot, noteSlot, bannerSlot, chipSlot, menuSlot, dialogSlot } = made);
+  ({ strip, backBtn, forwardBtn, reloadBtn, moreBtn, field, focusField, mount, root, menuSlot, dialogSlot } = made);
+  stripDraw = stripOf(strip);
+  noteDraw = noteOf(made.noteSlot);
+  who = whoParts({ site: made.siteSlot, chip: made.chipSlot, banner: made.bannerSlot }, {
+    allow: (tab, conversation) => { void allowControl(tab, conversation); },
+    stop: (tab) => { void act("page.unshare", { tab }); },
+  });
   body = bodyOf(made.bodySlot, {
     open: (address) => { void open(address); },
     // The engine's error page reloads; an address refused before the page moved is opened again.
     retry: (problem) => { void (problem.retry === "open" ? open(problem.url) : go("reload")); },
-    forget: (host) => { removed.add(host); draw(); },
-    live: (live) => { s = { ...s, live }; draw(); if (live) void follow(); },
+    forget: (host) => { recent.remove(host); draw(); },
+    live: (live) => {
+      const t = shown();
+      pages.live(t?.id, live);
+      s = { ...s, live }; draw();
+      pages.restore(t, s); // once the core confirms it, and no newer call began (pageClosed.ts)
+      if (live) void follow();
+    },
     failed: (message) => { s = failed(s, message); draw(); },
   });
 }
@@ -124,75 +163,36 @@ function relabel(): void {
     setProp(field, "label", w.t("address")),
     setProp(field, "placeholder", w.t("placeholder")),
   );
-  stripKey = "";
-  bannerKey = null;
-  chipKey = null;
+  stripDraw.again();
+  who.again();
   body.again();
-  noteKey = "";
-  siteKey = "";
+  noteDraw.again();
   draw();
 }
 
-/** The slim line under the toolbar: an error with Retry, or a link's ask (warning), else none. */
-function drawNote(out: MutationRecord[]): void {
-  const message = s.error ? s.error : s.asked !== null ? w.t("linkAsks") : "";
-  const tone = s.error ? "danger" : "warning";
-  const key = message === "" ? "" : `${tone}:${message}`;
-  if (key === noteKey) return;
-  noteKey = key;
-  if (message === "") {
-    out.push(...noteSlot.set(null));
-    return;
-  }
-  const retry = s.error
-    ? [el("ui-button", { size: "small" }, [text(w.t("retry"))], { press: () => { s = failed(s, null); listFailing = false; draw(); void refresh(); } })]
-    : [];
-  out.push(...noteSlot.set(el("ui-callout", { tone, anchor: "note" }, [text(message), ...retry])));
-}
-
-/** The strip: a tab for each page, rebuilt when anything one shows changed. */
-function drawStrip(out: MutationRecord[]): void {
-  const props = stripTabs(tabs?.tabs ?? [], shown()?.id, w, nameOf);
-  const key = JSON.stringify(props);
-  if (key === stripKey) return;
-  stripKey = key;
-  for (let i = stripCount - 1; i >= 0; i -= 1) out.push(remove(strip, i));
-  props.forEach((p, i) => { out.push(insert(strip, i, el("ui-tab", p))); });
-  stripCount = props.length;
-}
-
-/** The address bar's site mark, the share chip and the banner. */
-function drawWho(out: MutationRecord[]): void {
-  const t = shown();
-  const kind = securityOf(t?.url ?? "");
-  if (kind !== siteKey) {
-    siteKey = kind;
-    const mark = siteMark(kind);
-    out.push(...siteSlot.set(kind === "none" ? null : el("ui-badge", { icon: mark.icon, tone: mark.tone }, [text(w.t(mark.word))])));
-  }
-  const chip = chipOf(t, w, nameOf);
-  const nextChip = chip === null ? null : JSON.stringify(chip);
-  if (nextChip !== chipKey) {
-    chipKey = nextChip;
-    out.push(...chipSlot.set(chip === null ? null : el("ui-chip", { icon: chip.icon, tone: chip.tone, label: chip.text })));
-  }
-  const banner = bannerOf(t, w, nameOf);
-  if ((banner?.key ?? null) === bannerKey) return;
-  bannerKey = banner?.key ?? null;
-  const id = t?.id ?? "";
-  out.push(...bannerSlot.set(banner === null ? null : bannerNode(banner, w, { allow: () => { void share(id, "control"); }, stop: () => { void act("page.unshare", { tab: id }); } })));
-}
+/** The note's error goes (its Dismiss, or Retry before it reads the list again). */
+const clearNote = () => { s = failed(s, null); listError = null; draw(); };
 
 /** The window, from the state. */
 function draw(): void {
   const t = shown();
   const out: MutationRecord[] = [];
-  if ((t?.id ?? null) !== shownId) {
+  const switched = (t?.id ?? null) !== shownId;
+  if (switched) {
+    // What was done while no tab was shown (an open and its call, a link's ask) goes to the first tab of the person's shown
+    // (made for it, or read); not a failure, which was about having no tab.
+    const carried = shownId === null && own(t) ? { ...s, unread: null } : undefined;
+    if (shownId !== null) others.keep(shownId, s); // the tab left keeps its call, its load and what was typed in it
     shownId = t?.id ?? null;
     pollSeq += 1; // a poll in flight answers for the tab that was shown
-    s = { ...initial(), address: own(t) && !isNewTab(t) ? t.url : "" };
-    // A new tab is shown: its address bar takes the focus. Never on a poll of the same tab.
-    if (own(t) && isNewTab(t)) {
+    if (carried !== undefined && shownId !== null) {
+      others.adopt(shownId);
+      era += 1;
+      adopted = { id: shownId, era };
+    }
+    s = restored(carried ?? (shownId === null ? undefined : others.take(shownId)), t, mayFollow(starts, t));
+    // A new tab is shown: its address bar takes the focus. Never on a poll of the same tab, nor on a tab loading what was typed.
+    if (own(t) && isNewTab(t) && s.opening === null) {
       const fresh = focusField(w);
       field = fresh.field;
       out.push(...fresh.records);
@@ -201,12 +201,17 @@ function draw(): void {
   // The engine's error page took over (or a page replaced the one the refusal stood over): the refusal is stale.
   // The bar keeps the address asked for, which names the error page when it has no address of its own.
   if (refusalStale(t, s)) s = { ...s, refused: null, address: s.editing || t?.loadError == null ? s.address : (s.refused?.url ?? s.address) };
+  s = followLoad(loadEnded(s, t), t, mayFollow(starts, t)); // the load under way at start, or on a blank tab, shows where it goes (tabStates.ts)
+  const awaited = opens.waiting(t); // the person's open the engine has not begun, from before a reload (openRecord.ts)
+  const waiting = s.editing ? null : awaited;
   const person = t !== undefined && t.agent === null;
   const theirs = t !== undefined && t.agent !== null;
   // The plugin's error page has no stream to say `live`: the tab is still driven (Back, Reload, a new address).
   const live = drivable(t, s);
-  const nav = navButtons(w, { canBack: person && live && s.history?.canGoBack === true, canForward: person && live && s.history?.canGoForward === true, canReload: person && (live || s.busy || t.loading), busy: s.busy || t?.loading === true });
-  drawStrip(out);
+  // The new-tab page has nothing to reload (its `live` may be the page's drawn before it).
+  const blank = isNewTab(t) && s.opening === null && loadProblem(t, s) === null;
+  const nav = navButtons(w, { canBack: person && live && s.history?.canGoBack === true, canForward: person && live && s.history?.canGoForward === true, canReload: person && (s.busy || t.loading || awaited !== null || (live && !blank) || pages.shut(t)), busy: s.busy || t?.loading === true || awaited !== null });
+  stripDraw.draw(out, stripTabs(tabs?.tabs ?? [], t?.id, w, nameOf, (x) => loadingAddress(x, stateOf(x.id), mayFollow(starts, x), opens.waiting(x))));
   out.push(
     setProp(backBtn, "disabled", nav.back.disabled),
     setProp(forwardBtn, "disabled", nav.forward.disabled),
@@ -216,11 +221,12 @@ function draw(): void {
     setProp(moreBtn, "disabled", t === undefined),
     setProp(field, "disabled", theirs),
   );
-  drawNote(out);
-  if (theirs) out.push(setProp(field, "value", t.url));
-  else if (!s.editing || s.asked !== null) out.push(setProp(field, "value", s.address));
-  drawWho(out);
-  out.push(...body.draw({ w, tab: t, problem: loadProblem(t, s), sites: recentSites(tabs?.tabs ?? [], seen, removed) }));
+  noteDraw.draw(out, noteFor(s, listError, w, { clear: clearNote, retry: () => { void refresh(); } }));
+  if (theirs) out.push(setProp(field, "value", barOf(t.url)));
+  else if (switched || !s.editing || s.asked !== null) out.push(setProp(field, "value", waiting !== null && !s.editing ? waiting : s.address));
+  const problem = loadProblem(t, s);
+  who.draw(out, { w, tab: t, problem, unloaded: unloaded(s, t) || waiting !== null || pages.shut(t), compact: environment()?.size === "compact", nameOf });
+  out.push(...body.draw({ w, tab: t, problem, opening: s.opening !== null, sites: recentSites(tabs?.tabs ?? [], recent.seen, recent.removed), sitesUnread: recent.unread }));
   send(...out);
 }
 
@@ -228,16 +234,35 @@ function draw(): void {
 function setTabs(next: Tabs): void {
   if (viewing !== null && !next.tabs.some((t) => t.id === viewing)) viewing = null;
   const changed = !sameTabs(tabs, next);
+  starts = startLoads(starts, next.tabs);
+  const resumed = opens.list(next.tabs, Date.now());
+  if (resumed.follow !== null) starts.set(resumed.follow.id, resumed.follow.url); // the load the person asked for before a reload: followed as one under way at start
   tabs = next;
   // The window always shows one tab: a person with none gets a new one (once, so a refusal does not loop).
   if (!next.tabs.some((t) => t.agent === null)) {
     if (!emptyHandled) {
       emptyHandled = true;
-      void act("page.tab_new", {});
+      firstTab = act("page.tab_new", {}).then(() => { firstTab = null; });
     }
   } else emptyHandled = false;
-  seen = remember(seen, next.tabs);
-  if (changed || shownId !== (shown()?.id ?? null)) draw();
+  const ids = new Set(next.tabs.map((t) => t.id));
+  others.only(ids); pages.only(ids); others.follow(next.tabs, (x) => mayFollow(starts, x)); // a closed tab's state, calls and closed page go with it; a hidden tab's state follows its load
+  recent.tabs(next.tabs);
+  want(next.tabs); // a conversation not named yet: its title is read
+  const now = shown();
+  const was = s;
+  if (now !== undefined && now.id === shownId) s = listedAtRest(s, now); // a load back where it began ends (tabStates.ts)
+  if (changed || resumed.moved || was !== s || shownId !== (now?.id ?? null)) draw();
+}
+
+/** The agent's page a link asked for, after a good read: shown, or said to be missing. */
+function showAskedAgent(): void {
+  const asked = askedAgent;
+  if (asked === null) return;
+  askedAgent = null;
+  if (tabs?.tabs.some((t) => t.id === asked && t.agent !== null)) viewing = asked;
+  else s = failed(s, w.t("noAgentPage"));
+  draw();
 }
 
 /** Applies a tab list a call answered, or says the answer was not one. */
@@ -251,69 +276,77 @@ function applyTabs(answer: unknown, what: string): void {
   setTabs(next);
 }
 
-/** Reads the tab list; a failure is shown, and the next good read clears it. */
-async function refresh(): Promise<void> {
+/**
+ * Reads the tab list; a failure is shown, and the next good read clears it. A read that overlapped an
+ * action on the list (a click on a tab, a close) may have been served before it: it is dropped, and
+ * the list read again once the actions end (listOrder.ts). Answers whether the list was applied.
+ */
+async function refresh(): Promise<"applied" | "failed" | "dropped"> {
+  const read = order.read();
   try {
     const next = readTabs(await call("page.tabs"));
+    if (!order.fresh(read)) return "dropped";
     if (next === null) throw new Error("not a tab list");
     setTabs(next);
-    if (listFailing) {
-      listFailing = false;
-      s = failed(s, null);
+    if (listError !== null) {
+      if (s.error === listError) s = failed(s, null);
+      listError = null;
       draw();
     }
+    showAskedAgent();
+    return "applied";
   } catch (error) {
+    if (!order.fresh(read)) return "dropped";
     const message = w.t("tabsFailed", { reason: messageOf(error) });
-    if (s.error === message) return;
-    listFailing = true;
-    s = failed(s, message);
-    draw();
+    if (s.error !== message) {
+      listError = message;
+      s = failed(s, message);
+      draw();
+    }
+    return "failed";
   }
 }
 
-/** A call that answers the tab list (close, activate, unshare…), or a new tab (then the list is read again). */
-async function act(handler: string, args: Record<string, unknown>): Promise<void> {
-  try {
-    const answer = await call(handler, args);
-    if (handler === "page.tab_new" || handler === "page.tab_duplicate") await refresh();
-    else applyTabs(answer, handler);
-  } catch (error) {
-    s = failed(s, messageOf(error));
-    draw();
-  }
-}
-
-/** Shows an agent's tab, or activates one of the person's. */
+/** Shows an agent's tab, or activates one of the person's (listCalls.ts). */
 async function select(key: string): Promise<void> {
   const t = tabs?.tabs.find((x) => x.id === key);
   if (t === undefined) return;
+  askedAgent = null; // the person's choice wins over an agent's page a link asked for before
   if (t.agent !== null) {
     viewing = key;
     draw();
     return;
   }
   viewing = null;
-  if (tabs?.active === key) {
-    draw();
-    return;
-  }
-  await act("page.tab_activate", { tab: key });
+  const before = tabs?.active ?? null;
+  if (before === key || tabs === null) return draw();
+  await activate(key, before);
 }
 
-/** Runs a call of the tab's; `opening`: the address it opens, whose refusal by the engine is a page that did not load. */
-async function run(what: () => Promise<History | null>, opening?: string): Promise<void> {
+/**
+ * Runs a call of tab `id` (the shown one by default); `opening`: the address it opens, whose refusal
+ * by the engine is a page that did not load. The answer goes to that tab's own state, shown or not,
+ * and only while it is that tab's latest call (a newer one, or Stop, makes it late).
+ */
+async function run(what: () => Promise<History | null>, opening?: string, id: string | null = shown()?.id ?? null): Promise<void> {
   pollSeq += 1; // a poll in flight now would answer for the page as it was
-  const mine = ++runSeq; // a newer call, or Stop, makes this one's answer late: it is dropped
-  const over = errorPageOf(shown()); // the error page a refusal of `opening` stands over
-  s = started(s, opening !== undefined);
+  const mine = others.nextRun(id ?? "");
+  const over = errorPageOf(tabs?.tabs.find((t) => t.id === id)); // the error page a refusal of `opening` stands over
+  setState(id, started(stateOf(id), opening ?? null, tabs?.tabs.find((t) => t.id === id)?.url ?? null));
   draw();
+  // A call made while no tab was shown answers for the first tab shown since (`draw` adopts it).
+  const at = era;
+  const to = (): string | null => id ?? (adopted !== null && adopted.era === at + 1 ? adopted.id : null);
+  const late = () => mine !== others.lastRun(to() ?? ""); // a closed tab's count is gone: late too
   try {
     const h = await what();
-    if (mine !== runSeq) return;
-    s = h === null ? finished(s) : moved(finished(s), h);
+    if (late()) return;
+    const done = finished(stateOf(to()));
+    setState(to(), h === null ? done : moved(done, h));
   } catch (error) {
-    if (mine !== runSeq) return;
-    s = opening === undefined ? finished(s, messageOf(error)) : openFailed(s, opening, messageOf(error), over);
+    if (late()) return;
+    if (opening !== undefined) opens.stopped(to());
+    setState(to(), opening === undefined ? finished(stateOf(to()), messageOf(error)) : openFailed(stateOf(to()), opening, messageOf(error), over));
   }
   draw();
 }
@@ -326,34 +359,41 @@ function open(address: string): Promise<void> {
     s = refusedTyped(s, w.t(refusal, { text: url })); draw();
     return Promise.resolve();
   }
-  return run(async () => {
-    await call("page.open", { url, ...tabArg() });
-    await refresh();
-    return own(shown()) ? openedHistory() : null;
-  }, url);
+  const blank = barOf(url) === ""; // about:blank is the new-tab page: the bar empties, and holds nothing while it loads
+  if (blank) s = { ...s, editing: false, address: "" };
+  return load(url, shown()?.id ?? null, tabArg(), blank);
 }
 
-/** Where the page went after an open that succeeded; a failed read (the engine swapping to its error page) is no notice: the poll catches up. */
-async function openedHistory(): Promise<History | null> {
-  try {
-    return await call<History>("page.history", tabArg());
-  } catch {
-    return null;
-  }
+/**
+ * Opens `url` in tab `on` (`args` names it to the backend), typed in the bar or a link clicked in Papote.
+ * The open answers while the page may still load: its end, or its failure, comes with the tab list.
+ */
+function load(url: string, on: string | null, args: Record<string, string>, blank = false): Promise<void> {
+  if (barOf(url) !== "") recent.opened(url); // a site the person removed and opens again is a recent site again (never about:blank)
+  opens.opened(on, url, Date.now(), errorPageOf(tabs?.tabs.find((t) => t.id === on))); // a view that starts before the engine begins the load shows it (openRecord.ts)
+  return run(async () => {
+    await call("page.open", { url, ...args });
+    await refresh();
+    return on !== null && tabs?.tabs.some((t) => t.id === on) ? openedHistory(on) : null;
+  }, blank ? undefined : url, on);
 }
 
 function go(action: "back" | "forward" | "reload" | "stop", args: Record<string, string> = tabArg()): Promise<void> {
   const t = shown();
   if (!own(t)) return Promise.resolve();
-  if (action === "stop" && s.busy) {
-    // The running call may queue for a long time behind the open: Stop ends the loading state now, and asks the engine in the background (its failure is ignored).
-    runSeq += 1; pollSeq += 1;
-    s = stopped(s, t.url);
+  if (action === "stop") {
+    // The running call may queue behind another (a shared tab's open waits for its load): Stop ends the loading state now, and asks the engine in the background (its failure is ignored).
+    // Its answer is not the bar's: a load stopped before its page came is still at the old page, or about:blank (stopped holds what was asked for).
+    others.nextRun(t.id); pollSeq += 1;
+    starts?.delete(t.id); // a load stopped is not followed again, its redirects neither
+    opens.stopped(t.id);
+    s = stopped(s, t.url, t.loadingUrl);
     draw();
-    void call("page.navigate", { action, ...args }).catch(() => undefined);
+    void call("page.navigate", { action, ...args }).then(() => refresh(), () => undefined);
     return Promise.resolve();
   }
-  return run(() => call<History>("page.navigate", { action, ...args }));
+  if (action === "reload" && pages.shut(t)) return load(t.url, t.id, { tab: t.id }); // its page is not open: Reload opens its address again (pageClosed.ts)
+  return run(() => call<History>("page.navigate", { action, ...args }).catch((e: unknown) => openIfClosed(e, t, action === "reload")));
 }
 
 /** Reads where the active page is, so the bar follows a link clicked in the page. */
@@ -367,7 +407,9 @@ async function follow(): Promise<void> {
     // A newer poll (or a navigation) began meanwhile, or another tab is shown: this answer is older than the page's state.
     if (seq !== pollSeq || shown()?.id !== t.id || s.busy) return;
     const same = s.history && h.url === s.history.url && h.canGoBack === s.history.canGoBack && h.canGoForward === s.history.canGoForward;
-    if (same) return;
+    // The bar that should follow the page, and does not (it took an older tab list's address), is put right; over an error page it keeps the address asked for.
+    const follows = !s.editing && s.opening === null && s.refused === null && t.loadError === null;
+    if (same && (!follows || s.address === barOf(h.url))) return;
     // A first read of a page that did not move keeps a refusal made meanwhile: only a page that moved makes it stale.
     const stays = s.refused !== null && h.url === (s.history?.url ?? t.url) ? s.refused : null;
     s = { ...moved(s, h), refused: stays };
@@ -377,82 +419,42 @@ async function follow(): Promise<void> {
   }
 }
 
-/** Opens the menu of tab `key`, at the pointer or under the toolbar's ⋮. */
+/** Opens the menu of tab `key`, at the pointer or under the toolbar's ⋮ (tabMenu.ts does what it chose). */
 function openMenu(key: string, place: { x: number; y: number } | { anchor: string }): void {
   const t = tabs?.tabs.find((x) => x.id === key);
   if (t === undefined) return;
-  const others = tabs?.tabs.filter((x) => x.agent === null && x.id !== key).length ?? 0;
+  const rest = tabs?.tabs.filter((x) => x.agent === null && x.id !== key).length ?? 0;
   const close = () => { if (menuSlot.filled()) send(...menuSlot.set(null)); };
-  send(...menuSlot.set(tabMenu({ w, tab: t, others, place, close, choose: (action) => { close(); void choose(t, action); } })));
+  const reload = (id: string) => run(async () => { await call("page.navigate", { action: "reload", tab: id }); return null; }, undefined, id);
+  send(...menuSlot.set(tabMenu({ w, tab: t, others: rest, place, close, choose: (action) => { close(); void chooseAction(t, action, { tabs: () => tabs, reload, act, share: openShare }); } })));
 }
 
-async function choose(t: Tab, action: TabAction): Promise<void> {
-  if (action === "reload") {
-    await run(async () => {
-      await call("page.navigate", { action: "reload", tab: t.id });
-      return null;
-    });
-  } else if (action === "duplicate") await act("page.tab_duplicate", { tab: t.id });
-  else if (action === "share") await openShare(t);
-  else if (action === "unshare") await act("page.unshare", { tab: t.id });
-  else if (action === "close") await act("page.tab_close", { tab: t.id });
-  else {
-    for (const other of tabs?.tabs ?? []) if (other.agent === null && other.id !== t.id) await act("page.tab_close", { tab: other.id });
-    if (own(t) && tabs?.active !== t.id) await act("page.tab_activate", { tab: t.id });
-  }
-}
-
-/** Reads the conversations the backend lists for the share dialog; a backend that lists none leaves the tabs' own. */
-async function readNames(): Promise<string | null> {
-  try {
-    known = readCandidates(await call("page.conversations"));
-    return null;
-  } catch (error) {
-    // Not listed: the dialog offers the conversations the tabs know, and says why it has no titles.
-    const message = messageOf(error);
-    return listFailure(message) === "denied" ? w.t("shNamesDenied") : w.t("shNamesFailed", { reason: message });
-  }
-}
-
-function openShare(t: Tab): Promise<void> {
-  return openShareDialog(t, {
-    w,
-    dialogSlot,
-    readKnown: async () => { const problem = await readNames(); return { conversations: known, problem }; },
-    tabs: () => tabs,
-    nameOf,
-    applyTabs,
-    share: (params) => call("page.share", params),
-  });
-}
-
-/** Shares the tab again at `level` (the upgrade to control), keeping each share's duration. */
-async function share(id: string, level: "read" | "control"): Promise<void> {
-  const t = tabs?.tabs.find((x) => x.id === id);
-  if (t === undefined) return;
-  for (const sh of t.shares) await act("page.share", { tab: id, conversation: sh.conversation, level, duration: sh.duration });
-}
-
-/** Reads the tab list and follows the page every FOLLOW_MS: the poller waits while the tab is hidden and reads at once when it is shown again. */
+/**
+ * Reads the tab list and follows the page every FOLLOW_MS: the poller waits while the tab is hidden and
+ * reads at once when it is shown again (so no visibility handler reads it too: the list was read twice).
+ */
 const watcher = poller<void>({
-  read: async () => {
-    await refresh();
-    await follow();
-  },
+  read: async () => { await refresh(); await follow(); },
   onAnswer: () => undefined,
   everyMs: FOLLOW_MS,
   readOnStart: false,
 });
 
-onVisibilityChange((visible) => {
-  if (visible) void refresh();
+onDispose(() => { watcher.stop(); recent.stop(); });
+
+/** Web links the person clicked in Papote (clicks.ts): each loads at once, in the new-tab page shown or a new tab. */
+const openClicked = clickedLinks({
+  tabs: () => tabs, refresh: freshList, firstTab: () => firstTab, newTab: () => call("page.tab_new", {}),
+  busy: (id) => { const st = stateOf(id); return st.busy || st.opening !== null; },
+  show: async (id) => { if (viewing === null && tabs?.active === id) draw(); else await select(id); },
+  load: (url, id) => load(url, id, { tab: id }),
+  failed: (url, message) => { s = { ...offered(s, url), error: message ?? s.error ?? w.t("tabsFailed", { reason: "page.tab_new: no new tab" }) }; draw(); },
 });
-onDispose(() => { watcher.stop(); });
 
 /**
- * A `browser:` link's arrival: the route's query asks for an address (it goes in the bar and opens
- * on the person's Enter) or an agent's page (its tab is shown). The query is cleared at once, so a
- * reload does not ask again.
+ * A `browser:` link's arrival: the route's query asks for an address or an agent's page (its tab is
+ * shown). An address the person clicked in Papote (the shell's `clickedLink`) loads at once in a tab of
+ * theirs; any other goes in the bar and opens on their Enter. The query is cleared at once: a reload asks nothing.
  */
 async function arrive(context: Record<string, unknown>): Promise<void> {
   const raw = typeof context.query === "object" && context.query !== null ? (context.query as Record<string, unknown>) : {};
@@ -462,36 +464,36 @@ async function arrive(context: Record<string, unknown>): Promise<void> {
   navigate({ query: {}, replace: true });
   if (ask.kind === "open") {
     viewing = null;
+    askedAgent = null; // the newer link wins over an agent's page asked for before
+    if (clickedOpen(context, query)) return openClicked(ask.url);
     draw();
     s = offered(s, ask.url);
     draw();
     return;
   }
+  // A good read shows the page or says there is none (`showAskedAgent`); a failed one keeps the ask for the next.
+  askedAgent = ask.conversation;
   await refresh();
-  if (tabs?.tabs.some((t) => t.id === ask.conversation && t.agent !== null)) {
-    viewing = ask.conversation;
-    draw();
-  } else {
-    s = failed(s, w.t("noAgentPage"));
-    draw();
-  }
 }
 
 onContext((context) => arrive(context));
 
 onEnvironmentChange(({ locale }, changed) => {
-  if (!changed.includes("locale") || !root) return;
-  w = words(locale);
-  relabel();
+  if (!root) return;
+  if (changed.includes("locale")) {
+    w = words(locale);
+    relabel();
+  } else if (changed.includes("size")) draw(); // the chip gives way in a narrow window (who.ts)
 });
 
 onInit(async (context, init) => {
   w = words(init.locale);
   build();
-  send(insert(ROOT_ID, 0, root));
+  send(...mount());
   draw();
+  void recent.load();
+  await opens.start(Date.now());
   watcher.start();
-  await refresh();
-  void readNames().then(() => { stripKey = ""; bannerKey = null; chipKey = null; draw(); });
+  await refresh(); // the tab list's conversations have their titles read (`want`)
   await arrive(context);
 });

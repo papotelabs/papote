@@ -9,8 +9,10 @@ import { followLink } from "../../state/router";
 import type { OwnFolderChoice } from "../../state/startChoice";
 import { ownFolderByDefaultHref } from "../settings/OwnFolderByDefault";
 import { SwitchControl } from "../lib";
+import { TEXT_LINK } from "../lib/linkLook";
+import { cx } from "../lib/native";
 
-const LINK = "ui-link text-accent-text underline underline-offset-2";
+const LINK = cx("ui-link", TEXT_LINK);
 
 export function OwnFolderSwitch(props: { choice: OwnFolderChoice; workspace: string }) {
   const href = () => ownFolderByDefaultHref(props.workspace);

@@ -119,7 +119,8 @@ export interface LogMatchOptions {
 
 /**
  * A link the person activated. A URL (`https:`, or `http:` on `localhost`, `127.0.0.1` or `[::1]`;
- * a program's OSC 8 link under the same rule) is opened outside Papote by the shell as well; a path
+ * a program's OSC 8 link under the same rule) is opened by the shell as well, in the Browser tab when
+ * the workspace has the Browser plugin, else in the system's browser; a path
  * is only reported: the view opens it (Files: `navigate` with `line`). `text` is the link's words,
  * `at` the line's number.
  */

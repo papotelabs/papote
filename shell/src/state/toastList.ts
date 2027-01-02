@@ -63,9 +63,11 @@ export interface ViewToastRequest {
 
 /** At most this many toasts at once. */
 export const TOAST_LIMIT = 3;
-/** A view's toast stays this long, or `TOAST_ACTION_MS` with an action (wiki: proposed). */
+/** A view's toast stays this long, or `TOAST_ACTION_MS` with a button (an action, Investigate); longer when its text takes longer to read. */
 export const TOAST_MS = 6_000;
 export const TOAST_ACTION_MS = 10_000;
+/** The time to read one character, for a text longer than its toast's usual time allows. */
+export const TOAST_CHAR_MS = 50;
 /** A view's own `timeoutMs` is kept between these. */
 export const TOAST_MIN_MS = 2_000;
 export const TOAST_MAX_MS = 30_000;
@@ -219,13 +221,14 @@ export function createToastList(limit: number = TOAST_LIMIT, timers: ToastTimers
       for (const [old, l] of live) if (l.scope === scope && l.key === key) dismiss(old);
     }
     const action = request.action && run ? request.action.label : null;
-    const wanted = request.timeoutMs ?? (action ? TOAST_ACTION_MS : TOAST_MS);
+    const cause = request.tone === "danger" ? request.cause : undefined;
+    const usual = action !== null || cause !== undefined ? TOAST_ACTION_MS : TOAST_MS;
+    const wanted = request.timeoutMs ?? Math.max(usual, request.text.length * TOAST_CHAR_MS);
     const left = Math.min(TOAST_MAX_MS, Math.max(TOAST_MIN_MS, Number.isFinite(wanted) ? wanted : TOAST_MS));
     const id = next++;
     const l: Live = { owner, scope, key, run: action ? run : null, left, since: 0, timer: null, fixed: options.fixed === true, holds: new Set() };
     live.set(id, l);
     const href = action !== null ? request.action?.open : undefined;
-    const cause = request.tone === "danger" ? request.cause : undefined;
     add({ id, kind: "view", view: { text: request.text, tone: request.tone ?? "neutral", action, from, ...(href !== undefined ? { href } : {}), ...(cause !== undefined ? { cause } : {}) } });
     if (live.has(id)) arm(id, l);
     return id;

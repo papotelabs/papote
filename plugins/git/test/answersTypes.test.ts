@@ -173,6 +173,18 @@ describe("asBlame and asConflict", () => {
     expect(asConflict({ state: "ok", path: "p" })).toBeNull();
     expect(asConflict(3)).toBeNull();
   });
+
+  it("asConflict reads a file a side has none for: which side, how, and whether a file is there", () => {
+    const deleted = { state: "deleted", path: "p", deletedBy: "ours", how: "deleted-by-both", exists: true, message: "m" };
+    expect(asConflict(deleted)).toEqual(deleted);
+    expect(asConflict({ ...deleted, deletedBy: "theirs", how: "added-by-us" })).toMatchObject({ deletedBy: "theirs", how: "added-by-us" });
+    // An older backend said no `how`, and one this view does not know is not trusted: the side says it.
+    expect(asConflict({ ...deleted, how: undefined })).toMatchObject({ how: "deleted-by-us" });
+    expect(asConflict({ ...deleted, deletedBy: "theirs", how: "renamed-twice" })).toMatchObject({ how: "deleted-by-them" });
+    expect(asConflict({ ...deleted, deletedBy: "both" })).toBeNull();
+    expect(asConflict({ ...deleted, exists: "yes" })).toBeNull();
+    expect(asConflict({ ...deleted, message: undefined })).toBeNull();
+  });
 });
 
 describe("asFileDiff", () => {

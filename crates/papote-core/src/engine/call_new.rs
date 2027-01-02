@@ -1,6 +1,12 @@
 //! `papote.call_agent` in mode `new`: a conversation prepared for the called agent, the task
 //! waiting in it unsent.
 //!
+//! **Its tools.** The caller's bound is recorded at preparation ([`Conversation::tool_bound`]),
+//! but it is the person's task once they send it: their own send of its first message lifts
+//! that bound whole ([`crate::tool_bound::lift_on_send`]), so it has its own agent's tools, and
+//! its Tools list shows them so until then. Sent first by anything else (an agent's
+//! `papote.send_message`), it stays within the caller's tools for good, as a `start` does.
+//!
 //! The called agent brings its own model and effort, resolved as for any new conversation (its
 //! Settings default, its file, the workspace's general default, the launch default). It never
 //! brings an approval level: the conversation gets the level the calling turn runs under,
@@ -79,8 +85,9 @@ impl Engine {
         // In the caller's folder it makes none of its own, whatever the workspace's default.
         let reuse = plan.working_folder == Some(WorkingFolderOf::Caller);
         let own = reuse.then_some(false);
+        // Started from a secret conversation, it is secret too.
         let mut conv = self
-            .create_conversation_with(Some(&slug), &patch, own)
+            .create_conversation_with_secret(Some(&slug), &patch, own, run.conv.secret)
             .await?;
         if reuse {
             conv.working_folder = callers_folder(&run.conv);
@@ -92,9 +99,11 @@ impl Engine {
             shared_folder: shared.is_some() && has_an_owner(&run.conv),
             started,
         });
-        // Never more tools than its caller has: the tools its run could be offered now,
-        // recorded, so its own conversation's agent, its callers (a nested run's), the agents
-        // it was handed over from and its conversation's bound all bound this one too.
+        // Never more tools than its caller has, unless the person sends the task themselves
+        // (`new`: their first send lifts it, [`crate::tool_bound::lift_on_send`]): the tools its
+        // run could be offered now, recorded, so its own conversation's agent, its callers (a
+        // nested run's), the agents it was handed over from and its conversation's bound all
+        // bound this one too. A `start`, or a `new` an agent sends first, keeps it for good.
         conv.tool_bound = run.conv.tool_bound.clone();
         bind_to(&mut conv.tool_bound, [callers_bound(run)]);
         conv.title = super::send::title_from(&plan.task);

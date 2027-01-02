@@ -79,7 +79,7 @@ pub struct Turns {
 
 /// At most `max` of `sorted` (sorted, without duplicates), from the first after `after`, going
 /// round to the start.
-fn next_turn<T: Ord + Clone>(sorted: &[T], after: Option<&T>, max: usize) -> Vec<T> {
+pub(crate) fn next_turn<T: Ord + Clone>(sorted: &[T], after: Option<&T>, max: usize) -> Vec<T> {
     let start = after.map_or(0, |after| sorted.partition_point(|x| x <= after));
     sorted.iter().cycle().skip(start).take(max.min(sorted.len())).cloned().collect()
 }

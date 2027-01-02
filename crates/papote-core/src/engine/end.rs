@@ -82,7 +82,8 @@ impl Engine {
     /// Ends conversation `id` with `action`: holds it for the whole call (as
     /// [`Engine::set_state`]), asks the filler to do the action, then, when the filler removed
     /// the folder, clears the saved one (keeping `own_working_folder`, so a reopen makes a new
-    /// one) and forgets it for the session; sets `ended`, saves, publishes and closes its page.
+    /// one); sets `ended`, saves, forgets the folder for the session (a reopen asks `resolve`
+    /// again, the folder kept or not), publishes and closes its page.
     /// Returns the conversation and what the filler said.
     ///
     /// Before the filler is asked, stops the runs inside the folder
@@ -125,6 +126,7 @@ impl Engine {
         done.warnings = with_warning(warning, std::mem::take(&mut done.warnings));
         if done.removed {
             conv.leave_working_folder();
+            // Gone whether the save below succeeds or not.
             self.forget_folder(id);
         }
         conv.state = ConversationState::Ended;
@@ -134,6 +136,8 @@ impl Engine {
             ..Default::default()
         })
         .await?;
+        // Kept or not, the folder may be removed while it is ended: a reopen asks again.
+        self.forget_folder(id);
         self.publish_conversation(&conv);
         self.end_page(id).await;
         Ok((conv, done))

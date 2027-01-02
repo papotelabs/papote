@@ -39,7 +39,7 @@ impl Engine {
             Ok(conv) => conv,
             Err(e) => return failed(e),
         };
-        match self.delete(&id).await {
+        match self.delete_by(&id, Some(&run.conv.id)).await {
             Ok(()) => done(deleted(&id, &crate::card_text::visible(&conv.title))),
             Err(EngineError::Busy) => failed(busy(&id)),
             // Deleted by someone else between the check and the deletion.

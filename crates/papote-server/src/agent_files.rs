@@ -141,6 +141,13 @@ impl AgentFiles for DiskAgentFiles {
         .map_err(|e| e.to_string())?
     }
 
+    async fn is_git_repository(&self, folder: &str) -> bool {
+        let folder = PathBuf::from(folder);
+        tokio::task::spawn_blocking(move || crate::git_folder::is_repository_top(&folder))
+            .await
+            .unwrap_or(false)
+    }
+
     async fn write_text(&self, folder: &str, path: &str, text: &str) -> Result<(), String> {
         let place = self.place(folder, path).await?;
         let text = text.to_owned();

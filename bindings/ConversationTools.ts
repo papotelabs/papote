@@ -33,9 +33,10 @@ notOffered: Array<ToolEntry>,
  */
 changes: Array<ToolChange>, 
 /**
- * The agents whose tools bound this conversation's for good, first first
+ * The agents whose tools bound this conversation's, first first
  * ([`crate::conversation::Conversation::tool_bound`]): the one that prepared or started it,
  * each one a handoff left. A tool one of them lacked is in `notOffered`, whatever the
- * agent's file says. Absent: unbound.
+ * agent's file says. Absent: unbound, as is a task prepared with `new` that the person has
+ * not sent yet: the list then shows what it will have once they send it.
  */
 boundBy?: Array<string>, };

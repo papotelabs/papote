@@ -143,7 +143,7 @@ version = "1.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "40c48f72fd53cd289104fc64099abca73db4166ad86ea0b4341abe65af83dadc"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -154,7 +154,7 @@ checksum = "291e6a250ff86cd4a820112fb8898808a366d8f9f58ce16d1f538353ad55747d"
 dependencies = [
  "anstyle",
  "once_cell_polyfill",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -716,7 +716,7 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.31",
 ]
 
 [[package]]
@@ -898,7 +898,7 @@ version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0fa961b519f0b462e3a3b4a34b64d119eeaca1d59af726fe450bbba07a9fc0a1"
 dependencies = [
- "thiserror 2.0.21",
+ "thiserror 2.0.31",
 ]
 
 [[package]]
@@ -1256,7 +1256,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d045de693cb712d0b22c6a64be5b953f67b3ce00ab5ad3dd5d8b441886ab8e1a"
 dependencies = [
  "quote",
- "syn 3.0.10",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -1622,7 +1622,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -2162,7 +2162,7 @@ dependencies = [
  "objc2-app-kit",
  "once_cell",
  "serde",
- "thiserror 2.0.21",
+ "thiserror 2.0.31",
  "windows-sys 0.59.0",
  "x11rb",
  "xkeysym",
@@ -2893,7 +2893,7 @@ dependencies = [
  "jni-sys 0.4.1",
  "log",
  "simd_cesu8",
- "thiserror 2.0.21",
+ "thiserror 2.0.31",
  "walkdir",
  "windows-link 0.2.1",
 ]
@@ -2969,7 +2969,7 @@ dependencies = [
  "jsonptr",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.31",
 ]
 
 [[package]]
@@ -3056,9 +3056,9 @@ dependencies = [
 
 [[package]]
 name = "libc"
-version = "0.2.191"
+version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
+checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 
 [[package]]
 name = "libdbus-sys"
@@ -3268,9 +3268,9 @@ dependencies = [
 
 [[package]]
 name = "mio"
-version = "1.2.4"
+version = "1.2.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1788edb87fdc09c7e26304471e2f5be8cdefb1b6930d6e3985fc02ff53bf86ee"
+checksum = "2cdc282e00476816b4c0672d24e3cbf09caf9fef4916d8910fd9ffcefaebdc0b"
 dependencies = [
  "libc",
  "wasi",
@@ -3283,7 +3283,7 @@ version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "536bfad37a309d62069485248eeaba1e8d9853aaf951caaeaed0585a95346f08"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -3303,8 +3303,8 @@ dependencies = [
  "once_cell",
  "png",
  "serde",
- "thiserror 2.0.21",
- "windows-sys 0.61.2",
+ "thiserror 2.0.31",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -3763,7 +3763,7 @@ dependencies = [
  "objc2-osa-kit",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.31",
 ]
 
 [[package]]
@@ -3793,7 +3793,7 @@ dependencies = [
 
 [[package]]
 name = "papote-accounts"
-version = "0.2.1"
+version = "0.3.0-beta.2"
 dependencies = [
  "async-trait",
  "bytes",
@@ -3809,7 +3809,7 @@ dependencies = [
 
 [[package]]
 name = "papote-app"
-version = "0.2.1"
+version = "0.3.0-beta.2"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3837,7 +3837,7 @@ dependencies = [
  "tauri-plugin-updater",
  "tauri-winrt-notification 0.7.3",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.31",
  "tokio",
  "ts-rs",
  "windows 0.62.2",
@@ -3847,7 +3847,7 @@ dependencies = [
 
 [[package]]
 name = "papote-artifacts"
-version = "0.2.1"
+version = "0.3.0-beta.2"
 dependencies = [
  "anyhow",
  "aws-lc-rs",
@@ -3862,7 +3862,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.31",
  "tokio",
  "tough",
  "url",
@@ -3871,7 +3871,7 @@ dependencies = [
 
 [[package]]
 name = "papote-browser"
-version = "0.2.1"
+version = "0.3.0-beta.2"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -3880,7 +3880,7 @@ dependencies = [
  "png",
  "serde_json",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.31",
  "tokio",
  "url",
  "windows-registry",
@@ -3888,7 +3888,7 @@ dependencies = [
 
 [[package]]
 name = "papote-core"
-version = "0.2.1"
+version = "0.3.0-beta.2"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -3900,7 +3900,7 @@ dependencies = [
  "serde_yaml_ng",
  "sha1",
  "sha2 0.10.9",
- "thiserror 2.0.21",
+ "thiserror 2.0.31",
  "ts-rs",
  "unicode-normalization",
  "unicode-segmentation",
@@ -3909,15 +3909,16 @@ dependencies = [
 
 [[package]]
 name = "papote-guards"
-version = "0.2.1"
+version = "0.3.0-beta.2"
 dependencies = [
+ "serde_json",
  "tempfile",
  "toml 0.9.12+spec-1.1.0",
 ]
 
 [[package]]
 name = "papote-mcp-client"
-version = "0.2.1"
+version = "0.3.0-beta.2"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -3936,7 +3937,7 @@ dependencies = [
 
 [[package]]
 name = "papote-oauth"
-version = "0.2.1"
+version = "0.3.0-beta.2"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -3945,7 +3946,7 @@ dependencies = [
  "reqwest 0.12.28",
  "serde_json",
  "sha2 0.10.9",
- "thiserror 2.0.21",
+ "thiserror 2.0.31",
  "tokio",
  "url",
 ]
@@ -3960,7 +3961,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-host"
-version = "0.2.1"
+version = "0.3.0-beta.2"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -3974,14 +3975,14 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.31",
  "tokio",
  "zip",
 ]
 
 [[package]]
 name = "papote-plugin-runner"
-version = "0.2.1"
+version = "0.3.0-beta.2"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4022,19 +4023,19 @@ dependencies = [
 
 [[package]]
 name = "papote-process"
-version = "0.2.1"
+version = "0.3.0-beta.2"
 dependencies = [
  "libc",
  "process-wrap",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.31",
  "tokio",
  "windows 0.62.2",
 ]
 
 [[package]]
 name = "papote-provider-anthropic"
-version = "0.2.1"
+version = "0.3.0-beta.2"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -4049,7 +4050,7 @@ dependencies = [
 
 [[package]]
 name = "papote-provider-claude-code"
-version = "0.2.1"
+version = "0.3.0-beta.2"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -4065,13 +4066,13 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.31",
  "tokio",
 ]
 
 [[package]]
 name = "papote-provider-cli-common"
-version = "0.2.1"
+version = "0.3.0-beta.2"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -4089,7 +4090,7 @@ dependencies = [
 
 [[package]]
 name = "papote-provider-codex"
-version = "0.2.1"
+version = "0.3.0-beta.2"
 dependencies = [
  "papote-core",
  "papote-process",
@@ -4101,7 +4102,7 @@ dependencies = [
 
 [[package]]
 name = "papote-provider-gemini-cli"
-version = "0.2.1"
+version = "0.3.0-beta.2"
 dependencies = [
  "papote-core",
  "papote-process",
@@ -4113,7 +4114,7 @@ dependencies = [
 
 [[package]]
 name = "papote-provider-http"
-version = "0.2.1"
+version = "0.3.0-beta.2"
 dependencies = [
  "bytes",
  "futures-util",
@@ -4125,7 +4126,7 @@ dependencies = [
 
 [[package]]
 name = "papote-provider-mammouth"
-version = "0.2.1"
+version = "0.3.0-beta.2"
 dependencies = [
  "papote-core",
  "papote-provider-openai-compat",
@@ -4135,7 +4136,7 @@ dependencies = [
 
 [[package]]
 name = "papote-provider-mistral"
-version = "0.2.1"
+version = "0.3.0-beta.2"
 dependencies = [
  "papote-core",
  "papote-provider-openai-compat",
@@ -4145,17 +4146,22 @@ dependencies = [
 
 [[package]]
 name = "papote-provider-ollama"
-version = "0.2.1"
+version = "0.3.0-beta.2"
 dependencies = [
+ "async-trait",
+ "base64 0.23.1",
+ "bytes",
+ "futures-util",
  "papote-core",
- "papote-provider-openai-compat",
+ "papote-provider-http",
+ "reqwest 0.12.28",
  "serde_json",
  "tokio",
 ]
 
 [[package]]
 name = "papote-provider-openai"
-version = "0.2.1"
+version = "0.3.0-beta.2"
 dependencies = [
  "papote-core",
  "papote-provider-openai-compat",
@@ -4165,7 +4171,7 @@ dependencies = [
 
 [[package]]
 name = "papote-provider-openai-compat"
-version = "0.2.1"
+version = "0.3.0-beta.2"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -4180,31 +4186,31 @@ dependencies = [
 
 [[package]]
 name = "papote-proxy"
-version = "0.2.1"
+version = "0.3.0-beta.2"
 dependencies = [
  "base64 0.23.1",
  "getrandom 0.3.4",
  "papote-core",
- "thiserror 2.0.21",
+ "thiserror 2.0.31",
  "tokio",
 ]
 
 [[package]]
 name = "papote-runs"
-version = "0.2.1"
+version = "0.3.0-beta.2"
 dependencies = [
  "papote-core",
  "papote-process",
  "serde",
  "serde_json",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.31",
  "tokio",
 ]
 
 [[package]]
 name = "papote-secret-store"
-version = "0.2.1"
+version = "0.3.0-beta.2"
 dependencies = [
  "argon2",
  "async-trait",
@@ -4222,7 +4228,7 @@ dependencies = [
 
 [[package]]
 name = "papote-server"
-version = "0.2.1"
+version = "0.3.0-beta.2"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4260,7 +4266,7 @@ dependencies = [
  "serde_json",
  "static_vcruntime",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.31",
  "tokio",
  "tokio-rustls",
  "tokio-tungstenite",
@@ -4273,7 +4279,7 @@ dependencies = [
 
 [[package]]
 name = "papote-store-sqlite"
-version = "0.2.1"
+version = "0.3.0-beta.2"
 dependencies = [
  "async-trait",
  "jiff 0.2.46",
@@ -4282,13 +4288,13 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.31",
  "tokio",
 ]
 
 [[package]]
 name = "papote-terminal"
-version = "0.2.1"
+version = "0.3.0-beta.2"
 dependencies = [
  "alacritty_terminal",
  "async-trait",
@@ -4298,7 +4304,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.31",
  "tokio",
 ]
 
@@ -4755,7 +4761,7 @@ dependencies = [
  "rustc-hash",
  "rustls",
  "socket2",
- "thiserror 2.0.21",
+ "thiserror 2.0.31",
  "tokio",
  "tracing",
  "web-time",
@@ -4777,7 +4783,7 @@ dependencies = [
  "rustls",
  "rustls-pki-types",
  "slab",
- "thiserror 2.0.21",
+ "thiserror 2.0.31",
  "tinyvec",
  "tracing",
  "web-time",
@@ -4794,7 +4800,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -4945,7 +4951,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "60dc65c0ff1a7ae1294b0c67b9f14baf70b644404010370171787bfac1038fc0"
 dependencies = [
  "libredox",
- "thiserror 2.0.21",
+ "thiserror 2.0.31",
 ]
 
 [[package]]
@@ -5139,7 +5145,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c51c9ae4df8a7fba42103df5c621fa3c37eccf3a3c650879e90fc48b11cc192c"
 dependencies = [
  "hashbrown 0.16.1",
- "thiserror 2.0.21",
+ "thiserror 2.0.31",
 ]
 
 [[package]]
@@ -5195,7 +5201,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -5275,7 +5281,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -5805,7 +5811,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c3d1e2c7f27f8d4cb10542a02c49005dbd6e93095799d6f3be745fae9f8fedd4"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -6168,7 +6174,7 @@ dependencies = [
  "tauri-runtime",
  "tauri-runtime-wry",
  "tauri-utils",
- "thiserror 2.0.21",
+ "thiserror 2.0.31",
  "tokio",
  "tray-icon",
  "url",
@@ -6221,7 +6227,7 @@ dependencies = [
  "sha2 0.11.1",
  "syn 2.0.119",
  "tauri-utils",
- "thiserror 2.0.21",
+ "thiserror 2.0.31",
  "time",
  "url",
  "uuid",
@@ -6272,7 +6278,7 @@ dependencies = [
  "tauri",
  "tauri-plugin",
  "tauri-plugin-fs",
- "thiserror 2.0.21",
+ "thiserror 2.0.31",
  "url",
 ]
 
@@ -6295,7 +6301,7 @@ dependencies = [
  "tauri",
  "tauri-plugin",
  "tauri-utils",
- "thiserror 2.0.21",
+ "thiserror 2.0.31",
  "toml 1.2.1+spec-1.1.0",
  "url",
 ]
@@ -6312,7 +6318,7 @@ dependencies = [
  "serde_json",
  "tauri",
  "tauri-plugin",
- "thiserror 2.0.21",
+ "thiserror 2.0.31",
 ]
 
 [[package]]
@@ -6329,7 +6335,7 @@ dependencies = [
  "serde_repr",
  "tauri",
  "tauri-plugin",
- "thiserror 2.0.21",
+ "thiserror 2.0.31",
  "time",
  "url",
  "zbus 5.19.1",
@@ -6351,7 +6357,7 @@ dependencies = [
  "serde_json",
  "tauri",
  "tauri-plugin",
- "thiserror 2.0.21",
+ "thiserror 2.0.31",
  "url",
  "windows 0.62.2",
  "zbus 5.19.1",
@@ -6366,7 +6372,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tauri",
- "thiserror 2.0.21",
+ "thiserror 2.0.31",
  "tokio",
  "tracing",
  "windows-sys 0.61.2",
@@ -6399,7 +6405,7 @@ dependencies = [
  "tauri",
  "tauri-plugin",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.31",
  "time",
  "tokio",
  "url",
@@ -6425,7 +6431,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tauri-utils",
- "thiserror 2.0.21",
+ "thiserror 2.0.31",
  "url",
  "webkit2gtk",
  "webview2-com",
@@ -6487,7 +6493,7 @@ dependencies = [
  "serde_json",
  "serde_with",
  "swift-rs",
- "thiserror 2.0.21",
+ "thiserror 2.0.31",
  "toml 1.2.1+spec-1.1.0",
  "url",
  "urlpattern",
@@ -6512,7 +6518,7 @@ version = "0.7.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9ed071c670382e85fc2f48ae706492d8c338f4f89bf72520d32f8abfe880aade"
 dependencies = [
- "thiserror 2.0.21",
+ "thiserror 2.0.31",
  "windows 0.61.3",
  "windows-version",
 ]
@@ -6523,7 +6529,7 @@ version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f37a6c354fd28fc9e322ed9bd47e3959576dad28c9d58ea1cf888cce1c7ccb36"
 dependencies = [
- "thiserror 2.0.21",
+ "thiserror 2.0.31",
  "windows 0.62.2",
  "windows-version",
 ]
@@ -6538,7 +6544,7 @@ dependencies = [
  "getrandom 0.4.3",
  "once_cell",
  "rustix 1.1.6",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -6570,11 +6576,11 @@ dependencies = [
 
 [[package]]
 name = "thiserror"
-version = "2.0.21"
+version = "2.0.31"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "09e52cb86a36cede5cb101bf8908837b3e4c6e5e59fe7fd85c23fb56200d189e"
+checksum = "57fbff919f794f6ba95147b59dae8081ef492bc1074df2c8b37ce353e448a76c"
 dependencies = [
- "thiserror-impl 2.0.21",
+ "thiserror-impl 2.0.31",
 ]
 
 [[package]]
@@ -6590,13 +6596,14 @@ dependencies = [
 
 [[package]]
 name = "thiserror-impl"
-version = "2.0.21"
+version = "2.0.31"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fe5197923287db20a58125f0bc85c062f7f2c892de97b18c356f9efb14b28524"
+checksum = "297f3dfdf5dc109245ee931890ac18b1c6f7402c64f9d30f011c9130f85afe1e"
 dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+ "unicode-ident",
 ]
 
 [[package]]
@@ -6647,9 +6654,9 @@ checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
 
 [[package]]
 name = "tokio"
-version = "1.54.2"
+version = "1.55.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f7702d3d4e86c25d85d951165f46c3ca888d603a63ed730268bec62f60d67312"
+checksum = "a24fcb985fb3225094813ef0a31bf46ac93c9cae3c875f0930cf111b55c347ec"
 dependencies = [
  "bytes",
  "libc",
@@ -6658,7 +6665,7 @@ dependencies = [
  "signal-hook-registry",
  "socket2",
  "tokio-macros",
- "windows-sys 0.61.2",
+ "windows-link 0.101.0",
 ]
 
 [[package]]
@@ -6971,8 +6978,8 @@ dependencies = [
  "once_cell",
  "png",
  "serde",
- "thiserror 2.0.21",
- "windows-sys 0.61.2",
+ "thiserror 2.0.31",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -6988,7 +6995,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "756050066659291d47a554a9f558125db17428b073c5ffce1daf5dcb0f7231d8"
 dependencies = [
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.31",
  "ts-rs-macros",
 ]
 
@@ -7017,7 +7024,7 @@ dependencies = [
  "log",
  "rand 0.9.5",
  "sha1",
- "thiserror 2.0.21",
+ "thiserror 2.0.31",
  "utf-8",
 ]
 
@@ -7053,7 +7060,7 @@ checksum = "f2f6fb2847f6742cd76af783a2a2c49e9375d0a111c7bef6f71cd9e738c72d6e"
 dependencies = [
  "memoffset",
  "tempfile",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -7083,9 +7090,9 @@ dependencies = [
 
 [[package]]
 name = "unicode-segmentation"
-version = "1.13.3"
+version = "1.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c6f5d3c3b1bf09027a88a6bc961fc00497d651009560b5463668dc81b0fa87a8"
+checksum = "8d309bcbf7a8c8c9b320728bfe9b8c49c0f177e26fd5bff47528db4cb7df8ddc"
 
 [[package]]
 name = "unicode-width"
@@ -7554,7 +7561,7 @@ dependencies = [
  "pulley-interpreter",
  "smallvec",
  "target-lexicon 0.13.6",
- "thiserror 2.0.21",
+ "thiserror 2.0.31",
  "wasmparser 0.236.1",
  "wasmtime-environ",
  "wasmtime-internal-math",
@@ -7690,7 +7697,7 @@ dependencies = [
  "rustix 1.1.6",
  "rustix-linux-procfs",
  "system-interface",
- "thiserror 2.0.21",
+ "thiserror 2.0.31",
  "tokio",
  "tracing",
  "url",
@@ -7869,7 +7876,7 @@ version = "0.39.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b3a07132775117d6065853d9d1178157b8c90e228de47129d6bce2c7edebedfb"
 dependencies = [
- "thiserror 2.0.21",
+ "thiserror 2.0.31",
  "windows 0.62.2",
  "windows-core 0.62.2",
 ]
@@ -7896,7 +7903,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -7918,7 +7925,7 @@ dependencies = [
  "regalloc2",
  "smallvec",
  "target-lexicon 0.13.6",
- "thiserror 2.0.21",
+ "thiserror 2.0.31",
  "wasmparser 0.236.1",
  "wasmtime-environ",
  "wasmtime-internal-cranelift",
@@ -7937,7 +7944,7 @@ dependencies = [
  "objc2-foundation",
  "objc2-quartz-core",
  "raw-window-handle",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
  "windows-version",
 ]
 
@@ -8450,7 +8457,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7d6f32a0ff4a9f6f01231eb2059cc85479330739333e0e58cadf03b6af2cca10"
 dependencies = [
  "cfg-if",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -8616,7 +8623,7 @@ dependencies = [
  "sha2 0.10.9",
  "soup3",
  "tao-macros",
- "thiserror 2.0.21",
+ "thiserror 2.0.31",
  "url",
  "webkit2gtk",
  "webkit2gtk-sys",

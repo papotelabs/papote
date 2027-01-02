@@ -88,19 +88,32 @@ describe("the split ＋ New button", () => {
   it("has its ▾ part in a workspace with no preset at the New menu", () => {
     h.setPresets([presetFixture("own.1", { places: ["start"] })]);
     const { host, caret, onNew } = mount("dev");
-    expect(caret()?.getAttribute("aria-label")).toBe("New from a prepared conversation");
+    expect(caret()?.getAttribute("aria-label")).toBe("New conversation menu");
     host.querySelector<HTMLButtonElement>('[data-action="new-conversation"]')?.click();
     expect(onNew).toHaveBeenCalledTimes(1);
   });
 
-  it("has no ▾ part outside a workspace, or with the place switched off", () => {
+  it("opens, outside a workspace, a menu of the New items alone: no preset, no Configure…", () => {
     h.setPresets([onNewMenu("own.2")]);
     const home = mount(null);
-    expect(home.caret()).toBeNull();
-    expect(home.host.querySelector('[data-action="new-conversation"]')).not.toBeNull();
-    dispose?.();
+    home.caret()?.click();
+    const items = [...document.querySelectorAll<HTMLElement>("#new-home-menu [data-menu-item]")];
+    expect(items.map((i) => i.dataset.menuItem)).toEqual(["shell.new-conversation", "shell.new-secret"]);
+    expect(menuRequest()).toBeNull();
+    items[0]?.click();
+    expect(home.onNew).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the New items, and leaves the presets out, with the place switched off", () => {
+    h.setPresets([onNewMenu("own.2")]);
     h.hidden = ["new-menu"];
-    expect(mount("dev").caret()).toBeNull();
+    const { caret } = mount("dev");
+    caret()?.click();
+    expect(menuRequest()).toMatchObject({ workspace: "dev", noPrepared: true });
+    const items = [...(newMenu()?.querySelectorAll<HTMLElement>("[data-menu-item]") ?? [])];
+    expect(items.map((i) => i.dataset.menuItem)).toEqual(["shell.new-conversation", "shell.new-secret"]);
+    expect(newMenu()?.textContent).not.toContain("Prepared conversations");
+    expect(newMenu()?.textContent).not.toContain("Loading…");
   });
 
   it("keeps the empty New menu open: its head, a line saying so and Configure…, which opens the settings page", () => {
@@ -113,24 +126,25 @@ describe("the split ＋ New button", () => {
     expect(menu?.getAttribute("aria-describedby")).toBe(menu?.querySelector('[data-part="prepared-none"]')?.id);
     expect(menu?.textContent).not.toContain("Loading…");
     const items = [...(menu?.querySelectorAll<HTMLElement>("[data-menu-item]") ?? [])];
-    expect(items.map((i) => i.dataset.menuItem)).toEqual(["prepared.configure"]);
-    items[0]?.click();
+    expect(items.map((i) => i.dataset.menuItem)).toEqual(["shell.new-conversation", "shell.new-secret", "prepared.configure"]);
+    items[2]?.click();
     expect(menuRequest()).toBeNull();
     expect(window.location.pathname).toBe(new URL(settingsHref("workspace/prepared-conversations", "dev"), window.location.href).pathname);
   });
 
-  it("shows Loading… alone while the list is read, then the empty line, Configure… taking the focus", async () => {
+  it("shows Loading… under the New items while the list is read, then the empty line; the focus stays on the first item", async () => {
     h.setPresets(undefined);
     const { caret } = mount("dev");
     caret()?.click();
     expect(newMenu()?.textContent).toContain("Loading…");
     expect(newMenu()?.querySelector('[data-part="prepared-none"]')).toBeNull();
-    await vi.waitFor(() => { expect(document.activeElement).toBe(newMenu()); });
+    const first = newMenu()?.querySelector('[data-menu-item="shell.new-conversation"]');
+    await vi.waitFor(() => { expect(document.activeElement).toBe(first); });
     h.setPresets([]);
     expect(menuRequest()).not.toBeNull();
     expect(newMenu()?.textContent).not.toContain("Loading…");
     expect(newMenu()?.querySelector('[data-part="prepared-none"]')).not.toBeNull();
-    expect(document.activeElement).toBe(newMenu()?.querySelector('[data-menu-item="prepared.configure"]'));
+    expect(document.activeElement).toBe(first);
   });
 
   it("closes another place's empty wand list", () => {
@@ -149,21 +163,21 @@ describe("the split ＋ New button", () => {
     const { host, caret } = mount("dev");
     const group = host.querySelector('[data-part="new-split"]');
     expect(group?.getAttribute("role")).toBe("group");
-    expect(caret()?.getAttribute("aria-label")).toBe("New from a prepared conversation");
-    expect(caret()?.getAttribute("title")).toBe("New from a prepared conversation");
+    expect(caret()?.getAttribute("aria-label")).toBe("New conversation menu");
+    expect(caret()?.getAttribute("title")).toBe("New conversation menu");
     expect(caret()?.getAttribute("aria-haspopup")).toBe("menu");
     // Filled as the ＋ part is: the two halves read as one button.
     expect(caret()?.classList.contains("bg-accent")).toBe(true);
     caret()?.click();
     expect(menuRequest()).toMatchObject({ workspace: "dev", place: "new-menu", only: "prepared" });
     const menu = document.querySelector<HTMLElement>('[data-menu-place="new-menu"]');
-    expect(menu?.getAttribute("aria-label")).toBe("Prepared conversations");
+    expect(menu?.getAttribute("aria-label")).toBe("New conversation menu");
     const items = [...(menu?.querySelectorAll<HTMLElement>("[data-menu-item]") ?? [])];
-    expect(items.map((i) => i.dataset.menuItem)).toEqual(["prepared.own.1", "prepared.own.2", "prepared.own.3", "prepared.configure"]);
-    expect(items[0]?.textContent).toContain("claude · asks 2 things");
-    expect(items[1]?.textContent).toContain("gemini · opens in the composer");
-    expect(items[2]?.textContent).toContain("shows the message first");
-    expect(items[3]?.textContent).toContain("Configure prepared conversations…");
+    expect(items.map((i) => i.dataset.menuItem)).toEqual(["shell.new-conversation", "shell.new-secret", "prepared.own.1", "prepared.own.2", "prepared.own.3", "prepared.configure"]);
+    expect(items[2]?.textContent).toContain("claude · asks 2 things");
+    expect(items[3]?.textContent).toContain("gemini · opens in the composer");
+    expect(items[4]?.textContent).toContain("shows the message first");
+    expect(items[5]?.textContent).toContain("Configure prepared conversations…");
   });
 
   it("passes the place, the selection read as the menu opened and the open file to the pick", () => {

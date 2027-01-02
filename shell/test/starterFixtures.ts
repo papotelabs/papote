@@ -7,6 +7,11 @@ import type { PlannedPlugin } from "@bindings/PlannedPlugin";
 import type { RequestView } from "@bindings/RequestView";
 
 const REQUESTS: Record<string, RequestView[]> = {
+  dashboard: [
+    { item: "files.write:${workspace}/.papote/dashboard", words: "Writes in the workspace's .papote/dashboard", size: "medium", glob: false },
+    { item: "capability:automation", words: "Runs agents on their own, on a schedule, paid from your providers", size: "large", glob: false },
+    { item: "capability:conversations.read", words: "Sees this workspace's conversations, never what is said in them", size: "small", glob: false },
+  ],
   files: [
     { item: "files.write:${workspace}", words: "Writes in the workspace", size: "medium", glob: false },
     { item: "program:rg", words: "Runs `rg` as you", size: "large", glob: false, optional: true },
@@ -18,11 +23,24 @@ const REQUESTS: Record<string, RequestView[]> = {
   terminal: [{ item: "capability:terminal", words: "Opens terminals as you", size: "large", glob: false }],
 };
 
-const NAMES: Record<string, string> = { files: "Files", git: "Git", terminal: "Terminal" };
+const NAMES: Record<string, string> = { dashboard: "Dashboard", files: "Files", git: "Git", terminal: "Terminal" };
 
-/** What `plugin.details` answers for `id`, as the three starters ask. */
+/** Each starter's file roots, as its manifest asks. */
+const ROOTS: Record<string, PluginDetails["permissions"]["files"]> = {
+  dashboard: { read: [], write: ["${workspace}/.papote/dashboard"], cache: [] },
+  files: { read: [], write: ["${workspace}"], cache: [] },
+  git: { read: ["${workspace}"], write: [], cache: [] },
+};
+
+/** Each starter's host capabilities, as its manifest asks. */
+const HOST: Record<string, PluginDetails["permissions"]["host"]> = { dashboard: ["automation", "conversations.read"], terminal: ["terminal"] };
+
+/** The starters, in the order the dialog shows them. */
+export const STARTER_IDS = ["dashboard", "files", "git", "terminal"];
+
+/** What `plugin.details` answers for `id`, as the four starters ask. */
 export function details(id: string, over: Partial<PluginDetails> = {}): PluginDetails {
-  const files = id === "files" ? { read: [], write: ["${workspace}"], cache: [] } : id === "git" ? { read: ["${workspace}"], write: [], cache: [] } : { read: [], write: [], cache: [] };
+  const files = ROOTS[id] ?? { read: [], write: [], cache: [] };
   return {
     id,
     name: NAMES[id] ?? id,
@@ -41,7 +59,7 @@ export function details(id: string, over: Partial<PluginDetails> = {}): PluginDe
       network: [],
       embed: [],
       secrets: [],
-      host: id === "terminal" ? ["terminal"] : [],
+      host: HOST[id] ?? [],
     },
     unusableHere: [],
     programFlags: [],

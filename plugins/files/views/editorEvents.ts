@@ -33,6 +33,12 @@ export interface EditorHost {
   lock(path: string, locked: boolean, why?: string): void;
   /** The editor refused `path`: it is binary or too large; the pane says so. */
   refuse(path: string, kind: "binary" | "too-large"): void;
+  /**
+   * The editor of `path`, a file `file.info` found gone from disk, loaded its kept buffer
+   * (`failed` absent) or could not load it (the pane then says the file could not be opened).
+   * Answers whether `path` was such a file.
+   */
+  missing?(path: string, failed?: string): boolean;
 }
 
 /**
@@ -56,11 +62,12 @@ export function editorEvents(host: EditorHost, path: string, self: () => Element
     edits: (found) => host.hooks.edits(found),
     ready: (e) => {
       const { encoding, lines, mode, version } = e;
+      if (live()) host.missing?.(path);
       if (live()) host.sync.ready(path, version);
       host.restorer.ready(path, lines, host.hooks.views.get(path), (step) => {
         if (live()) command(self(), step.name, step.args);
       });
-      // Why it cannot be edited, when there is a reason to say: the window mode says its own.
+      // Why it cannot be edited: the window mode's (its size over the setting) is the pane's words.
       let why: string | undefined;
       if (encoding !== "utf-8") why = host.strings().t("notUtf8", { encoding });
       else if (hasLongLine(e)) why = host.strings().t("longLine");
@@ -111,7 +118,10 @@ export function editorEvents(host: EditorHost, path: string, self: () => Element
     proposal: (e) => host.sync.proposal(e),
     error: ({ code, message }) => {
       if (host.current() !== path) return;
+      if (live() && host.missing?.(path, message)) return;
       if (code === "binary" || code === "too-large") return host.refuse(path, code);
+      // The save found the file deleted or moved: the strip says so and offers to write it back.
+      if (code === "gone" && live()) host.sync.gone(path, true);
       if (host.saves.path !== path) return host.extensions.problem(path, nameOf(path), code, message);
       host.saves.done(false);
       toast(host.strings().t("saveFailed", { name: nameOf(path), reason: message }), { id: "files-save-failed", tone: "danger" });

@@ -2,14 +2,20 @@
 //! it starts in one commit, the images tied to the message in that same commit. While a turn
 //! runs, the message is queued instead ([`super::queue`]); a turn started on the person's
 //! turn reads the messages still queued first.
+//!
+//! Every path that starts a turn names its sender ([`SentBy`]): only the person's send of the
+//! first message of a task an agent prepared lifts its bound ([`lift_on_send`]), in the commit
+//! that saves that message.
 
 use super::queue::Sent;
+use super::start::PoolDraw;
 use super::{Engine, EngineError};
 use crate::attachment::file::FILES_PER_MESSAGE;
 use crate::attachment::{AttachmentTie, describe};
 use crate::conversation::{Conversation, ConversationState, Turn, TurnStatus, usd_to_micros};
 use crate::ids::{AttachmentId, ConversationId, MessageId, RunId};
 use crate::message::{Block, Message, MessageStatus, Role};
+use crate::tool_bound::{SentBy, lift_on_send};
 use std::collections::HashSet;
 
 /// The title of a conversation whose first message holds images and no text.
@@ -21,8 +27,20 @@ impl Engine {
     /// [`EngineError::Ended`] on `ended` (reopen it first); `Conflict` while a turn waits on a
     /// card or is saved but not driven yet, `Busy` while the loop drives one: this never
     /// queues ([`Engine::send_with`] does). Messages still queued are read first, in order.
+    /// The person's, as [`Engine::send_with`] is: the first send of a prepared task lifts its
+    /// bound.
     pub async fn send(&self, id: &ConversationId, text: &str) -> Result<RunId, EngineError> {
-        match self.send_or_queue(id, text, &[], false, None).await? {
+        self.send_now(id, text, SentBy::Person).await
+    }
+
+    /// [`Engine::send`] on behalf of `by`.
+    pub(super) async fn send_now(
+        &self,
+        id: &ConversationId,
+        text: &str,
+        by: SentBy,
+    ) -> Result<RunId, EngineError> {
+        match self.send_or_queue(id, text, &[], false, None, by).await? {
             Sent::Turn(run) => Ok(run),
             Sent::Queued(_) => Err(EngineError::Conflict(
                 "a turn is already running or waiting for a card".into(),
@@ -42,26 +60,33 @@ impl Engine {
     /// `queued` in that turn ([`Sent::Queued`]) and read by the model as soon as the provider
     /// allows. [`EngineError::Ended`] on `ended`; `Busy` while another short action holds the
     /// conversation.
+    ///
+    /// Only the person calls it: the first message of a task an agent prepared, sent here,
+    /// lifts the conversation's bound ([`lift_on_send`]). Agents and Papote send with
+    /// [`Engine::send_from`].
     pub async fn send_with(
         &self,
         id: &ConversationId,
         text: &str,
         attachments: &[AttachmentId],
     ) -> Result<Sent, EngineError> {
-        self.send_or_queue(id, text, attachments, true, None).await
+        self.send_or_queue(id, text, attachments, true, None, SentBy::Person)
+            .await
     }
 
-    /// [`Engine::send_with`] for a message an agent sends to a conversation it started
-    /// (`papote.send_message`): the turn it starts there draws on the sender's budget pool
-    /// `pool`, not on the normal per-turn cap. A message that only queues in a turn in
-    /// progress changes nothing of that turn's budget.
-    pub(super) async fn send_pooled(
+    /// [`Engine::send_with`] for a message that is not the person's: `by` an agent
+    /// (`papote.send_message`) or Papote (a notice to a parent), so the conversation's bound
+    /// stays. With `pool` (a conversation the sender started), the turn it starts there draws
+    /// on the sender's budget pool, not on the normal per-turn cap. A message that only queues
+    /// in a turn in progress changes nothing of that turn's budget.
+    pub(super) async fn send_from(
         &self,
         id: &ConversationId,
         text: &str,
-        pool: &super::start::PoolDraw,
+        by: SentBy,
+        pool: Option<&PoolDraw>,
     ) -> Result<Sent, EngineError> {
-        self.send_or_queue(id, text, &[], true, Some(pool)).await
+        self.send_or_queue(id, text, &[], true, pool, by).await
     }
 
     /// Starts a turn from the queued messages alone, read in order, on the person's turn
@@ -82,7 +107,9 @@ impl Engine {
             ConversationState::YourTurn | ConversationState::Done => {
                 let queued = self.queued_messages(id).await?;
                 let pool = self.queued_pool(&queued).await?;
-                self.start_turn_in(conv, "", &[], pool.as_ref()).await
+                // Messages sent earlier, by whoever sent them: none is a new one of the person's.
+                self.start_turn_in(conv, "", &[], pool.as_ref(), SentBy::Papote)
+                    .await
             }
         }
     }
@@ -93,7 +120,8 @@ impl Engine {
         text: &str,
         attachments: &[AttachmentId],
         may_queue: bool,
-        pool: Option<&super::start::PoolDraw>,
+        pool: Option<&PoolDraw>,
+        by: SentBy,
     ) -> Result<Sent, EngineError> {
         let text = text.trim();
         if text.is_empty() && attachments.is_empty() {
@@ -135,7 +163,7 @@ impl Engine {
                 "a turn is already running or waiting for a card".into(),
             )),
             ConversationState::YourTurn | ConversationState::Done => self
-                .start_turn_in(conv, text, attachments, pool)
+                .start_turn_in(conv, text, attachments, pool, by)
                 .await
                 .map(Sent::Turn),
         }
@@ -143,23 +171,15 @@ impl Engine {
 
     /// Starts a turn on the person's turn, the conversation held: the messages still queued
     /// are read first, in order, then the new one (`text` and `attachments`, none when both
-    /// are empty). `Conflict` when that leaves no message at all.
-    pub(super) async fn start_turn(
-        &self,
-        conv: Conversation,
-        text: &str,
-        attachments: &[AttachmentId],
-    ) -> Result<RunId, EngineError> {
-        self.start_turn_in(conv, text, attachments, None).await
-    }
-
-    /// [`Engine::start_turn`], the turn drawing on budget pool `pool` when one is given.
+    /// are empty), sent by `by`; the turn draws on budget pool `pool` when one is given.
+    /// `Conflict` when that leaves no message at all.
     pub(super) async fn start_turn_in(
         &self,
         mut conv: Conversation,
         text: &str,
         attachments: &[AttachmentId],
-        pool: Option<&super::start::PoolDraw>,
+        pool: Option<&PoolDraw>,
+        by: SentBy,
     ) -> Result<RunId, EngineError> {
         let id = conv.id.clone();
         let mut blocks = self.attachment_blocks(&id, attachments).await?;
@@ -179,6 +199,8 @@ impl Engine {
         if queued.is_empty() && blocks.is_empty() {
             return Err(EngineError::Conflict("no message is queued".into()));
         }
+        // The person's first send of a prepared task: its bound goes with the message's commit.
+        lift_on_send(&mut conv, by);
         let started = self
             .save_turn_start(&mut conv, &queued, blocks, attachments, pool)
             .await;
@@ -189,14 +211,14 @@ impl Engine {
     }
 
     /// Saves a new turn with its messages: `queued` read in order, then a new one of
-    /// `blocks` (none when empty) tying `attachments`. Publishes them.
+    /// `blocks` (none when empty) tying `attachments`, and `conv` as it is. Publishes them.
     async fn save_turn_start(
         &self,
         conv: &mut Conversation,
         queued: &[Message],
         blocks: Vec<Block>,
         attachments: &[AttachmentId],
-        pool: Option<&super::start::PoolDraw>,
+        pool: Option<&PoolDraw>,
     ) -> Result<RunId, EngineError> {
         let id = conv.id.clone();
         let settings = self.settings_of(conv).await?;
@@ -266,7 +288,7 @@ impl Engine {
             conv.title = match text {
                 Some(text) => title_from(text),
                 None => {
-                    first_file(&changes.messages).map_or_else(|| IMAGE_TITLE.to_owned(), title_from)
+                    first_file(&changes.messages).map_or_else(|| IMAGE_TITLE.to_owned(), cut_title)
                 }
             };
             titled_from = text.map(str::to_owned);
@@ -278,7 +300,10 @@ impl Engine {
         // save leaves them to the turn that reads them later, and a dropped one to the store.
         let marks = self.waits.reading(queued, &read);
         marks.saved(self.commit(changes).await)?;
-        if let Some(text) = titled_from {
+        // No model writes a secret conversation's title: the first message gives it.
+        if let Some(text) = titled_from
+            && !conv.secret
+        {
             self.note_title_job(&turn.id, conv, &text);
         }
         self.publish_unqueued(queued);
@@ -373,9 +398,18 @@ impl Engine {
     }
 }
 
-/// A title from the first message: its first line, at most 60 characters, no final full stop.
+/// A title from the first message: its first line without its Markdown marks
+/// ([`crate::title_marks`]; a line of marks alone keeps them), at most 60 characters, no final
+/// full stop.
 pub(super) fn title_from(text: &str) -> String {
     let line = text.lines().next().unwrap_or_default().trim();
+    let plain = crate::title_marks::without_marks(line);
+    cut_title(if plain.is_empty() { line } else { &plain })
+}
+
+/// `line` as a title: at most 60 characters, no final full stop. A file's name is one as is,
+/// with no marks taken off.
+fn cut_title(line: &str) -> String {
     let mut title: String = line.chars().take(60).collect();
     while title.ends_with('.') {
         title.pop();

@@ -26,10 +26,10 @@ import { asPushedList, busyPanel, folderRow, lockedPanel, notReadPanel, pulledWo
 import { quickButtons, quickNodes } from "./branchQuick.ts";
 import { Picks } from "./branchPicks.ts";
 import { readBranches, readWorktrees } from "./branchRead.ts";
-import { lists } from "./branchSections.ts";
+import { lists, type Lists } from "./branchSections.ts";
 import { SyncBar } from "./branchSync.ts";
 import { tellNotRead, tellWrite } from "./branchTell.ts";
-import { fallBack, goneFolder, lookAt, viewedFolder, withFolder } from "./folder.ts";
+import { checkLeft, fallBack, goneFolder, lookAt, viewedFolder, withFolder } from "./folder.ts";
 import { hasWorktrees } from "./folderModel.ts";
 import { FolderPicker } from "./folderView.ts";
 import { chipReview } from "./reviewEntry.ts";
@@ -69,7 +69,11 @@ export class BranchSwitcher {
   private menuShown = false;
   private readonly tooltip: ElementNode<"ui-tooltip">;
   private readonly popover: ElementNode<"ui-popover">;
-  private readonly filterField: ElementNode<"ui-text-field">;
+  /** The dropdown's parts, in order: `topBox`, the filter, `notices`, the lists, a divider, Create, Fetch Pull Push. */
+  private readonly body: Box;
+  /** Drawn while there may be branches to filter (not in a folder Git cannot read): built again each time it comes back. */
+  private filterField: ElementNode<"ui-text-field">;
+  private filterShown = true;
   /**
    * First in the dropdown: at phone width the folder looked at, as a button (the bar has no room
    * there for the folder chip); while a worktree is looked at, why the branch is locked.
@@ -101,16 +105,40 @@ export class BranchSwitcher {
     const place = { row: this.group, at: 1, beside: this.chip.id, joined: (on: boolean) => { send(setProp(this.chip, "join", on ? "start" : null)); } };
     this.folder = new FolderPicker(this.w, size, this.picks, place, () => this.yieldTo());
     this.tooltip = el("ui-tooltip", { for: this.chip.id, text: "" });
-    // Escape with text in it sends an empty `input`: the filter resets the same way.
-    this.filterField = el("ui-text-field", { label: this.w.t("filterBranches"), labelHidden: true, placeholder: this.w.t("filterBranches"), search: true, keyHint: this.w.t("br.escKey") }, [], {
+    this.filterField = this.newFilter();
+    this.body = el("ui-stack", { gap: 2 }, [this.topBox, this.filterField, this.notices, this.drawer.box, el("ui-divider"), this.creator.box, this.sync.box]);
+    this.popover = el("ui-popover", { open: false, anchor: this.chip.id, placement: "bottom-start", label: this.w.t("br.switch"), width: POPOVER_REM, compactWidth: "fill" }, [this.body], { close: () => this.close() });
+  }
+
+  /** The branch filter. Escape with text in it sends an empty `input`: the filter resets the same way. Enter takes the one branch it leaves. */
+  private newFilter(): ElementNode<"ui-text-field"> {
+    const filter = this.w.t("filterBranches");
+    return el("ui-text-field", { label: filter, labelHidden: true, placeholder: filter, search: true, keyHint: this.w.t("br.escKey") }, [], {
       input: ({ value }) => {
         this.filter = value;
         this.drawLists();
       },
+      submit: () => this.pickOnly(),
     });
-    this.popover = el("ui-popover", { open: false, anchor: this.chip.id, placement: "bottom-start", label: this.w.t("br.switch"), width: POPOVER_REM, compactWidth: "fill" }, [
-      el("ui-stack", { gap: 2 }, [this.topBox, this.filterField, this.notices, this.drawer.box, el("ui-divider"), this.creator.box, this.sync.box]),
-    ], { close: () => this.close() });
+  }
+
+  /**
+   * The filter and the divider above Create, drawn while there may be branches: not in a folder
+   * Git cannot read (no repository, a linked worktree), nor after a read that gave no list, where
+   * nothing is listed to filter or to divide.
+   */
+  private drawFilter(): void {
+    const want = this.list === null ? this.failure === null : this.list.state === "ok";
+    if (want === this.filterShown) return;
+    this.filterShown = want;
+    if (want) {
+      this.filterField = this.newFilter();
+      send(insert(this.body, 1, this.filterField), insert(this.body, 4, el("ui-divider")));
+      return;
+    }
+    this.filter = "";
+    // The divider first: its index is counted with the filter still there.
+    send(remove(this.body, 4), remove(this.body, 1));
   }
 
   /** Draws the two chips and their closed popovers; call once. */
@@ -123,7 +151,8 @@ export class BranchSwitcher {
   setLocale(locale: string): void {
     this.w = words(locale);
     const filter = this.w.t("filterBranches");
-    send(setProp(this.filterField, "label", filter), setProp(this.filterField, "placeholder", filter), setProp(this.filterField, "keyHint", this.w.t("br.escKey")));
+    // A filter not drawn is built in the new locale when it comes back.
+    if (this.filterShown) send(setProp(this.filterField, "label", filter), setProp(this.filterField, "placeholder", filter), setProp(this.filterField, "keyHint", this.w.t("br.escKey")));
     this.creator.forget();
     // The lock's words and the folder's row are drawn again in the new locale.
     this.topShown = null;
@@ -145,6 +174,8 @@ export class BranchSwitcher {
     this.failure = null;
     this.folder.close();
     this.drawAll();
+    // Left by itself (its conversation ended): the dropdowns say it was gone.
+    await checkLeft();
     await this.load();
   }
 
@@ -214,6 +245,7 @@ export class BranchSwitcher {
   private drawAll(): void {
     this.drawChip();
     this.drawTop();
+    this.drawFilter();
     this.drawNotices();
     this.drawLists();
     const b = this.ok();
@@ -300,7 +332,10 @@ export class BranchSwitcher {
     if (b?.operation) nodes.push(busyPanel(this.w, b));
     // Not read (why is a toast): what is missing, with Retry. Else what the folder is, as a state.
     else if (this.failure !== null) nodes.push(notReadPanel(this.w, () => this.refresh()));
-    else if (this.list && this.list.state !== "ok") {
+    else if (this.list?.state === "not-repository") {
+      // The backend's message says the folder is no repository too: one short line, with the way out.
+      nodes.push(el("ui-text", { emphasis: "low" }, [this.w.t("br.noRepoHere")]), el("ui-button", { size: "small" }, [this.w.t("refresh")], { press: () => this.refresh() }));
+    } else if (this.list && this.list.state !== "ok") {
       const state = this.w.maybe(`state.${this.list.state}`, this.list.state);
       nodes.push(el("ui-text", { emphasis: "low" }, [`${state}: ${this.list.message}`]));
     }
@@ -312,10 +347,21 @@ export class BranchSwitcher {
 
   /** The lists, drawn while the dropdown is open: the top list and the sections, or the filter's matches. */
   private drawLists(): void {
+    this.drawer.draw(this.lists());
+  }
+
+  private lists(): Lists | null {
     const b = this.ok();
-    if (!b || !this.open) return this.drawer.draw(null);
+    if (!b || !this.open) return null;
     const { favorites, history } = this.picks;
-    this.drawer.draw(lists({ w: this.w, b, favorites, history, off: this.off(b), locked: viewedFolder() !== null, now: Date.now(), filter: this.filter }));
+    return lists({ w: this.w, b, favorites, history, off: this.off(b), locked: viewedFolder() !== null, now: Date.now(), filter: this.filter });
+  }
+
+  /** Enter in the filter: the one branch it leaves that can be chosen is chosen. Among several, nothing is highlighted to take: Tab reaches the list. */
+  private pickOnly(): void {
+    const shown = this.filter.trim() === "" ? null : this.lists();
+    const can = shown?.kind === "flat" ? shown.options.filter((o) => o.disabled !== true) : [];
+    if (can.length === 1 && can[0]) this.choose(can[0].value);
   }
 
   /** A row chosen: a local branch is switched to, a remote one checked out as a new local one. */
@@ -415,8 +461,8 @@ export class BranchSwitcher {
     this.menuShown = true;
     const b = this.ok();
     const review = chipReview(b, this.row, viewedFolder() !== null);
-    send(insert(ROOT_ID, MENU_AT, chipMenu(this.w, at, { b, idle: this.working === null, canCreate: b !== null && !this.off(b), review: review?.branch ?? null }, {
-      review: () => { if (review) navigate(review.href); },
+    send(insert(ROOT_ID, MENU_AT, chipMenu(this.w, at, { b, idle: this.working === null, canCreate: b !== null && !this.off(b), review }, {
+      review: () => { if (review.href !== null) navigate(review.href); },
       close: () => this.closeMenu(),
       fetch: () => void this.fetch(),
       pull: (mode) => void this.pull(mode),

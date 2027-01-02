@@ -83,6 +83,7 @@ export class ReviewPane {
       open: (path) => this.openFile(path),
       stale: () => this.stale,
       reread: () => void this.load(true),
+      rerender: () => this.render(),
       mark: (path, viewed, id) => {
         const target = this.opened;
         return target === null ? Promise.resolve({ ok: false as const, reason: "" }) : this.backend.reviewMark(target.source, target.folder, path, viewed, id);
@@ -431,6 +432,28 @@ export class ReviewPane {
     const shown = this.current.target;
     if (this.inReview() && shown !== null) share({ kind: "reload", review: tagOf(shown) });
     await this.readAll(true);
+  }
+
+  /**
+   * The repository moved outside the pane (`whole`: its files, repoWatch.ts; else a notice of Git's
+   * other views): the branches and worktrees are read again when its files moved or they were not
+   * listed (not a repository yet, say), then the review open, then the chooser's rows when it shows.
+   * Nothing that reaches GitHub: not the pull requests, nor a pull request's review, whose read
+   * fetches its commits (and writes `FETCH_HEAD`, which the watch would hear again).
+   */
+  async follow(whole: boolean): Promise<void> {
+    const listed = this.src.branchesRead?.ok === true && this.src.branchesRead.value.state === "ok";
+    if (whole || !listed) {
+      this.reading += 1;
+      await this.src.readLists().finally(() => (this.reading -= 1));
+      this.defaults();
+    }
+    if (this.showsChooser() || this.target()?.source.kind !== "pr") await this.load();
+    else this.repaint();
+    // The chooser is drawn again as its lists are now (the branches listed, say), then its rows read again.
+    if (!this.showsChooser()) return;
+    this.repaint();
+    if (whole && this.chooserDrawn) await this.chooser.reread();
   }
 
   /** Another folder is looked at: the chooser drops what it read (its late answers too) and reads again, when shown; the review open is read again. */

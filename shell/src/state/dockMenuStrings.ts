@@ -30,6 +30,12 @@ const EN = {
   "item.move": "Move to a workspace…",
   "item.rename": "Rename…",
   "item.tags": "Edit tags…",
+  // Tools… opens the tools the conversation has; its detail counts those changed here
+  "item.tools": "Tools…",
+  "item.tools.changed.one": "{count} changed",
+  "item.tools.changed.other": "{count} changed",
+  "tools.title": "Tools of this conversation",
+  "tools.close": "Close",
   "tag.remove": "Remove tag",
   "tags.title": "Edit tags",
   "tags.label": "Tags",
@@ -91,3 +97,6 @@ export type DockMenuKey = keyof typeof EN;
 
 /** The text of `key`, its `{name}` placeholders filled from `values`. */
 export const dmt = catalogue(EN).t;
+
+/** The text of a count's plural form (`item.tools.changed`: "2 changed"). */
+export const dmtCount = catalogue(EN).count;

@@ -138,6 +138,7 @@ const Row: Part = (props) => (
     align={alignOf(props.node.props.align)}
     justify={justifyOf(props.node.props.justify)}
     wrap={flag(props.node.props.wrap)}
+    grow={flag(props.node.props.grow)}
     pad={padStepOf(props.node.props.pad)}
     padInline={padStepOf(props.node.props.padInline)}
     padBlock={padStepOf(props.node.props.padBlock)}
@@ -309,4 +310,10 @@ function partFor(tag: string): Part {
     "ui-conflict": Conflict,
   };
   return Object.hasOwn(parts, tag) ? (parts[tag] ?? Nothing) : Nothing;
+}
+
+/** Every tag this registry draws (RemoteData.tsx's control and plain tags are checked against it). */
+export function drawnTags(): string[] {
+  partFor("");
+  return Object.keys(parts ?? {});
 }

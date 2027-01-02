@@ -4,7 +4,7 @@
 // and IconPicker.tsx; the bridge is ui/plugins/RemoteForms.tsx. A view is untrusted: every reader
 // takes `unknown` and gives something safe to draw.
 
-import { FORM_MAX_ITEMS, FORM_TEXT_MAX, ICON_CATALOGUE, type KvEntry } from "@papote/plugin";
+import { FORM_MAX_ITEMS, FORM_TEXT_MAX, type KvEntry } from "@papote/plugin";
 
 const record = (v: unknown): Record<string, unknown> | null => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
 const optional = (v: unknown): string | undefined => (typeof v === "string" && v !== "" ? v : undefined);
@@ -200,9 +200,13 @@ export function chipText(labels: readonly string[], summary: string | undefined,
   return labels.length <= 2 && joined.length <= 40 ? joined : countText(labels.length);
 }
 
-/** An icon picker's `icons`: Lucide-style names (lowercase letters, digits, dashes), at most 200; the catalogue when absent. */
-export function iconListOf(value: unknown): string[] {
-  if (!Array.isArray(value)) return [...ICON_CATALOGUE];
+/**
+ * An icon picker's `icons`: Lucide-style names (lowercase letters, digits, dashes), at most 200;
+ * undefined when absent, for the whole catalogue, which the picker takes from the library's chunk
+ * (the SDK's ICON_CATALOGUE holds the same names, kept out of the shell's first bundle).
+ */
+export function iconListOf(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
   const out: string[] = [];
   for (const v of value) {
     if (typeof v === "string" && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(v) && v.length <= 40 && !out.includes(v)) out.push(v);

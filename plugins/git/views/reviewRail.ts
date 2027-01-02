@@ -43,6 +43,8 @@ export interface RailHost {
   stale(): boolean;
   /** Reads the review again (Retry, a mark refused because the file changed). */
   reread(): void;
+  /** Draws the whole pane again (the list crossed zero files, or its notes changed). */
+  rerender(): void;
   mark(path: string, viewed: boolean, id: string): ReturnType<Backend["reviewMark"]>;
 }
 
@@ -58,6 +60,8 @@ export class RailReview {
   private current: string | null = null;
   private head: ElementNode<"ui-stack"> | null = null;
   private headCount = 0;
+  /** What the last draw depended on besides the rows (files or none, the list's notes): a read that changes it draws the pane again. */
+  private shape = "";
 
   constructor(host: RailHost) {
     this.host = host;
@@ -186,9 +190,23 @@ export class RailReview {
     this.head = null;
   }
 
-  /** The review read again (the same source): the progress and the rows follow, the tree keeps its scroll and the filter its focus. */
+  /** What `draw` builds apart from the rows: whether there are files, and what the list's notes say (the counts only while the list is cut). */
+  private shapeOf(state: ReviewOk): string {
+    const cut = state.truncated ? [state.files.length, state.total] : [];
+    return JSON.stringify([state.files.length > 0, state.more, ...cut]);
+  }
+
+  /**
+   * The review read again (the same source): the progress and the rows follow, the tree keeps its scroll and the filter its focus.
+   * When the list crossed zero files or its notes changed, the pane is drawn again: patching cannot add or drop those nodes.
+   */
   paint(): void {
     if (this.head === null) return;
+    const state = this.host.state();
+    if (state !== null && this.shapeOf(state) !== this.shape) {
+      this.host.rerender();
+      return;
+    }
     const nodes = this.headNodes();
     send(...refill(this.head, this.headCount, nodes));
     this.headCount = nodes.length;
@@ -205,6 +223,7 @@ export class RailReview {
       // The file shown may sit in a folder seeded as closed.
       if (this.current !== null) for (const key of foldersAbove(this.current, this.options.compact, state.files)) this.collapsed.delete(key);
     }
+    this.shape = this.shapeOf(state);
     const nodes = this.headNodes();
     this.headCount = nodes.length;
     this.head = el("ui-stack", { gap: 2 }, nodes);

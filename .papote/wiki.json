@@ -1897,6 +1897,18 @@
         {
           "kind": "file",
           "path": "shell/src/ui/dock/ToolGroup.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/ConversationMenu.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/dockMenus.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/ToolsDialog.tsx"
         }
       ],
       "page": "wiki/features/conversations.md"
@@ -1984,6 +1996,14 @@
         {
           "kind": "file",
           "path": "crates/papote-core/src/engine/instructions.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/AgentList.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/recentAgents.ts"
         }
       ],
       "page": "wiki/features/agents.md"
@@ -2113,6 +2133,26 @@
         {
           "kind": "file",
           "path": "README.md"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/AgentChip.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/AgentPanel.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/AgentPanelColumns.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/AgentPanelFoot.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/agentPanel.ts"
         }
       ],
       "page": "wiki/features/providers-and-models.md"
@@ -3564,12 +3604,16 @@
     {
       "id": "a8071416-fa12-48d2-829e-59e9cc7b4a1e",
       "name": "PAME selectors redesign",
-      "description": "Design spec, decided 2026-12-21 and not built, for redesigning the controls that pick an Agent, Provider, Model and Effort: one shared model list, an agent picker with recent agents, one \"not set\" wording, and the same design in the chip panel, in forms and in model-only pickers.",
+      "description": "Design spec, decided 2026-12-21 and revised 2026-12-31, for the controls that pick an Agent, Provider, Model and Effort. The chip's panel is built (2026-12-31): three columns (provider first, then model) wherever the window has room, steps in a small window, recent agents, Effort and Approval in a foot, Tools… in the conversation's ⋯ menu. The forms and model-only pickers are not built.",
       "dir": "features",
       "sources": [
         {
           "kind": "file",
-          "path": ".papote/mockups/pame/Overview - current selectors.ui.json"
+          "path": ".papote/mockups/pame/Proposal 6 - Wide panel, provider then model.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/mockups/pame/Proposal 5 - Wide panel, two columns.html"
         },
         {
           "kind": "file",
@@ -3581,23 +3625,19 @@
         },
         {
           "kind": "file",
-          "path": ".papote/mockups/pame/Proposal 3 - Form fields (inherited states).ui.json"
-        },
-        {
-          "kind": "file",
-          "path": ".papote/mockups/pame/Proposal 4 - Model-only picker and tiers.html"
-        },
-        {
-          "kind": "file",
-          "path": ".papote/mockups/pame/Alternative - Forms use the chip (B).html"
-        },
-        {
-          "kind": "file",
           "path": "shell/src/state/pame.ts"
         },
         {
           "kind": "file",
           "path": "shell/src/state/pameStrings.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/agentPanel.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/recentAgents.ts"
         },
         {
           "kind": "file",
@@ -3609,7 +3649,51 @@
         },
         {
           "kind": "file",
+          "path": "shell/src/ui/dock/AgentPanelColumns.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/AgentPanelFoot.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/AgentPanelSummary.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/AgentList.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/PanelColumn.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/panelSteps.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/ProviderNotes.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/ToolsDialog.tsx"
+        },
+        {
+          "kind": "file",
           "path": "shell/src/ui/dock/ToolsSection.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/ConversationMenu.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/dockMenus.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/ConversationPickers.tsx"
         },
         {
           "kind": "file",
@@ -3618,10 +3702,6 @@
         {
           "kind": "file",
           "path": "shell/src/ui/dock/ReviewSetup.tsx"
-        },
-        {
-          "kind": "file",
-          "path": "shell/src/ui/dock/ConversationMenu.tsx"
         },
         {
           "kind": "file",
@@ -3666,6 +3746,14 @@
         {
           "kind": "file",
           "path": "shell/src/state/turnFailedStrings.ts"
+        },
+        {
+          "kind": "text",
+          "text": "Decisions of 2026-12-31: provider first, then model (replaces the merged list for the chip's panel; \"its better if we select provider first, then model\"); a provider change applies at once, the model stays if offered, else the provider's default; a wide three-column panel (Agent, Provider, Model), about 760 x 480 px, lists scroll alone, foot with Effort, Approval and the running-turn note; providers not set up on one quiet line with a link to Settings; a narrow step-by-step fallback; Tools moves to a Tools… item of the conversation's ⋯ menu; recently used agents stored per workspace (chosen by the building agent). Proposal 6 approved."
+        },
+        {
+          "kind": "text",
+          "text": "Decided by the person on 2026-12-31: the panel is wide whenever the window has room, from the side dock too, drawn over the page; the steps only in small windows."
         }
       ],
       "page": "wiki/features/pame-selectors-redesign.md"
@@ -3673,7 +3761,7 @@
     {
       "id": "ebab5d5a-2738-4946-bab7-02ae2c3b7eae",
       "name": "Browser plugin redesign",
-      "description": "Proposed redesign of the Browser plugin's tab: a Chrome-like window with its own tabs inside Papote's Browser tab, sharing the same tab with an agent, and agents asking for control. Mockups and proposed behaviour; not built. Revised 2026-12-24 with the person's decisions.",
+      "description": "Redesign of the Browser plugin's tab proposed 2026-12-24: a Chrome-like window with its own tabs inside Papote's Browser tab, sharing the same tab with an agent, and agents asking for control. Mockups and proposed behaviour; the tab strip, sharing and the control card are built since, and the rules built differently are dated (2027-01-02).",
       "dir": "design",
       "sources": [
         {
@@ -3952,6 +4040,193 @@
         }
       ],
       "page": "wiki/design/files-search-redesign.md"
+    },
+    {
+      "id": "c693ac8e-64cb-4377-ad3c-c58385d702f7",
+      "name": "Agents › Instructions",
+      "description": "What an agent is told at each step and how Papote writes it: the parts in order, the setup they are judged against, `<!-- when … -->` blocks in Papote's rules and a workspace's instructions, the Permissions section written from the level's rows, a plugin's note and instructions, and the size bound. Checked against the code on 2027-01-01.",
+      "dir": "features/agents",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/instructions.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/instructions.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/conditions.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/rules.md"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/permissions.md"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/permission_text.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/permission_items/level.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/plugin_text.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/manifest_instructions.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/git_folder.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/tests/instructions_size.rs"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/plugin.json"
+        }
+      ],
+      "page": "wiki/features/agents/agents-instructions.md"
+    },
+    {
+      "id": "da63486a-a8e9-40ab-bea0-ef02615f7a7f",
+      "name": "Agents › Tools loaded on demand",
+      "description": "Which of an agent's tools have their definitions sent at the start of a request and which are only named and loaded by the model when needed: an agent file's `upfrontTools`, a plugin's `\"upfront\": true`, and how the Claude Code provider defers them through its ToolSearch and keeps a resumed session's start. Checked against the code on 2027-01-01.",
+      "dir": "features/agents",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/agent_file/upfront.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/agent_file/parse.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/tool_list.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/provider.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/manifest_permissions.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-provider-claude-code/src/kept.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-provider-claude-code/src/mcp_list.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/agents/assistant.md"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/agents/agent-writer.md"
+        }
+      ],
+      "page": "wiki/features/agents/agents-tools-loaded-on-demand.md"
+    },
+    {
+      "id": "8c63524d-8d79-45ca-934c-d13cbcb34f04",
+      "name": "Core without plugin-specific code",
+      "description": "Plan of 2027-01-01, its open questions decided on 2027-01-02, not built: the rule that the core holds no code or text made for one shipped plugin, the guards that check it, what still breaks it (five groups) with the general mechanism decided for each, and an order of pull requests.",
+      "dir": "design",
+      "sources": [
+        {
+          "kind": "file",
+          "path": ".papote/instructions.md"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-guards/tests/guards/plugin_names.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/test/pluginNames.test.ts"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin_authoring.md"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/manifest.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/offer.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/plugins/slots.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/agentList.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/slotWords.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/starters.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/noProvider.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/providers.ts"
+        },
+        {
+          "kind": "file",
+          "path": "bindings/ProviderStatus.ts"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-host/src/requests_provider.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/provider_keyed.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/program_env.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/agent_file/filter.rs"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/openai/plugin.json"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/claude/plugin.json"
+        }
+      ],
+      "page": "wiki/design/core-without-plugin-specific-code.md"
     }
   ]
 }

@@ -27,6 +27,7 @@ import { NoProviderDialog } from "./frame/NoProviderDialog";
 import { UnlockPrompt } from "./secrets/UnlockPrompt";
 import { StartConversationsDialog } from "./cards/StartConversationsDialog";
 import { ShellMenuHost } from "./plugins/ShellMenu";
+import { SecretCloseDialog } from "./dock/SecretCloseDialog";
 import { StartDialogHost } from "./prepared/StartDialog";
 import { InjectPlace } from "./plugins/InjectPlace";
 import { PluginStyles } from "./plugins/PluginStyles";
@@ -140,6 +141,7 @@ export function App() {
       <StartGrantsHost />
       <LearnDialog />
       <EndDialog />
+      <SecretCloseDialog />
       <EndKey />
       <NoProviderDialog />
       <UnlockPrompt />

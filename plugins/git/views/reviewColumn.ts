@@ -51,6 +51,8 @@ export class FileColumn {
   private hunk: { index: number; count: number } | null = null;
   /** A diff was just drawn: its first change is shown, and focused, once it says it has one. */
   private jump = false;
+  /** The path of the last diff drawn: only a file not shown before steps to its first change, never the same one drawn again. */
+  private lastDiff: string | null = null;
   /** The file's part holds a diff (not what stands in its place): its changes can be stepped through. */
   private hasDiff = false;
 
@@ -63,6 +65,16 @@ export class FileColumn {
   forget(): void {
     this.box = null;
     this.change = null;
+  }
+
+  /** Whether the frame's nodes are on the page now (not while a spinner or the end screen stands in their place). */
+  drawn(): boolean {
+    return this.box !== null;
+  }
+
+  /** Another review: its first diff is a new one, even for a path the last review had. */
+  newReview(): void {
+    this.lastDiff = null;
   }
 
   /** The page put the frame's three nodes in `parent`, the last one just before `end`. */
@@ -146,15 +158,17 @@ export class FileColumn {
     if (!read.ok || failureOf(w, read) !== null) return padded([notLoaded(w, "missing.diff", () => this.host.reshow(path, false))]);
     const f = read.value;
     if (!("a" in f)) return padded([el("ui-text", { tone: "warning" }, [w.maybe(`rv.state.${f.state}`, f.message)]), el("ui-text", { size: "small" }, [f.message])]);
-    const instead = this.diff.instead(w, path, f);
+    // Open in editor as the ⋯ menu offers it: any file the change leaves on disk.
+    const instead = this.diff.instead(w, path, f, f.b.ref === "empty" ? null : path);
     if (instead !== null) return padded(instead);
     const { a, b } = reviewSides(w, f, this.host.target(), this.host.isCommit());
-    this.jump = true;
+    if (this.lastDiff !== path) this.jump = true;
+    this.lastDiff = path;
     this.hasDiff = true;
     return el("ui-stack", { gap: 0 }, this.diff.draw(f, a, b, { current: (at) => this.moved(at) }));
   }
 
-  /** The diff says where the person is among its changes: "Change 2 of 2"; a diff just drawn first shows its first change. */
+  /** The diff says where the person is among its changes: "Change 2 of 2"; a diff just drawn for a file newly shown first shows its first change. */
   private moved(at: { index: number; count: number }): void {
     this.hunk = at;
     if (this.change !== null) send(...refill(this.change, this.changeShown ? 1 : 0, this.changeLine()));

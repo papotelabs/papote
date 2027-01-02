@@ -10,7 +10,7 @@ import { cancelConnect, connectAccount } from "../../../state/accounts";
 import { acx } from "../../../state/accountStrings";
 import { messageOf, useTopic } from "../../../state/client";
 import { noteDisabled } from "../../../state/experimental";
-import { openExternal } from "../../../state/external";
+import { openInSystemBrowser } from "../../../state/external";
 import { askUnlock } from "../../../state/unlockPrompt";
 
 /** An `accounts.*` failure in words for `provider`'s group: a `-32008` turns the flag off, a locked store opens the unlock prompt. */
@@ -23,7 +23,8 @@ export function failureText(error: unknown, provider: string): string {
 export const connects = createConnectFlow({
   connect: connectAccount,
   cancel: cancelConnect,
-  open: openExternal,
+  // A sign-in page: the system browser always, never the Browser tab, whose profile agents share.
+  open: openInSystemBrowser,
   failed: (error, provider) => failureText(error, provider.name),
   words: { refused: acx("error.refused"), openFailed: acx("error.openFailed") },
 });

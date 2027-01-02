@@ -228,10 +228,15 @@ fn is_agent_file(target: &str) -> bool {
 }
 
 /// `current` with `old` replaced by `new`; `old` empty adds `new` at the end, on its own lines.
-/// `old` must be found exactly once.
+/// `old` must be found exactly once. A text that ends inside a conditional block
+/// ([`crate::conditions`]) has it closed before `new` is added, so the lesson is written for
+/// every agent rather than only where that block's terms hold.
 pub fn apply_edit(current: &str, old: &str, new: &str) -> Result<String, String> {
     if old.is_empty() {
         let mut out = current.trim_end().to_owned();
+        if crate::conditions::ends_in_block(&out) {
+            out.push_str("\n<!-- end -->");
+        }
         if !out.is_empty() {
             out.push_str("\n\n");
         }
@@ -262,7 +267,9 @@ fn occurrences(hay: &str, needle: &str) -> usize {
 }
 
 /// The checks on a file's new text: under `cap` bytes, or no larger than before for a file
-/// already over it; for an agent file, still loading and with the same front matter.
+/// already over it; for the instructions file and the rules, no block of theirs broken (no
+/// more faults than before, [`crate::conditions::block_faults`]); for an agent file, still
+/// loading and with the same front matter.
 pub fn check_result(target: &str, before: &str, after: &str, cap: usize) -> Result<(), String> {
     if after.len() > cap && after.len() > before.len() {
         return Err(format!(
@@ -272,6 +279,14 @@ pub fn check_result(target: &str, before: &str, after: &str, cap: usize) -> Resu
         ));
     }
     if !is_agent_file(target) {
+        let faults = crate::conditions::block_faults(after);
+        if faults.len() > crate::conditions::block_faults(before).len() {
+            return Err(format!(
+                "the edit breaks a `<!-- when … -->` block: {}. Keep each block's `when` and \
+                 `<!-- end -->` lines together",
+                faults.join("; ")
+            ));
+        }
         return Ok(());
     }
     if front_matter(before) != front_matter(after) {

@@ -58,6 +58,11 @@ export class SideTabs {
     ];
   }
 
+  /** The side shown. */
+  get current(): Side {
+    return this.side;
+  }
+
   /** The records for new words: the strip's label and each tab's. */
   relabelRecords(): MutationRecord[] {
     return [setProp(this.tabs, "label", this.words().t("sideLabel")), ...this.tabProps()];

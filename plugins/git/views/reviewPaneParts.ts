@@ -55,7 +55,17 @@ export function pullsNote(w: Words, pulls: Outcome<PullsOk | ReviewRefused> | "l
   if (!pulls.ok || failureOf(w, pulls) !== null) return w.t("rv.pulls.note.failed");
   const answer = pulls.value;
   if (answer.state === "ok") return null;
-  return answer.reason === "not-github" ? w.t("rv.pulls.note.not-github") : answer.message;
+  return w.maybe(`rv.pulls.note.${answer.reason ?? ""}`, answer.message);
+}
+
+/**
+ * Why the chooser lists no pull request, as a sentence with what to do: the backend's words are a
+ * fragment for a toast's cause ("this repository has no remote to list pull requests of").
+ */
+export function pullsRefusal(w: Words, answer: ReviewRefused): string {
+  // A reason with no words of ours: the backend's sentence as it is, a fragment put in one.
+  const said = /^\p{Lu}/u.test(answer.message) ? answer.message : w.t("rv.ch.pulls.other", { reason: answer.message.replace(/\.$/, "") });
+  return w.maybe(`rv.ch.pulls.${answer.reason ?? ""}`, said);
 }
 
 /**

@@ -17,6 +17,7 @@ import { agentsOf, choices } from "./choices";
 import { connection, knownConversation, topics, workspaces } from "./client";
 import { agentLabel, providerLabel } from "./pame";
 import { nameRows } from "./paletteNames";
+import { isSecret } from "./secretConversation";
 import { ps } from "./paletteStrings";
 
 type Held = Readonly<Record<string, Conversation | null>>;
@@ -48,7 +49,8 @@ export function heldConversations(topic: TopicState<ConversationsSnapshot>, work
   const home = topic.data?.conversations ?? (topics.peek("conversations") as ConversationsSnapshot | undefined)?.conversations;
   const own = workspaceList(workspace);
   if (home === undefined && own === null) return null;
-  return { ...own, ...home };
+  // A secret conversation is never found: the search lists none.
+  return Object.fromEntries(Object.entries({ ...own, ...home }).filter(([, c]) => !isSecret(c ?? undefined)));
 }
 
 /** The Workspaces kind: found by name, at most `limit` rows; waiting while the list loads. */

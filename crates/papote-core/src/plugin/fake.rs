@@ -80,6 +80,7 @@ pub struct FakePlugins {
     on_stop_runs: Mutex<Option<StopRunsHook>>,
     pub(crate) settings: super::fake_settings::FakeSettings,
     pub(crate) callers: super::fake_callers::FakeCallers,
+    pub(crate) workspace_files: super::fake_workspace_files::FakeWorkspaceFiles,
     /// Off by default: handler calls answer at once ([`super::fake_one_at_a_time::OneAtATime::start`]).
     pub one_at_a_time: super::fake_one_at_a_time::OneAtATime,
 }
@@ -132,6 +133,10 @@ impl PluginHost for FakePlugins {
 
     fn secret_changed(&self, plugin: &PluginId, id: &str, set: bool) {
         lock(&self.secrets_changed).push((plugin.clone(), id.to_owned(), set));
+    }
+
+    async fn forget_workspace_files(&self, workspace: &WorkspaceSlug) -> Result<(), String> {
+        self.workspace_files.forget(workspace)
     }
 
     async fn call_tool(

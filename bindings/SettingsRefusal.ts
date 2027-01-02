@@ -3,4 +3,4 @@
 /**
  * Why a write or an approval was refused (`data.reason` of the `-32002` error).
  */
-export type SettingsRefusal = "file-invalid" | "no-folder" | "folder-gone" | "changed" | "needs-grant" | "blocked";
+export type SettingsRefusal = "file-invalid" | "no-folder" | "folder-gone" | "changed" | "needs-grant" | "blocked" | "awaiting-approval";

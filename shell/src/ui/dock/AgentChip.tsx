@@ -1,14 +1,18 @@
 // The agent chip: a conversation's agent, provider, model and effort as one chip on the header's
-// second line, opening one panel below it (wiki: Agent protocol, The agent chip; mockups:
-// pame/forms.html variant b, dev/dev-editor.html #pame-fix). The open conversation, the
-// New-conversation form and Home's prompt use it; `onChoose` is what a change does in each. A
+// second line, opening one panel below it (wiki: Agent protocol, The agent chip; mockup:
+// pame/Proposal 6): wide, in three columns, wherever the window has the room (from the dock it
+// spreads over the page beside it), else narrow, one step at a time (AgentPanel.tsx). The open conversation, the New-conversation form, Home's
+// prompt and plugin views (`ui-agent-chip`) use it; `onChoose` is what a change does in each. A
 // right-click on the chip or its panel offers Copy name (dockMenus.ts).
 
 import type { ChoiceField } from "@bindings/ChoiceField";
 import type { ChoicePatch } from "@bindings/ChoicePatch";
 import type { Conversation } from "@bindings/Conversation";
 import type { PlanUsage } from "@bindings/PlanUsage";
-import { Show, createEffect, createSignal, on } from "solid-js";
+import { Show, createEffect, createSignal, on, onCleanup } from "solid-js";
+import { WIDE_WIDTH, narrowWidthRem, panelLayout } from "../../state/agentPanel";
+import * as P from "./agentPanelLook";
+import { createPanelSteps } from "./panelSteps";
 import { agentsOf, choices, loadWorkspaceAgents } from "../../state/choices";
 import { mergeNextTurn, nextTurnOf, turnRunning } from "../../state/nextTurn";
 import { agentLabel, chipApproval, chipEffort, chipTitle, effortLabel, providerDot, providerLabel, shownModel, type Pame } from "../../state/pame";
@@ -33,7 +37,7 @@ export function AgentChip(props: {
   noAvatar?: boolean;
   /** An open conversation that has messages: a change makes the next model call reread it in full, in a running turn too. */
   hasMessages?: boolean;
-  /** The open conversation: its panel gets the Tools entry, and the note on what a running turn keeps. */
+  /** The open conversation: its panel gets the note on what a running turn keeps (its tools are in the ⋯ menu). */
   conversation?: Conversation;
   /**
    * The plan's usage, shown in the panel, for a conversation on an outside agent (null: none
@@ -49,6 +53,20 @@ export function AgentChip(props: {
   const [open, setOpen] = createSignal(false);
   const [chip, setChip] = createSignal<HTMLElement>();
   const options = () => choices.options;
+  // Wide or narrow, read from the window each time the panel opens and while it is resized: a
+  // small window takes the steps, any other the three columns, the dock's chip included.
+  const [view, setView] = createSignal({ width: 1280, height: 800 });
+  const measure = () => { setView({ width: window.innerWidth, height: window.innerHeight }); };
+  const layout = () => panelLayout(view());
+  const narrowRem = () => narrowWidthRem(view().width);
+  const steps = createPanelSteps();
+  createEffect(on(open, (isOpen) => {
+    if (!isOpen) return;
+    steps.reset();
+    measure();
+    window.addEventListener("resize", measure);
+    onCleanup(() => { window.removeEventListener("resize", measure); });
+  }));
   // The fields the running turn keeps until the next, gathered from each change made while it runs.
   const [waiting, setWaiting] = createSignal<readonly ChoiceField[]>([]);
   const running = () => props.conversation !== undefined && turnRunning(props.conversation.state);
@@ -127,15 +145,31 @@ export function AgentChip(props: {
           )}
         </Show>
       </Chip>
-      <Popover open={open()} anchor={chip()} placement="bottom-start" fit label="Agent, provider, model and effort" id={props.panelId} onClose={() => setOpen(false)}>
+      <Popover
+        open={open()}
+        anchor={chip()}
+        placement="bottom-start"
+        fit
+        width={layout() === "wide" ? WIDE_WIDTH / 16 : narrowRem()}
+        class={P.PANEL_POP}
+        label="Agent, provider, model and effort"
+        id={props.panelId}
+        data-pp-panel={layout()}
+        onClose={(reason) => {
+          // Narrow: Escape goes back one step, then closes.
+          if (reason === "escape" && layout() === "narrow" && steps.back()) return;
+          setOpen(false);
+        }}
+      >
         <AgentPanel
           id={props.panelId}
           value={props.value}
           workspace={props.workspace}
           hasMessages={props.hasMessages ?? false}
-          conversation={props.conversation}
           plan={props.plan}
           nextTurn={running() ? waiting() : []}
+          layout={layout()}
+          steps={steps}
           onChoose={choose}
           onLeave={() => setOpen(false)}
         />

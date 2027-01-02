@@ -102,6 +102,10 @@ fn the_view_handlers_read_the_worktree_folder_names() {
     assert!(paths(&there).contains("only-there.txt") && !paths(&there).contains("only-main.txt"), "{there}");
     let main = handler(&mut p, "changes", json!({ "folder": null })).unwrap();
     assert!(paths(&main).contains("only-main.txt") && !paths(&main).contains("only-there.txt"), "{main}");
+    // The rail's badge counts the folder it names, not the main checkout's changes.
+    write(&lab.ws(), "also-main.txt", "z\n");
+    assert_eq!(handler(&mut p, "badge", json!({ "pane": "changes", "folder": SLUG })).unwrap()["text"], "1");
+    assert_eq!(handler(&mut p, "badge", json!({ "pane": "changes" })).unwrap()["text"], "2");
     let branches = handler(&mut p, "branches", json!({ "folder": SLUG })).unwrap();
     assert_eq!(branches["branch"], "papote/fix");
     commit(&wt, "b.txt", "bee\n", "Add bee");

@@ -167,16 +167,27 @@ describe.each([1280, 400])("a workspace named with 650 letters, at %i px", (widt
     h.list = [workspace];
     const host = mount(() => createComponent(WorkspaceSwitcher, { current: workspace }));
     const button = host.querySelector<HTMLElement>("#workspace-switcher");
-    // A grid whose name column is at least 4ch: its narrowest is what it draws, not 0 (a flex row
-    // that may shrink to 0 drew its avatar and name over the branch chip at 1024px).
-    for (const c of ["regular:inline-grid", "regular:grid-flow-col", "regular:grid-cols-[auto_minmax(4ch,auto)]", "regular:min-inline-auto"]) {
+    // A grid whose name column is at least 4ch (6ch from wide width: four characters and the
+    // ellipsis at 1280px): its narrowest is what it draws, not 0 (a flex row that may shrink to 0
+    // drew its avatar and name over the branch chip at 1024px).
+    for (const c of ["regular:inline-grid", "regular:grid-flow-col", "regular:grid-cols-[auto_minmax(min(4ch,var(--name-ch,4ch)),auto)]", "wide:grid-cols-[auto_minmax(min(6ch,var(--name-ch,6ch)),auto)]", "regular:min-inline-auto"]) {
       expect(button?.classList.contains(c), c).toBe(true);
     }
     // The box gives way down to that, from regular width; below it, as before.
     expect(button?.parentElement?.classList.contains("regular:min-inline-auto")).toBe(true);
-    // The name is still cut with its ellipsis inside it.
+    // The name is still cut with its ellipsis inside it, never below its floor.
     const name = button?.querySelector("span.truncate");
     expect(name?.textContent).toBe(LONG);
+    expect(name?.classList.contains("wide:min-inline-[min(6ch,var(--name-ch,6ch))]")).toBe(true);
+    expect(button?.parentElement?.style.getPropertyValue("--name-ch")).toBe("650ch");
+  });
+
+  it("the switcher's floor is a short name's own length, so no empty room stands before its ▾", () => {
+    at(width);
+    const short: Workspace = { ...workspace, slug: "ops", name: "Ops" };
+    h.list = [short];
+    const host = mount(() => createComponent(WorkspaceSwitcher, { current: short }));
+    expect(host.querySelector<HTMLElement>("#workspace-switcher")?.parentElement?.style.getPropertyValue("--name-ch")).toBe("3ch");
   });
 
   it("the delete dialog's title says the name cut", () => {

@@ -1,5 +1,5 @@
 // A view's asks to leave its worker (wiki: Remote rendering, "Leaving the view: an address, the
-// clipboard"): `open-external` opens an `https:` address in the system's browser, `copy-text`
+// clipboard"): `open-external` opens an `https:` address as a web link (state/external.ts), `copy-text`
 // puts text on the clipboard. A view runs whenever its worker likes, so each is honoured only
 // within ACT_GESTURE_MS (ui-capture's second) of a press or key of the person's that the shell
 // told this view, as an event or a toast action. The runtime notes each as it posts it (`note`),
@@ -33,9 +33,9 @@ export class ViewActRefusal extends Error {
 
 /** The shell's words for each refusal, in the view's `CallError.message`. */
 export const VIEW_ACT_WORDS: Record<ViewActCode, string> = {
-  "not-https": "Only a well-formed https: address opens outside Papote.",
+  "not-https": "Only a well-formed https: address opens.",
   "no-gesture": "Papote opens an address or copies for a view only right after the person's own press in it.",
-  "open-failed": "The address could not be opened in the system's browser.",
+  "open-failed": "The address could not be opened.",
   "not-granted": "This plugin may not use the clipboard: its grant lacks clipboard.write.",
   "too-large": `A copied text is at most ${COPY_TEXT_MAX_BYTES} bytes.`,
   "clipboard-failed": "Could not copy: the clipboard refused it.",
@@ -67,7 +67,9 @@ function pointerClick(e: Event): boolean {
 export interface ViewActDeps {
   /** The plugin's granted capabilities, as the core serves them (`PluginView.host`); undefined: not known, so none. */
   grant: () => readonly string[] | undefined;
-  /** Opens an address checked already (state/external.ts `openExternal`). */
+  /** The view's plugin: the Browser plugin's own views open the system browser (state/external.ts `fromPlugin`). */
+  plugin?: string;
+  /** Opens an address checked already (state/external.ts `openExternal`, in the Browser tab when the workspace has it). */
   open?: (href: string) => Promise<OpenResult>;
   clipboard?: () => TextClipboard | undefined;
   /** The DOM event being dispatched now (`window.event`); undefined outside one. */
@@ -84,7 +86,7 @@ function dispatching(): Event | undefined {
 
 /** One view's `open-external` and `copy-text`, and the presses that allow them. */
 export class ViewActs {
-  private readonly deps: Required<ViewActDeps>;
+  private readonly deps: Required<Omit<ViewActDeps, "plugin">>;
   /** When the person's press last reached the view (`now`'s clock); null: never. */
   private heard: number | null = null;
   /** That press opened an address already. */
@@ -99,8 +101,9 @@ export class ViewActs {
   private started: number | null = null;
 
   constructor(deps: ViewActDeps) {
+    const plugin = deps.plugin;
     this.deps = {
-      open: openExternal,
+      open: (href) => openExternal(href, plugin === undefined ? {} : { fromPlugin: plugin }),
       clipboard: () => (typeof navigator === "undefined" ? undefined : navigator.clipboard),
       currentEvent: dispatching,
       trusted: (e) => e.isTrusted,
@@ -174,7 +177,7 @@ export class ViewActs {
     };
   }
 
-  /** Opens `url` in the system's browser, or rejects with a {@link ViewActRefusal}. Checked at once, before any wait. */
+  /** Opens `url` (the Browser tab or the system's browser, `open`), or rejects with a {@link ViewActRefusal}. Checked at once, before any wait. */
   async openExternal(url: string): Promise<void> {
     const href = httpsHref(url);
     if (href === null) throw refuse("not-https");

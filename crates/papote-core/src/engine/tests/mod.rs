@@ -24,6 +24,8 @@ mod call_folder;
 mod call_level;
 mod call_notice;
 mod call_notice_limits;
+mod call_notice_own;
+mod call_notice_quiet;
 mod call_start;
 mod call_start_chain;
 mod call_start_nested;
@@ -38,6 +40,7 @@ mod command_gate;
 mod command_gate_once;
 mod command_limits;
 mod command_loopback;
+mod command_missing;
 mod command_output;
 mod compact;
 mod compact_outside;
@@ -73,6 +76,8 @@ mod housekeeping;
 mod images;
 mod instruction_watch;
 mod instructions;
+mod instructions_setup;
+mod instructions_size;
 mod last_reply;
 mod learn;
 mod learn_agent_writer;
@@ -119,8 +124,12 @@ mod plugin_meta_races;
 mod plugin_start;
 mod plugin_tags;
 mod plugins;
+mod prepared_core_tools;
+mod prepared_core_tools_gate;
+mod prepared_core_tools_wait;
 mod prepared_draft;
 mod prepared_review;
+mod prepared_tools;
 mod presets;
 mod presets_upgrade;
 mod prompt_sources;
@@ -149,7 +158,9 @@ mod run_gate;
 mod run_gate_program;
 mod run_gate_terminal;
 mod search_plugins;
+mod secret;
 mod secret_reveal;
+mod secret_review;
 mod security_settings_hold;
 mod security_settings_secrets;
 mod security_settings_tool;
@@ -185,13 +196,17 @@ mod turn_watch;
 mod unattended;
 mod unattended_cleanup;
 mod unattended_ends;
+mod upfront;
 mod window_console;
 mod working_folder;
+mod working_folder_closed;
+mod working_folder_gone;
 mod working_folder_load;
 mod working_folder_resolve;
 mod workspace_delete_folder;
 mod workspace_hold;
 mod workspace_levels_leftover;
+mod workspace_plugin_files;
 mod workspaces;
 
 use super::{DEFAULT_SYSTEM_PROMPT, Engine, EngineConfig, Ports};
@@ -340,6 +355,18 @@ fn engine_over(
     clock: &Arc<FakeClock>,
     plugins: &Arc<FakePlugins>,
 ) -> Engine {
+    engine_with(store, provider, sink, ids, clock, plugins, config())
+}
+
+fn engine_with(
+    store: &Arc<MemoryStore>,
+    provider: &Arc<ScriptedProvider>,
+    sink: &Arc<RecordingSink>,
+    ids: &Arc<CountingIds>,
+    clock: &Arc<FakeClock>,
+    plugins: &Arc<FakePlugins>,
+    config: EngineConfig,
+) -> Engine {
     Engine::new(
         Ports {
             store: store.clone(),
@@ -349,7 +376,7 @@ fn engine_over(
             ids: ids.clone(),
             sink: sink.clone(),
         },
-        config(),
+        config,
     )
     .with_levels(asking_default())
     // Its own ids, so the bell never shifts the ids the other tests expect.
@@ -361,6 +388,24 @@ fn engine_over(
     )))
 }
 
+impl World {
+    /// [`World::restarted`], its engine configured with `rules` for Papote's rules.
+    pub fn restarted_with_rules(&self, rules: &str) -> Engine {
+        let config = EngineConfig {
+            system_prompt: rules.into(),
+            ..config()
+        };
+        engine_with(
+            &self.store,
+            &self.provider,
+            &self.sink,
+            &self.ids,
+            &self.clock,
+            &self.plugins,
+            config,
+        )
+    }
+}
 impl World {
     /// A second engine over the same store and ids, as after a restart.
     pub fn restarted(&self) -> Engine {

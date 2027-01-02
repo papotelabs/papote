@@ -23,11 +23,11 @@ fn marked(text: &str) -> String {
 }
 
 fn shot_tool() -> ToolSpec {
-    ToolSpec {
-        name: "browser__screenshot".into(),
-        description: "Takes a screenshot.".into(),
-        input_schema: json!({ "type": "object" }),
-    }
+    ToolSpec::new(
+        "browser__screenshot",
+        "Takes a screenshot.",
+        json!({ "type": "object" }),
+    )
 }
 
 fn shot(images: Vec<ReturnedImage>) -> ToolOutcome {

@@ -89,6 +89,12 @@ impl Engine {
                 self.apply_restart_plugin_call(run, input).await
             }
             crate::send_message::SEND_MESSAGE => self.apply_send_message_call(run, input).await,
+            crate::prepared_tools::SET_PREPARED => {
+                self.apply_prepared_call(run, card, id, input).await
+            }
+            crate::prepared_tools::DELETE_PREPARED => {
+                self.apply_delete_prepared_call(run, card, id, input).await
+            }
             crate::start_tools::WAIT_CONVERSATION
             | crate::start_tools::STOP_CONVERSATION
             | crate::start_tools::CLOSE_CONVERSATION => {

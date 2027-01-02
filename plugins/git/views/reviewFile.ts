@@ -1,11 +1,12 @@
 // The Review screen around the file's diff (reviewDiff.ts owns the state; these only draw): the
 // header of the file shown (its letter, its path, Viewed, Unified | Split, and ⋯ with Hide
-// whitespace, Open in editor, Refresh), the line under it (‹ File 9 of 14 ›, the file's +/−, the
+// whitespace, Open in editor, Refresh, and at compact size the layouts), the line under it (‹ File 9 of 14 ›, the file's +/−, the
 // two sides, "Change 2 of 2" with ↑ ↓) and the bar at the bottom ("8 files left to view", Skip,
 // "Viewed, next: …"). The list of files is the Review pane's, in the rail.
 
 import { el, insert, nameOf, remove, type DiffLayout, type ElementNode, type ToolbarItem } from "@papote/plugin/view";
 import type { ReviewRow } from "../shared/review.ts";
+import { layoutItems } from "./diffControls.ts";
 import { pageHead } from "./parts.ts";
 import { reviewTone } from "./reviewTree.ts";
 import type { Words } from "./strings.ts";
@@ -22,7 +23,10 @@ export interface HeadFacts {
   viewed: boolean;
   /** The file shown may be marked: its diff, or what stands in its place, is on screen. */
   markable: boolean;
+  /** The layout shown: at compact size the one picked in the ⋯ menu, else Unified (model.ts `shownLayout`). */
   layout: DiffLayout;
+  /** The view is at compact size: the layouts are in the ⋯ menu, not beside Viewed. */
+  compact: boolean;
   hideWhitespace: boolean;
   /** A commit the History opened: History goes back to it. */
   history: boolean;
@@ -32,6 +36,8 @@ export interface HeadHooks {
   setViewed(on: boolean): void;
   setLayout(layout: DiffLayout): void;
   press(key: HeadAction): void;
+  /** Another key of the ⋯ menu: at compact size, a layout (diffControls.ts `layoutItems`). */
+  menu(key: string): void;
 }
 
 const ACTIONS: readonly string[] = ["files", "whitespace", "editor", "refresh", "history"];
@@ -47,6 +53,7 @@ export function fileHead(w: Words, f: HeadFacts, hooks: HeadHooks): { head: Elem
     items.push({ key: "editor", label: w.t("openInEditor"), icon: "file-pen", disabled: row.letter.startsWith("D"), show: "menu" });
   }
   items.push({ key: "refresh", label: w.t("refreshLabel"), icon: "refresh-cw", show: "menu" });
+  if (row !== null && f.compact) items.push(...layoutItems(w, f.layout));
   const layout = el("ui-segmented", { label: w.t("layout"), collapse: true, value: f.layout, options: [{ value: "inline", label: w.t("unified") }, { value: "split", label: w.t("split") }] }, [], {
     change: ({ value }) => hooks.setLayout(value === "inline" ? "inline" : "split"),
   });
@@ -56,8 +63,8 @@ export function fileHead(w: Words, f: HeadFacts, hooks: HeadHooks): { head: Elem
     overflowLabel: w.t("moreActions"),
     items,
     // With no file shown (every file viewed, a path the review lacks) there is no diff to lay out.
-    controls: viewed === null ? [] : [viewed, layout],
-    press: (key: string) => { if (ACTIONS.includes(key)) hooks.press(key as HeadAction); },
+    controls: viewed === null ? [] : f.compact ? [viewed] : [viewed, layout],
+    press: (key: string) => { if (ACTIONS.includes(key)) hooks.press(key as HeadAction); else hooks.menu(key); },
   };
   if (row === null) return { head: pageHead({ title: f.title, ...(f.meta === null ? {} : { meta: f.meta }) }, [], bar), viewed: null };
   const props = { title: row.path, truncate: "middle" as const, badge: { label: row.letter, tone: reviewTone(row.letter) }, ...(row.from === undefined ? {} : { meta: w.t("rv.renamedFrom", { from: row.from }) }) };

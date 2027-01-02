@@ -44,11 +44,11 @@ fn asking_on(w: World, act: &str, mode: ApprovalMode) -> (World, Answers) {
         },
     ))
     .unwrap();
-    w.plugins.set_tools(vec![ToolSpec {
-        name: "demo__fetch".into(),
-        description: "Fetches.".into(),
-        input_schema: json!({ "type": "object" }),
-    }]);
+    w.plugins.set_tools(vec![ToolSpec::new(
+        "demo__fetch",
+        "Fetches.",
+        json!({ "type": "object" }),
+    )]);
     let grant = PluginGrant {
         plugin: PluginId::parse("demo").unwrap(),
         version: "1.0.0".into(),

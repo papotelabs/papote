@@ -75,10 +75,11 @@ describe("toolsText", () => {
 });
 
 describe("warnings", () => {
-  it("counts the unknown keys and the tools without an equivalent together", () => {
-    const copied = entry("reviewer", { kind: "workspace" }, { ignored: ["color"], unmappedTools: ["NotebookEdit"] });
+  it("counts the unknown keys, the tools without an equivalent, a bare model and the bad values together", () => {
+    const copied = entry("reviewer", { kind: "workspace" }, { ignored: ["permissionMode"], unmappedTools: ["NotebookEdit"] });
     expect(ignoredCount(copied)).toBe(2);
     expect(ignoredCount({ ...copied, ignoredModel: "claude-opus-4-6" })).toBe(3);
+    expect(ignoredCount({ ...copied, ignoredValues: [{ field: "icon", message: "bad" }, { field: "color", message: "bad" }] })).toBe(4);
     expect(ignoredCount(reviewer)).toBe(0);
     expect(atCount("warn.title", 1)).toBe("1 thing in its file was ignored");
     expect(atCount("warn.title", 2)).toBe("2 things in its file were ignored");

@@ -34,6 +34,7 @@ import type { ImageProps } from "./image.js";
 import type { PdfProps } from "./pdf.js";
 import type { VideoProps } from "./video.js";
 import type { SlotProps } from "./slot.js";
+import type { SplitterProps } from "./splitter.js";
 import type { TerminalProps } from "./terminal.js";
 import type { Align, Gap, Emphasis, Inset, Justify, Keyed, Look, MenuProps, Placement, Scoped, SharedProps, Size } from "./componentShared.js";
 
@@ -65,7 +66,19 @@ export interface ComponentProps {
    * no `contextmenu` from it (wiki: Plugin manifest, "shell.menu").
    */
   "ui-stack": Keyed & MenuProps & Scoped & Inset & { gap?: Gap; align?: Align };
-  "ui-row": Keyed & MenuProps & Scoped & Inset & { gap?: Gap; align?: Align; justify?: Justify; wrap?: boolean };
+  "ui-row": Keyed & MenuProps & Scoped & Inset & {
+    gap?: Gap;
+    align?: Align;
+    justify?: Justify;
+    wrap?: boolean;
+    /**
+     * Grows to fill the free width of the row it is in, as a growing `ui-text-field` does; in a row
+     * that wraps, it takes the next line, as one block, when less than 14rem is left (an address
+     * field with the menu after it). A shell older than this prop refuses it: set it with its own
+     * `setProp` after the insert, and that shell draws the row at its content's width.
+     */
+    grow?: boolean;
+  };
   "ui-divider": Record<never, never>;
   /** `truncate`: one line, cut with an ellipsis where the box ends (a path, a command line); the text stays whole for assistive software. */
   "ui-text": Look & { truncate?: boolean };
@@ -98,7 +111,9 @@ export interface ComponentProps {
    * a `ui-text` or `ui-heading` it takes that text's size (a `size: "small"` line); standing
    * alone in a row or a stack, the body text's, as a `ui-text`. `emphasis` `low`: a quiet link
    * (a compact panel's footer, a list of titles), in the muted text colour with no underline
-   * until hovered or focused; absent, it is underlined in the accent colour. `truncate`: one line,
+   * until hovered or focused; absent, it is in its text's own colour over a thin soft underline,
+   * and as a row's title (in a `ui-item-list` row or a `ui-table` cell) a little heavier with no
+   * underline until the row is hovered or the link focused. `truncate`: one line,
    * cut with an ellipsis where its box ends, the whole text as its tooltip and its accessible name.
    */
   "ui-link": { href: string; tone?: Tone; emphasis?: "low"; truncate?: boolean };
@@ -106,7 +121,9 @@ export interface ComponentProps {
    * The shell owns the value: see `seq` on `input` events. `label` is drawn above the field;
    * with `labelHidden` it is its accessible name only, and the `placeholder` stands in the field
    * (a filter at the top of a popover). `search`: a filter, a search icon at its start; Escape
-   * empties it, and once empty reaches its popover or dialog. `keyHint`: a key shown at its end, a
+   * empties it, and once empty reaches its popover or dialog; ArrowDown, with no suggestions open,
+   * moves to the first list after it in the `ui-stack` it stands in (a `ui-listbox`, `ui-list`,
+   * `ui-tree`, `ui-table`), where that list's own keys go on. `keyHint`: a key shown at its end, a
    * hint only (`Esc`), at most 12 characters. `autoFocus`: focused, its text selected, when it is
    * inserted, when it turns `true` again on a field already drawn (set it `false`, then `true`), or
    * when the `ui-dialog` it is in opens (each time); outside a dialog only when the focus is already
@@ -126,7 +143,7 @@ export interface ComponentProps {
     keyHint?: string;
     autoFocus?: boolean;
     maxLength?: number;
-    /** Grows to fill the free width of the row it is in (an address bar). */
+    /** Grows to fill the free width of the row it is in (an address bar); in a row that wraps, it takes the next line when less than 14rem is left. */
     grow?: boolean;
   };
   "ui-spinner": { label?: string };
@@ -244,15 +261,8 @@ export interface ComponentProps {
    * pane (drawn with the plugins' mark).
    */
   "ui-rail-item": { key: string; label: string; icon?: string; detail?: string; badge?: string; badgeTone?: Tone; pressed?: boolean; lent?: boolean };
-  /**
-   * Two regions and a bar between them that resizes them: the first two children are the regions,
-   * side by side (`direction` `row`, the default) or stacked (`column`); others are not drawn.
-   * `value`: the first region's share in percent (50 when absent), kept within `min` and `max` (10
-   * and 90 when absent). The bar is dragged, or focused and moved by the arrow keys (Shift: by
-   * 10), Home and End; the shell shows the size at once and sends `change` when a drag ends or a
-   * key moves it. `label`: the bar's accessible name.
-   */
-  "ui-splitter": { label: string; value?: number; min?: number; max?: number; direction?: "row" | "column" };
+  /** Two regions and a bar between them that resizes them; see {@link SplitterProps}. */
+  "ui-splitter": SplitterProps;
   /** Shown on hover or focus of node `for`. */
   "ui-tooltip": { for: string; text: string };
   /** Another plugin's view drawn in place; see {@link SlotProps}. */

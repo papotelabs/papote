@@ -7,11 +7,11 @@ use papote_core::provider::ToolSpec;
 
 fn with_tools(session: SessionStart) -> SegmentRequest {
     let mut r = request(session, "default");
-    r.tools = vec![ToolSpec {
-        name: "files__read".into(),
-        description: "Reads a file.".into(),
-        input_schema: serde_json::json!({"type": "object"}),
-    }];
+    r.tools = vec![ToolSpec::new(
+        "files__read",
+        "Reads a file.",
+        serde_json::json!({"type": "object"}),
+    )];
     r
 }
 

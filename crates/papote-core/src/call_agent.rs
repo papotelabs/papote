@@ -8,11 +8,13 @@
 //!   in the same turn, seeing everything so far.
 //! - **`new`**: a new conversation with the called agent, the task waiting in it unsent for
 //!   the person to read and send. Nothing runs. With `workingFolder: "caller"` it works in the
-//!   caller's working folder, which it shares and never owns ([`WorkingFolderOf`]).
+//!   caller's working folder, which it shares and never owns ([`WorkingFolderOf`]). Sent by the
+//!   person, it has its own agent's tools; its first message sent by an agent, it stays within
+//!   the caller's ([`crate::tool_bound::lift_on_send`]).
 //! - **`start`**: like `new`, but the task is sent at once and the conversation's turn runs in
 //!   the background; the call returns with its id. Its turns draw on the caller's budget pool
 //!   ([`crate::conversation::Turn::pool`]) and the caller controls it
-//!   ([`crate::start_tools`]).
+//!   ([`crate::start_tools`]). It stays within the caller's tools for good.
 //!
 //! `nested` and `handoff` are judged by the approval level (`agent.call:<way>:<agent>`): a card
 //! where it asks (Ask every and Ask for shells), no card where it allows (Only most important
@@ -41,15 +43,17 @@ whole) and at most your tools; you wait, and its last message is this call's res
 `Outcome: completed` or `Outcome: stopped`. mode `handoff`: it takes this conversation over in the \
 same turn, sees everything so far and goes on with `task`; you stop once this call returns. mode \
 `new`: a new conversation with it, holding `task` unsent for the person to read and send; nothing \
-runs. mode `start`: a new conversation with it that runs at once, in the background, on `task`; \
+runs. Once the person sends it, it has its own agent's tools, not bounded by yours; sent by an \
+agent, or with mode `start`, it has at most yours. mode `start`: a new conversation with it that runs at once, in the background, on `task`; \
 this call returns its id (c_...) and link, and you go on. Its cost and steps count against this \
 turn's cap, as a nested run's do: this turn and every turn of the conversations it started share \
 one budget, and when it is spent the turns drawing on it pause. You control a conversation you \
 started, and only those, usually without the person being asked (their approval level may ask \
 first: `conversation.child:` start, send, stop, close, wait). You are told when one changes state: a message from Papote in \
 this conversation names it, gives its new state (its turn ended or was stopped, it needs the \
-person's answer, or it was closed) and its last message cut short, and starts a turn of yours \
-when you are idle; so do not poll, and wait only when you cannot go on without it. \
+person's answer, or it was closed or deleted) and its last message cut short, and starts a turn \
+of yours when you are idle, unless someone else closed or deleted it (then it waits for your next \
+turn); your own stop or close is not told. So do not poll, and wait only when you cannot go on without it. \
 papote__wait_conversation waits for its turn to end or to need the person's answer and gives its \
 last message, papote__send_message sends \
 it a request (its turn draws on the same budget), papote__read_conversation and \

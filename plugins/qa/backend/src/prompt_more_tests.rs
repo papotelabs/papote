@@ -150,7 +150,7 @@ fn the_caps_line_follows_the_cost_and_time_settings() {
             .unwrap()
             .to_owned()
     };
-    assert!(line(json!({})).contains("has cost more than $2.00 or lasted more than 20 minutes"));
+    assert!(line(json!({})).contains("has cost more than $5.00 or lasted more than 20 minutes"));
     assert!(line(json!({ "costCapUsd": 12.5 })).contains("$12.50"));
     assert!(
         line(json!({ "costCapUsd": 0 }))

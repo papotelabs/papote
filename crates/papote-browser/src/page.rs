@@ -7,8 +7,10 @@ use crate::disclose::{self, AgentCall, AgentWindow};
 use crate::guard::{Guard, SharedAccess, Ward};
 use crate::load_error::LoadError;
 pub(crate) use crate::page_log::PageLog;
+use crate::release::Release;
 use crate::resolve::Resolver;
 use crate::screencast::Cast;
+use crate::site_watch::SiteWatch;
 use crate::top::SharedTop;
 use crate::typing::PersonTyping;
 use crate::webrtc::WebRtcOff;
@@ -18,40 +20,22 @@ use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
 /// The most loads remembered, to tell an `open` its document has loaded.
 const MAX_LOADS: usize = 16;
 
-/// The main frame's navigations, as its events tell: how many started (a new document, or a
-/// move within the document), and whether a document is loading. `click` reads it to tell
-/// whether it navigated.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) struct Navigation {
-    pub(crate) count: u64,
-    pub(crate) loading: bool,
+/// The command that sets a page's viewport.
+const SET_METRICS: &str = "Emulation.setDeviceMetricsOverride";
+
+/// [`SET_METRICS`]'s params for `size`, in CSS pixels at scale 1.
+fn metrics_of(size: Size) -> Value {
+    json!({ "width": size.width, "height": size.height, "deviceScaleFactor": 1, "mobile": false })
 }
 
-impl Navigation {
-    /// The state after `event`, for the main frame `main_frame`.
-    fn after(mut self, event: &Event, main_frame: &str) -> Self {
-        let frame = event.params.get("frameId").and_then(Value::as_str);
-        if frame != Some(main_frame) {
-            return self;
-        }
-        match event.method.as_str() {
-            "Page.frameStartedLoading" => {
-                self.count += 1;
-                self.loading = true;
-            }
-            "Page.frameStoppedLoading" => self.loading = false,
-            "Page.navigatedWithinDocument" => self.count += 1,
-            _ => {}
-        }
-        self
-    }
-}
+pub(crate) use crate::navigation::Navigation;
 
 /// Aborts the event task when the page goes.
 #[derive(Debug)]
@@ -96,6 +80,8 @@ pub(crate) struct Page {
     webrtc: WebRtcOff,
     /// When the person last typed in this page, so an agent's action on that field gives way.
     pub(crate) typing: PersonTyping,
+    /// The main frame's site during an agent's call on the tab lent to it ([`crate::site_watch`]).
+    pub(crate) sites: SiteWatch,
     _watcher: Watcher,
 }
 
@@ -114,7 +100,8 @@ impl Page {
     /// told when the page goes. The caller attaches the page to it once made.
     ///
     /// A page that fails to be made after its window was is closed: no window is left in the
-    /// engine, `Fetch` on and nobody answering it.
+    /// engine, `Fetch` on and nobody answering it. So is one whose making is dropped then (the
+    /// call cancelled), from a task of its own ([`Release::window`]).
     pub(crate) async fn create(
         client: &CdpClient,
         size: Size,
@@ -132,7 +119,9 @@ impl Page {
             .await
             .map_err(failed)?;
         let target = string(&created, "targetId")?;
+        let dropped = Release::window(client, &target);
         let made = Self::attach(client, target.clone(), size, access, cast, resolver).await;
+        dropped.disarm();
         if made.is_err() {
             close_target(client, &target).await;
         }
@@ -203,9 +192,11 @@ impl Page {
         let worlds = Arc::new(watch::Sender::new(Worlds::new()));
         let acting = Acting::default();
         let load_error = Arc::new(Mutex::new(LoadError::default()));
+        let sites = SiteWatch::default();
         let watcher = Watcher(tokio::spawn(watch_events(
             events,
             Listeners {
+                sites: sites.clone(),
                 client: client.clone(),
                 session: session.clone(),
                 log: ward.log.clone(),
@@ -245,6 +236,7 @@ impl Page {
             lifted: AtomicBool::new(false),
             webrtc: ward.webrtc,
             typing,
+            sites,
             _watcher: watcher,
         };
         page.resize(size).await?;
@@ -268,6 +260,12 @@ impl Page {
     /// what it logged is answered for that site alone.
     pub(crate) fn shared_site(&self) -> Option<String> {
         lock(&self.access).shared_site().map(str::to_owned)
+    }
+
+    /// Whether what the page shows is marked untrusted for this call's caller: an agent's page,
+    /// or a tab lent to an agent ([`PageAccess::marks_content`]).
+    pub(crate) fn marks_content(&self) -> bool {
+        lock(&self.access).marks_content()
     }
 
     /// An agent's action starts on this page, with `access` (what the host said for the call).
@@ -322,13 +320,24 @@ impl Page {
 
     /// Sets the page's size (its viewport, in CSS pixels at scale 1). No reload.
     pub(crate) async fn resize(&mut self, size: Size) -> Result<(), BrowserFailure> {
-        self.call(
-            "Emulation.setDeviceMetricsOverride",
-            json!({ "width": size.width, "height": size.height, "deviceScaleFactor": 1, "mobile": false }),
-        )
-        .await?;
+        self.call(SET_METRICS, metrics_of(size)).await?;
         self.size = size;
         Ok(())
+    }
+
+    /// [`Page::resize`] for a viewer's box, waiting no longer than `wait`. While a navigation
+    /// to another site is pending the browser answers only once it commits or fails (20 s and
+    /// more for an address that never answers), and the caller holds the tab meanwhile: past
+    /// `wait` the size is taken as set, since the browser applies it then. Other failures
+    /// leave the size as it was.
+    pub(crate) async fn follow_size(&mut self, size: Size, wait: Duration) {
+        let session = Some(self.session.as_str());
+        let set = self
+            .client
+            .call(session, SET_METRICS, metrics_of(size), wait);
+        if let Ok(_) | Err(CdpError::Timeout { .. }) = set.await {
+            self.size = size;
+        }
     }
 
     /// Closes the page in the engine.
@@ -360,6 +369,7 @@ impl Drop for CastLink {
 
 /// What a page's events update.
 struct Listeners {
+    sites: SiteWatch,
     client: CdpClient,
     session: String,
     log: Arc<Mutex<PageLog>>,
@@ -389,6 +399,7 @@ async fn watch_events(
     listeners: Listeners,
 ) {
     let Listeners {
+        sites,
         client,
         session,
         log,
@@ -403,6 +414,10 @@ async fn watch_events(
         cast,
     } = listeners;
     while let Some(event) = events.recv().await {
+        // A marker of the site watch is no event of the browser's.
+        if sites.on_event(&event, &main_frame) {
+            continue;
+        }
         if event.method == "Page.screencastFrame" {
             cast.cast.on_frame(&cast.session, event);
             continue;

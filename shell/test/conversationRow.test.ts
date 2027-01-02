@@ -122,9 +122,10 @@ describe("needsYouBelow", () => {
 describe("the list's head", () => {
   it("draws the sort after the title, and the icon tag picker and icon sort for a narrow panel, in screen order", () => {
     const { host } = mount([make("a", { tags: ["ui"] })]);
-    const head = host.querySelector<HTMLElement>('[data-action="new-conversation"]')?.parentElement;
+    // The New button is a split one, whose group sits in the head.
+    const head = host.querySelector<HTMLElement>('[data-part="new-split"]')?.parentElement;
     const names = [...(head?.querySelectorAll<HTMLButtonElement>("button") ?? [])].map((b) => b.getAttribute("aria-label") ?? b.textContent);
-    expect(names).toEqual(["Sort: Last activity, Descending", "Tags: Nothing chosen", "Sort: Last activity, Descending", "Search conversations", "＋ New"]);
+    expect(names).toEqual(["Sort: Last activity, Descending", "Tags: Nothing chosen", "Sort: Last activity, Descending", "Search conversations", "＋ New", "New conversation menu"]);
     const icon = head?.querySelector<HTMLElement>('[data-part="conversation-tag-filter-icon"] button');
     expect(icon?.querySelector('[data-icon="hash"]')).not.toBeNull();
     // Only one of each shows at a width: the narrow ones under 22rem, the wide ones from there.

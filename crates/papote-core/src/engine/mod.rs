@@ -24,6 +24,7 @@ mod call_card;
 mod call_nested;
 mod call_new;
 mod call_start;
+mod child_deleted;
 mod child_gate;
 mod child_notes;
 mod child_notice;
@@ -100,9 +101,11 @@ mod plugin_list;
 mod plugin_meta;
 mod plugin_start;
 mod plugin_tags;
+mod prepared_delete;
 mod prepared_draft;
 mod prepared_review;
 mod prepared_titles;
+mod prepared_tools;
 mod preset_conversation;
 mod presets;
 mod prompt_texts;
@@ -117,6 +120,7 @@ mod risk_sizes;
 mod run;
 mod run_gate;
 mod search_plugins;
+mod secret;
 mod secret_reveal;
 mod security_hold;
 mod security_settings_tool;
@@ -267,8 +271,10 @@ pub struct Engine {
     /// ([`crate::notify::take_slot_of`]).
     notified: Mutex<HashMap<ConversationId, Vec<Timestamp>>>,
     /// The conversations whose own working folder was made or found again in this run of the
-    /// server: `resolve` is asked once a session ([`working_folder`]). In memory.
-    folders_known: Mutex<std::collections::HashSet<ConversationId>>,
+    /// server, each with the turn that last did (`None`: to be asked again at the next drive).
+    /// `resolve` is asked once per turn; a conversation listed here goes on when it fails
+    /// ([`working_folder`]). In memory.
+    folders_known: Mutex<HashMap<ConversationId, Option<RunId>>>,
     /// One `<handler>.create` or `.resolve` at a time per filler ([`working_folder_queue`]).
     /// In memory.
     folder_creates: working_folder_queue::FolderCreates,

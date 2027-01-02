@@ -16,8 +16,9 @@ All notable changes to the QA plugin are listed here. The format follows [Keep a
 
 ### Changed
 
+- **Most a run may cost** is $5 by default instead of $2: a long scenario whose app had to be built first was stopped halfway. A value you set yourself is kept.
 - Tool `list_scenarios` is compact (id, name, dir, tags, script, proposed, last run; no goal, steps or expected), so hundreds of scenarios fit an answer; the tab's `scenarios` handler still answers everything.
-- `qa.tester` reads each scenario with `qa.read_scenario` before playing it (a batch task gives scenario ids, not file paths: the files are not in a worktree), never improvises steps from the goal, and ends a run `failed` when it cannot read its scenario.
+- `qa.tester` reads each scenario with `qa.read_scenario` before playing it, never with `files.read`, never improvises steps from the goal, and ends a run `failed` when it cannot read its scenario.
 
 ### Changed
 
@@ -27,6 +28,7 @@ All notable changes to the QA plugin are listed here. The format follows [Keep a
 
 ### Fixed
 
+- An agent working in its own Git worktree now keeps its scenarios there: `save_scenario` and `move_scenario` write in that worktree's `.papote/qa/scenarios/` (the answer gives the `file` and its `folder`), and `list_scenarios`, `read_scenario`, `begin_run { scenario }` and the duplicate-id check see them, the worktree's copy of a scenario winning over the main checkout's; such a run notes the worktree in `worktree`. Before, every scenario it proposed landed untracked in the main checkout, off its branch. The folder comes from the core's call context, never from an argument; a folder that is not one of Papote's worktrees, or one that cannot be reached, is refused rather than replaced by the main checkout. A run the tab started still plays the main checkout's copy, what the tab shows (edits not committed yet included): `begin_run { runId }`, `read_batch` and `read_scenario` with the new optional `runId` (refused for a run of another scenario; the tasks and `qa.tester` pass it) read only the main checkout, and need neither the worktree nor the new permission, like `add_finding`, `end_run`, `list_findings`, `mark_fixed` and `last_run`. `read_scenario` answers the `folder` it read from. Runs, findings and evidence stay in the main checkout's `.papote/qa/`. The tab and an agent with no worktree are unchanged. New permission `files.write:${workspace}/.papote/work`, to reach the worktrees: until it is granted, the tools an agent uses on its worktree's scenarios (`save_scenario`, `move_scenario`, `list_scenarios`, `read_scenario` without a tab run's `runId`, `begin_run { scenario }`) are refused from a worktree.
 - Run retention no longer loses results when several batches run at once: pruning past `keepRuns` spares a run that first found a finding still open (new, fixing) and the newest begun run of each scenario (what `last_run` answers). Before, three parallel batches began more than 20 runs within an hour, and each `begin_run` deleted the batches' own runs with their open findings and the older fixed ones.
 - **New scenario** and **Edit**: the fields scroll and **Cancel** and **Save** stay in sight under them, with the backend's refusal just above the buttons; the form takes the whole pane instead of a short scroll box. Alone (the compact size, or before the first scenario) the form is the tab's body, with **Back** above it when there is a list to go back to.
 - **Name** and **Runner script** say they are required and take at most 120 and 60 characters, as the backend does. Save with one of them empty sends nothing and says what to enter under that field, until it is typed in, instead of "script must be 1 to 60 characters".

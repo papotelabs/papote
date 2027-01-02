@@ -198,6 +198,20 @@ describe("all viewed", () => {
     expect(shell.one("ui-page-header").props.title).toBe("Review");
   });
 
+  it("leaves the end message when a file is marked not viewed again, from the pane", async () => {
+    const { shell } = await startScreen([rowOf("a.ts", "reviewed"), rowOf("b.ts", "reviewed")]);
+    expect(shell.one("ui-empty").props.title).toBe("All 2 files viewed");
+    const moves = shell.sent("navigate").length;
+    shell.viewEvent("review.marked", { state: "ok", key: "k", path: "a.ts", review: "unreviewed" });
+    await shell.settle();
+    // The end message gives way to the way to the file taken back; a mark heard from another view moves no address.
+    expect(shell.all("ui-empty", { title: "All 2 files viewed" })).toEqual([]);
+    expect(shell.sent("navigate")).toHaveLength(moves);
+    expect(shown(shell)).toBeUndefined();
+    await act(shell, shell.byText("ui-button", "Open the first file not viewed"), "press");
+    expect(shown(shell)).toBe("a.ts");
+  });
+
   it("says one file in the singular", async () => {
     const { shell } = await startScreen([rowOf("a.ts")]);
     await act(shell, viewed(shell), "change", { checked: true });

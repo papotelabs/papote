@@ -30,4 +30,14 @@ ownWorkingFolder?: boolean,
  * dialog): its title at this time becomes the conversation's `presetTitle`. Its setup is
  * what `choice` says. Needs `workspace`; a preset the workspace lacks is `-32602`.
  */
-preset?: PresetId, };
+preset?: PresetId, 
+/**
+ * Whether it is a **secret** conversation: kept in memory only, never written to the
+ * database, a file, Activity, the logs, the usage records or the Teacher, and gone when
+ * the server stops; every conversation started from it is secret too. Absent: `false`.
+ * The answer's `conversation.secret` says so (`true`; absent otherwise). A secret
+ * conversation works in no folder of its own (`ownWorkingFolder` is ignored), cannot be
+ * made from a `preset`, and is `-32602` on a provider that cannot turn its session saving
+ * off (Gemini CLI, Codex).
+ */
+secret?: boolean, };

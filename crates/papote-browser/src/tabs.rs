@@ -18,6 +18,9 @@ pub(crate) struct Seen {
     pub(crate) loading: bool,
     /// The code of the engine's error page, when the page shows it ([`crate::load_error`]).
     pub(crate) load_error: Option<String>,
+    /// Where the main frame's navigation under way goes, while it loads
+    /// ([`crate::load_error::LoadError::loading_url`]).
+    pub(crate) loading_url: Option<String>,
 }
 
 #[derive(Debug, Default)]

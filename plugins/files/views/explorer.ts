@@ -14,6 +14,7 @@ import { isListing, isMade, isRenamed } from "../shared/types.ts";
 import { dirOf, nameOf, within } from "./address.ts";
 import { Decorations } from "./decorations.ts";
 import type { PathDialog } from "./dialogs.ts";
+import { EmptyTree } from "./explorerEmpty.ts";
 import { HeaderButtons, SettingsMenu } from "./explorerHeader.ts";
 import { rowNode } from "./explorerRows.ts";
 import type { Strings } from "./strings.ts";
@@ -57,6 +58,8 @@ interface ExplorerUi {
   toolbar: ElementNode<"ui-page-toolbar">;
   buttons: HeaderButtons;
   menu: SettingsMenu;
+  /** "Nothing here yet." with New file and New folder, over the tree while it has no row. */
+  empty: EmptyTree;
 }
 
 export class Explorer {
@@ -169,10 +172,16 @@ export class Explorer {
     const toolbar = el("ui-page-toolbar", { label: s.t("explorerActions"), overflowLabel: s.t("moreActions"), items: [] }, buttons.nodes);
     const menu = new SettingsMenu(s, buttons.settings, this.options.filter, { toggle: (key) => { this.options.set(key, !this.options.filter[key]); } });
     const header = el("ui-page-header", { title: s.t("explorerTitle"), icon: "folder", ...(this.noteText ? { meta: this.noteText } : {}) }, [toolbar]);
-    this.ui = { list, rows, header, toolbar, buttons, menu };
+    const empty = new EmptyTree(s, (folder) => { this.create(folder, null); }, this.isEmpty());
+    this.ui = { list, rows, header, toolbar, buttons, menu, empty };
     this.decorations.start();
     if (this.loaded) this.decorations.refresh();
-    return el("ui-stack", { gap: 0 }, [header, list, menu.node]);
+    return el("ui-stack", { gap: 0 }, [header, empty.node, list, menu.node]);
+  }
+
+  /** The workspace folder is listed and the tree has no row to show. */
+  private isEmpty(): boolean {
+    return this.tree.listed("") && this.tree.rows().length === 0;
   }
 
   /** Opens the file `key`, once: a double-click is two clicks then `activate`, and asks for it one time. */
@@ -219,7 +228,7 @@ export class Explorer {
     if (this.loaded) this.watch.update(this.openFolders());
     const ui = this.ui;
     if (!ui) return;
-    send(setProp(ui.list, "count", this.tree.rows().length), ...ui.rows.refresh(), ...(note !== undefined ? [setProp(ui.header, "meta", note || null)] : []), ...more(ui));
+    send(setProp(ui.list, "count", this.tree.rows().length), ...ui.rows.refresh(), ...ui.empty.records(this.isEmpty(), this.s), ...(note !== undefined ? [setProp(ui.header, "meta", note || null)] : []), ...more(ui));
   }
 
   relabel(): void {
@@ -232,6 +241,7 @@ export class Explorer {
       setProp(ui.toolbar, "overflowLabel", s.t("moreActions")),
       ...ui.buttons.records(s, this.hooks.shown() !== null),
       ...ui.menu.records(s, this.options.filter),
+      ...ui.empty.records(this.isEmpty(), s, true),
     ]);
   }
 
@@ -269,7 +279,8 @@ export class Explorer {
     const tree = this.tree;
     try {
       await this.listFolder("", tree);
-      if (!this.left(tree)) this.draw(tree.rows().length === 0 ? this.s.t("empty") : "");
+      // An empty folder says so over the tree (explorerEmpty.ts), not in the note line.
+      if (!this.left(tree)) this.draw("");
     } catch (error) {
       if (!this.left(tree)) this.draw(this.s.t("listFailed", { path: this.s.t("workspace"), reason: reason(error) }));
     }
@@ -313,7 +324,7 @@ export class Explorer {
       await this.listFolder(dir, tree).catch((error: unknown) => { console.warn(`files: could not list ${dir || "."} again: ${reason(error)}`); });
       if (this.left(tree)) return;
     }
-    this.draw(tree.rows().length === 0 ? this.s.t("empty") : "");
+    this.draw("");
     this.decorations.refresh();
   }
 
@@ -351,7 +362,7 @@ export class Explorer {
         if (this.left(tree)) return;
       }
       if (this.selected !== null && !tree.rows().some((r) => r.key === this.selected)) this.selected = null;
-      this.draw(tree.rows().length === 0 ? s.t("empty") : "");
+      this.draw("");
       announce(s.t("treeRefreshed"));
     } finally {
       this.refreshing = false;

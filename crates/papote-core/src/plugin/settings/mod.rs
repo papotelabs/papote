@@ -19,6 +19,7 @@
 
 pub mod edit;
 pub mod folder;
+pub mod host_format;
 pub mod local;
 pub mod path_format;
 pub mod resolve;
@@ -29,6 +30,8 @@ mod service_folder;
 
 #[cfg(test)]
 mod folder_tests;
+#[cfg(test)]
+mod host_format_tests;
 #[cfg(test)]
 mod order_tests;
 #[cfg(test)]
@@ -285,6 +288,10 @@ pub enum SettingsRefusal {
     /// An absolute folder that the plugin's Blocked list covers: the person unblocks it on the
     /// plugin's page first.
     Blocked,
+    /// The file holds a `sensitive` value of the key that waits for the person's approval: a
+    /// new value would drop it unseen. The person approves it (`plugin.settings.approve`) or
+    /// discards it (`plugin.settings.reset`) first.
+    AwaitingApproval,
 }
 
 impl SettingsError {

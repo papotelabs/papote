@@ -72,6 +72,10 @@ export function createFieldSaves<D extends Record<string, unknown>, C, V extends
   const [pending, setPending] = createStore<Record<string, unknown>>({});
   const [taken, setTaken] = createStore<Record<string, unknown>>({});
   const [saved, setSaved] = createSignal(false);
+  /** The field the last save was for: its row shows the status, where the person changed it. */
+  const [savedKey, setSavedKey] = createSignal<string | null>(null);
+  /** While a save tries the refused fields again (`retryRefused`): those sends move no status. */
+  let retrying = false;
   /** By field: why its last save failed for another reason than its value, until it is sent again or put back. */
   const [failedBy, setFailedBy] = createStore<Record<string, string | undefined>>({});
   const failed = (): string | null => Object.values(failedBy).find((e) => e !== undefined) ?? null;
@@ -142,7 +146,13 @@ export function createFieldSaves<D extends Record<string, unknown>, C, V extends
         if (opts.retryRefused) {
           const again = new Set<K>(refused);
           for (const k of Object.keys(unwrap(failedBy))) if (failedBy[k] !== undefined) again.add(k);
-          for (const k of again) commit(k);
+          // The person changed `key`: its row keeps the status while the others are tried again.
+          retrying = true;
+          try {
+            for (const k of again) commit(k);
+          } finally {
+            retrying = false;
+          }
         }
     }
   };
@@ -151,7 +161,7 @@ export function createFieldSaves<D extends Record<string, unknown>, C, V extends
     const mine = (latest.get(key) ?? 0) + 1;
     latest.set(key, mine);
     const ours = ep === epoch && place === current;
-    if (ours) { setFailedBy(key, undefined); setErrors(key, undefined); }
+    if (ours) { setFailedBy(key, undefined); setErrors(key, undefined); if (!retrying) setSavedKey(() => key); }
     const live = () => ep === epoch && alive;
     const at: SaveAt<C, V> = { place, values: ours ? valuesAt(place) : opts.valuesOf(place), send: send(ep), live };
     void save(at).then((outcome) => { settle(key, draft, mine, ep, place, outcome); });
@@ -190,6 +200,7 @@ export function createFieldSaves<D extends Record<string, unknown>, C, V extends
     setPending(reconcile({}));
     setTaken(reconcile({}));
     setSaved(false);
+    setSavedKey(null);
     setFailedBy(reconcile({}));
     opts.onPlace?.();
   }, { defer: true }));
@@ -215,6 +226,8 @@ export function createFieldSaves<D extends Record<string, unknown>, C, V extends
     /** Why the last save failed, for another reason than its value. */
     failed,
     status: (): SaveStatus => (queue.busy() ? "saving" : saved() && failed() === null ? "saved" : null),
+    /** The status as field `key`'s row shows it: null unless the last save was its own. */
+    statusOf: (key: K): SaveStatus => (savedKey() === key ? (queue.busy() ? "saving" : saved() && failed() === null ? "saved" : null) : null),
     /** Which epoch of places a field was drawn in: given back to `set` by a commit that may come late. */
     epoch: () => epoch,
     /** The field's text changed: kept as its draft until committed. */

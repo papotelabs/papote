@@ -4,8 +4,8 @@
 // of this computer refused `needs-grant` asks the person (state/folderSetting.ts, the page's
 // FolderGrantDialog); a decline leaves it unsaved, said on its field. When the page moved on to
 // another workspace (or closed) before the answer came, nothing is asked: the save is declined and
-// said in a toast naming the place it was for. Reset to default and Approve
-// go through the same queue, as the field's newest commit.
+// said in a toast naming the place it was for. Reset to default (and Discard, the same call) and
+// Approve go through the same queue, as the field's newest commit.
 
 import type { SettingSchema } from "@bindings/SettingSchema";
 import type { SettingsPage } from "@bindings/SettingsPage";
@@ -39,12 +39,17 @@ class Declined extends Error {}
 /** The page moved on (another workspace, or closed) before the grant could be asked: it was not asked. */
 class PageMoved extends Error {}
 
-/** A refusal that is the field's own: a value the schema refuses, a machine folder whose item is blocked. */
+/**
+ * A refusal that is the field's own: a value the schema refuses, a machine folder whose item is
+ * blocked, a value the file holds waiting for approval (the core never saves over it).
+ */
 function fieldErrorOf(error: unknown, value: unknown, plugin: string): string | null {
   if (error instanceof PageMoved) return st("grant.moved");
   if (error instanceof Declined) return st("grant.declined");
   if (error instanceof RpcFailure && error.code === codes.invalidParams) return error.message;
-  if (settingsRefusalOf(error)?.reason === "blocked") return st("field.blocked", { folder: String(value), plugin });
+  const reason = settingsRefusalOf(error)?.reason;
+  if (reason === "blocked") return st("field.blocked", { folder: String(value), plugin });
+  if (reason === "awaiting-approval") return st("field.awaitingApproval");
   return null;
 }
 

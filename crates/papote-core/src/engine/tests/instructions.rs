@@ -1,8 +1,9 @@
-//! The instructions a step sends: Papote's rules, then the workspace, then a note per added
+//! The instructions a step sends: Papote's rules written for the step's setup, the
+//! Permissions section of the conversation's level, then the workspace, then a note per added
 //! plugin, rebuilt at every step from the store and the plugins found.
 
 use super::{World, world};
-use crate::agents::PERMISSIONS;
+use crate::conditions::Setup;
 use crate::engine::DEFAULT_SYSTEM_PROMPT;
 use crate::fakes::block_on;
 use crate::instructions::{
@@ -11,8 +12,10 @@ use crate::instructions::{
 use crate::plugin::added::{Found, PluginGrant};
 use crate::plugin::manifest::{Manifest, parse};
 use crate::plugin::plugin_text::{mark_note, mark_note_within};
+use crate::provider::ModelRequest;
 use crate::store::{ChangeSet, Store};
 use crate::time::Timestamp;
+use crate::tools::dotted_name;
 use serde_json::{Value, json};
 
 fn manifest(id: &str, name: &str, extra: Value) -> Manifest {
@@ -41,21 +44,57 @@ fn assistant() -> &'static str {
     &crate::agents::assistant().body
 }
 
-/// The instructions of the last model call after one more turn.
-fn system_of_next_turn(w: &World) -> String {
+/// The last model call after one more turn.
+fn request_of_next_turn(w: &World) -> ModelRequest {
     w.provider.push_text("Ok.");
     w.send("Hi");
-    w.provider.requests().pop().unwrap().system
+    w.provider.requests().pop().unwrap()
+}
+
+/// The instructions of the last model call after one more turn.
+fn system_of_next_turn(w: &World) -> String {
+    request_of_next_turn(w).system
+}
+
+/// What `req` offered, as the conditions read it.
+fn setup_of(req: &ModelRequest) -> Setup {
+    Setup::offering(req.tools.iter().map(|t| dotted_name(&t.name)))
+}
+
+/// The Permissions section of the world's conversation for a step offering `req`'s tools: its
+/// level, Always deny list and sizes as the engine reads them.
+fn permissions_for(w: &World, req: &ModelRequest) -> String {
+    let mode = w.conversation().approval_mode;
+    let level = block_on(w.engine.level_in(&w.scope(), &mode))
+        .unwrap()
+        .level
+        .level;
+    let deny = block_on(w.engine.always_deny(&w.scope())).unwrap();
+    let sizes = block_on(w.engine.risk_sizes());
+    crate::permission_text::render(&level, &deny, &sizes, &setup_of(req))
+}
+
+/// The rules and the Permissions section a step offering `req`'s tools starts with.
+fn prefix_for(w: &World, req: &ModelRequest) -> String {
+    let rules = crate::conditions::render(DEFAULT_SYSTEM_PROMPT, &setup_of(req));
+    format!(
+        "{}\n\n{}\n\n## Workspace\n",
+        rules.trim(),
+        permissions_for(w, req)
+    )
 }
 
 #[test]
 fn a_workspace_without_plugins_gets_the_rules_then_the_workspace() {
     let w = world();
     let assistant = assistant();
+    let req = request_of_next_turn(&w);
+    let rules = crate::conditions::render(DEFAULT_SYSTEM_PROMPT, &setup_of(&req));
+    let permissions = permissions_for(&w, &req);
     assert_eq!(
-        system_of_next_turn(&w),
+        req.system,
         format!(
-            "{DEFAULT_SYSTEM_PROMPT}\n\n{PERMISSIONS}\n\n## Workspace\nYou are working in the \
+            "{rules}\n\n{permissions}\n\n## Workspace\nYou are working in the \
              workspace \"Dev\". It has no folder.\nNo plugins are added to it: you have only \
              Papote's own tools.
 
@@ -67,6 +106,11 @@ fn a_workspace_without_plugins_gets_the_rules_then_the_workspace() {
 {assistant}"
         )
     );
+    // The Assistant has every tool: every block of the rules is written, no marker is.
+    assert!(rules.contains("papote__request_tool adds it"), "{rules}");
+    assert!(rules.contains("their setup is at fault"), "{rules}");
+    assert!(!req.system.contains("<!--"), "{}", req.system);
+    assert!(permissions.starts_with("## Permissions\nYour approval level is \""));
 }
 
 /// Every agent of a workspace is told how permissions work, right after Papote's rules: the
@@ -75,32 +119,34 @@ fn a_workspace_without_plugins_gets_the_rules_then_the_workspace() {
 #[test]
 fn the_assistant_and_a_plugins_agent_both_read_how_permissions_work() {
     let (mut w, _) = super::agents::with_agents();
-    let prefix = format!("{DEFAULT_SYSTEM_PROMPT}\n\n{PERMISSIONS}\n\n## Workspace\n");
 
-    let system = system_of_next_turn(&w);
-    assert!(system.starts_with(&prefix), "{system}");
-    assert!(system.ends_with(assistant()), "{system}");
+    let req = request_of_next_turn(&w);
+    assert!(
+        req.system.starts_with(&prefix_for(&w, &req)),
+        "{}",
+        req.system
+    );
+    assert!(req.system.ends_with(assistant()), "{}", req.system);
 
     super::agents::start_with(&mut w, "git.engineer");
-    let lent = system_of_next_turn(&w);
-    assert!(lent.starts_with(&prefix), "{lent}");
+    let req = request_of_next_turn(&w);
+    let lent = &req.system;
+    assert!(lent.starts_with(&prefix_for(&w, &req)), "{lent}");
     assert!(
         lent.ends_with("## Your own instructions\nCommit with care."),
         "{lent}"
     );
-    for said in [
-        "papote__request_permission",
-        "papote__list_permissions",
-        "Never work around a refusal",
-    ] {
-        assert!(lent.contains(said), "{said}");
-    }
+    assert!(lent.contains("Never work around a refusal"), "{lent}");
+    assert_eq!(lent.matches("## Permissions").count(), 1, "{lent}");
 
     w.conv = block_on(w.engine.create_conversation(None, &Default::default()))
         .unwrap()
         .id;
     let home = system_of_next_turn(&w);
-    assert!(home.starts_with(DEFAULT_SYSTEM_PROMPT), "{home}");
+    assert!(
+        home.starts_with("You are working with one person."),
+        "{home}"
+    );
     assert!(!home.contains("## Permissions"), "{home}");
 }
 
@@ -120,7 +166,10 @@ fn the_added_plugins_are_listed_and_their_notes_follow_by_id() {
         ],
     );
     let system = system_of_next_turn(&w);
-    assert!(system.starts_with(DEFAULT_SYSTEM_PROMPT), "{system}");
+    assert!(
+        system.starts_with("You are working with one person."),
+        "{system}"
+    );
     assert!(
         system.contains(
             "Plugins added to it, whose tools are prefixed with their id: Dashboard (`dash`), \
@@ -131,7 +180,7 @@ fn the_added_plugins_are_listed_and_their_notes_follow_by_id() {
     let assistant = assistant();
     assert!(
         system.ends_with(&format!(
-            "## Plugin notes\n- `dash`: {}\n- `wiki`: {} (Full guide: \
+            "## Plugin notes\n- `dash`: {}\n- `wiki`: {} (Read its guide first: \
              papote__guide with plugin `wiki`.)
 
 ## Your own instructions

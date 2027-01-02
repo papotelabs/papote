@@ -1,10 +1,11 @@
 // The Git tab's Review page while no review is open (`?view=review` with no source): what the Review
 // pane beside is for, the review already started to go on with, and the keys of the pane's list. The
 // pane lists everything (reviewChooser.ts); this page only offers Continue, on the newest started
-// review that is not a pull request's (which would ask GitHub). It reads `review.started` alone and
-// opens no review: the pane's chooser opens the newest ones for their counts and tells them
-// (`started`, reviewShare.ts), asked for once the page has read; a review it counted with no file
-// left is passed over, and one it did not count is said by its marks ("3 files viewed"). Answers for
+// review that is not a pull request's (which would ask GitHub). It reads `review.started`; the pane's
+// chooser opens the newest ones for their counts and tells them (`started`, reviewShare.ts), asked
+// for once the page has read, and the page counts the one it offers itself meanwhile (a closed pane
+// never tells), saying it counts until then; a review counted with no file left is passed over, and
+// one that could not be counted is said by its marks ("3 files marked viewed"). Answers for
 // a folder looked at before are dropped (`reset`); a read that failed says so, with Retry.
 
 import { el, formats, navigate, type ElementNode, type Outcome } from "@papote/plugin/view";
@@ -12,7 +13,7 @@ import type { ReviewSource, StartedOk, StartedReview } from "../shared/review.ts
 import type { Backend } from "./data.ts";
 import { notLoaded } from "./failures.ts";
 import { pageHead, type Page } from "./parts.ts";
-import type { Filled } from "./reviewChoose.ts";
+import { filledOf, type Filled } from "./reviewChoose.ts";
 import { reviewHref } from "./reviewModel.ts";
 import { pairLine } from "./reviewPair.ts";
 import { share } from "./reviewShare.ts";
@@ -34,6 +35,8 @@ export class PickPage {
   private readonly filled = new Map<string, Filled>();
   /** The conversation's title of the review offered, once read (null: it has none). */
   private title: { key: string; title: string | null } | null = null;
+  /** The review offered while this page counts it; null: not counting. */
+  private counting: string | null = null;
 
   constructor(host: PickHost) {
     this.host = host;
@@ -45,6 +48,7 @@ export class PickPage {
     this.read = null;
     this.filled.clear();
     this.title = null;
+    this.counting = null;
   }
 
   /** The started reviews; then the pane is asked for its counts, and the title of the one offered is read. */
@@ -56,7 +60,27 @@ export class PickPage {
     if (read.ok || this.read === null) this.read = read;
     if (!read.ok) return;
     share({ kind: "askStarted", review: {} });
+    // Said from the first frame: the marks count a file edited since it was viewed.
+    const found = this.found();
+    this.counting = found === null || this.filled.has(found.key) ? null : found.key;
     await this.readTitle(seq);
+    // Not waited for: the page draws at once, saying it counts.
+    void this.count(seq);
+  }
+
+  /** Counts the review offered itself when the pane has not (closed, or not answered yet); the card says it counts until one count is in. */
+  private async count(seq: number): Promise<void> {
+    const found = this.found();
+    if (found === null || this.filled.has(found.key)) {
+      this.counting = null;
+      return;
+    }
+    this.counting = found.key;
+    const read = await this.host.backend().reviewOpen(found.source, null);
+    if (seq !== this.seq) return;
+    if (read.ok && read.value.state === "ok" && !this.filled.has(found.key)) this.filled.set(found.key, filledOf(read.value));
+    this.counting = null;
+    this.host.redraw();
   }
 
   /** The pane told its counts: the review offered may be another, or said by them. */
@@ -117,7 +141,9 @@ export class PickPage {
   private card(w: Words, review: StartedReview): ElementNode {
     const title = (this.title?.key === review.key ? this.title.title : null) ?? pairLine(w, review.source);
     const filled = this.filled.get(review.key);
-    const viewed = filled === undefined ? w.plural("rv.pk.viewed", review.viewed, { title }) : w.t("rv.pk.viewedOf", { title, viewed: filled.viewed, total: filled.total });
+    let viewed: string;
+    if (filled !== undefined) viewed = w.t("rv.pk.viewedOf", { title, viewed: filled.viewed, total: filled.total });
+    else viewed = this.counting === review.key ? w.t("rv.pk.counting", { title }) : w.plural("rv.pk.viewed", review.viewed, { title });
     const lines: ElementNode[] = [el("ui-text", {}, [viewed])];
     if (filled !== undefined && filled.edited > 0) {
       const edited = filled.edited === 1 && filled.editedPath !== null ? w.t("rv.pk.editedOne", { name: baseName(filled.editedPath) }) : w.t("rv.pk.editedMany", { count: filled.edited });

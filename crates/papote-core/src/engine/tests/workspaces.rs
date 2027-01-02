@@ -212,7 +212,11 @@ fn delete_takes_the_moved_conversations_out_of_their_working_folder() {
         ..Default::default()
     };
     block_on(w.store.commit(set)).unwrap();
-    w.engine.remember_folder(&w.conv);
+    w.engine
+        .folders_known
+        .lock()
+        .unwrap()
+        .insert(w.conv.clone(), None);
 
     block_on(w.engine.delete_workspace(&w.slug, false)).unwrap();
 

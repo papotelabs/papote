@@ -28,7 +28,8 @@ const EN = {
   "lists.availableLede": "Its manifest asks for these and the grant does not hold them (you removed them, or never granted them): it asks, or is refused, by the approval level meanwhile.",
   "lists.availableSays": "{says}. Not granted.",
   "lists.grantAgain": "Grant again",
-  "lists.grantAgainLabel": "Grant {item} again",
+  // Starts with the button's visible words, as WCAG's "label in name" asks (a voice user says "Grant again").
+  "lists.grantAgainLabel": "Grant again: {item}",
   "lists.remove": "Remove",
   "lists.removeLabel": "Remove {item}",
 } as const;

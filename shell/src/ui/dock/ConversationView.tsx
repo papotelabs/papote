@@ -59,7 +59,9 @@ import { presentMessages, queuedOf, recordedIds } from "../../state/queued";
 import { StatusLine, StatusLineLoading } from "./StatusLine";
 import { StopButton } from "./StopButton";
 import { WaitLine, type TurnView } from "./TurnLines";
-import { IconButton } from "../lib";
+import { Badge, IconButton } from "../lib";
+import { scv } from "../../state/secretConvStrings";
+import { markSecret } from "../../state/secretConversation";
 import { cx } from "../lib/native";
 import * as H from "./headLook";
 import * as L from "./look";
@@ -118,11 +120,17 @@ function unitKindOf(b: Message["blocks"][number], runningCall: string | null): U
  * The header, two rows at every width (headLook.ts). Row 1: ←, the title (whole in its tooltip),
  * then the buttons (`children`: Stop, ⋯). Row 2: `status`, the status line (StatusLine.tsx).
  */
-function Head(props: { title: string; status?: JSX.Element; children?: JSX.Element; onBack: () => void; ref?: (el: HTMLDivElement) => void }) {
+export function Head(props: { title: string; secret?: boolean; status?: JSX.Element; children?: JSX.Element; onBack: () => void; ref?: (el: HTMLDivElement) => void }) {
   return (
-    <div class={H.HEAD} ref={(el) => { anchorToasts(el); props.ref?.(el); }} data-conversation-head="">
+    <div class={cx(H.HEAD, props.secret === true && H.HEAD_SECRET)} ref={(el) => { anchorToasts(el); props.ref?.(el); }} data-conversation-head="" data-secret={props.secret === true ? "" : undefined}>
       <div class={H.HEAD_TOP}>
         <IconButton icon="arrow-left" label="Back to the list" class="back-btn" data-action="back-to-list" onPress={() => { props.onBack(); }} />
+        {/* The lock and the warning tone: kept in memory only (state/secretConversation.ts). */}
+        <Show when={props.secret === true}>
+          <span class={H.HEAD_SECRET_BADGE} data-part="secret-badge">
+            <Badge icon="lock" tone="warning" title={scv("note")}>{scv("badge")}</Badge>
+          </span>
+        </Show>
         <h2 class={H.HEAD_TITLE} title={props.title}>{props.title}</h2>
         {props.children}
       </div>
@@ -264,6 +272,8 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
     });
   }));
 
+  // Opened as secret: its id is known as one to the stores that persist by id, whatever the lists say.
+  createEffect(() => { if (conv().secret === true) markSecret(conv().id); });
   const asker = createMemo(() => agentLabel(conv().agent, agentsOf(conv().workspace)));
   /** The review of what an agent prepared, while its task is unsent (ReviewPanel.tsx). */
   const review = () => preparedReview(conv());
@@ -272,6 +282,7 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
     <section class={L.CV} id="cv-open" aria-label={titleOrUntitled(conv().title)} data-conversation={conv().id}>
       <Head
         title={titleOrUntitled(conv().title)}
+        secret={conv().secret === true}
         status={<StatusLine conversation={conv()} head={head()} hasMessages={hasMessages()} plan={plan()} />}
         onBack={props.onBack}
         ref={setHead}

@@ -124,10 +124,10 @@ fn one_change_saved_twice_is_told_once() {
     let mut ended = conv_of(&w, &child);
     ended.state = ConversationState::YourTurn;
 
-    let first = block_on(w.engine.state_changes(std::slice::from_ref(&ended)));
-    let second = block_on(w.engine.state_changes(std::slice::from_ref(&ended)));
+    let first = block_on(w.engine.state_changes(std::slice::from_ref(&ended), &[]));
+    let second = block_on(w.engine.state_changes(std::slice::from_ref(&ended), &[]));
 
-    assert_eq!((first.len(), second.len()), (1, 0));
+    assert_eq!((first.tell.len(), second.tell.len()), (1, 0));
 }
 
 #[test]
@@ -137,7 +137,11 @@ fn marking_a_child_done_or_reopening_it_tells_nothing() {
     end_child(&w, &starter);
     let mut done = conv_of(&w, &child);
     done.state = ConversationState::Done;
-    assert!(block_on(w.engine.state_changes(&[done])).is_empty());
+    assert!(
+        block_on(w.engine.state_changes(&[done], &[]))
+            .tell
+            .is_empty()
+    );
 
     let mut ended = conv_of(&w, &child);
     ended.state = ConversationState::Ended;
@@ -148,7 +152,11 @@ fn marking_a_child_done_or_reopening_it_tells_nothing() {
     .unwrap();
     let mut reopened = conv_of(&w, &child);
     reopened.state = ConversationState::YourTurn;
-    assert!(block_on(w.engine.state_changes(&[reopened])).is_empty());
+    assert!(
+        block_on(w.engine.state_changes(&[reopened], &[]))
+            .tell
+            .is_empty()
+    );
     assert_eq!(notices(&w, &w.conv).len(), 1, "only the end of its turn");
 }
 
