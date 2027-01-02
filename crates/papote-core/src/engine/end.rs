@@ -139,7 +139,7 @@ impl Engine {
         // Kept or not, the folder may be removed while it is ended: a reopen asks again.
         self.forget_folder(id);
         self.publish_conversation(&conv);
-        self.end_page(id).await;
+        self.end_page(&conv).await;
         Ok((conv, done))
     }
 

@@ -78,6 +78,11 @@ pub(crate) struct BrowserAccess {
     /// conversation as one that does not exist, so a view never learns another workspace's
     /// pages ([`crate::requests_browser_tabs`]).
     pub home: crate::requests_browser_home::Home,
+    /// The runner's workspace: every call to the engine is made for it, so the person's tabs
+    /// the view lists, opens and acts on, and the active tab, are that workspace's own, and a
+    /// tab of another is answered as one that does not exist. Taken from where the runner runs,
+    /// never from a request. `None` only for a runner with no workspace (the default, tests).
+    pub workspace: Option<WorkspaceSlug>,
     /// The workspace's folder now, where a screenshot's `saveTo` lands.
     pub folder: crate::requests_terminal::FolderNow,
     /// Whether a `browser.check` of this runner (one plugin in one workspace) runs now: a
@@ -139,6 +144,7 @@ impl Default for BrowserAccess {
             program: Arc::new(|| None),
             tell_sites: Arc::new(|| false),
             home: crate::requests_browser_home::nobody(),
+            workspace: None,
             folder: Arc::new(|| None),
             checking: Default::default(),
             confirm: None,
@@ -178,6 +184,7 @@ pub(crate) fn access(
         rules: rules(me.clone(), ws.clone(), plugin.clone(), link),
         folder: crate::requests_terminal::folder(me.clone(), ws.clone()),
         home: crate::requests_browser_home::home(me.clone(), ws.clone()),
+        workspace: Some(ws.clone()),
         ..Default::default()
     }
 }
@@ -347,13 +354,15 @@ pub(crate) async fn answer(
     let recording =
         crate::requests_browser_record::prepare((access.folder)(), &owner, &mut request)?;
     // Not logged: a failure names the URL, which may carry a token (the dev shell's). The
-    // engine is shared: this workspace's setting goes with the call, for a start it causes.
+    // engine is shared: this workspace's setting goes with the call, for a start it causes,
+    // and so does the workspace, whose tabs alone the call reaches.
     let program = (access.program)();
     let call = async {
+        let ws = access.workspace.as_ref();
         access
             .link
             .source
-            .call_for(program, owner, page_access, request)
+            .call_for(program, ws, owner, page_access, request)
             .await
             .map_err(|failure| {
                 let failure = code(failure);

@@ -384,7 +384,9 @@ impl Films {
         let encoder = PageEncoder::create(client).await.map_err(failed)?;
         let (queue, rx) = mpsc::unbounded_channel();
         let settings = CastSettings::new(FRAME_SIDE, FRAME_SIDE, Some(QUALITY))?;
-        let watching = casts.watch(owner.clone(), settings, Arc::new(FilmSink(queue.clone())))?;
+        // The page of this call, resolved already: no workspace to check again.
+        let watching =
+            casts.watch_owner(owner.clone(), settings, Arc::new(FilmSink(queue.clone())));
         if !watching.live {
             let _ = queue.send(Input::Live(false));
         }

@@ -3,13 +3,17 @@
 //!
 //! - **The person's view** (`actsForPerson`) lists, opens, closes, activates and duplicates tabs,
 //!   and shares a tab with a conversation or stops ([`BROWSER_SHARE`], [`BROWSER_UNSHARE`]).
-//!   The engine is every workspace's: the view lists the person's tabs and the pages of its own
-//!   workspace's conversations only, as stored ([`crate::requests_browser_home`]); closing or
-//!   duplicating another's page, or sharing a tab with another's conversation, is answered as
-//!   for one that does not exist, the engine never asked. Unsharing is not limited: the person
+//!   The engine is every workspace's: each call names the runner's workspace
+//!   ([`BrowserAccess::workspace`]), so the view lists and acts on that workspace's tabs only,
+//!   and the engine answers another workspace's tab as one that does not exist. The view lists
+//!   the pages of its own workspace's conversations only, as stored
+//!   ([`crate::requests_browser_home`]); closing or duplicating another's page, or sharing a tab
+//!   with another's conversation, is answered as for one that does not exist, the engine never
+//!   asked. Unsharing a tab of the workspace is not limited by who holds the share: the person
 //!   takes their tab back from whoever holds it, and the list names every holder.
 //! - **An agent** lists its own page and the tabs shared with it, asks the person for access
-//!   ([`BROWSER_REQUEST_ACCESS`], on a card of the `confirm.ask` flow) and releases it.
+//!   ([`BROWSER_REQUEST_ACCESS`], on a card of the `confirm.ask` flow) and releases it: only of
+//!   its own conversation's workspace, the runner's ([`agents_tab`]).
 //! - **An ordinary request naming a `tab`** ([`route`]): a view acts on that person's tab; an
 //!   agent on a tab shared with it, checked against its level and the tab's site at each call.
 //!   Revoking the share drops a call that is in flight ([`revocable`]).
@@ -18,7 +22,7 @@ use crate::callers::Caller;
 use crate::requests::Answer;
 use crate::requests_browser::{BrowserAccess, code};
 use crate::requests_browser_access::request_access;
-use crate::requests_browser_home::{foreign_page, is_home, own_pages};
+use crate::requests_browser_home::{agents_tab, foreign_page, is_home, own_pages};
 use crate::rpc_codes::{INVALID_PARAMS, REFUSED};
 use papote_core::ids::ConversationId;
 use papote_core::plugin::browser::{
@@ -121,12 +125,15 @@ fn needed(method: &str, request: &BrowserRequest) -> Result<AccessLevel, (i64, S
     }
 }
 
-/// The address of person tab `tab` now; `None` when the tab is not there.
+/// The address of person tab `tab` of the runner's workspace now; `None` when it has no page.
+/// A tab that is not there, or is another workspace's, is the engine's refusal.
 async fn url_of(access: &BrowserAccess, tab: TabId) -> Result<Option<String>, (i64, String)> {
     let answer = access
         .link
         .source
-        .call(
+        .call_for(
+            None,
+            access.workspace.as_ref(),
             PageOwner::Tab(tab),
             PageAccess::Unrestricted,
             BrowserRequest::Status,
@@ -168,6 +175,7 @@ pub(crate) async fn route(
         )),
         (Caller::Tool(conversation, _), TabRef::Person(id)) => {
             let need = needed(method, request)?;
+            agents_tab(access, method, conversation, id).await?;
             let url = url_of(access, id)
                 .await?
                 .ok_or_else(|| refused(method, format!("{id} is not open")))?;
@@ -342,12 +350,15 @@ pub(crate) async fn family(
 ) -> Answer {
     let tabs = &access.link.origins.tabs;
     let source = &access.link.source;
-    // A new tab or a copy may start the engine: with this workspace's `browser` setting.
+    // A new tab or a copy may start the engine: with this workspace's `browser` setting. Every
+    // call is this workspace's: its tabs alone are listed, made, closed and activated.
     let engine = |request: BrowserRequest| async move {
         let program = (access.program)();
+        let ws = access.workspace.as_ref();
         source
             .call_for(
                 program,
+                ws,
                 PageOwner::Person,
                 PageAccess::Unrestricted,
                 request,
@@ -389,7 +400,10 @@ pub(crate) async fn family(
             if foreign_page(access, method, &params.tab).await?.is_some() {
                 return list(engine(BrowserRequest::Tabs).await?).await;
             }
-            if let Ok(TabRef::Person(id)) = TabRef::parse(&params.tab) {
+            // Another workspace's tab is not there for this view: its shares stay.
+            if let Ok(TabRef::Person(id)) = TabRef::parse(&params.tab)
+                && url_of(access, id).await.is_ok()
+            {
                 tabs.forget_tab(id);
             }
             list(engine(request).await?).await
@@ -413,12 +427,14 @@ pub(crate) async fn family(
             .map_err(|why| refused(method, why))?;
             list(engine(BrowserRequest::Tabs).await?).await
         }
-        // Any share of the person's tab, whoever's conversation holds it: the person always
-        // takes their tab back.
+        // Any share of the workspace's tab, whoever's conversation holds it: the person always
+        // takes their tab back. Another workspace's tab is not there: nothing ends.
         BrowserRequest::Unshare(params) => {
             person_only()?;
             let id = person_tab(method, &params.tab)?;
-            tabs.unshare(id, params.conversation.as_ref());
+            if url_of(access, id).await.is_ok() {
+                tabs.unshare(id, params.conversation.as_ref());
+            }
             list(engine(BrowserRequest::Tabs).await?).await
         }
         BrowserRequest::Release(params) => {
@@ -435,6 +451,7 @@ pub(crate) async fn family(
         BrowserRequest::RequestAccess(params) => {
             let conversation = agent()?;
             let id = person_tab(method, &params.tab)?;
+            agents_tab(access, method, &conversation, id).await?;
             let level = params.level;
             let granted = request_access(
                 access,

@@ -244,9 +244,11 @@ impl App {
             .await??;
         let streams = &self.screencasts;
         let sink = Arc::new(ConnSink(outbox.clone()));
+        // For the workspace it was allowed in: the person's page is that workspace's active
+        // tab, and another workspace's tab is refused as one not open.
         let watching = streams
             .source
-            .watch(p.page.clone(), settings, sink)
+            .watch_for(&p.workspace, p.page.clone(), settings, sink)
             .map_err(browser_error)?;
         let watch = Watch {
             workspace: p.workspace,

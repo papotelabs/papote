@@ -186,6 +186,13 @@ impl World {
         }
     }
 
+    /// The person's active tab, made when there is none (as the first stream or `open` does).
+    fn person_tab(&self) -> PageOwner {
+        self.tabs
+            .resolve(None, &PageOwner::Person, true)
+            .expect("a tab")
+    }
+
     fn watch(&self, owner: PageOwner, settings: CastSettings) -> StreamId {
         self.casts
             .watch(owner, settings, Arc::new(Nobody))
@@ -207,7 +214,7 @@ fn box_of(width: u32, height: u32, ratio: f64) -> CastSettings {
 #[tokio::test]
 async fn the_persons_page_takes_its_streams_size_in_css_pixels_and_again_on_a_restart() {
     let mut world = world();
-    let tab = world.tabs.resolve(&PageOwner::Person, true);
+    let tab = world.person_tab();
     let session = world.open(&tab, PageAccess::Unrestricted).await;
     assert_eq!(world.size_kept(&tab).await.1, Some(Size::default()));
 
@@ -258,7 +265,7 @@ async fn the_persons_page_takes_its_streams_size_in_css_pixels_and_again_on_a_re
 #[tokio::test]
 async fn a_stream_that_asks_no_following_leaves_the_page_as_it_is() {
     let mut world = world();
-    let tab = world.tabs.resolve(&PageOwner::Person, true);
+    let tab = world.person_tab();
     world.open(&tab, PageAccess::Unrestricted).await;
     let plain = CastSettings::new(1786, 1726, None).expect("settings");
     world.watch(PageOwner::Person, plain);
@@ -277,7 +284,7 @@ async fn a_stream_that_asks_no_following_leaves_the_page_as_it_is() {
 #[tokio::test]
 async fn an_agents_page_keeps_its_size_while_the_person_watches_it() {
     let mut world = world();
-    let tab = world.tabs.resolve(&PageOwner::Person, true);
+    let tab = world.person_tab();
     let person = world.open(&tab, PageAccess::Unrestricted).await;
     let agents = world
         .open(&agent(), PageAccess::Limited(Default::default()))
@@ -323,7 +330,7 @@ fn scheme_of(params: &Value) -> Value {
 #[tokio::test]
 async fn a_tab_streamed_in_a_theme_prefers_it_before_its_frames_and_on_its_next_page() {
     let mut world = world();
-    let tab = world.tabs.resolve(&PageOwner::Person, true);
+    let tab = world.person_tab();
     let session = world.open(&tab, PageAccess::Unrestricted).await;
 
     world.watch(PageOwner::Person, themed(ColorScheme::Light));
@@ -354,7 +361,7 @@ async fn a_tab_streamed_in_a_theme_prefers_it_before_its_frames_and_on_its_next_
 #[tokio::test]
 async fn an_agents_page_keeps_its_scheme_while_the_person_watches_it() {
     let mut world = world();
-    let tab = world.tabs.resolve(&PageOwner::Person, true);
+    let tab = world.person_tab();
     let person = world.open(&tab, PageAccess::Unrestricted).await;
     world
         .open(&agent(), PageAccess::Limited(Default::default()))

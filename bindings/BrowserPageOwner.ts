@@ -8,8 +8,8 @@ import type { ConversationId } from "./ConversationId";
  * apart from every agent's. On the wire `"person"` or `{ "conversation": "c_…" }`.
  *
  * The person has several pages, their **tabs** ([`tabs`], at most [`MAX_TABS`]); each is a
- * [`PageOwner::Tab`]. `Person` is the person's page without a tab named: the engine resolves it
- * to the **active** tab (making one when they have none), so a caller that knows nothing of tabs
- * acts on the page the person sees.
+ * [`PageOwner::Tab`] of one workspace. `Person` is the person's page without a tab named: the
+ * engine resolves it to the calling workspace's **active** tab (making one there when it has
+ * none), so a caller that knows nothing of tabs acts on the page the person sees.
  */
 export type BrowserPageOwner = "person" | { "tab": BrowserTabId } | { "conversation": ConversationId };

@@ -21,6 +21,7 @@
 
 use super::request::{HEIGHTS, WIDTHS};
 use super::{BrowserFailure, PageOwner, Size};
+use crate::ids::WorkspaceSlug;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use ts_rs::TS;
@@ -251,9 +252,24 @@ pub struct Watching {
 /// before it calls [`Screencasts::watch`].
 pub trait Screencasts: Send + Sync {
     /// Starts streaming `page` to `sink` with `settings` until [`Screencasts::stop`], or until
-    /// the sink says it is gone. Starts no engine and opens no page.
+    /// the sink says it is gone. Starts no engine and opens no page. Made for no workspace: the
+    /// person's page and tabs it names are those of callers of none, as
+    /// [`super::BrowserSource::call`].
     fn watch(
         &self,
+        page: PageOwner,
+        settings: CastSettings,
+        sink: Arc<dyn FrameSink>,
+    ) -> Result<Watching, BrowserFailure>;
+
+    /// [`Screencasts::watch`] for a view of `workspace`: [`PageOwner::Person`] is that
+    /// workspace's active tab (a first tab is made there when it has none), and a
+    /// [`PageOwner::Tab`] of another workspace is refused exactly as one that is not open, so
+    /// its frames, and the input sent over the stream, never reach it. The server names the
+    /// workspace the stream was allowed for ([`may_watch`]).
+    fn watch_for(
+        &self,
+        workspace: &WorkspaceSlug,
         page: PageOwner,
         settings: CastSettings,
         sink: Arc<dyn FrameSink>,
@@ -298,6 +314,16 @@ impl Screencasts for NoScreencasts {
         Err(BrowserFailure::Failed(
             "this Papote has no browser service".into(),
         ))
+    }
+
+    fn watch_for(
+        &self,
+        _workspace: &WorkspaceSlug,
+        page: PageOwner,
+        settings: CastSettings,
+        sink: Arc<dyn FrameSink>,
+    ) -> Result<Watching, BrowserFailure> {
+        self.watch(page, settings, sink)
     }
 
     fn ack(&self, _stream: StreamId, _frame: u64) -> bool {

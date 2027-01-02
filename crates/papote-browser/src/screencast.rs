@@ -14,6 +14,7 @@ use crate::relay::Relay;
 use crate::service::{BrowserService, InUse};
 use crate::tabs::Tabs;
 use crate::typing::PersonTyping;
+use papote_core::ids::WorkspaceSlug;
 use papote_core::plugin::browser::screencast::{
     CastAction, CastSettings, ColorScheme, FrameMeta, FrameSink, Pacer, RelayInput, Screencasts,
     StreamId, Watching,
@@ -229,7 +230,7 @@ fn frame_of(mut event: Event) -> Option<(i64, Arc<str>, FrameMeta)> {
 /// Every owner's cast, and which owner each stream watches.
 pub(crate) struct Casts {
     service: BrowserService,
-    /// The person's tabs: a stream of `Person` watches the active one.
+    /// The person's tabs: a stream of `Person` watches its workspace's active one.
     tabs: Arc<Tabs>,
     /// The pages' slots, whose size the person's stream sets ([`Casts::follow`]).
     slots: Slots,
@@ -354,17 +355,29 @@ impl Casts {
         let cast = lock(&self.casts).get(&owner).cloned()?;
         Some((owner, cast))
     }
-}
 
-impl Screencasts for Casts {
-    fn watch(
+    /// A stream of `page` for a caller of `ws`: the person's page is `ws`'s active tab (made
+    /// when it has none), and a tab of another workspace is refused as one not open, so neither
+    /// its frames nor the input sent over the stream ever reach it.
+    fn watch_in(
         &self,
+        ws: Option<&WorkspaceSlug>,
         page: PageOwner,
         settings: CastSettings,
         sink: Arc<dyn FrameSink>,
     ) -> Result<Watching, BrowserFailure> {
-        // The person's page is the active tab: the stream watches that one.
-        let page = self.tabs.resolve(&page, true);
+        let page = self.tabs.resolve(ws, &page, true)?;
+        Ok(self.watch_owner(page, settings, sink))
+    }
+
+    /// A stream of the page `page` names as it is, resolved already (the engine's own streams:
+    /// a recording of the page being called).
+    pub(crate) fn watch_owner(
+        &self,
+        page: PageOwner,
+        settings: CastSettings,
+        sink: Arc<dyn FrameSink>,
+    ) -> Watching {
         let stream = StreamId(self.next.fetch_add(1, Ordering::Relaxed));
         lock(&self.streams).insert(stream, page.clone());
         if let Some(size) = settings.viewport {
@@ -376,7 +389,28 @@ impl Screencasts for Casts {
             cast.prefer(scheme);
         }
         let live = cast.join(stream, settings, sink);
-        Ok(Watching { stream, live })
+        Watching { stream, live }
+    }
+}
+
+impl Screencasts for Casts {
+    fn watch(
+        &self,
+        page: PageOwner,
+        settings: CastSettings,
+        sink: Arc<dyn FrameSink>,
+    ) -> Result<Watching, BrowserFailure> {
+        self.watch_in(None, page, settings, sink)
+    }
+
+    fn watch_for(
+        &self,
+        workspace: &WorkspaceSlug,
+        page: PageOwner,
+        settings: CastSettings,
+        sink: Arc<dyn FrameSink>,
+    ) -> Result<Watching, BrowserFailure> {
+        self.watch_in(Some(workspace), page, settings, sink)
     }
 
     fn ack(&self, stream: StreamId, frame: u64) -> bool {

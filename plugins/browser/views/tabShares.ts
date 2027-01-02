@@ -4,8 +4,8 @@
 //
 // The titles are read again when a tab list names a conversation they lack (`want`): a conversation
 // started after the last read. A read that failed is tried again after a wait that doubles (2 s to a
-// minute), never on each poll of the list; a conversation a good read did not list (another
-// workspace's, one that ended) is not read for again, until another one comes.
+// minute), never on each poll of the list; a conversation a good read did not list (one that
+// ended) is not read for again, until another one comes.
 
 import { call } from "@papote/plugin/view";
 import { messageOf } from "./model.ts";

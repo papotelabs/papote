@@ -1,6 +1,7 @@
 //! Which conversations are a runner's workspace's, for the Browser plugin's requests that name
 //! an agent's page or a conversation: the tab list, `tab_close`, `tab_duplicate`, `share` and
-//! `browser.pages` ([`crate::requests_browser_tabs`]).
+//! `browser.pages` ([`crate::requests_browser_tabs`]); and for an agent naming a person's tab,
+//! which is its workspace's ([`agents_tab`]).
 //!
 //! Decided by the conversation's workspace as the core stores it, read at each request
 //! ([`of_workspace`], the rule the shell's streams follow too), never by what the runner saw:
@@ -12,7 +13,7 @@ use crate::host::Inner;
 use crate::requests_browser::BrowserAccess;
 use crate::rpc_codes::REFUSED;
 use papote_core::ids::{ConversationId, WorkspaceSlug};
-use papote_core::plugin::browser::{PageOwner, TabList, TabRef, of_workspace};
+use papote_core::plugin::browser::{PageOwner, TabId, TabList, TabRef, no_tab, of_workspace};
 use std::collections::HashSet;
 use std::future::Future;
 use std::pin::Pin;
@@ -103,6 +104,21 @@ pub(crate) async fn own_pages(
         }
     }
     mine
+}
+
+/// Refuses an agent naming the person's tab `tab` when its conversation is not the workspace's
+/// (another's, or none's): the workspace's tabs are not its to ask for nor to use, and the tab is
+/// answered as one that is not there ([`no_tab`]), as the engine answers a tab it lacks.
+pub(crate) async fn agents_tab(
+    access: &BrowserAccess,
+    method: &str,
+    conversation: &ConversationId,
+    tab: TabId,
+) -> Result<(), (i64, String)> {
+    match is_home(access, method, conversation).await? {
+        true => Ok(()),
+        false => Err(crate::requests_browser::code(no_tab(tab))),
+    }
 }
 
 /// The agent page `text` names when it is another workspace's (or nobody's): a view's request

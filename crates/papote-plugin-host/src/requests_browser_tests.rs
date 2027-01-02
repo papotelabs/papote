@@ -157,6 +157,8 @@ pub(super) fn runner_full(
             tell_sites: Arc::new(|| true),
             // A and B are this workspace's conversations; C is another's.
             home: homes(&[A, B]),
+            // As `requests_browser::access` sets it: the runner's workspace.
+            workspace: WorkspaceSlug::parse("main").ok(),
             ..Default::default()
         },
         terminal: crate::requests_terminal::TerminalAccess::refusing(

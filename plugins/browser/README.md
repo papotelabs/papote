@@ -27,8 +27,10 @@ The views call the backend with `plugin.call`; the view must be marked `actsForP
 
 Streams (`ui-browser`): `page` is `"person"` (the active tab), `{ tab: 3 }` or `{ conversation: "c_…" }`. The person's keys and text over a stream mark them as typing: an agent acting on the same field then fails with "the person wins" and retries.
 
-When a conversation ends, its shares end and its page becomes a tab of the person's (behind the active one).
+Each workspace has its own tabs: every call above lists and acts on the tabs of the view's workspace, with its own order and active tab, and another workspace's tab is answered as one that is not there. The browser profile is shared by every workspace. At most 20 tabs are open at once, counting every workspace's; `page.tab_new` and `page.tab_duplicate` are refused past that. Deleting a workspace closes its tabs.
+
+When a conversation ends, its shares end and its page becomes a tab of the person's in that conversation's workspace (behind the active one); a conversation of no workspace's page closes.
 
 ## Agent tools of tabs
 
-`list_tabs`, `request_access { tab, level, reason }` (a card: **Allow once**, **Allow on `<site>` until restart**, **Deny**) and `release { tab? }`; `status`, `open`, `read`, `logs`, `wait_for`, `click`, `type`, `press`, `wheel`, `screenshot`, `audit` and `layout` take an optional `tab`. `layout { selector? }` is a heuristic check for display defects (the page wider than the window, images and icons that did not load, text cut off, a control covered or outside the window, content spilling out, overlaps, near-misses in alignment): it answers the kinds found worst first, each with a count and up to five examples, and never replaces a look at a screenshot.
+`list_tabs`, `request_access { tab, level, reason }` (a card: **Allow once**, **Allow on `<site>` until restart**, **Deny**) and `release { tab? }`; `status`, `open`, `read`, `logs`, `wait_for`, `click`, `type`, `press`, `wheel`, `screenshot`, `audit` and `layout` take an optional `tab`. A tab is shared with, or asked for by, conversations of its own workspace only. `layout { selector? }` is a heuristic check for display defects (the page wider than the window, images and icons that did not load, text cut off, a control covered or outside the window, content spilling out, overlaps, near-misses in alignment): it answers the kinds found worst first, each with a count and up to five examples, and never replaces a look at a screenshot.

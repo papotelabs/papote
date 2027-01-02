@@ -9,9 +9,10 @@ use crate::on_page::{OnPage, TabOp};
 use crate::page::{Page, lock};
 use crate::pages::Browser;
 use crate::tabs::Seen;
+use papote_core::ids::WorkspaceSlug;
 use papote_core::plugin::browser::{
     AgentPage, AgentPages, BrowserAnswer, BrowserFailure, MAX_URL, OpenParams, PageAccess,
-    PageOwner, TabId, TabInfo, TabList, TabRef, nothing_to_duplicate,
+    PageOwner, TabId, TabInfo, TabList, TabRef, no_tab, nothing_to_duplicate,
 };
 use std::time::Duration;
 
@@ -53,19 +54,27 @@ impl Page {
 }
 
 impl Browser {
-    /// Does what the person asked of their tabs.
-    pub(crate) async fn tab_op(&self, op: TabOp) -> Result<BrowserAnswer, BrowserFailure> {
+    /// Does what the person asked of the tabs of workspace `ws`: another workspace's tab is
+    /// answered as one that is not there.
+    pub(crate) async fn tab_op(
+        &self,
+        ws: Option<&WorkspaceSlug>,
+        op: TabOp,
+    ) -> Result<BrowserAnswer, BrowserFailure> {
         match op {
-            TabOp::List => Ok(BrowserAnswer::Tabs(self.tab_list().await)),
-            TabOp::New(params) => self.new_tab(params.url, None).await.map(BrowserAnswer::Tab),
+            TabOp::List => Ok(BrowserAnswer::Tabs(self.tab_list(ws).await)),
+            TabOp::New(params) => self
+                .new_tab(ws, params.url, None)
+                .await
+                .map(BrowserAnswer::Tab),
             TabOp::Close(params) => {
-                self.close_tab(tab_ref(&params.tab)?).await;
-                Ok(BrowserAnswer::Tabs(self.tab_list().await))
+                self.close_tab(ws, tab_ref(&params.tab)?).await;
+                Ok(BrowserAnswer::Tabs(self.tab_list(ws).await))
             }
             TabOp::Activate(params) => {
                 match tab_ref(&params.tab)? {
-                    TabRef::Person(id) if self.tabs.activate(id) => {}
-                    TabRef::Person(id) => return Err(no_tab(&id.to_string())),
+                    TabRef::Person(id) if self.tabs.activate(ws, id) => {}
+                    TabRef::Person(id) => return Err(no_tab(id)),
                     TabRef::Agent(_) => {
                         return Err(BrowserFailure::Invalid(
                             "an agent's page is watched, not activated: stream it by its conversation"
@@ -73,23 +82,27 @@ impl Browser {
                         ));
                     }
                 }
-                Ok(BrowserAnswer::Tabs(self.tab_list().await))
+                Ok(BrowserAnswer::Tabs(self.tab_list(ws).await))
             }
             TabOp::Duplicate(params) => {
                 let from = tab_ref(&params.tab)?;
-                let url = self.url_of(&from).await?;
+                let url = self.url_of(ws, &from).await?;
                 let after = match from {
                     TabRef::Person(id) => Some(id),
                     TabRef::Agent(_) => None,
                 };
-                self.new_tab(Some(url), after).await.map(BrowserAnswer::Tab)
+                // The copy is the workspace's that asked: the tab it came from is its own.
+                self.new_tab(ws, Some(url), after)
+                    .await
+                    .map(BrowserAnswer::Tab)
             }
         }
     }
 
-    /// The tabs: the person's, in order, then every conversation's open page.
-    pub(crate) async fn tab_list(&self) -> TabList {
-        let (order, active) = self.tabs.snapshot();
+    /// The tabs: `ws`'s, in order, then every conversation's open page (the host keeps those of
+    /// `ws`'s conversations).
+    pub(crate) async fn tab_list(&self, ws: Option<&WorkspaceSlug>) -> TabList {
+        let (order, active) = self.tabs.snapshot(ws);
         let mut tabs = Vec::new();
         for id in order {
             tabs.push(self.tab_info(&PageOwner::Tab(id), active == Some(id)).await);
@@ -183,24 +196,25 @@ impl Browser {
         }
     }
 
-    /// Opens a tab (behind `after` when given), on `url` when given, and makes it the active
-    /// one. A failed load leaves the tab open and says so.
+    /// Opens a tab of `ws` (behind `after` when given), on `url` when given, and makes it `ws`'s
+    /// active one. A failed load leaves the tab open and says so.
     async fn new_tab(
         &self,
+        ws: Option<&WorkspaceSlug>,
         url: Option<String>,
         after: Option<TabId>,
     ) -> Result<TabInfo, BrowserFailure> {
         if let Some(url) = url.as_deref() {
             check_address(url)?;
         }
-        let id = self.tabs.create(after, true)?;
+        let id = self.tabs.create(ws, after, true)?;
         let owner = PageOwner::Tab(id);
         let blank = OnPage::Open(OpenParams::to("about:blank"));
         if let Err(why) = self
             .on_page(owner.clone(), PageAccess::Unrestricted, blank)
             .await
         {
-            self.close_tab(TabRef::Person(id)).await;
+            self.close_tab(ws, TabRef::Person(id)).await;
             return Err(why);
         }
         if let Some(url) = url.filter(|u| u != "about:blank") {
@@ -214,13 +228,15 @@ impl Browser {
         Ok(self.tab_info(&owner, true).await)
     }
 
-    /// Closes a tab, or an agent's page. A tab that is not there is closed already.
-    pub(crate) async fn close_tab(&self, tab: TabRef) {
+    /// Closes a tab of `ws`, or an agent's page. A tab that is not there, or is another
+    /// workspace's, is closed already: it is left as it is.
+    pub(crate) async fn close_tab(&self, ws: Option<&WorkspaceSlug>, tab: TabRef) {
         match tab {
-            TabRef::Person(id) => {
+            TabRef::Person(id) if self.tabs.contains(ws, id) => {
                 self.close(&PageOwner::Tab(id)).await;
-                self.tabs.remove(id);
+                self.tabs.remove(ws, id);
             }
+            TabRef::Person(_) => {}
             TabRef::Agent(id) => {
                 let owner = PageOwner::Conversation(id);
                 self.close(&owner).await;
@@ -229,13 +245,26 @@ impl Browser {
         }
     }
 
-    /// The address a tab is at, for a duplicate.
-    async fn url_of(&self, tab: &TabRef) -> Result<String, BrowserFailure> {
+    /// Closes every tab of `ws` (it was deleted) and answers their numbers.
+    pub(crate) async fn close_tabs_of(&self, ws: &WorkspaceSlug) -> Vec<TabId> {
+        let gone = self.tabs.remove_workspace(ws);
+        for id in &gone {
+            self.close(&PageOwner::Tab(*id)).await;
+        }
+        gone
+    }
+
+    /// The address a tab of `ws` is at, for a duplicate.
+    async fn url_of(
+        &self,
+        ws: Option<&WorkspaceSlug>,
+        tab: &TabRef,
+    ) -> Result<String, BrowserFailure> {
         let owner = tab.owner();
         if let TabRef::Person(id) = tab
-            && !self.tabs.contains(*id)
+            && !self.tabs.contains(ws, *id)
         {
-            return Err(no_tab(&id.to_string()));
+            return Err(no_tab(*id));
         }
         let info = self.tab_info(&owner, false).await;
         match info.url.is_empty() {
@@ -244,20 +273,25 @@ impl Browser {
         }
     }
 
-    /// The conversation of `owner` ended: its page stays open as a tab of the person's, behind
-    /// the active one, no longer limited. Its video is saved. The new tab's number; `None` (the
-    /// page closed instead) when the conversation had no page open or the person has the most
+    /// The conversation of `owner` ended: its page stays open as a tab of the person's in `ws`,
+    /// the conversation's workspace, behind its active one, no longer limited. Its video is
+    /// saved. The new tab's number; `None` (the page closed instead) when the conversation had no
+    /// page open, is of no workspace (no Browser tab would show it), or the engine has the most
     /// tabs.
-    pub(crate) async fn adopt_page(&self, owner: &PageOwner) -> Option<TabId> {
+    pub(crate) async fn adopt_page(
+        &self,
+        owner: &PageOwner,
+        ws: Option<&WorkspaceSlug>,
+    ) -> Option<TabId> {
         if !matches!(owner, PageOwner::Conversation(_)) {
             return None;
         }
         self.films.close(owner).await;
         let slot = lock(&self.slots).remove(owner)?;
         let opened = slot.lock().await.open_page().is_some();
-        let made = match opened {
-            true => self.tabs.create(None, false).ok(),
-            false => None,
+        let made = match (opened, ws) {
+            (true, Some(ws)) => self.tabs.create(Some(ws), None, false).ok(),
+            _ => None,
         };
         let Some(id) = made else {
             if let Some(page) = slot.lock().await.page.take() {
@@ -294,12 +328,6 @@ fn tab_ref(text: &str) -> Result<TabRef, BrowserFailure> {
     TabRef::parse(text).map_err(BrowserFailure::Invalid)
 }
 
-fn no_tab(name: &str) -> BrowserFailure {
-    BrowserFailure::Failed(format!(
-        "there is no tab {name}: it was closed, or never opened"
-    ))
-}
-
 /// A new tab opens an http or https address, or `about:blank`: the same addresses a page opens
 /// from the address bar.
 fn check_address(url: &str) -> Result<(), BrowserFailure> {
@@ -316,6 +344,10 @@ fn check_address(url: &str) -> Result<(), BrowserFailure> {
         ))),
     }
 }
+
+#[cfg(test)]
+#[path = "pages_workspace_tests.rs"]
+mod workspace_tests;
 
 #[cfg(test)]
 mod tests {
@@ -348,6 +380,6 @@ mod tests {
     fn a_tab_is_named_t_number_or_by_conversation() {
         assert!(matches!(tab_ref("t2"), Ok(TabRef::Person(TabId(2)))));
         assert!(matches!(tab_ref("nope"), Err(BrowserFailure::Invalid(_))));
-        assert!(no_tab("t9").to_string().contains("t9"));
+        assert!(no_tab(TabId(9)).to_string().contains("t9"));
     }
 }

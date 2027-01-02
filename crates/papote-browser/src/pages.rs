@@ -16,6 +16,7 @@ use crate::site_watch;
 use crate::slot::Slot;
 use crate::tabs::Tabs;
 use async_trait::async_trait;
+use papote_core::ids::WorkspaceSlug;
 use papote_core::plugin::browser::screencast::Screencasts;
 use papote_core::plugin::browser::{
     BROWSER_API, BrowserAnswer, BrowserFailure, BrowserRequest, BrowserSource, BrowserStatus,
@@ -51,7 +52,8 @@ pub struct Browser {
     pub(crate) films: Films,
     /// Resolves the names agents' pages reach, shared by every page.
     resolver: Resolver,
-    /// The person's tabs ([`crate::tabs`]): which exist, in order, and the active one.
+    /// The person's tabs ([`crate::tabs`]): which exist, whose workspace each is, in order, and
+    /// each workspace's active one.
     pub(crate) tabs: Arc<Tabs>,
 }
 
@@ -309,6 +311,37 @@ impl Browser {
     }
 }
 
+impl Browser {
+    /// Does `request` on `owner`'s page for a caller of workspace `ws` ([`crate::tabs`]): the
+    /// person's tabs it sees, the alias of the active tab and a tab it names are `ws`'s own.
+    async fn call_in(
+        &self,
+        ws: Option<&WorkspaceSlug>,
+        owner: PageOwner,
+        access: PageAccess,
+        request: BrowserRequest,
+    ) -> Result<BrowserAnswer, BrowserFailure> {
+        match on_page::split(request) {
+            Err(Overview::Status) => {
+                let owner = self.tabs.resolve(ws, &owner, false)?;
+                self.status(&owner, access.shared_site()).await
+            }
+            Err(Overview::Pages) => Ok(BrowserAnswer::Pages(self.agent_pages().await)),
+            Err(Overview::Tabs(op)) => self.tab_op(ws, op).await,
+            Err(Overview::Host(method)) => Err(BrowserFailure::Invalid(format!(
+                "{method} is answered by the host, not the engine"
+            ))),
+            Ok(request) => {
+                // The person's page is the workspace's active tab; an `open` with none makes
+                // its first.
+                let opening = matches!(request, OnPage::Open(_));
+                let owner = self.tabs.resolve(ws, &owner, opening)?;
+                self.on_page(owner, access, request).await
+            }
+        }
+    }
+}
+
 #[async_trait]
 impl BrowserSource for Browser {
     async fn call(
@@ -317,36 +350,20 @@ impl BrowserSource for Browser {
         access: PageAccess,
         request: BrowserRequest,
     ) -> Result<BrowserAnswer, BrowserFailure> {
-        match on_page::split(request) {
-            Err(Overview::Status) => {
-                let owner = self.tabs.resolve(&owner, false);
-                self.status(&owner, access.shared_site()).await
-            }
-            Err(Overview::Pages) => Ok(BrowserAnswer::Pages(self.agent_pages().await)),
-            Err(Overview::Tabs(op)) => self.tab_op(op).await,
-            Err(Overview::Host(method)) => Err(BrowserFailure::Invalid(format!(
-                "{method} is answered by the host, not the engine"
-            ))),
-            Ok(request) => {
-                // The person's page is their active tab; an `open` with none makes the first.
-                let owner = self
-                    .tabs
-                    .resolve(&owner, matches!(request, OnPage::Open(_)));
-                self.on_page(owner, access, request).await
-            }
-        }
+        self.call_in(None, owner, access, request).await
     }
 
-    /// The call with `program` as what a start of the engine during it runs
-    /// ([`BrowserService::with_program`]).
+    /// The call for `workspace`'s tabs, with `program` as what a start of the engine during it
+    /// runs ([`BrowserService::with_program`]).
     async fn call_for(
         &self,
         program: Option<PathBuf>,
+        workspace: Option<&WorkspaceSlug>,
         owner: PageOwner,
         access: PageAccess,
         request: BrowserRequest,
     ) -> Result<BrowserAnswer, BrowserFailure> {
-        let call = self.call(owner, access, request);
+        let call = self.call_in(workspace, owner, access, request);
         self.service.with_program(program, call).await
     }
 
@@ -360,12 +377,16 @@ impl BrowserSource for Browser {
         self.service.with_program(program, check).await
     }
 
-    async fn adopt(&self, owner: &PageOwner) -> Option<TabId> {
-        self.adopt_page(owner).await
+    async fn adopt(&self, owner: &PageOwner, workspace: Option<&WorkspaceSlug>) -> Option<TabId> {
+        self.adopt_page(owner, workspace).await
     }
 
     async fn close(&self, owner: &PageOwner) {
         Browser::close(self, owner).await;
+    }
+
+    async fn close_workspace(&self, workspace: &WorkspaceSlug) -> Vec<TabId> {
+        self.close_tabs_of(workspace).await
     }
 
     /// In a throwaway page ([`crate::check`]), the engine's start included in the deadline.

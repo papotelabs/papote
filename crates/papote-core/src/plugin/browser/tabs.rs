@@ -20,7 +20,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use ts_rs::TS;
 
-/// The most tabs the person has open at once.
+/// The most tabs the person has open at once, **every workspace's counted**: each is a page of
+/// the one engine, so the cap bounds its memory however many workspaces there are.
 pub const MAX_TABS: usize = 20;
 
 /// A person's tab: its number, kept for the Papote session and never used again.
@@ -401,6 +402,15 @@ pub fn site_of(url: &str) -> Option<String> {
         return None;
     }
     parsed.host_str().map(str::to_ascii_lowercase)
+}
+
+/// What a person's tab that is not there answers: the engine says it of a tab closed or never
+/// opened, and of another workspace's tab, in the same words, and the host of a tab an agent of
+/// another workspace names: a caller cannot tell one from the other.
+pub fn no_tab(tab: TabId) -> BrowserFailure {
+    BrowserFailure::Failed(format!(
+        "there is no tab {tab}: it was closed, or never opened"
+    ))
 }
 
 /// Why `tab` cannot be duplicated: it has no address now (blank, closed, busy, or no such page).
