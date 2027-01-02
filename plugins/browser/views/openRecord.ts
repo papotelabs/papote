@@ -6,9 +6,13 @@
 // its redirects, tabStates.ts `mayFollow`). A load the page starts itself is never followed (no
 // spoofing), and the bar never shows the record once the tab is at rest beyond that short time.
 // The record is forgotten once its load ended, stopped or failed, its tab closed, another address
-// was opened, or it is too old. An address with a user name or password is never kept.
+// was opened, or it is too old. An address with a user name or password is never kept. A tab
+// that showed the engine's error page when the address was asked keeps that page until the load
+// commits: that older error is not the record's failure, which is a new error page (another
+// address, or another code); asked again over its own error page, an address ends at once.
 
 import { call, viewState } from "@papote/plugin/view";
+import { errorPageOf } from "./loadError.ts";
 import type { History } from "./model.ts";
 import type { Tab } from "./tabsModel.ts";
 
@@ -62,22 +66,30 @@ export const isFresh = (r: OpenRecord, now: number): boolean => now >= r.at && n
 
 /**
  * What a view that started does with the record `r` it read, at a tab list showing its tab as
- * `tab` (`first`: that tab's address in the first list read): `follow` the tab's load, which is the
- * address asked for; `wait` for it, the tab still at rest at the page it had; else `drop` it (the
+ * `tab` (`first`: that tab's address in the first list read, `over` the engine's error page it
+ * showed there, `errorPageOf`): `follow` the tab's load, which is the address asked for; `wait`
+ * for it, the tab still at rest at the page it had, its error page the same; else `drop` it (the
  * tab is gone, an agent's, failed, loads another address, moved, or the record is too old).
  */
-export function resumeOf(r: OpenRecord, tab: Tab | undefined, first: string, now: number): "follow" | "wait" | "drop" {
-  if (tab === undefined || tab.agent !== null || tab.loadError !== null || !isFresh(r, now)) return "drop";
+export function resumeOf(r: OpenRecord, tab: Tab | undefined, first: string, now: number, over: string | null = null): "follow" | "wait" | "drop" {
+  if (tab === undefined || tab.agent !== null || !isFresh(r, now)) return "drop";
   if (tab.loading) return tab.loadingUrl !== null && openedUrl(tab.loadingUrl) === r.url ? "follow" : "drop";
-  return tab.url === first && openedUrl(tab.url) !== r.url ? "wait" : "drop";
+  return tab.url === first && errorPageOf(tab) === over && openedUrl(tab.url) !== r.url ? "wait" : "drop";
 }
+
+/** Whether tab `tab`'s error page is the one it showed when record `r` was made (`over`), not the record's own failure. */
+const olderError = (r: OpenRecord, tab: Tab, over: string | null): boolean =>
+  over !== null && errorPageOf(tab) === over && openedUrl(tab.url) !== r.url;
 
 /** The record in the view's store: written at the person's open, taken up by a view that starts, forgotten once done. */
 export class OpenStore {
-  /** The record this view wrote or took up, and whether its tab was listed loading since. */
-  private mine: { r: OpenRecord; seen: boolean } | null = null;
-  /** The record read at start whose load the bar waits for, with its tab's address in the first list (`null` before it). */
-  private pending: { r: OpenRecord; first: string | null } | null = null;
+  /**
+   * The record this view wrote or took up, whether its tab was listed loading since, and the
+   * engine's error page the tab showed when it was asked (`undefined` until a view that starts reads its first list).
+   */
+  private mine: { r: OpenRecord; seen: boolean; over: string | null | undefined } | null = null;
+  /** The record read at start whose load the bar waits for, with its tab's address and error page in the first list (`first` `null` before it). */
+  private pending: { r: OpenRecord; first: string | null; over: string | null } | null = null;
   private queue: Promise<void> = Promise.resolve();
 
   /** Reads the record a view before kept; a failed read shows nothing (the bar shows the page, as with no record). */
@@ -85,19 +97,22 @@ export class OpenStore {
     try {
       const r = readOpen(await viewState.get(OPEN_KEY));
       if (r === null || !isFresh(r, now)) return;
-      this.pending = { r, first: null };
-      this.mine = { r, seen: false };
+      this.pending = { r, first: null, over: null };
+      this.mine = { r, seen: false, over: undefined };
     } catch (e) {
       console.warn("browser: the last open was not read", e);
     }
   }
 
-  /** The person opened `address` in tab `tab`: its record replaces any older one (none is kept for an address with credentials). */
-  opened(tab: string | null, address: string, now: number): void {
+  /**
+   * The person opened `address` in tab `tab`, which showed the engine's error page `over`
+   * (`errorPageOf`) then: its record replaces any older one (none is kept for an address with credentials).
+   */
+  opened(tab: string | null, address: string, now: number, over: string | null = null): void {
     this.pending = null;
     const url = tab === null ? null : openedUrl(address);
     const r = tab !== null && url !== null ? { tab, url, at: now } : null;
-    this.mine = r === null ? null : { r, seen: false };
+    this.mine = r === null ? null : { r, seen: false, over };
     this.write(r);
   }
 
@@ -117,7 +132,8 @@ export class OpenStore {
    * A fresh tab list. The load the bar waits for is followed once its tab loads that address: the
    * tab is answered (`follow`, for tab.ts's `starts`), else the record is let go as `resumeOf` says;
    * `moved`: what the bar waits for changed. The record goes once its tab was seen loading and is
-   * at rest again, failed, closed, or the record is too old.
+   * at rest again, failed (an error page other than the one it showed when asked), closed, or the
+   * record is too old.
    */
   list(tabs: readonly Tab[], now: number): { follow: Tab | null; moved: boolean } {
     let follow: Tab | null = null;
@@ -126,17 +142,21 @@ export class OpenStore {
     if (p !== null) {
       const tab = tabs.find((t) => t.id === p.r.tab);
       const first = p.first ?? tab?.url ?? "";
-      const next = resumeOf(p.r, tab, first, now);
+      const over = p.first === null ? errorPageOf(tab) : p.over;
+      const next = resumeOf(p.r, tab, first, now, over);
       if (next === "follow") follow = tab ?? null;
-      this.pending = next === "wait" ? { r: p.r, first } : null;
+      this.pending = next === "wait" ? { r: p.r, first, over } : null;
+      if (this.mine?.r === p.r && this.mine.over === undefined) this.mine = { ...this.mine, over };
       if (next === "drop" && this.mine?.r === p.r) this.forget();
     }
     const m = this.mine;
     if (m !== null) {
       const tab = tabs.find((t) => t.id === m.r.tab);
       const seen = m.seen || tab?.loading === true;
-      if (tab === undefined || tab.loadError !== null || !isFresh(m.r, now) || (seen && !tab.loading)) this.forget();
-      else this.mine = { r: m.r, seen };
+      // A tab that loads still shows the error page it had: the engine swaps it only when the load commits.
+      const failed = tab !== undefined && tab.loadError !== null && !tab.loading && !olderError(m.r, tab, m.over ?? null);
+      if (tab === undefined || failed || !isFresh(m.r, now) || (seen && !tab.loading)) this.forget();
+      else this.mine = { ...m, seen };
     }
     return { follow, moved: (this.pending?.first ?? null) !== before };
   }

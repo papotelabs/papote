@@ -5,7 +5,7 @@
 
 import type { TabState } from "./model.ts";
 import { barOf, initial } from "./model.ts";
-import { isNewTab, type Tab } from "./tabsModel.ts";
+import { isNewTab, ownTitle, type Tab } from "./tabsModel.ts";
 
 /** The states of the tabs not shown, and the count of each tab's calls (an answer applies only while it is its tab's latest). */
 export function tabStates(): {
@@ -130,6 +130,19 @@ export function followLoad(s: TabState, tab: Tab | undefined, may: boolean): Tab
   const url = tab.loadingUrl;
   if (url === null || url === s.taken || s.busy || s.editing || s.refused !== null || (s.opening !== null && !followsLoad(s))) return s;
   return { ...s, opening: url, opened: null, address: url, taken: url };
+}
+
+/**
+ * The address tab `tab` (state `s`) loads that its strip title names, the bar being allowed to
+ * show it: the person's open or a load the bar follows (`s.opening`), the open of a view before a
+ * reload not begun yet (`waiting`, openRecord.ts), else the tab's load when `may` (`mayFollow`),
+ * never one a page started. Only for a tab with no title of its own (a new tab, an error page),
+ * which would else be titled "New tab" or the old address's host; `null` otherwise.
+ */
+export function loadingAddress(tab: Tab, s: TabState, may: boolean, waiting: string | null): string | null {
+  if (tab.agent !== null || ownTitle(tab) !== "") return null;
+  const url = s.opening ?? waiting ?? (tab.loading && may ? tab.loadingUrl : null);
+  return url !== null && barOf(url) !== "" ? url : null;
 }
 
 /** Lists read after the open answered that show the tab at rest where it began, for its load to count as ended there. */
