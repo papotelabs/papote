@@ -64,6 +64,12 @@ describe("naming", () => {
     expect(tabTitle(tab({ url: "", agent: "c_a" }), labels)).toBe("An agent's page");
   });
 
+  // QA f_01MB9RATX3DWFBJF6KTR6R0WK6: the engine's error page names itself ("Privacy error"), which Papote never shows.
+  it("titles a tab whose load failed by its host, never the engine's error page's title", () => {
+    expect(tabTitle(tab({ url: "https://expired.badssl.com/", title: "Privacy error", loadError: "net::ERR_CERT_DATE_INVALID" }), labels)).toBe("expired.badssl.com");
+    expect(tabTitle(tab({ url: "http://localhost:9/", title: "localhost", loadError: "net::ERR_CONNECTION_REFUSED" }), labels)).toBe("localhost:9");
+  });
+
   it("names an agent by its conversation's title, else a short id", () => {
     const fallback = (id: string) => `Untitled conversation (…${id})`;
     expect(agentName("c_0123456789", new Map([["c_0123456789", " Fix "]]), fallback)).toBe("Fix");

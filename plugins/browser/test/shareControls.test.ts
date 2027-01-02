@@ -27,7 +27,7 @@ describe("the tab menu", () => {
   it("turns nothing off on a web page among others", async () => {
     await start(backend(world()));
     await rightClick("t1");
-    expect(disabled()).toEqual({ Reload: false, Duplicate: false, "Share with an agent…": false, Close: false, "Close other tabs": false });
+    expect(disabled()).toEqual({ Reload: false, Duplicate: false, "Share with an agent…": false, Close: false, "Close your other tabs": false });
   });
 
   it("turns Reload off on a closed tab, which may still be duplicated and closed", async () => {
@@ -39,10 +39,10 @@ describe("the tab menu", () => {
   it("does not count an agent's page as another tab to close", async () => {
     await start(backend(world({ tabs: [person(1), agentPage("c_fixlayout")] })));
     await rightClick("t1");
-    expect(disabled()["Close other tabs"]).toBe(true);
+    expect(disabled()["Close your other tabs"]).toBe(true);
     await rightClick("c_fixlayout");
-    // From the agent's page, the person's tab is the other one.
-    expect(disabled()["Close other tabs"]).toBe(false);
+    // From the agent's page it would close every tab of the person's: it is off there (an agent's page can only be closed).
+    expect(disabled()["Close your other tabs"]).toBe(true);
   });
 
   it("offers Stop sharing only on a shared tab, turned on", async () => {
@@ -84,7 +84,7 @@ describe("the share dialog", () => {
     await openDialog({ "page.share": slow.handler });
     shell.event(dialog(), "submit");
     await vi.waitFor(() => { expect(dialog().props.busy).toBe(true); });
-    expect(dialog().props.error).toBeNull();
+    expect(dialog().props.error).toBeUndefined(); // `null` removes the prop, as in the shell
     slow.pending[0]?.resolve();
     await vi.waitFor(() => { expect(shell.all("ui-form-dialog")).toEqual([]); });
     expect(calls("page.share")).toHaveLength(1);

@@ -43,7 +43,8 @@ const EN = {
   "blockedRequests.other": "{count} files from hosts not allowed",
   checked: "Last checked",
   every: "Every {minutes} min",
-  thumbnail: "The page at {url}: open it in the Browser tab",
+  // The link puts the address in the Browser tab's bar, where the person's Enter opens it: a view's link carries no click mark (model.ts `clickedOpen`).
+  thumbnail: "The page at {url}: put its address in the Browser tab's bar",
   hostTitle: "Not checked: this host is not allowed",
   hostText: "A check reaches localhost, 127.0.0.1 and [::1], and the hosts listed in the Browser plugin's setting “Other hosts agents may open”. Add this host there to check it.",
   hostLink: "Open the Browser plugin's settings",

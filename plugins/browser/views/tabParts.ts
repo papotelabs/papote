@@ -1,12 +1,12 @@
 // Parts of the Browser tab (tab.ts) that need no more than what they are given: the window's
 // elements, made once the locale is known, and the share dialog's opening.
 
-import { el, insert, remove, send, type ElementNode, type MutationRecord } from "@papote/plugin/view";
-import { messageOf } from "./model.ts";
+import { el, insert, remove, send, setText, text, type ElementNode, type MutationRecord } from "@papote/plugin/view";
+import { hostOf, messageOf } from "./model.ts";
 import { shareDialog } from "./shareDialog.ts";
 import { slot, slotsOf } from "./slot.ts";
 import type { Words } from "./strings.ts";
-import { candidates, shareParams, type Candidate, type Tab, type Tabs } from "./tabsModel.ts";
+import { candidates, ownTitle, shareParams, type Candidate, type Tab, type Tabs } from "./tabsModel.ts";
 
 /** What the window's elements do when the person uses them. */
 export interface WindowHandlers {
@@ -68,8 +68,11 @@ export function buildWindow(w: Words, h: WindowHandlers, reloadAction: () => "re
   const field = addressField(w, false);
   const siteBox = el("ui-row", { gap: 0 });
   const chipBox = el("ui-row", { gap: 0 });
-  // Back, Forward and Reload at the start, the address taking the room left, then the menu.
-  const toolbar = el("ui-row", { gap: 1, align: "center", padInline: 2, padBlock: 1 }, [backBtn, forwardBtn, reloadBtn, siteBox, field, chipBox, moreBtn]);
+  // Back, Forward and Reload at the start, the address taking the room left, then the menu. The row
+  // wraps: where the bar would be too narrow to read its host (QA f_01MB9T0Z01MAY520BZBM5Y0RTW), the
+  // shell puts it on a second line, the whole width, the menu after it. The same node all along: no
+  // size change moves the focus or what is typed.
+  const toolbar = el("ui-row", { gap: 1, align: "center", wrap: true, padInline: 2, padBlock: 1 }, [backBtn, forwardBtn, reloadBtn, siteBox, field, chipBox, moreBtn]);
   // The changing parts sit in the root itself, in this order, with no box around them: in a view
   // that fills, the shell grows every stack, and an empty one would take room from the page.
   const root = el("ui-stack", { gap: 0 }, [strip, toolbar]);
@@ -97,26 +100,56 @@ export interface ShareDeps {
   /** Reads the conversations the backend lists, and answers the ones known, with why none were listed (in words) when the read failed. */
   readKnown(): Promise<{ conversations: Candidate[]; problem: string | null }>;
   tabs(): Tabs | null;
+  /** Whether the tab shared is the one the window shows. */
+  shown: boolean;
+  /** Tab `id` as a fresh read of the list has it (`tab` `undefined`: no longer listed); `fresh: false` when no fresh list could be read. */
+  current(id: string): Promise<{ fresh: true; tab: Tab | undefined } | { fresh: false }>;
   nameOf(conversation: string): string;
   applyTabs(answer: unknown, what: string): void;
   share(params: Record<string, unknown>): Promise<unknown>;
 }
 
-/** Opens the dialog that shares tab `t` with a conversation. */
+/** Which tab the dialog shares, in words: its title (page content, drawn as text; none for a failed load) and its host. */
+export function tabWords(t: Tab, w: Words): string {
+  const title = ownTitle(t);
+  const host = hostOf(t.url);
+  return title === "" ? w.t("shTabHost", { host }) : w.t("shTab", { title, host });
+}
+
+/**
+ * Opens the dialog that shares tab `t` with a conversation. It names the tab, and shares it only at
+ * the host the person saw: a tab that went to another host meanwhile is not shared, the dialog names
+ * the new host, and the person's next press shares it there.
+ */
 export async function openShareDialog(t: Tab, d: ShareDeps): Promise<void> {
   const { conversations: known, problem } = await d.readKnown();
   const { w, dialogSlot } = d;
   const close = () => { if (dialogSlot.filled()) send(...dialogSlot.set(null)); };
-  const names = new Map(known.map((c) => [c.id, c.title]));
-  const list = candidates(known, d.tabs()?.tabs ?? [], names, (id) => w.t("conversationFallback", { id })).map((c) => ({ ...c, title: c.title.trim() === "" ? d.nameOf(c.id) : c.title }));
+  // Each offered by the window's names: a title two share carries its short id, an unknown one says so.
+  const list = candidates(known, d.tabs()?.tabs ?? [], new Map(), () => "").map((c) => ({ id: c.id, title: d.nameOf(c.id) }));
+  const which = text(tabWords(t, w));
+  let seen = hostOf(t.url);
   send(...dialogSlot.set(shareDialog({
     w,
     conversations: list,
     note: problem,
+    tab: which,
+    shown: d.shown,
     close,
     submit: async (draft) => {
       const params = shareParams(t, draft);
       if (params === null) return null;
+      const read = await d.current(t.id);
+      // No fresh list: where the tab is now is unknown, so nothing is shared until the person presses again.
+      if (!read.fresh) return w.t("shStale");
+      // A tab no longer listed is shared still: the core refuses it in its own words.
+      const now = read.tab;
+      if (now !== undefined && hostOf(now.url) !== seen) {
+        const was = seen;
+        seen = hostOf(now.url);
+        send(setText(which, tabWords(now, w)));
+        return w.t("shMoved", { host: seen, was });
+      }
       try {
         d.applyTabs(await d.share(params), "page.share");
         close();

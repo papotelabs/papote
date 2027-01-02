@@ -293,7 +293,7 @@ describe("the buttons", () => {
     expect(shell.all("ui-page-toolbar")).toEqual([]);
     expect(shell.all("ui-badge").map((b) => shell.text(b))).toEqual(["Local"]);
     await send(shell.one("ui-icon-button", { label: "More actions" }), "press");
-    expect(shell.all("ui-menu-item").map((i) => i.props.label)).toEqual(["Reload", "Duplicate", "Share with an agent…", "Close", "Close other tabs"]);
+    expect(shell.all("ui-menu-item").map((i) => i.props.label)).toEqual(["Reload", "Duplicate", "Share with an agent…", "Close", "Close your other tabs"]);
     expect(shell.one("ui-menu").props.anchor).toBe(shell.one("ui-icon-button", { label: "More actions" }).id);
     await send(shell.one("ui-menu"), "close", { reason: "escape" });
     await press("Duplicate");
@@ -379,9 +379,9 @@ describe("an agent's tab", () => {
     expect(calls("page.navigate")).toEqual([]);
   });
 
-  it("is named as an untitled conversation with its short id when no title is known", async () => {
+  it("is named as a conversation with its short id when no title is known", async () => {
     await start(backend(world({ tabs: [person(1), agent] }), { "page.conversations": () => { throw new Error("no method"); } }));
-    expect(tabByLabel("serde").props.mark).toMatchObject({ text: "Untitled conversation (…123def)" });
+    expect(tabByLabel("serde").props.mark).toMatchObject({ text: "Conversation …123def" });
   });
 
   it("goes back to the person's tab on a select, and when the agent's page closes", async () => {

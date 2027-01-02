@@ -371,8 +371,22 @@ async fn a_start_creates_the_conversation_and_sends_the_rendered_text() {
     let conv = r["result"]["conversation"]
         .as_str()
         .unwrap_or_else(|| panic!("{r}"));
-    c.wait_until_let_go(conv).await;
-    let snap = c.resub(&format!("conversation/{conv}")).await;
+    // The conversation is let go before its turn begins too: wait for the turn's answer itself.
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(60);
+    let snap = loop {
+        c.wait_until_let_go(conv).await;
+        let snap = c.resub(&format!("conversation/{conv}")).await;
+        let answered = snap["snapshot"]["messages"]
+            .as_object()
+            .unwrap()
+            .values()
+            .any(|m| m["role"] == "assistant");
+        if answered {
+            break snap;
+        }
+        assert!(tokio::time::Instant::now() < deadline, "the turn never ran");
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    };
     let messages: Vec<&Value> = snap["snapshot"]["messages"]
         .as_object()
         .unwrap()
@@ -383,10 +397,6 @@ async fn a_start_creates_the_conversation_and_sends_the_rendered_text() {
         .find(|m| m["role"] == "user")
         .expect("the sent message");
     assert!(first.to_string().contains("Review PAP-482!"), "{first}");
-    assert!(
-        messages.iter().any(|m| m["role"] == "assistant"),
-        "the turn ran"
-    );
 }
 
 #[tokio::test]

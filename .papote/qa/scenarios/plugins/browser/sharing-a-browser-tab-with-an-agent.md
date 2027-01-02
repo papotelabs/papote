@@ -9,7 +9,7 @@ Check that a person can share a tab read only or with control, sees clearly who 
 ## Steps
 1. Start worktree-preview, open its URL and open a workspace. Start a conversation with the demo provider, model echo, send 'hello', wait for the reply and rename it 'QA share'.
 2. Open the Browser tab, open https://example.com, then choose 'Share with an agent…' in 'More actions'.
-3. Check the dialog 'Share this tab with an agent': 'Agent and conversation' offers 'QA share', 'Read only' and 'Until I stop sharing' are chosen (their groups 'Access' and 'For how long' are named for screen readers only), and it warns that the tab uses the signed-in profile.
+3. Check the dialog 'Share this tab with an agent': it names the tab it shares, 'Tab: Example Domain, at example.com', and says the agent works in the one you see; 'Agent and conversation' offers 'QA share', 'Read only' and 'Until I stop sharing' are chosen (their groups 'Access' and 'For how long' are named for screen readers only), and it warns that the tab uses the signed-in profile.
 4. Press 'Cancel'; check nothing is shared.
 5. Open it again, choose 'QA share' and press 'Share read only'; check the chip 'QA share · read only', the banner 'QA share sees this page, read only' and the mark on the tab.
 6. Press 'Allow QA share to control' in the banner; check the chip reads 'QA share · control', the banner says 'QA share can control this page', and the page can still be clicked and scrolled.

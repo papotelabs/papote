@@ -57,7 +57,7 @@ describe("the URL check panel", () => {
     expect(shell.one("ui-time").props.at).toEqual(expect.any(Number));
     const link = shell.find("ui-link", (l) => l.children.length > 0 && shell.nodes.get(l.children[0] ?? "")?.tag === "ui-image");
     expect(link.props.href).toBe("papote:browser?open=http%3A%2F%2Flocalhost%3A5173%2F");
-    expect(shell.one("ui-image").props).toMatchObject({ source: "url.thumbnail", args: { url: URL }, rev: 1, label: `The page at ${URL}: open it in the Browser tab` });
+    expect(shell.one("ui-image").props).toMatchObject({ source: "url.thumbnail", args: { url: URL }, rev: 1, label: `The page at ${URL}: put its address in the Browser tab's bar` }); // review L5: it fills the bar, it does not open
   });
 
   it("says Leads to only for a check that ended on another page, never for the slash the browser adds to an empty path", async () => {
@@ -208,7 +208,8 @@ describe("the URL check panel", () => {
     await open({ "url.check": () => answer() }, { url: URL }, { size: "compact" });
     const wide = () => {
       expect(shell.all("ui-button", { label: "Check now" })).toHaveLength(1);
-      expect(shell.one("ui-kv").props.layout).toBe("inline");
+      // Beside the thumbnail at two columns, each value under its name: an inline value column was squeezed (f_01MB9SGJ7V1RY8435J6YZPE5Z9).
+      expect(shell.one("ui-kv").props.layout).toBe("stacked");
       // The facts and the thumbnail side by side: one row holds both.
       const image = shell.one("ui-image");
       expect(shell.all("ui-row").some((r) => r.children.some((c) => shell.nodes.get(c)?.tag === "ui-stack") && shell.all("ui-link").some((l) => r.children.includes(l.id) && l.children.includes(image.id)))).toBe(true);
@@ -217,6 +218,14 @@ describe("the URL check panel", () => {
     shell.post({ t: "init", api: 1, slot: "dashboard.panel", context: {}, theme: { mode: "light", tokens: {} }, locale: "fr", size: "regular" });
     await settled();
     wide();
+  });
+
+  it("lays the facts inline from three columns, or at two without a thumbnail", async () => {
+    await open({ "url.check": () => answer() }, { url: URL }, { columns: 3 });
+    expect(shell.one("ui-kv").props.layout).toBe("inline");
+    expect(shell.all("ui-image")).toHaveLength(1);
+    await open({ "url.check": () => answer({ thumbnail: null }) }, { url: URL }, { columns: 2 });
+    expect(shell.one("ui-kv").props.layout).toBe("inline");
   });
 
   it("stacks the facts above the thumbnail in one column", async () => {
