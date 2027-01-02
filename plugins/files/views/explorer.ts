@@ -9,7 +9,7 @@
 // tab carries out (`hooks.delete`: its open files close first, then a toast offers Undo). Ctrl C
 // takes the row for Paste (Files' own clipboard) and Ctrl V puts a copy of it in the row's folder.
 
-import { announce, el, insert, remove, send, setProp, virtualRows, watchPaths, type ElementNode, type VirtualRows, type MutationRecord } from "@papote/plugin/view";
+import { announce, el, insert, remove, send, setProp, virtualRows, watchPaths, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import { isListing, isMade, isRenamed } from "../shared/types.ts";
 import { dirOf, nameOf, within } from "./address.ts";
 import { Decorations } from "./decorations.ts";

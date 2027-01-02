@@ -31,7 +31,7 @@ export interface InitHoldHost {
 export interface InitHold {
   /** Runs `onInit`'s handler and answers what it answered; while it awaits with nothing sent, `keep` holds. */
   run(fn: () => unknown): unknown;
-  /** A message from the shell: true when it waits, and the caller leaves it. */
+  /** A message from the shell. Answers true when it waits: the caller then leaves it. */
   keep(tag: string, data: Message): boolean;
   /** The view sent records: what waits is taken once the code that sent them has run on. */
   sent(): void;

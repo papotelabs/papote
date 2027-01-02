@@ -25,7 +25,7 @@ import { connectionsBar, containersBar, type ConnectionsAction } from "./bars.ts
 import { Frame } from "./frame.ts";
 import { keptAll, keptFocus, keptProject, keptShape } from "./kept.ts";
 import { logPane } from "./logPane.ts";
-import { TABS, addressOf, engineItem, filesPage, header, tabStrip, type Tab } from "./pages.ts";
+import { addressOf, engineItem, filesPage, header, tabStrip, type Tab } from "./pages.ts";
 import {
   mermaid, sharedServices,
   type Action, type Connections, type Container, type Containers, type DockerFiles, type LogLine, type Scan, type Settings, type UpRun,
