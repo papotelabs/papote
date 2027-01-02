@@ -321,11 +321,11 @@ fn an_outside_agent_asking_for_a_withheld_tool_gets_an_error_answer() {
 }
 
 fn deploy_tool(w: &World) {
-    w.plugins.set_tools(vec![ToolSpec {
-        name: "demo__deploy".into(),
-        description: "Deploys.".into(),
-        input_schema: json!({ "type": "object" }),
-    }]);
+    w.plugins.set_tools(vec![ToolSpec::new(
+        "demo__deploy",
+        "Deploys.",
+        json!({ "type": "object" }),
+    )]);
 }
 
 #[test]

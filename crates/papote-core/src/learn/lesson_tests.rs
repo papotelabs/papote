@@ -162,6 +162,49 @@ fn edits_replace_once_or_append() {
     assert!(apply_edit("é é", "é", "e").unwrap_err().contains("2 times"));
 }
 
+/// A lesson on an instructions file with a conditional block: one added at the end is never
+/// caught inside an open block, an edit inside a block keeps it, and one that would break a
+/// block is refused.
+#[test]
+fn a_lesson_never_breaks_a_block_of_the_instructions_file() {
+    let closed = "A.\n\n<!-- when tool:git.stage -->\nPull first.\n<!-- end -->\n";
+    let added = apply_edit(closed, "", "B.").unwrap();
+    assert_eq!(added, format!("{}\n\nB.\n", closed.trim_end()));
+    let git = crate::conditions::Setup::offering(["git.stage"]);
+    let none = crate::conditions::Setup::default();
+    assert_eq!(
+        crate::conditions::render_workspace(&added, &none),
+        "A.\n\nB.\n"
+    );
+    assert!(check_result(INSTRUCTIONS_FILE, closed, &added, 8192).is_ok());
+    // A block left open at the end is closed before the lesson, which every agent then reads.
+    let open = "A.\n<!-- when git -->\nPull first.\n";
+    let added = apply_edit(open, "", "B.").unwrap();
+    assert_eq!(
+        added,
+        "A.\n<!-- when git -->\nPull first.\n<!-- end -->\n\nB.\n"
+    );
+    assert!(crate::conditions::render_workspace(&added, &none).ends_with("B.\n"));
+    assert!(check_result(INSTRUCTIONS_FILE, open, &added, 8192).is_ok());
+    // An edit inside the block stays in it.
+    let inside = apply_edit(closed, "Pull first.", "Pull, then push.").unwrap();
+    assert!(check_result(INSTRUCTIONS_FILE, closed, &inside, 8192).is_ok());
+    assert!(crate::conditions::render_workspace(&inside, &git).contains("Pull, then push."));
+    assert!(!crate::conditions::render_workspace(&inside, &none).contains("Pull"));
+    // Removing an `end`, or nesting a block, is refused; removing the whole block is not.
+    for (old, new) in [
+        ("Pull first.\n<!-- end -->", "Pull first."),
+        ("Pull first.", "<!-- when git -->\nPull first."),
+    ] {
+        let broken = apply_edit(closed, old, new).unwrap();
+        let why = check_result(INSTRUCTIONS_FILE, closed, &broken, 8192).unwrap_err();
+        assert!(why.contains("breaks a `<!-- when … -->` block"), "{why}");
+    }
+    let whole = "<!-- when tool:git.stage -->\nPull first.\n<!-- end -->\n";
+    let gone = apply_edit(closed, whole, "").unwrap();
+    assert!(check_result(INSTRUCTIONS_FILE, closed, &gone, 8192).is_ok());
+}
+
 #[test]
 fn results_keep_the_cap_and_the_front_matter() {
     assert!(check_result(INSTRUCTIONS_FILE, "", "short", 10).is_ok());

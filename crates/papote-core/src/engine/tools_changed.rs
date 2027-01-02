@@ -136,11 +136,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     fn tool(name: &str, description: &str) -> ToolSpec {
-        ToolSpec {
-            name: name.into(),
-            description: description.into(),
-            input_schema: json!({ "type": "object" }),
-        }
+        ToolSpec::new(name, description, json!({ "type": "object" }))
     }
 
     #[test]

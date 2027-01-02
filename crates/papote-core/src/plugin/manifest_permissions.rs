@@ -11,7 +11,7 @@ use crate::plugin::names::check_tool_name;
 use crate::plugin::permissions::{Permissions, ToolHome};
 use serde::Deserialize;
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The separate `programs` key: how to run a program, not what is allowed.
 #[derive(Debug, Deserialize)]
@@ -28,6 +28,10 @@ pub(super) struct RawPrograms {
 struct RawTool {
     #[serde(default)]
     size: Option<Size>,
+    /// Essential: its definition is sent at the start of a request even to an agent whose
+    /// `upfrontTools` does not name it ([`crate::agent_file::mark_deferred`]).
+    #[serde(default)]
+    upfront: bool,
 }
 
 /// The `tools` key as written, in the order written: a list of names (the older form) or a map
@@ -129,16 +133,18 @@ pub(super) fn read_permissions(
     }
 }
 
-/// What [`read_tools`] gives: the tool names in the order written, their sizes, and the marks.
+/// What [`read_tools`] gives: the tool names in the order written, their sizes, the marks, and
+/// the tools marked `upfront`.
 pub(super) type ReadTools = (
     Vec<String>,
     BTreeMap<String, Size>,
     BTreeMap<String, ConfirmReason>,
+    BTreeSet<String>,
 );
 
-/// The tools: their names, their declared sizes, and the `confirm` marks (read from the older
+/// The tools: their names, their declared sizes, the `confirm` marks (read from the older
 /// `confirm` map, or made from the sizes: a medium tool is `changes-workspace`, a large one
-/// `hard-to-undo` unless `confirm` gave another reason).
+/// `hard-to-undo` unless `confirm` gave another reason), and those marked `upfront`.
 ///
 /// # Errors
 /// The first fault, as a sentence naming the key.
@@ -147,7 +153,7 @@ pub(super) fn read_tools(
     confirm: BTreeMap<String, ConfirmReason>,
     warnings: &mut Vec<String>,
 ) -> Result<ReadTools, String> {
-    let (names, mut sizes) = read_declared_tools(tools)?;
+    let (names, mut sizes, upfront) = read_declared_tools(tools)?;
     for tool in names.iter().chain(confirm.keys()) {
         check_tool_name(tool).map_err(|e| format!("tools: {e}"))?;
     }
@@ -167,13 +173,17 @@ pub(super) fn read_tools(
         .iter()
         .filter_map(|(tool, size)| Some((tool.clone(), mark_of(*size, confirm.get(tool))?)))
         .collect();
-    Ok((names, sizes, marks))
+    Ok((names, sizes, marks, upfront))
 }
 
-/// The tool names in the order written and the sizes they declare.
-fn read_declared_tools(tools: RawTools) -> Result<(Vec<String>, BTreeMap<String, Size>), String> {
+/// The tool names in the order written, the sizes they declare and those marked `upfront`.
+type Declared = (Vec<String>, BTreeMap<String, Size>, BTreeSet<String>);
+
+/// [`Declared`] as `tools` writes it.
+fn read_declared_tools(tools: RawTools) -> Result<Declared, String> {
     let mut names: Vec<String> = Vec::new();
     let mut sizes: BTreeMap<String, Size> = BTreeMap::new();
+    let mut upfront = BTreeSet::new();
     for (name, entry) in tools.0 {
         if names.contains(&name) {
             return Err(format!("tools: {name:?} is listed twice"));
@@ -184,10 +194,13 @@ fn read_declared_tools(tools: RawTools) -> Result<(Vec<String>, BTreeMap<String,
             if let Some(size) = tool.size {
                 sizes.insert(name.clone(), size);
             }
+            if tool.upfront {
+                upfront.insert(name.clone());
+            }
         }
         names.push(name);
     }
-    Ok((names, sizes))
+    Ok((names, sizes, upfront))
 }
 
 /// The size a `confirm` reason makes of a tool: the larger of what it says and the declared size.
@@ -226,7 +239,7 @@ mod tests {
     fn the_tools_keep_the_order_the_plugin_wrote_them_in() {
         let text = r#"{ "zeta": {}, "alpha": { "size": "large" }, "mid": null }"#;
         let tools: RawTools = serde_json::from_str(text).unwrap();
-        let (names, sizes, _) = read_tools(tools, BTreeMap::new(), &mut Vec::new()).unwrap();
+        let (names, sizes, _, _) = read_tools(tools, BTreeMap::new(), &mut Vec::new()).unwrap();
         assert_eq!(names, ["zeta", "alpha", "mid"]);
         assert_eq!(sizes.len(), 1);
         let twice: Result<RawTools, _> = serde_json::from_str(r#"{ "a": {}, "a": {} }"#);
@@ -285,13 +298,14 @@ mod tests {
     #[test]
     fn a_map_of_tools_gives_names_and_sizes_and_the_marks_follow_the_sizes() {
         let mut warnings = Vec::new();
-        let (names, sizes, marks) = read_tools(
+        let (names, sizes, marks, upfront) = read_tools(
             raw(json!({ "push": { "size": "large" }, "commit": { "size": "medium" }, "status": {} })),
             BTreeMap::new(),
             &mut warnings,
         )
         .unwrap();
         assert!(warnings.is_empty());
+        assert!(upfront.is_empty(), "none marked");
         assert_eq!(names, ["commit", "push", "status"]);
         assert_eq!(sizes.len(), 2, "status says nothing: small");
         assert_eq!(marks["push"], ConfirmReason::HardToUndo);
@@ -313,7 +327,7 @@ mod tests {
             ("write".to_owned(), ConfirmReason::ChangesWorkspace),
             ("share".to_owned(), ConfirmReason::GrantsReach),
         ]);
-        let (names, sizes, marks) =
+        let (names, sizes, marks, _) =
             read_tools(raw(json!(["drop", "list"])), confirm, &mut warnings).unwrap();
         assert_eq!(names, ["drop", "list"]);
         assert_eq!(sizes["drop"], Size::Large);
@@ -326,5 +340,30 @@ mod tests {
         );
         assert_eq!(warnings.len(), 3);
         assert!(warnings.iter().all(|w| w.starts_with("confirm.")));
+    }
+
+    #[test]
+    fn a_tool_marked_upfront_is_read_beside_its_size() {
+        let (names, sizes, _, upfront) = read_tools(
+            raw(json!({
+                "read": { "upfront": true },
+                "write": { "size": "medium", "upfront": true },
+                "delete": { "size": "large", "upfront": false },
+                "list": {}
+            })),
+            BTreeMap::new(),
+            &mut Vec::new(),
+        )
+        .unwrap();
+        assert_eq!(names.len(), 4);
+        assert_eq!(sizes["write"], Size::Medium, "the size still reads");
+        let marked: Vec<&str> = upfront.iter().map(String::as_str).collect();
+        assert_eq!(marked, ["read", "write"]);
+        let refused = read_tools(
+            raw(json!({ "read": { "upfront": "yes" } })),
+            BTreeMap::new(),
+            &mut Vec::new(),
+        );
+        assert!(refused.unwrap_err().starts_with("tools.read:"));
     }
 }

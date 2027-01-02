@@ -45,11 +45,11 @@ fn request(messages: Vec<Message>) -> ModelRequest {
         model: "model-a".into(),
         system: "Be brief.".into(),
         messages,
-        tools: vec![ToolSpec {
-            name: "papote__ask".into(),
-            description: "Ask.".into(),
-            input_schema: json!({ "type": "object" }),
-        }],
+        tools: vec![ToolSpec::new(
+            "papote__ask",
+            "Ask.",
+            json!({ "type": "object" }),
+        )],
         max_tokens: 1024,
         effort: None,
         attachments: BTreeMap::new(),

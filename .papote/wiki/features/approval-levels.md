@@ -51,7 +51,7 @@ A level with no Ask row ([`never_asks`](file:crates/papote-core/src/permission_i
 
 ## Autonomy
 
-Agents are told that a permissive level means the person wants the work done without interruption ([permissions.md](file:crates/papote-core/src/permissions.md), the Plugins rule in [instructions.rs](file:crates/papote-core/src/instructions.rs)). On Only most important, Never ask or a level of the person's that lets as much through, an agent reaches the result with what is at hand (`curl` through `papote__run_trimmed` rather than proposing a browser plugin) before it proposes a plugin or requests a permission. It still asks clarifying questions, and never works around a refusal.
+Each agent's Permissions section says what its conversation's level does, written from the level's rows ([[Agents › Instructions#The Permissions section]]). On a level that lets every everyday act through (Only most important, Never ask, or a level of the person's that lets as much through), it adds the Autonomy paragraph ([permissions.md](file:crates/papote-core/src/permissions.md)), which the "plugins first" rule in [instructions.rs](file:crates/papote-core/src/instructions.rs) defers to: an agent reaches the result with what is at hand (`curl` through `papote__run_trimmed` rather than proposing a browser plugin) before it proposes a plugin or requests a permission. It still asks clarifying questions, and never works around a refusal.
 
 ## Changing the level mid-turn
 

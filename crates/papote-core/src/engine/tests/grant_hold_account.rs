@@ -64,11 +64,11 @@ fn asking_on(w: World, act: &str, mode: ApprovalMode, scope: &str) -> (World, An
     });
     block_on(w.store.set_added_plugins(&w.slug, vec![grant.clone()])).unwrap();
     w.plugins.set_added(&w.slug, vec![grant]);
-    w.plugins.set_tools(vec![ToolSpec {
-        name: "mail__fetch".into(),
-        description: "Fetches.".into(),
-        input_schema: json!({ "type": "object" }),
-    }]);
+    w.plugins.set_tools(vec![ToolSpec::new(
+        "mail__fetch",
+        "Fetches.",
+        json!({ "type": "object" }),
+    )]);
     let answers = Answers::default();
     w.plugins.set_grant_asking(
         w.engine.grant_desk(),

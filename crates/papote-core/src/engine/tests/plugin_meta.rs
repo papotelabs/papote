@@ -241,11 +241,11 @@ fn an_item_set_during_a_turn_survives_the_loops_saves_and_is_in_its_published_he
                 .unwrap()
                 .push(answer.map(|items| items.len()));
         })));
-    w.plugins.set_tools(vec![ToolSpec {
-        name: "git__create_pull_request".into(),
-        description: "Opens a pull request.".into(),
-        input_schema: json!({ "type": "object" }),
-    }]);
+    w.plugins.set_tools(vec![ToolSpec::new(
+        "git__create_pull_request",
+        "Opens a pull request.",
+        json!({ "type": "object" }),
+    )]);
     w.plugins.push(Ok(ToolOutcome {
         content: "Opened.".into(),
         is_error: false,

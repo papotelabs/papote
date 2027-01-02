@@ -105,11 +105,13 @@ async fn send(port: u16, req: Req<'_>) -> Sent {
 }
 
 fn tool() -> ToolSpec {
-    ToolSpec {
-        name: "files__read".into(),
-        description: "Reads a file.".into(),
-        input_schema: json!({"type": "object"}),
-    }
+    ToolSpec::new("files__read", "Reads a file.", json!({"type": "object"}))
+}
+
+#[test]
+fn a_tool_marked_deferred_is_listed_whole_by_every_cli() {
+    // Codex and Gemini CLI list every definition: only Claude Code's dialect defers one.
+    assert_eq!(tool_entry(&tool().with_deferred(true)), tool_entry(&tool()));
 }
 
 async fn served() -> (

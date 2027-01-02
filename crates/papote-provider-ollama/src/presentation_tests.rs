@@ -46,11 +46,11 @@ fn request(messages: Vec<Message>) -> ModelRequest {
         model: "qwen3:4b".into(),
         system: "Be brief.".into(),
         messages,
-        tools: vec![ToolSpec {
-            name: "files__read".into(),
-            description: "Read.".into(),
-            input_schema: json!({ "type": "object" }),
-        }],
+        tools: vec![ToolSpec::new(
+            "files__read",
+            "Read.",
+            json!({ "type": "object" }),
+        )],
         max_tokens: 8192,
         effort: None,
         attachments: BTreeMap::new(),

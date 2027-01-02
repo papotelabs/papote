@@ -194,7 +194,7 @@ impl ToolFilter {
 }
 
 /// Whether `name` matches `pattern`, where `*` stands for any run of characters.
-pub(super) fn glob(pattern: &str, name: &str) -> bool {
+pub(crate) fn glob(pattern: &str, name: &str) -> bool {
     let mut parts = pattern.split('*');
     let Some(first) = parts.next() else {
         return false;

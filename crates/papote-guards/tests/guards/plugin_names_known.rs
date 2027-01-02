@@ -49,6 +49,11 @@ pub const OTHER_SENSE: &[Row] = &[
         "the program `git`, whose output is summarised",
     ),
     (
+        "crates/papote-core/src/conditions.rs",
+        &["git"],
+        "the condition term `git`: the workspace's folder is a Git repository, whatever plugins it has",
+    ),
+    (
         "crates/papote-core/src/engine/command_scope.rs",
         &["docker", "git"],
         "programs of the command tool's list",
